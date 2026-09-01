@@ -21,6 +21,8 @@ local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type MapDrawQueue
+local MapDrawQueue = QuestieLoader:ImportModule("MapDrawQueue")
 ---@type MapIconVisibility
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestiePartyObjectives
@@ -271,7 +273,7 @@ function QuestieQuest:SmoothReset()
             return QuestLogCache.TestGameCache()
         end,
         function()
-            return #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0 -- wait until draw queue is finished
+            return MapDrawQueue.IsEmpty() -- wait until draw queue is finished
         end,
         function()
             QuestieQuest._clearAllNotesDone = false
@@ -291,7 +293,7 @@ function QuestieQuest:SmoothReset()
             return true
         end,
         function()
-            return #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0 -- wait until draw queue is finished
+            return MapDrawQueue.IsEmpty() -- wait until draw queue is finished
         end,
         function()
             -- reset quest log. Derived completion goes too: UpdateQuest below rebuilds it from the quest log.
@@ -351,7 +353,7 @@ function QuestieQuest:SmoothReset()
             return restIndex > #restQuestIds
         end,
         function()
-            return (not QuestieQuest._resetNeedsAvailables) and #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0
+            return (not QuestieQuest._resetNeedsAvailables) and MapDrawQueue.IsEmpty()
         end,
         function()
             QuestieQuest._isResetting = nil

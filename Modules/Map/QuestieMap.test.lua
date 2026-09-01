@@ -364,9 +364,24 @@ describe("QuestieMap", function()
         end)
     end)
 
-    describe("ProcessQueue", function()
+    describe("queued draw", function()
         local originalProfile, originalGetScaleValue, originalSetDrawOrder, originalAddWorldMapIconMap
+        local originalTimerAPI, originalIsInInstance
         local HBDPins
+        local tickers
+
+        -- Fires the draw queue's ticker, as the client would once its interval elapses. Found by its rate
+        -- because InitializeQueue also starts the minimap fade ticker.
+        local function RunDrawCycle()
+            local tickRate = QuestieLoader:ImportModule("MapDrawQueue").GetTickRate()
+            for _, ticker in ipairs(tickers) do
+                if ticker.interval == tickRate then
+                    ticker.callback()
+                    return
+                end
+            end
+            error("the draw queue ticker was never started")
+        end
 
         before_each(function()
             originalProfile = Questie.db.profile
@@ -378,8 +393,20 @@ describe("QuestieMap", function()
             HBDPins = QuestieLoader:ImportModule("HBDPins")
             originalAddWorldMapIconMap = HBDPins.AddWorldMapIconMap
             HBDPins.AddWorldMapIconMap = function() end
-            _G.tremove = table.remove
-            _G.tinsert = table.insert
+
+            originalTimerAPI = _G.C_Timer
+            originalIsInInstance = _G.IsInInstance
+            tickers = {}
+            _G.C_Timer = {
+                NewTicker = function(interval, callback)
+                    tickers[#tickers + 1] = {interval = interval, callback = callback}
+                    return {Cancel = function() end}
+                end,
+            }
+            _G.IsInInstance = function() return false, "none" end
+            -- The real queue rather than a stub: what is under test is what one of its cycles does to a frame.
+            dofile("Modules/Map/MapDrawQueue.lua")
+            QuestieMap:InitializeQueue()
         end)
 
         after_each(function()
@@ -387,6 +414,8 @@ describe("QuestieMap", function()
             QuestieMap.GetScaleValue = originalGetScaleValue
             QuestieMap.utils.SetDrawOrder = originalSetDrawOrder
             HBDPins.AddWorldMapIconMap = originalAddWorldMapIconMap
+            _G.C_Timer = originalTimerAPI
+            _G.IsInInstance = originalIsInInstance
         end)
 
         it("should rebuild the glow after applying a queued icon's final size", function()
@@ -399,7 +428,7 @@ describe("QuestieMap", function()
             }
 
             QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, frame, 1, 0.5, 0.5, 1)
-            QuestieMap.ProcessQueue()
+            RunDrawCycle()
 
             assert.are.equal(2, #calls)
             assert.are.equal("size", calls[1].kind)
