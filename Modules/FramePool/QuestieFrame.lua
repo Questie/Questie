@@ -374,11 +374,15 @@ function _QuestieFrame.BaseOnShow(self)
     else
         _ApplyBaseGlow(self)
     end
+    -- HBD can acquire this marker after Polygon's map provider has refreshed.
+    -- Recheck next frame, after native parenting and draw-queue bookkeeping settle.
+    if self.polygonMarker then QuestiePolygon.ScheduleRefresh() end
 end
 
 ---@param self IconFrame
 function _QuestieFrame.BaseOnHide(self)
     self.glowTexture:Hide()
+    if self.polygonMarker then QuestiePolygon.ScheduleRefresh() end
 end
 
 ---Highlights the icon while its quest is hovered in the map's quest log or the tracker, or restores it.
