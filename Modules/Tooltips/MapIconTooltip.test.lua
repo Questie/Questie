@@ -28,7 +28,7 @@ describe("MapIconTooltip objective wording", function()
         _G.C_Map = {GetMapInfo = function() return nil end}
         _G.WorldMapFrame = {GetMapID = function() return 1 end}
         _G.GameTooltip = {
-            IsShown = function() return false end,
+            IsShown = function() return false end, IsOwned = function() return false end,
             SetOwner = function() end, SetFrameStrata = function() end, Show = function() end,
         }
         Questie.db.profile = WithIdSettings({trackerColorObjectives = "minimal"})
@@ -91,8 +91,7 @@ describe("MapIconTooltip objective wording", function()
         _G.Minimap, _G.GetCVar = savedGlobals.Minimap, savedGlobals.GetCVar
     end)
 
-    local function RenderObjectiveLines()
-        MapIconTooltip.Show(icon)
+    local function ObjectiveLines()
         local lines = {}
         for _, row in ipairs(GameTooltip.questOrder[1]) do
             for text in pairs(row) do
@@ -102,16 +101,35 @@ describe("MapIconTooltip objective wording", function()
         return lines
     end
 
+    local function RenderObjectiveLines()
+        MapIconTooltip.Show(icon)
+        return ObjectiveLines()
+    end
+
     it("previews polygon markers even when the tooltip refresh is throttled", function()
         local Polygon = QuestieLoader:ImportModule("QuestiePolygon")
         Polygon.EnterMarker = spy.new(function() end)
         icon.polygonMarker = {}
         now = 0.01
         GameTooltip.IsShown = function() return true end
+        GameTooltip.IsOwned = function(_, frame) return frame == icon end
+        GameTooltip.SetOwner = spy.new(function() end)
 
         MapIconTooltip.Show(icon)
 
         assert.spy(Polygon.EnterMarker).was.called_with(icon)
+        assert.spy(GameTooltip.SetOwner).was.not_called()
+    end)
+
+    it("replaces another owner's tooltip at once, such as a quest area's", function()
+        now = 0.01
+        GameTooltip.IsShown = function() return true end
+        GameTooltip.SetOwner = spy.new(function() end)
+
+        MapIconTooltip.Show(icon)
+
+        assert.spy(GameTooltip.SetOwner).was.called(1)
+        assert.are.equal(icon, GameTooltip.SetOwner.calls[1].refs[2])
     end)
 
     it("does not call polygon preview for ordinary objective icons", function()
