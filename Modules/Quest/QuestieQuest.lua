@@ -1118,8 +1118,9 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
         end
 
         -- Blob mode replaces the local player's objective icons on both maps with cluster
-        -- markers. Party objectives, tooltip registration and quest state stay shared. The chosen
-        -- style decides, not whether Questie is on: switched off, blob mode draws nothing.
+        -- markers, which also draw the objective's routes. Party objectives, tooltip registration
+        -- and quest state stay shared. The chosen style decides, not whether Questie is on:
+        -- switched off, blob mode draws nothing.
         local polygonMode = QuestiePolygon.IsChosen() and not objective.IsPartyObjective
         if polygonMode then
             -- Nameplates read objective.Icon, which the ordinary icon pass otherwise records.
@@ -1131,8 +1132,7 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
                     end
                 end
             end
-            local mapIcon, mapZones, waypointWork = QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
-            _DrawObjectiveWaypoints(objective, mapIcon, mapZones, acceptance, waypointWork)
+            QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
         else
             local iconsToDraw, _ = _DetermineIconsToDraw(quest, objective, objectiveIndex, objectiveCenter, acceptance)
             if (not iconsToDraw) then
@@ -1412,11 +1412,9 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
                     local dX, dY = secondDungeonLocation[2], secondDungeonLocation[3]
 
                     local iconMap, iconMini = QuestieMap:DrawWorldIcon(icon.data, icon.zone, dX, dY)
-                    if iconMap then
+                    if iconMap and iconMini then
                         iconPerZone[icon.zone] = {iconMap, dX, dY}
                         spawnsMapRefs[#spawnsMapRefs + 1] = iconMap
-                    end
-                    if iconMini then
                         spawnsMinimapRefs[#spawnsMinimapRefs + 1] = iconMini
                     end
 
@@ -1434,11 +1432,9 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
             end
 
             local iconMap, iconMini = QuestieMap:DrawWorldIcon(icon.data, icon.zone, x, y)
-            if iconMap then
+            if iconMap and iconMini then
                 iconPerZone[icon.zone] = {iconMap, x, y}
                 spawnsMapRefs[#spawnsMapRefs + 1] = iconMap
-            end
-            if iconMini then
                 spawnsMinimapRefs[#spawnsMinimapRefs + 1] = iconMini
             end
 
@@ -1506,14 +1502,10 @@ end
 _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
     -- A rare might not be there, so its patrol shows only when no other target marks where to go. todo: option for this
     local hideRarePatrols = _HasCommonTargetToShow(objective.spawnList)
-    if not icon and not next(iconPerZone) then return end
     local yieldCount = 0
     for _, spawnData in pairs(objective.spawnList) do -- spawnData.Name, spawnData.Spawns
         if spawnData.Waypoints and not (hideRarePatrols and spawnData.IsRare) then
             for zone, waypoints in pairs(spawnData.Waypoints) do
-                -- A reset/removal can recycle every referenced marker during a yield.
-                -- Check the captured generation before allocation or using zone owners.
-                if waypointWork and not QuestiePolygon.IsCurrentObjective(waypointWork) then return end
                 local firstWaypoint = waypoints[1][1]
 
                 -- Create a fallback owner only when no spawn marker represents this waypoint zone.
@@ -1535,14 +1527,10 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
                     end
                 end
 
-                -- Routes remain world-map only and follow the current marker's cleanup ownership.
-                local zoneOwner = iconPerZone[zone]
-                if zoneOwner then
-                    local marker = zoneOwner[1].polygonMarker
-                    local ownsZoneMarker = not waypointWork or (marker and marker.entry == waypointWork.entry)
-                    if ownsZoneMarker then
-                        QuestieMap:DrawWaypoints(zoneOwner[1], spawnData.TooltipKey, waypoints, zone, spawnData.Hostile)
-                    end
+                local ipz = iconPerZone[zone]
+
+                if ipz then
+                    QuestieMap:DrawWaypoints(ipz[1], spawnData.TooltipKey, waypoints, zone, spawnData.Hostile)
                 end
                 yieldCount = yieldCount + 1
                 if yieldCount >= TICKS_PER_YIELD then
@@ -1551,7 +1539,6 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
                     if _ShouldStopDrawing(acceptance, objective, icon and icon.data) then
                         return
                     end
-                    if waypointWork and not QuestiePolygon.IsCurrentObjective(waypointWork) then return end
                 end
             end
 
