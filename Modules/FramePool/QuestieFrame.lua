@@ -63,7 +63,7 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---| "Unload" # The icon unloads: at once, and again as the draw queue finishes unloading an icon it still held. Listeners do nothing the second time unless something was added in between. Afterwards the pool may hand the icon out for other data.
 ---| "VisibilityChanged" # It was shown or hidden, natively or by FakeHide/FakeShow, or faded in or out. It may come twice for one change.
 ---| "HoverStart" # The cursor or the gamepad cursor started hovering it.
----| "HoverEnd" # Its hover ended; the listener also gets the data the hover started with.
+---| "HoverEnd" # Its hover ended; the listener also gets the data the hover started with. It may come without a HoverStart, such as when the cursor leaves an icon faded out to nothing.
 ---| "Click" # A plain left-click on a world map icon on its own map, which Questie leaves to features.
 
 ---@type table<IconEvent, fun(icon: IconFrame, data: IconData?)[]>
