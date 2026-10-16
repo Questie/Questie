@@ -55,6 +55,26 @@ local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe
 
 local lineMarginLeft = 10
 
+-- Hovering a quest objective previews its areas on the world map and minimap, as the quest
+-- log does. The previewed identity is captured: a tracker rebuild can reassign this pooled
+-- line before the cursor leaves. Achievement and scenario lines carry no quest objective.
+---@param line TrackerLineFrame
+local function _StartAreaPreview(line)
+    local quest, objective = line.Quest, line.Objective
+    if line.mode == "objective" and quest and objective and objective.questId == quest.Id then
+        line.areaPreviewQuestId, line.areaPreviewIndex = quest.Id, objective.NativeIndex or objective.Index
+        QuestiePolygon.SetObjectivePreview(line.areaPreviewQuestId, line.areaPreviewIndex, true)
+    end
+end
+
+---@param line TrackerLineFrame
+local function _EndAreaPreview(line)
+    if line.areaPreviewQuestId then
+        QuestiePolygon.SetObjectivePreview(line.areaPreviewQuestId, line.areaPreviewIndex, false)
+        line.areaPreviewQuestId, line.areaPreviewIndex = nil, nil
+    end
+end
+
 ---@param index number
 ---@param parent ScrollFrame
 ---@param previousLine TrackerLineFrame?
@@ -181,6 +201,7 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         OnLeave(self)
         TrackerFadeTicker.Fade()
         TrackerQuestTooltip.Hide(self)
+        _EndAreaPreview(self)
     end)
 
     line:SetScript("OnHide", TrackerQuestTooltip.Hide)
