@@ -40,6 +40,7 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@field IconScale number
 ---@field QuestData Quest
 ---@field Name string
+---@field Names string[]? Everything the icon stands for, such as each NPC of a quest area its marker shows, starting with Name.
 ---@field IsObjectiveNote boolean
 ---@field StarterType StarterType? What starts an available quest when it is not an NPC handing it out.
 ---@field waypointPaths WaypointPath[]? Patrol paths of the NPC, shared by all icons with this data.
