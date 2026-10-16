@@ -65,7 +65,6 @@ local lastTooltipShowTimestamp = GetTime()
 ---@field icons IconFrame[] The icons it lists, which RefreshQuest collects the rows of again.
 ---@field iconData table<IconFrame, IconData> The data each icon had then: a pooled icon showing other data since is not listed again.
 ---@field ownerData IconData? The owner's data then, when the owner is an icon: reused since, the tooltip is not its own anymore.
----@field objectivePrefix (fun(icon: IconFrame): string)?
 
 ---@type table<GameTooltip, MapIconTooltipShown>
 local shown = {}
@@ -82,10 +81,78 @@ local function FormatLabelWithColon(label)
     end
 end
 
----Shows a hovered map icon's tooltip: the quests and notes of the icon and of the visible icons clustered
----around it on its map. An icon faded out shows nothing, and the icon's own tooltip shown less than 0.05 s
----ago is kept. It changes nothing but the tooltip: QuestieFrame.ApplyHoverHighlights starts the hover's
----effects.
+---Icons are removed over several frames, so a quest that just left the quest log can still have some.
+---@param iconData IconData
+---@return boolean
+local function _HasLeftQuestLog(iconData)
+    if iconData.Type == "available" or iconData.Type == "complete" then
+        return false
+    end
+    local objective = iconData.ObjectiveData
+    return objective ~= nil and objective.Description ~= nil and (not objective.IsPartyObjective)
+        and ActiveQuests.Get(iconData.Id) == nil
+end
+
+---The visible icons around a spot, as a hovered icon's tooltip lists them: those of the spot's zone within
+---the cluster distance for the world map's type, or for the minimap's zoom.
+---@param onMinimap boolean? Minimap icons instead of world map icons.
+---@param areaId AreaId The spot's zone.
+---@param x number Percent on the zone's map.
+---@param y number
+---@param keep IconFrame? Listed even while hidden or faded out: the hovered icon itself.
+---@return IconFrame[]
+function MapIconTooltip.IconsNear(onMinimap, areaId, x, y, keep)
+    local maxDistCluster = 1
+    if onMinimap then
+        if _MapIconTooltip:IsMinimapInside() then
+            maxDistCluster = 0.3 / (1 + Minimap:GetZoom())
+        else
+            maxDistCluster = 0.5 / (1 + Minimap:GetZoom())
+        end
+    elseif C_Map and C_Map.GetMapInfo then
+        local mapInfo = C_Map.GetMapInfo(WorldMapFrame:GetMapID())
+        if mapInfo then
+            if (mapInfo.mapType == 0 or mapInfo.mapType == 1) then -- Cosmic or World
+                maxDistCluster = 6
+            elseif mapInfo.mapType == 2 then -- Continent
+                maxDistCluster = 4
+            end
+        end
+    end
+
+    local icons = {}
+    ---@param icon IconFrame
+    local function consider(icon)
+        if not icon.data then
+            Questie.Error("[MapIconTooltip.IconsNear] A shown icon has no data, skipping it")
+            return
+        end
+        -- Skip icons that are hidden (FakeHide'd or faded out), unless it's the hovered icon itself
+        if icon ~= keep and (icon.hidden or icon.texture.a == 0) then
+            return
+        end
+        if icon.x and icon.AreaID == areaId and QuestieLib:Maxdist(icon.x, icon.y, x, y) < maxDistCluster
+            and not _HasLeftQuestLog(icon.data) then
+            icons[#icons + 1] = icon
+        end
+    end
+
+    if onMinimap then
+        for icon in pairs(HBDPins.activeMinimapPins) do
+            consider(icon)
+        end
+    else
+        for pin in HBDPins.worldmapProvider:GetMap():EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
+            consider(pin.icon)
+        end
+    end
+    return icons
+end
+
+---Shows a hovered map icon's tooltip: the quests and notes of the icon, of the visible icons clustered
+---around it on its map, and of the quest areas beneath it. An icon faded out shows nothing, and the
+---icon's own tooltip shown less than 0.05 s ago is kept. It changes nothing but the tooltip:
+---QuestieFrame.ApplyHoverHighlights starts the hover's effects.
 ---@param self IconFrame
 ---@param tooltip GameTooltip GameTooltip, or a private tooltip such as the gamepad's.
 function MapIconTooltip.ShowOnTooltip(self, tooltip)
@@ -101,28 +168,6 @@ function MapIconTooltip.ShowOnTooltip(self, tooltip)
     end
     lastTooltipShowTimestamp = GetTime()
 
-    local maxDistCluster = 1
-    local mapId = WorldMapFrame:GetMapID();
-
-    if C_Map and C_Map.GetMapInfo then
-        local mapInfo = C_Map.GetMapInfo(mapId)
-        if mapInfo then
-            if (mapInfo.mapType == 0 or mapInfo.mapType == 1) then -- Cosmic or World
-                maxDistCluster = 6
-            elseif mapInfo.mapType == 2 then -- Continent
-                maxDistCluster = 4
-            end
-        end
-    end
-
-    if self.miniMapIcon then
-        if _MapIconTooltip:IsMinimapInside() then
-            maxDistCluster = 0.3 / (1 + Minimap:GetZoom())
-        else
-            maxDistCluster = 0.5 / (1 + Minimap:GetZoom())
-        end
-    end
-
     -- FIXME: `data` can be nil here which leads to an error, will have to debug:
     -- https://discordapp.com/channels/263036731165638656/263040777658171392/627808795715960842
     -- happens when a note doesn't get removed after a quest has been finished, see #1170
@@ -136,80 +181,14 @@ function MapIconTooltip.ShowOnTooltip(self, tooltip)
     --Tooltip:AddLine(v);
     --end
 
-    local usedText = {}
-    local npcAndObjectOrder = {};
-    local giverRankIcons = {} -- Giver name -> rank icon of a monster killed for a starting item
-    local questOrder = {};
-    local manualOrder = {}
-    local manualListed = {}
-
-    -- Tinting again before the hover's reset would save the tinted colors as the ones to restore.
-    local tint = not self.data.touchedPins
-    if tint then
-        self.data.touchedPins = {}
-    end
-    ---@param icon IconFrame
-    local function handleMapIcon(icon)
-        local iconData = icon.data
-
-        if not iconData then
-            Questie.Error("[MapIconTooltip.ShowOnTooltip] handleMapIcon - iconData is nil! self.data.Id =", self.data.Id, "- Aborting!")
-            return
-        end
-
-        -- Skip icons that are hidden (FakeHide'd or faded out), unless it's the hovered icon itself
-        if icon ~= self and (icon.hidden or icon.texture.a == 0) then
-            return
-        end
-
-        -- Listed icons count wherever they are; others only within the cluster distance of the hovered icon.
-        local near = listed
-        if not near and icon.x and icon.AreaID == self.AreaID then
-            near = QuestieLib:Maxdist(icon.x, icon.y, self.x, self.y) < maxDistCluster
-        end
-        if near then
-            if iconData.Type == "available" or iconData.Type == "complete" then
-                if not npcAndObjectOrder[iconData.Name] then
-                    npcAndObjectOrder[iconData.Name] = {};
-                end
-
-                local tip = _MapIconTooltip:GetAvailableOrCompleteTooltip(icon)
-                npcAndObjectOrder[iconData.Name][tip.title] = tip
-                -- Nearly every monster in a dungeon is elite, so there the rank tells nothing
-                if not iconData.StarterInDungeon then
-                    -- A monster killed for a quest's starting item is marked after its name by its rank
-                    giverRankIcons[iconData.Name] = giverRankIcons[iconData.Name] or QuestieLib.GetRankMarkup(iconData.DropperRank)
-                end
-            elseif iconData.ObjectiveData and iconData.ObjectiveData.Description then
-                -- Icons are removed over several frames, so a quest that just left the quest log can still have some
-                if (not iconData.ObjectiveData.IsPartyObjective) and (not ActiveQuests.Get(iconData.Id)) then
-                    return
-                end
-
-                local key = iconData.Id
-                if not questOrder[key] then
-                    questOrder[key] = {};
-                end
-
-                local orderedTooltips = {}
-                iconData.ObjectiveData:Update()
-                local tooltips = _MapIconTooltip:GetObjectiveTooltip(icon)
-                for _, tip in pairs(tooltips) do
-                    tinsert(orderedTooltips, 1, tip);
-                end
-                for _, tip in pairs(orderedTooltips) do
-                    local quest = questOrder[key]
-                    _MapIconTooltip:AddTooltipsForQuest(icon, tip, quest, usedText)
-                end
-            elseif iconData.ManualTooltipData then
-                -- Listed once per NPC or object, however many of its icons are near, but not once per title,
-                -- as different ones can share a title, like the mailboxes
-                local manual = iconData.ManualTooltipData
-                if not manualListed[manual] then
-                    manualListed[manual] = true
-                    tinsert(manualOrder, manual)
-                end
-            end
+    -- The hovered icon, the visible icons clustered around it and the icons of the areas beneath it share
+    -- one tooltip.
+    local tooltipIcons = MapIconTooltip.IconsNear(self.miniMapIcon, self.AreaID, self.x, self.y, self)
+    local listed = {}
+    for _, icon in ipairs(tooltipIcons) do listed[icon] = true end
+    for _, icon in ipairs(QuestiePolygon.AreaIconsAt(self)) do
+        if not listed[icon] then
+            listed[icon] = true
             tooltipIcons[#tooltipIcons + 1] = icon
         end
     end
@@ -580,8 +559,7 @@ function MapIconTooltip.ShowForIcons(owner, icons, tooltip)
     for _, icon in ipairs(icons) do
         iconData[icon] = icon.data
     end
-    shown[tooltip] = {owner = owner, rebuild = rebuild, icons = icons, iconData = iconData, ownerData = owner.data,
-        objectivePrefix = objectivePrefix}
+    shown[tooltip] = {owner = owner, rebuild = rebuild, icons = icons, iconData = iconData, ownerData = owner.data}
     rebuild(tooltip)
     tooltip:SetFrameStrata("TOOLTIP")
     tooltip:Show()
@@ -605,7 +583,7 @@ function MapIconTooltip.RefreshQuest(questId)
             end
             if icons[1] then
                 local anchor = tooltip:GetAnchorType()
-                MapIconTooltip.ShowForIcons(owner, icons, tooltip, state.objectivePrefix)
+                MapIconTooltip.ShowForIcons(owner, icons, tooltip)
                 if tooltip:GetAnchorType() ~= anchor then
                     -- Shown where it was, such as beside the gamepad cursor
                     tooltip:SetAnchorType(anchor)
