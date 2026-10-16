@@ -141,6 +141,7 @@ function _GamepadMapHover.Enter(icon)
     hoveredIcon = icon
     hoveredData = icon.data
     local tooltip = _GamepadMapHover.tooltip
+    QuestieFrame.ApplyHoverHighlights(icon)
     if not tooltip then
         -- Showing the tooltip on GameTooltip from here taints the gamepad UI
         tooltip = CreateFrame("GameTooltip", "QuestieGamepadMapTooltip", UIParent, "GameTooltipTemplate")
