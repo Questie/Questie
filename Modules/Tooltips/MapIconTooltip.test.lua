@@ -537,10 +537,15 @@ describe("MapIconTooltip objective wording", function()
                 data = {Id = id, id = id, Type = "manual", Name = title, ManualTooltipData = {Title = title, Body = {}}}}
         end
 
-        it("should list every manual icon at the hovered location", function()
-            local hovered = ManualIcon(1, "Anvil")
+        it("starts the icons' own objective lines with their area colour, not party lines", function()
+            cached[1] = {objectives = {[3] = {text = "Windstone Cluster: 9/15"}}}
+            QuestieComms.GetQuest = function() return {Bob = {[3] = {fulfilled = 3, required = 15}}} end
+            QuestieLoader:ImportModule("QuestiePolygon").ObjectiveSwatch = function(swatched)
+                assert.are.equal(icon, swatched)
+                return "[area] "
+            end
 
-            MapIconTooltip.ShowOnTooltip(hovered, GameTooltip, nil, {hovered, ManualIcon(2, "Forge"), ManualIcon(3, "Innkeeper")})
+            MapIconTooltip.ShowForIcons({}, {icon}, GameTooltip)
 
             local titles = {}
             for _, line in ipairs(rendered) do
@@ -583,7 +588,7 @@ describe("MapIconTooltip objective wording", function()
             QuestieDB.IsRepeatable = function() return false end
         end)
 
-        ---Shows the tooltip of one giver's icons, one icon per quest, hovering the first.
+        ---Shows the tooltip of one giver's icons, one icon per quest.
         ---@param ... table The icon data fields of each icon besides the giver and quest, like DropperRank
         local function ShowGiver(...)
             local icons = {}
@@ -592,7 +597,7 @@ describe("MapIconTooltip objective wording", function()
                 for key, value in pairs(fields) do data[key] = value end
                 icons[i] = {x = 50, y = 50, AreaID = 1, texture = icon.texture, data = data}
             end
-            MapIconTooltip.ShowOnTooltip(icons[1], GameTooltip, nil, icons)
+            MapIconTooltip.ShowForIcons({}, icons, GameTooltip)
         end
 
         ---@return string? line The rendered line naming the giver.
