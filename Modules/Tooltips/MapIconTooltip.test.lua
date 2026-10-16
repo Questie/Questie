@@ -290,7 +290,7 @@ describe("MapIconTooltip objective wording", function()
             owner = nil
             GameTooltip.IsShown = function() return true end
             GameTooltip.SetOwner = spy.new(function(_, frame) owner = frame end)
-            GameTooltip.GetOwner = function() return owner end
+            GameTooltip.IsOwned = function(_, frame) return owner == frame end
             objective.IsPartyObjective = true
             QuestieComms.GetQuest = function() return {Bob = {[3] = {fulfilled = 3, required = 15}}} end
             MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
@@ -335,7 +335,7 @@ describe("MapIconTooltip objective wording", function()
                 pathTooltip = {
                     IsShown = function() return true end,
                     SetOwner = spy.new(function(_, frame) pathOwner = frame end),
-                    GetOwner = function() return pathOwner end,
+                    IsOwned = function(_, frame) return pathOwner == frame end,
                     SetFrameStrata = function() end,
                     Show = function() end,
                 }
