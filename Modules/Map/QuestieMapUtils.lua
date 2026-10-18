@@ -64,12 +64,8 @@ function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel, manualLevel)
         -- Show quest finishers always infront of other icons.
         frameLevel = frameLevel + DRAW_ORDER_QUEST_COMPLETE
     else
-        frameLevel = frameLevel
-            + ((frame.data and DRAW_ORDER_BY_ICON_TYPE_LOOKUP[frame.data.Icon]) or 0) -- Get draw order for the icon type
-            + ((frame.isManualIcon and 0) or MAX_DRAW_ORDER_BY_ICON_TYPE) -- This is to make sure that manual icons are always below other icons
+        frameLevel = FIXED_LEVEL + (frame.pictureScale and TIERS or _Tier(frame))
     end
-
-    -- Setting ParentFrame and FrameStrata are handled by HBD / WOW-UI code
 
     frame:SetFixedFrameLevel(false)
     frame:SetFrameLevel(frameLevel)
