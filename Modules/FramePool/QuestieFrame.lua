@@ -215,13 +215,13 @@ function QuestieFrame.CreateIconFrame(frameId)
 end
 
 ---Starts what hovering an icon shows besides its tooltip: each feature's HoverStart listeners, such
----as its NPC's path highlight or a polygon marker's area preview, then its quest's spotlight.
----Listeners run first, so a path hover they end puts its icons back before the spotlight lights them.
----ResetHoverHighlights undoes it all.
+---as its NPC's path highlight or a polygon marker's area preview, then IconHighlight's: the icon grows
+---and its quest goes in the spotlight. Listeners run first, so a path hover they end puts its icons
+---back before the spotlight lights them. ResetHoverHighlights undoes it all.
 ---@param icon IconFrame
 function QuestieFrame.ApplyHoverHighlights(icon)
     _Emit("HoverStart", icon)
-    IconHighlight.Spotlight(icon)
+    IconHighlight.StartHover(icon)
 end
 
 ---The icon's OnEnter. An icon faded out to nothing is not there to hover: it starts no hover and
@@ -247,7 +247,7 @@ function _QuestieFrame.OnLeave(self)
     QuestieFrame.ResetHoverHighlights(self, data)
 end
 
----Undoes what hovering an icon changed: its quest's spotlight, then each feature's HoverEnd
+---Undoes what hovering an icon changed: IconHighlight's, then each feature's HoverEnd
 ---listeners, such as its NPC's path highlight or a polygon marker's area preview. Every way an icon
 ---hover ends calls it: the icon's OnLeave, a path hover ending (WaypointHover), a tracker or quest log
 ---preview ending (QuestiePolygon), and the gamepad cursor moving on (GamepadMapHover).
@@ -255,7 +255,7 @@ end
 ---@param data IconData? The data it was hovered with; icon.data when nil.
 function QuestieFrame.ResetHoverHighlights(icon, data)
     data = data or icon.data
-    if data then IconHighlight.EndSpotlight(data) end
+    if data then IconHighlight.EndHover(icon, data) end
     _Emit("HoverEnd", icon, data)
 end
 
@@ -350,65 +350,13 @@ function _QuestieFrame.OnClick(self, button)
     end
 end
 
--- A quest log hover grows its map icons and shows a larger white glow than the always-glow one.
-local HOVER_ICON_SCALE = 1.2
-local HOVER_GLOW_SCALE = 1.5
-
----Shows the glow an icon has when no quest log hover highlights it.
+---The glow ring's size: a little larger than the icon, and larger still while IconHighlight grows it.
 ---@param self IconFrame
-local function _ApplyBaseGlow(self)
-    local profile = Questie.db.profile
-    local data = self.data
-
-    if ((self.miniMapIcon and profile.alwaysGlowMinimap) or ((not self.miniMapIcon) and profile.alwaysGlowMap)) and
-        data and data.ObjectiveData and
-        data.ObjectiveData.Color and
-        (data.Type and (data.Type ~= "available" and data.Type ~= "complete")
-        ) then
-        self.glowTexture:SetSize(self:GetWidth() * 1.13, self:GetHeight() * 1.13)
-        local _, _, _, alpha = self.texture:GetVertexColor()
-        self.glowTexture:SetVertexColor(data.ObjectiveData.Color[1], data.ObjectiveData.Color[2], data.ObjectiveData.Color[3], alpha or 1)
-        self.glowTexture:Show()
-    else
-        self.glowTexture:Hide()
-    end
-end
-
----Grows the icon's textures and shows a larger white glow.
----
----The frame itself keeps its size: an anchor's offset is scaled by the frame's scale, so scaling a
----minimap icon would also push it away from the minimap's center.
----@param self IconFrame
-local function _ShowHoverGlow(self)
-    local width, height = self:GetWidth(), self:GetHeight()
-
-    for _, iconTexture in ipairs({self.texture, self.overlayTexture}) do
-        iconTexture:ClearAllPoints()
-        iconTexture:SetPoint("CENTER", self, "CENTER")
-        iconTexture:SetSize(width * HOVER_ICON_SCALE, height * HOVER_ICON_SCALE)
-    end
-
-    self.glowTexture:SetSize(width * HOVER_ICON_SCALE * HOVER_GLOW_SCALE, height * HOVER_ICON_SCALE * HOVER_GLOW_SCALE)
-    local _, _, _, alpha = self.texture:GetVertexColor()
-    self.glowTexture:SetVertexColor(1, 1, 1, alpha or 1)
-    self.glowTexture:Show()
-end
-
----Lets the icon textures fill the frame again after a quest log hover.
----@param self IconFrame
-local function _RestoreIconTextures(self)
-    self.texture:ClearAllPoints()
-    self.texture:SetAllPoints(self)
-    self.overlayTexture:ClearAllPoints()
-    self.overlayTexture:SetAllPoints(self)
-end
-
----Keeps the hover textures sized to the frame when it is resized, such as when a queued icon is drawn.
----@param self IconFrame
-function _QuestieFrame.OnSizeChanged(self)
-    if self.questLogHovered then
-        _ShowHoverGlow(self)
-    end
+---@return number width
+---@return number height
+local function _GlowSize(self)
+    local scale = 1.13 * (self.glowScale or 1)
+    return self:GetWidth() * scale, self:GetHeight() * scale
 end
 
 ---@param self IconFrame
@@ -423,8 +371,9 @@ function _QuestieFrame.GlowUpdate(self)
     if self.glowTexture:IsShown() then
         --Due to this always being 1:1 we can assume that if one isn't correct, the other isn't either
         --We can also assume that both change at the same time so we only check one.
-        if (self.glowTexture:GetWidth() ~= self:GetWidth() * 1.13) then ---self.glowTexture:GetHeight() ~= self:GetHeight() * 1.13
-            self.glowTexture:SetSize(self:GetWidth() * 1.13, self:GetHeight() * 1.13)
+        local width, height = _GlowSize(self)
+        if self.glowTexture:GetWidth() ~= width then
+            self.glowTexture:SetSize(width, height)
         end
         if self.data and self.data.ObjectiveData and self.data.ObjectiveData.Color then
             --Due to us now saving the alpha inside of the texture we don't need to check the main texture anymore.
@@ -580,6 +529,7 @@ function _QuestieFrame.Unload(self)
     -- Features let the icon go at once, also while it is queued: what they draw for it shows without
     -- it. The draw queue's later call tells them again, for anything added to the icon meanwhile.
     _Emit("Unload", self)
+    IconHighlight.Forget(self)
     if not self._loaded then
         self._needsUnload = true
         return -- icon is still in the draw queue
