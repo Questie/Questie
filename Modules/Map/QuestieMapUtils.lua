@@ -76,7 +76,8 @@ function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel, manualLevel)
         -- Show quest finishers always infront of other icons.
         frameLevel = frameLevel + DRAW_ORDER_QUEST_COMPLETE
     else
-        frameLevel = FIXED_LEVEL + (frame.pictureScale and TIERS or _Tier(frame, data))
+        -- Two levels per tier: its icons', and a grown icon's above them.
+        frameLevel = FIXED_LEVEL + tier * 2 + (frame.pictureScale and 1 or 0)
     end
 
     frame:SetFixedFrameLevel(false)
