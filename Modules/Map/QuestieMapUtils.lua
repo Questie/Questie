@@ -64,7 +64,41 @@ local DRAW_ORDER_QUEST_COMPLETE = 2 * MAX_DRAW_ORDER_BY_ICON_TYPE
 -- MapCanvas_PinFrameLevelsManager uses 0–9000 on Era, TBC, Titan, Cata, Mists and Forever.
 QuestieMap.utils.MAX_ICON_BASE_FRAME_LEVEL = 9000 - DRAW_ORDER_QUEST_COMPLETE
 
----Keep manual icons below quest icons and finishers above both, even when an addon moves the whole range.
+-- Draw order
+-- Each kind of icon has a tier: notes lowest, then quest objectives, quest givers, and turn-ins on top.
+-- On the world map, Questie's icons are quest pins, so they draw in a block of frame levels of their
+-- own just below Blizzard's quest pins: those and the player's arrow stay above them, flight points
+-- and other points of interest below. The block is not registered with Blizzard's level manager:
+-- inserting a level rewrites the levels above it from addon code, and those tainted values then block
+-- Blizzard's quest pins in combat. It lies in the 500 levels Blizzard keeps for world quest pins just
+-- below the quest pins. Classic clients draw none; Forever fills that range from its bottom, below the
+-- block. Within a tier, an icon lower on its map draws in front. On the minimap, and where the world map
+-- gives no block, tiers keep fixed levels from 2016, above patrol paths and far above the minimap's own
+-- frames. A grown icon, such as a hovered one, draws in front
+-- of the others in its tier, never above a higher tier: its frame keeps its size, so a larger icon,
+-- such as a townsfolk note, drawn above a smaller one would keep the cursor from ever reaching it.
+local TIERS = DRAW_ORDER_QUEST_COMPLETE + 1
+local Y_STEPS = 51 -- One row of levels per two percent of the map's height, 0 to 100.
+local TIER_LEVELS = Y_STEPS + 1 -- And one more on top of the tier's rows for a grown icon.
+local BLOCK_RANGE = TIERS * TIER_LEVELS
+local FIXED_LEVEL = 2016
+
+---The first frame level of Questie's block on the world map, read fresh as other addons can move the
+---quest pins. Nil when the block would not clear the patrol paths: Blizzard's manager answers 2000 for
+---a level type the client lacks.
+---@return number?
+local function _BlockStart()
+    local levels = WorldMapFrame and WorldMapFrame.GetPinFrameLevelsManager and WorldMapFrame:GetPinFrameLevelsManager()
+    if not levels then return nil end
+    local start = levels:GetFrameLevelStart("PIN_FRAME_LEVEL_ACTIVE_QUEST") - BLOCK_RANGE
+    return start >= FIXED_LEVEL and start or nil
+end
+
+---@type table<unknown, true> Icon types without a draw order, each reported once.
+local reportedIconTypes = {}
+
+---The icon's tier, 0 to TIERS - 1: notes first, then the quest icons by their icon type's draw order,
+---and turn-ins on top.
 ---@param frame IconFrame
 ---@param baseFrameLevel? number @Omit for the default world map order and for all minimap icons.
 ---@param manualLevel? number @Lower base for townsfolk and other manual icons when an addon draws between the two ranges.
