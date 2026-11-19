@@ -462,7 +462,8 @@ function _QuestieFrame.UpdateTexture(self, texture)
     self:SetFlattensRenderLayers(self.data.StarterType ~= nil)
 
     if self.data.StarterType then
-        self.texture:SetTexture((_GetStarterLook(self.data.StarterType)))
+        local picture = _GetStarterLook(self.data.StarterType)
+        self.texture:SetTexture(picture)
     else
         self.overlayTexture:Hide()
         self.overlayTexture:SetTexture() -- clear the texture
