@@ -298,6 +298,94 @@ local function _ReadCursor()
     return dx - offsetX, dy - offsetY
 end
 
+-- PROTOTYPE: party dots, to try in game before deciding on the feature.
+-- Questie's areas and paths cover Blizzard's party blips on the minimap. A texture takes at most 3
+-- masks and drawings use 2, so a hole per member can't work. Instead each party member gets a dot of
+-- the minimap's own party blip art in their class color, above every layer, placed each frame the
+-- canvas draws with the drawings' own projection. While nothing is drawn, the canvas and its dots are
+-- hidden and Blizzard's blips show by themselves.
+-- The bridge can set prototypePartyUnits to {"player"} to see a dot without a group.
+MinimapCanvas.prototypePartyUnits = {"party1", "party2", "party3", "party4"}
+-- The circle's outer diameter, outline included, in minimap units at 100% icon size; the bridge can
+-- change it live. Blizzard's blip measured 13.5 px at 1.68 px per minimap unit (UI scale 0.64, minimap
+-- Size 140%, 1440p). Whether it follows Edit Mode's minimap Size is still to measure.
+MinimapCanvas.prototypePartyDotDiameter = 8.0
+-- A 32 by 32 texel cell of ObjectIconsAtlas, the minimap's blip texture. Its circle is the same as the
+-- world map's group pins': 17.5 texels across the outline, measured in game; the rest is padding.
+local PARTY_DOT_ATLAS = "PlayerPartyBlip"
+local PARTY_DOT_CELL_TEXELS, PARTY_DOT_CIRCLE_TEXELS = 32, 17.5
+
+---How many times a Blizzard blip's size a party dot is drawn. Even at the Party dot size setting's
+---100% a dot is 5% larger, so a blip a frame ahead of its dot never shows a second outline around it;
+---200% draws it twice the blip's size, and the steps between are even.
+---@param size number The setting, 1 to 2.
+---@return number cover
+function MinimapCanvas.PartyDotCover(size)
+    return 1.05 + (size - 1) * 0.95
+end
+---@type Frame?
+local partyFrame
+---@type Texture[]
+local partyDots = {}
+
+local function _HidePartyDots()
+    for _, dot in ipairs(partyDots) do dot:Hide() end
+end
+
+---Edit Mode's minimap icon size, which scales Blizzard's blips; 1 on clients without it.
+---@return number
+local function _IconScale()
+    if not (Enum and Enum.EditModeMinimapSetting and MinimapCluster and MinimapCluster.GetSettingValue) then return 1 end
+    local ok, percent = pcall(MinimapCluster.GetSettingValue, MinimapCluster, Enum.EditModeMinimapSetting.IconScale)
+    return ok and type(percent) == "number" and percent / 100 or 1
+end
+
+---@param instanceId number The player's.
+local function _PlacePartyDots(instanceId)
+    local units = MinimapCanvas.prototypePartyUnits
+    if not Questie.db.profile.minimapPartyDots or (not (IsInGroup and IsInGroup()) and units[1] ~= "player") then
+        _HidePartyDots()
+        return
+    end
+    -- Minimap units per texel, so the circle, not the padded cell, has the diameter.
+    local cover = MinimapCanvas.PartyDotCover(Questie.db.profile.minimapPartyDotSize)
+    local perTexel = MinimapCanvas.prototypePartyDotDiameter * cover * _IconScale() / PARTY_DOT_CIRCLE_TEXELS
+    if not partyFrame then
+        partyFrame = CreateFrame("Frame", nil, root)
+        partyFrame:SetAllPoints(minimap)
+        -- Above every layer's levels.
+        partyFrame:SetFrameLevel(root:GetFrameLevel() + #LAYER_ORDER * MinimapCanvas.LAYER_LEVELS)
+    end
+    local square = _IsSquare()
+    for i, unit in ipairs(units) do
+        local dot = partyDots[i]
+        if not dot then
+            dot = partyFrame:CreateTexture(nil, "OVERLAY")
+            if _IsAtlas(PARTY_DOT_ATLAS) then dot:SetAtlas(PARTY_DOT_ATLAS) else dot:SetTexture(ROUND_MASK) end
+            partyDots[i] = dot
+        end
+        dot:SetSize(PARTY_DOT_CELL_TEXELS * perTexel, PARTY_DOT_CELL_TEXELS * perTexel)
+        local shown = false
+        local x, y, unitInstance = HBD:GetUnitWorldPosition(unit)
+        if x and y and not _IsSecret(x, y, unitInstance) and unitInstance == instanceId and UnitIsConnected(unit) then
+            -- From the minimap's center, as the containers are: the player's projected position is their offset's opposite.
+            local px, py = MinimapCanvas.Project(projection, x, y)
+            local dx, dy = px + offsetX, py + offsetY
+            if square or (dx / projection.halfWidth) ^ 2 + (dy / projection.halfHeight) ^ 2 <= 1 then
+                local _, class = UnitClass(unit)
+                local color = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+                if color then dot:SetVertexColor(color.r, color.g, color.b) else dot:SetVertexColor(1, 1, 1) end
+                dot:ClearAllPoints()
+                dot:SetPoint("CENTER", minimap, "CENTER", dx, -dy)
+                shown = true
+            end
+        end
+        dot:SetShown(shown)
+    end
+    for i = #units + 1, #partyDots do partyDots[i]:Hide() end
+end
+-- END PROTOTYPE
+
 -- Update
 -- Each frame: collect the invalidated layers, sample the player and the view once, project again
 -- when needed, draw the layers that must, move the containers under the player, then offer the cursor.
@@ -307,6 +395,7 @@ end
 local function _Lose()
     _Offer(nil)
     cursorX, cursorY = nil, nil
+    _HidePartyDots() -- PROTOTYPE
     if not projection then return end
     projection, playerX, playerY = nil, nil, nil
     for _, name in ipairs(LAYER_ORDER) do
@@ -380,6 +469,7 @@ local function _Update()
             state.container:SetPoint("TOPLEFT", minimap, "CENTER", offsetX, -offsetY)
         end
     end
+    _PlacePartyDots(instanceId) -- PROTOTYPE: members move by themselves, so every frame.
 
     -- The cursor moves against the drawings when it moves itself, when the player walks or turns, and
     -- when a layer draws again or stops.

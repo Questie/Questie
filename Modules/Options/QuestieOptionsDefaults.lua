@@ -65,6 +65,9 @@ function QuestieOptionsDefaults:Load()
             enableQuestiePolygons = false,
             showPolygonsOnAccept = false,
             polygonAreaTooltips = true,
+            -- PROTOTYPE: MinimapCanvas' party dots, and their size: 1 to 2, see MinimapCanvas.PartyDotCover.
+            minimapPartyDots = true,
+            minimapPartyDotSize = 1,
             enableTurnins = true,
             enableAvailable = true,
             showAvailableQuests = true,
