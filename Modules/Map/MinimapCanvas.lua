@@ -33,9 +33,16 @@ MinimapCanvas.LAYER_LEVELS = 8
 -- within REACH radii of the origin cover that view while the player stays within DRIFT radii of it
 -- (√2 + 0.5 < 2); past that, everything is projected again.
 local REACH, DRIFT = 2, 0.5
--- Drawings leave a soft hole over the player arrow so they never hide it.
-local PLAYER_MASK = QuestieLib.AddonPath .. "Icons\\minimap-player-mask.tga"
-local PLAYER_MASK_SIZE = 38
+-- Drawings leave soft holes over the player arrow so they never hide it, sized in minimap units. Lines,
+-- area outlines and patrol paths, get a tight one.
+local LINE_HOLE, LINE_HOLE_SIZE = QuestieLib.AddonPath .. "Icons\\minimap-player-mask.tga", 38
+-- Area fills get a wide one, which shows the ground around the player, and near the player they are
+-- drawn again in a hatch: it says the player is inside the area without covering the ground. The hatch
+-- stays on the ground while the hole moves with the player, and masks only multiply, so one fill can't
+-- have both: the hatched fill has its own mask, opaque where the hole is clear.
+local FILL_HOLE, FILL_HOLE_SIZE = QuestieLib.AddonPath .. "Icons\\blobs\\blob-hole.png", 150
+local HATCH, HATCH_TILE = QuestieLib.AddonPath .. "Icons\\blobs\\blob-hatch.png", 48
+local HATCH_MASK = QuestieLib.AddonPath .. "Icons\\blobs\\blob-hatch-mask.png"
 local ROUND_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local SQUARE_MASK = "Interface\\BUTTONS\\WHITE8X8"
 -- Forever's own round minimap mask (Blizzard_Minimap/Camelot/Skin.lua).
@@ -64,6 +71,12 @@ local FOREVER_MASK_ATLAS = "ui-hud-minimap-frame-generic-mask"
 ---@field Draw fun(projection: MinimapProjection?) Shows what lies within projection.reach of its origin and hides the rest. nil hides everything until the next call with a projection.
 ---@field Clear fun() Releases every drawing and ends any hover.
 ---@field Hover? fun(x: number?, y: number?): boolean Hovers what lies under the cursor and returns whether anything does: the layer claims the cursor, and the layers beneath get nil. x and y are projected units relative to the projection origin. nil ends the layer's hover; it comes once, when the layer stops getting the cursor. A layer without Hover never claims.
+
+---The masks a layer adds to its textures, one list to each. All start with the minimap's shape.
+---@class MinimapMasks
+---@field lines MaskTexture[] With the tight hole over the player arrow, for lines such as area outlines and patrol paths.
+---@field fills MaskTexture[] With the wide hole around the player, for solid area fills.
+---@field patterns MaskTexture[] With the opposite of that hole, for area fills drawn again in the hatch.
 
 ---@class MinimapLayerState
 ---@field name MinimapLayerName
@@ -202,8 +215,8 @@ end
 local root
 ---@type Frame
 local minimap
----@type MaskTexture
-local playerMask
+---@type MaskTexture, MaskTexture, MaskTexture
+local lineHole, fillHole, patternMask
 ---@type table<MinimapLayerName, MinimapLayerState>
 local states = {}
 ---@type MinimapProjection?
@@ -505,6 +518,42 @@ local function _OnHide()
     cursorX, cursorY, offerStale = nil, nil, true
 end
 
+-- Player holes
+
+---A mask around the player. Clamping extends its edges over the rest of the minimap.
+---@param frame Frame
+---@param texture string
+---@param size number
+---@return MaskTexture
+local function _CreatePlayerMask(frame, texture, size)
+    local mask = frame:CreateMaskTexture()
+    mask:SetTexture(texture, "CLAMP", "CLAMP")
+    mask:SetPoint("CENTER", minimap, "CENTER")
+    mask:SetSize(size, size)
+    return mask
+end
+
+---The hatch area fills are drawn in again near the player, for drawings with this projection: its image
+---and the transform {a, b, c, d, e, f} that shows it at u = a*x + b*y + c, v = d*x + e*y + f, in tiles, where
+---x, y are projected units. Its place comes from the world, so it stays on the ground as the player walks
+---and turns, and its size from the screen, so it looks the same at any zoom.
+---@param projected MinimapProjection
+---@return {texture: string, transform: number[]}
+function MinimapCanvas.FillPattern(projected)
+    ---@return number u
+    ---@return number v
+    local function _Tiles(x, y)
+        local worldX, worldY = MinimapCanvas.Unproject(projected, x, y)
+        -- Negated as Project does, so north up shows the pattern upright.
+        return -worldX * projected.scaleX / HATCH_TILE, -worldY * projected.scaleY / HATCH_TILE
+    end
+    -- Unproject is linear, so three points give the whole transform.
+    local u0, v0 = _Tiles(0, 0)
+    local u1, v1 = _Tiles(1, 0)
+    local u2, v2 = _Tiles(0, 1)
+    return {texture = HATCH, transform = {u1 - u0, u2 - u0, u0, v1 - v0, v2 - v0, v0}}
+end
+
 local function _CreateRoot()
     if maskHookError then Questie.Error("Minimap shape tracking failed:", maskHookError) end
     minimap = Minimap
@@ -519,11 +568,9 @@ local function _CreateRoot()
     local mask = frame:CreateMaskTexture()
     mask:SetAllPoints(minimap)
     _ApplyShapeMask(mask)
-    -- Opaque except a soft hole in its middle; clamped edges keep everything around it opaque.
-    playerMask = frame:CreateMaskTexture()
-    playerMask:SetTexture(PLAYER_MASK, "CLAMP", "CLAMP")
-    playerMask:SetPoint("CENTER", minimap, "CENTER")
-    playerMask:SetSize(PLAYER_MASK_SIZE, PLAYER_MASK_SIZE)
+    lineHole = _CreatePlayerMask(frame, LINE_HOLE, LINE_HOLE_SIZE)
+    fillHole = _CreatePlayerMask(frame, FILL_HOLE, FILL_HOLE_SIZE)
+    patternMask = _CreatePlayerMask(frame, HATCH_MASK, FILL_HOLE_SIZE)
     frame:SetScript("OnUpdate", _OnUpdate)
     frame:SetScript("OnHide", _OnHide)
     shapeMask, root = mask, frame
@@ -543,7 +590,7 @@ end
 ---@param name MinimapLayerName
 ---@param layer MinimapLayer
 ---@return Frame container The layer's renderer canvas: it moves with the player, so projected units are TOPLEFT offsets. Its frame level comes from LAYER_ORDER, as the hover order does, so it and the LAYER_LEVELS levels from it draw above the layers beneath it.
----@return MaskTexture[] masks The minimap's shape and the hole over the player arrow. Add both to every texture.
+---@return MinimapMasks masks Add one of its lists to every texture.
 function MinimapCanvas.AddLayer(name, layer)
     local index = _Index(name)
     if not root then _CreateRoot() end
@@ -553,7 +600,7 @@ function MinimapCanvas.AddLayer(name, layer)
     container:SetPoint("TOPLEFT", minimap, "CENTER", offsetX, -offsetY)
     states[name] = {name = name, layer = layer, container = container, dirty = false, active = false, drawn = false,
         offered = false, reported = false}
-    return container, {shapeMask, playerMask}
+    return container, {lines = {shapeMask, lineHole}, fills = {shapeMask, fillHole}, patterns = {shapeMask, patternMask}}
 end
 
 ---The layer's Collect runs on the next update, after its data, visibility or settings changed. A layer

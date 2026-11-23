@@ -532,7 +532,10 @@ describe("MinimapCanvas", function()
 
         it("follows the asset minimap addons pass to Minimap:SetMaskTexture, never breaking that call", function()
             local paths = FakeLayer("paths")
-            local shapeMask = paths.masks[1]
+            local shapeMask = paths.masks.lines[1]
+            -- Every drawing shares the one shape mask, so a new shape reaches them all.
+            assert.are.equal(shapeMask, paths.masks.fills[1])
+            assert.are.equal(shapeMask, paths.masks.patterns[1])
             -- Outside the minimap's rectangle stays masked out.
             assert.are.same({ROUND, {"CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE"}}, {shapeMask.texture, shapeMask.wrap})
 
@@ -561,14 +564,72 @@ describe("MinimapCanvas", function()
             assert.are.same({"ui-hud-minimap-frame-generic-mask", true}, {MinimapCanvas.ShapeMask()})
         end)
 
-        it("leaves a soft hole over the player arrow", function()
-            local paths = FakeLayer("paths")
-            local playerMask = paths.masks[2]
+        it("leaves a tight hole over the player arrow for lines and a wide one for fills, whose pattern has the opposite", function()
+            local addonPath = QuestieLoader:ImportModule("QuestieLib").AddonPath
+            local masks = FakeLayer("areas").masks
+            local CLAMP = {"CLAMP", "CLAMP"}
 
-            assert.are.same({QuestieLoader:ImportModule("QuestieLib").AddonPath .. "Icons\\minimap-player-mask.tga",
-                {"CLAMP", "CLAMP"}}, {playerMask.texture, playerMask.wrap})
-            assert.are.same({"CENTER", minimap, "CENTER"}, playerMask.anchor)
-            assert.are.same({38, 38}, {playerMask.width, playerMask.height})
+            for mask, expected in pairs({
+                [masks.lines[2]] = {addonPath .. "Icons\\minimap-player-mask.tga", CLAMP, 38, 38},
+                [masks.fills[2]] = {addonPath .. "Icons\\blobs\\blob-hole.png", CLAMP, 150, 150},
+                [masks.patterns[2]] = {addonPath .. "Icons\\blobs\\blob-hatch-mask.png", CLAMP, 150, 150},
+            }) do
+                assert.are.same(expected, {mask.texture, mask.wrap, mask.width, mask.height})
+                assert.are.same({"CENTER", minimap, "CENTER"}, mask.anchor)
+            end
+        end)
+
+        it("draws with images that exist: a missing mask would hide everything it masks", function()
+            local addonPath = QuestieLoader:ImportModule("QuestieLib").AddonPath
+            local areas = FakeLayer("areas")
+            Tick()
+
+            for _, texture in ipairs({areas.masks.lines[2].texture, areas.masks.fills[2].texture,
+                areas.masks.patterns[2].texture, MinimapCanvas.FillPattern(areas.projection).texture}) do
+                assert.are.equal(addonPath, texture:sub(1, #addonPath))
+                local path = texture:sub(#addonPath + 1):gsub("\\", "/")
+                local file = io.open(path, "rb")
+                assert.is_not_nil(file, path .. " is missing")
+                file:close()
+            end
+        end)
+    end)
+
+    describe("fill pattern", function()
+        ---The pattern coordinates, in tiles, where a world point is drawn.
+        local function PatternAt(projection, worldX, worldY)
+            local t = MinimapCanvas.FillPattern(projection).transform
+            local x, y = MinimapCanvas.Project(projection, worldX, worldY)
+            return t[1] * x + t[2] * y + t[3], t[4] * x + t[5] * y + t[6]
+        end
+
+        it("stays on the ground as the player walks and turns", function()
+            local areas = FakeLayer("areas")
+            Tick()
+            local first = areas.projection
+            local u, v = PatternAt(first, 1020, 990)
+
+            player.x, player.y, player.facing = 1100, 1050, 1.2
+            Tick()
+
+            assert.are_not.equal(first, areas.projection)
+            local movedU, movedV = PatternAt(areas.projection, 1020, 990)
+            assert.are_near(u, movedU, 1e-9)
+            assert.are_near(v, movedV, 1e-9)
+        end)
+
+        it("spans 48 minimap units a tile at any zoom, turned or not", function()
+            -- Square, as the clients' minimaps are: a stretched one stretches its pattern alike.
+            minimap.size = {120, 120}
+            local areas = FakeLayer("areas")
+            for _, zoom in ipairs({0, 4}) do
+                minimap.zoom = zoom
+                Tick()
+                local t = MinimapCanvas.FillPattern(areas.projection).transform
+                -- How far one unit right, and one unit down, move across a tile.
+                assert.are_near(1 / 48, math.sqrt(t[1] ^ 2 + t[4] ^ 2), 1e-9)
+                assert.are_near(1 / 48, math.sqrt(t[2] ^ 2 + t[5] ^ 2), 1e-9)
+            end
         end)
     end)
 

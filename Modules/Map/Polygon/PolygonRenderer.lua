@@ -16,6 +16,20 @@ PolygonRenderer.debugRandomColors = false
 ---@field color number[] RGB plus optional fill alpha; border opacity is independent.
 ---@field borderAlpha number? Border opacity in [0, 1], default 0.75; callers can apply marker fade.
 ---@field highlighted boolean? Highlight this outline through its associated marker, independent of cursor hover.
+---@field pattern PolygonPattern? Also draws the fill again in this image, through the pattern masks.
+
+---An image a fill is drawn in again, placed by its own coordinates instead of stretched over each piece,
+---so the minimap can keep it on the ground.
+---@class PolygonPattern
+---@field texture string A seamlessly tiling image.
+---@field transform number[] {a, b, c, d, e, f}: a point at x, y in the outline's percentages shows the image at u = a*x + b*y + c, v = d*x + e*y + f, in tiles.
+
+---Masks for canvases that do not clip, such as the minimap. Each list is applied once to every
+---texture of its kind.
+---@class PolygonMasks
+---@field fills MaskTexture[]?
+---@field borders MaskTexture[]?
+---@field patterns MaskTexture[]? For the fills drawn again in a shape's pattern.
 
 ---@class PolygonCanvasRenderer
 ---@field canvas Frame
@@ -25,8 +39,9 @@ PolygonRenderer.debugRandomColors = false
 ---@field freeFrames Frame[]
 ---@field freeFills Texture[]
 ---@field freeBorders Texture[]
+---@field freePatterns Texture[]
 ---@field hoverInput PolygonHoverInput?
----@field maskTextures MaskTexture[] Applied once to every texture this renderer creates.
+---@field masks PolygonMasks
 ---@field hoveredFrames table<Frame, boolean> Visible polygons whose outlines contain the cursor.
 ---@field highlightedFrames table<Frame, boolean> Union of geometric hover and caller-requested marker highlights.
 ---@field hoverDriver Frame? One shared frame, retained across visible-set changes: hiding the canvas ends hover and highlights, showing it restores them.
@@ -51,11 +66,11 @@ end
 ---clipping and zoom/pan; configuration uses its full logical extent, not the viewport size.
 ---@param canvas Frame
 ---@param hoverInput PolygonHoverInput? Omit for marker highlighting only, without cursor hover.
----@param maskTextures MaskTexture[]? Clip every fill and border, for canvases that do not clip, such as the minimap.
+---@param masks PolygonMasks? Omit for canvases that clip.
 ---@return PolygonCanvasRenderer
-function PolygonRenderer.New(canvas, hoverInput, maskTextures)
+function PolygonRenderer.New(canvas, hoverInput, masks)
     return setmetatable({canvas = canvas, activeFrames = {}, freeFrames = {}, freeFills = {}, freeBorders = {},
-        ownedFrames = {}, visibleFrames = {}, hoverInput = hoverInput, maskTextures = maskTextures or {},
+        freePatterns = {}, ownedFrames = {}, visibleFrames = {}, hoverInput = hoverInput, masks = masks or {},
         hoveredFrames = {}, highlightedFrames = {}}, Renderer)
 end
 
@@ -337,24 +352,37 @@ local function _Bounds(points, width, height)
     return center, {minX, minY, maxX, maxY}, frameWidth, frameHeight
 end
 
-local function _AcquireTexture(self, frame, border, index)
-    local free = border and self.freeBorders or self.freeFills
-    local owned = border and frame.borders or frame.fills
+---@alias PolygonTextureKind "fills"|"borders"|"patterns"
+
+---@param kind PolygonTextureKind
+---@return Texture[] owned
+---@return Texture[] free
+local function _Pools(self, frame, kind)
+    if kind == "borders" then return frame.borders, self.freeBorders end
+    if kind == "patterns" then return frame.patterns, self.freePatterns end
+    return frame.fills, self.freeFills
+end
+
+---@param kind PolygonTextureKind
+local function _AcquireTexture(self, frame, kind, index)
+    local owned, free = _Pools(self, frame, kind)
     local texture = owned[index]
     if texture then return texture end
     local recycled = table.remove(free)
-    texture = recycled or frame:CreateTexture(nil, "OVERLAY", nil, border and 1 or 0)
+    texture = recycled or frame:CreateTexture(nil, "OVERLAY", nil, kind == "borders" and 1 or 0)
     -- Record ownership before native configuration, including partial allocations.
     owned[index] = texture
-    -- Pooled textures never leave this renderer, so they already carry its masks.
+    -- Pooled textures never leave this renderer and each kind pools apart, so a recycled texture
+    -- already carries its kind's masks.
     if not recycled then
-        for _, mask in ipairs(self.maskTextures) do texture:AddMaskTexture(mask) end
+        for _, mask in ipairs(self.masks[kind] or {}) do texture:AddMaskTexture(mask) end
     end
     texture:SetParent(frame)
     texture:SetSnapToPixelGrid(false)
     texture:SetTexelSnappingBias(0)
-    -- A border's image depends on its piece's kind, so _DrawBorderPiece sets it.
-    if not border then
+    -- A border's image depends on its piece's kind, so _DrawBorderPiece sets it, and a pattern's on its
+    -- shape, so _ConfigureFrame does.
+    if kind == "fills" then
         texture:SetTexture(WHITE_TEXTURE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", "NEAREST")
     end
     texture.polygonDebugColor = PolygonRenderer.debugRandomColors and {math.random(), math.random(), math.random()} or nil
@@ -371,9 +399,17 @@ local function _ReleaseTextures(owned, free, count)
     end
 end
 
+---The image coordinates a pattern's transform gives a point, in tiles.
+local function _PatternAt(transform, point)
+    return transform[1] * point.x + transform[2] * point.y + transform[3],
+        transform[4] * point.x + transform[5] * point.y + transform[6]
+end
+
 -- Two adjacent fan triangles share one distorted texture. Reconfiguration retains
 -- its identity/debug tint; hide/show and appearance changes never enter this path.
-local function _DrawSquare(texture, frame, a, b, c, center, width, height, minX, minY, frameWidth, frameHeight)
+-- A pattern's coordinates are linear in position, and each triangle interpolates its corners'
+-- linearly, so the image lands exactly where the transform puts it, without seams between pieces.
+local function _DrawSquare(texture, frame, a, b, c, center, width, height, minX, minY, frameWidth, frameHeight, transform)
     local cross = (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y)
     if cross < 0 then a, c = c, a end
     texture:SetAllPoints(frame)
@@ -381,8 +417,26 @@ local function _DrawSquare(texture, frame, a, b, c, center, width, height, minX,
     texture:SetVertexOffset(LOWER_LEFT_VERTEX, (center.x - minX) * width / 100, frameHeight - (center.y - minY) * height / 100)
     texture:SetVertexOffset(UPPER_RIGHT_VERTEX, (b.x - minX) * width / 100 - frameWidth, -(b.y - minY) * height / 100)
     texture:SetVertexOffset(LOWER_RIGHT_VERTEX, (c.x - minX) * width / 100 - frameWidth, frameHeight - (c.y - minY) * height / 100)
-    texture:SetTexCoord(0, 0, 0, 1, 1, 0, 1, 1)
+    if transform then
+        local ulU, ulV = _PatternAt(transform, a)
+        local llU, llV = _PatternAt(transform, center)
+        local urU, urV = _PatternAt(transform, b)
+        local lrU, lrV = _PatternAt(transform, c)
+        texture:SetTexCoord(ulU, ulV, llU, llV, urU, urV, lrU, lrV)
+    else
+        texture:SetTexCoord(0, 0, 0, 1, 1, 0, 1, 1)
+    end
     texture:Show()
+end
+
+---@param textures Texture[]
+---@param color number[] RGB; a texture's debug color overrides it.
+---@param alpha number
+local function _Tint(textures, color, alpha)
+    for _, texture in ipairs(textures) do
+        local tint = texture.polygonDebugColor or color
+        texture:SetVertexColor(tint[1], tint[2], tint[3], alpha)
+    end
 end
 
 ---Updates appearance without geometry setup, comparing scalar values rather than
@@ -401,10 +455,8 @@ function Renderer:Style(frame, shape)
     local borderChanged = tintChanged or frame.polygonBorderAlpha ~= borderAlpha
     if fillChanged then
         frame.polygonColor = {r, g, b, fillAlpha}
-        for _, texture in ipairs(frame.fills) do
-            local tint = texture.polygonDebugColor or frame.polygonColor
-            texture:SetVertexColor(tint[1], tint[2], tint[3], fillAlpha)
-        end
+        _Tint(frame.fills, frame.polygonColor, fillAlpha)
+        _Tint(frame.patterns, frame.polygonColor, fillAlpha)
     end
     frame.polygonBorderAlpha, frame.polygonHighlighted = borderAlpha, highlighted
     if borderChanged then _RestyleBorders(frame, self.highlightedFrames[frame] == true) end
@@ -421,6 +473,7 @@ local function _ConfigureFrame(self, frame, shape, width, height, center, bounds
     frame:SetSize(frameWidth, frameHeight)
 
     -- Preserve the two-edge fan and its odd-vertex degenerate closing quad.
+    local pattern = shape.pattern
     for i = 1, #points, 2 do
         local a, b, c = points[i], points[i + 1], points[i + 2]
         if i == #points then
@@ -428,10 +481,17 @@ local function _ConfigureFrame(self, frame, shape, width, height, center, bounds
         elseif i + 2 > #points then
             a, b, c = points[1], points[#points], points[#points - 1]
         end
-        local texture = _AcquireTexture(self, frame, false, (i + 1) / 2)
+        local texture = _AcquireTexture(self, frame, "fills", (i + 1) / 2)
         _DrawSquare(texture, frame, a, b, c, center, width, height, minX, minY, frameWidth, frameHeight)
+        if pattern then
+            local patterned = _AcquireTexture(self, frame, "patterns", (i + 1) / 2)
+            patterned:SetTexture(pattern.texture, "REPEAT", "REPEAT")
+            _DrawSquare(patterned, frame, a, b, c, center, width, height, minX, minY, frameWidth, frameHeight,
+                pattern.transform)
+        end
     end
     _ReleaseTextures(frame.fills, self.freeFills, math.ceil(#points / 2))
+    _ReleaseTextures(frame.patterns, self.freePatterns, pattern and math.ceil(#points / 2) or 0)
 
     -- Borders are centered on the outline. Frame units scale both axes alike, unlike percentages,
     -- so miters computed in them stay true on screen.
@@ -443,7 +503,7 @@ local function _ConfigureFrame(self, frame, shape, width, height, center, bounds
     local thickness = self.highlightedFrames[frame] and SELECTED_BORDER_THICKNESS or BORDER_THICKNESS
     local pieces, looks = _BorderPieces(ring, thickness)
     for i, piece in ipairs(pieces) do
-        local texture = _AcquireTexture(self, frame, true, i)
+        local texture = _AcquireTexture(self, frame, "borders", i)
         _DrawBorderPiece(texture, frame, piece, looks[i], frameWidth, frameHeight)
         texture:Show()
     end
@@ -469,7 +529,7 @@ function Renderer:Create(shape, width, height)
     if not frame then
         -- New frames take no mouse input, and nothing here ever enables it.
         frame = CreateFrame("Frame", nil, self.canvas)
-        frame.fills, frame.borders = {}, {}
+        frame.fills, frame.borders, frame.patterns = {}, {}, {}
     end
     self.ownedFrames[frame] = true
     frame:Hide()
@@ -558,6 +618,7 @@ function Renderer:Release(frame)
     frame.polygonHighlighted, frame.polygonFrameLevel, frame.polygonShape, frame.polygonBorder = nil, nil, nil, nil
     _ReleaseTextures(frame.fills, self.freeFills, 0)
     _ReleaseTextures(frame.borders, self.freeBorders, 0)
+    _ReleaseTextures(frame.patterns, self.freePatterns, 0)
     frame:ClearAllPoints()
     self.ownedFrames[frame] = nil
     self.freeFrames[#self.freeFrames + 1] = frame
