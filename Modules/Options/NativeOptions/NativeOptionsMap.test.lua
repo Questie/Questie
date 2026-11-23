@@ -71,5 +71,26 @@ describe("native map options", function()
             assert.is_true(Questie.db.profile.showPolygonsOnAccept)
             assert.spy(QuestiePolygon.RefreshVisibility).was.called(1)
         end)
+
+        it("puts the party dot settings in their own Minimap section, between Blobs and Waypoints", function()
+            local header, toggle, size = items.minimap_header, items.minimapPartyDotsToggle, items.minimapPartyDotSize
+            assert.are.same({"divider", "Minimap"}, {header.type, header.title})
+            assert.is_true(items.polygonAreaTooltipsToggle.order < header.order and header.order < toggle.order
+                and toggle.order < size.order and size.order < items.waypoint_header.order)
+        end)
+
+        it("greys out the party dot size while the party dots are off", function()
+            Questie.db.profile.minimapPartyDots = false
+            assert.is_false(items.minimapPartyDotSize.enabled())
+
+            items.minimapPartyDotsToggle.set(nil, true)
+            assert.is_true(items.minimapPartyDotSize.enabled())
+        end)
+
+        it("keeps the party dots available with blobs off: patrol paths cover party blips too", function()
+            Questie.db.profile.enabled, Questie.db.profile.enableQuestiePolygons = true, false
+
+            assert.is_nil(items.minimapPartyDotsToggle.enabled)
+        end)
     end)
 end)
