@@ -263,6 +263,18 @@ describe("PolygonMinimap", function()
         assert.are.equal(fill.masks[1], patterned.masks[1])
     end)
 
+    it("draws no pattern for a fill style without one", function()
+        Start(function() return {Area()} end)
+        Tick()
+        local frame = renderer.activeFrames[1]
+
+        QuestieLoader:ImportModule("MinimapCanvas").TryFillStyle({hole = "plain"}, 150, 38)
+        Tick()
+
+        assert.are.equal(0, #frame.patterns)
+        assert.are.equal("plain", frame.fills[1].masks[2].texture)
+    end)
+
     it("highlights a previewed area's border and restores it, keeping the outline in place", function()
         local area = Area()
         local areas = {area}
