@@ -346,6 +346,9 @@ Modules\Map\Polygon\PolygonMinimap.lua
 Modules\Map\Polygon\QuestiePolygon.lua
 # Forever-only quest log area boxes; other clients need their own quest log track
 Modules\Map\Polygon\PolygonQuestLogForever.lua
+# Prototype, to remove before merging: fill styles to compare
+Modules\Map\Polygon\Prototype\FillStyles.lua
+Modules\Map\Polygon\Prototype\PatternLab.lua
 
 # Main - Always load Questie.lua last
 Questie.lua
