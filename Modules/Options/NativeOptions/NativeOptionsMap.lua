@@ -90,6 +90,40 @@ function QuestieOptionsEngine.tabs.map:Initialize()
                     Questie.db.profile.polygonAreaTooltips = value
                 end,
             },
+            minimap_header = {
+                type = "divider",
+                order = 0.8,
+                title = "Minimap",
+            },
+            -- PROTOTYPE: see MinimapCanvas' party dots, which read these every frame. Patrol paths cover
+            -- party blips too, so blob settings don't grey them out.
+            minimapPartyDotsToggle = {
+                type = "checkbox",
+                order = 0.81,
+                title = "Show party members above minimap drawings",
+                tooltip = "Draws each party member's dot on the minimap, in their class color, above quest areas and patrol paths, which can hide Blizzard's own.",
+                width = "half",
+                get = _Get("minimapPartyDots"),
+                set = function(_, value)
+                    Questie.db.profile.minimapPartyDots = value
+                end,
+            },
+            minimapPartyDotSize = {
+                type = "slider",
+                order = 0.82,
+                title = "Party dot size",
+                tooltip = {"How large party members' dots are drawn: the smallest just covers Blizzard's own dot, the largest is twice its size. (Default: %s)", optionsDefaults.profile.minimapPartyDotSize * 100 .. "%"},
+                width = "half",
+                min = 1,
+                max = 2,
+                step = 0.05,
+                isPercent = true,
+                enabled = function() return Questie.db.profile.minimapPartyDots == true end,
+                get = _Get("minimapPartyDotSize"),
+                set = function(_, value)
+                    Questie.db.profile.minimapPartyDotSize = value
+                end,
+            },
             waypoint_header = {
                 type = "divider",
                 order = 1,
