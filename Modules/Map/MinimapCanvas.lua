@@ -40,9 +40,19 @@ local LINE_HOLE, LINE_HOLE_SIZE = QuestieLib.AddonPath .. "Icons\\minimap-player
 -- drawn again in a hatch: it says the player is inside the area without covering the ground. The hatch
 -- stays on the ground while the hole moves with the player, and masks only multiply, so one fill can't
 -- have both: the hatched fill has its own mask, opaque where the hole is clear.
-local FILL_HOLE, FILL_HOLE_SIZE = QuestieLib.AddonPath .. "Icons\\blobs\\blob-hole.png", 150
-local HATCH, HATCH_TILE = QuestieLib.AddonPath .. "Icons\\blobs\\blob-hatch.png", 48
-local HATCH_MASK = QuestieLib.AddonPath .. "Icons\\blobs\\blob-hatch-mask.png"
+local FILL_HOLE_SIZE = 150
+local BLOB_ICONS = QuestieLib.AddonPath .. "Icons\\blobs\\"
+
+---How area fills look around the player.
+---@class MinimapFillStyle
+---@field hole string The solid fill's mask: clear around the player, opaque at its edges.
+---@field pattern string? A seamlessly tiling image the fill is drawn in again near the player, staying on the ground.
+---@field patternMask string? With `pattern`, its mask: opaque where `hole` is clear, transparent at its edges.
+---@field tile number? With `pattern`, the minimap units one tile of it spans, at any zoom.
+
+---@type MinimapFillStyle
+MinimapCanvas.FILL_STYLE = {hole = BLOB_ICONS .. "blob-hole.png", pattern = BLOB_ICONS .. "blob-hatch.png",
+    patternMask = BLOB_ICONS .. "blob-hatch-mask.png", tile = 48}
 local ROUND_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local SQUARE_MASK = "Interface\\BUTTONS\\WHITE8X8"
 -- Forever's own round minimap mask (Blizzard_Minimap/Camelot/Skin.lua).
@@ -76,7 +86,7 @@ local FOREVER_MASK_ATLAS = "ui-hud-minimap-frame-generic-mask"
 ---@class MinimapMasks
 ---@field lines MaskTexture[] With the tight hole over the player arrow, for lines such as area outlines and patrol paths.
 ---@field fills MaskTexture[] With the wide hole around the player, for solid area fills.
----@field patterns MaskTexture[] With the opposite of that hole, for area fills drawn again in the hatch.
+---@field patterns MaskTexture[] With the opposite of that hole, for area fills drawn again in the fill pattern.
 
 ---@class MinimapLayerState
 ---@field name MinimapLayerName
@@ -217,10 +227,13 @@ local root
 local minimap
 ---@type MaskTexture, MaskTexture, MaskTexture
 local lineHole, fillHole, patternMask
+local fillStyle, fillHoleSize, lineHoleSize = MinimapCanvas.FILL_STYLE, FILL_HOLE_SIZE, LINE_HOLE_SIZE
 ---@type table<MinimapLayerName, MinimapLayerState>
 local states = {}
 ---@type MinimapProjection?
 local projection
+-- The fill style changed: the areas' patterns are placed as they are projected, so project again.
+local projectAgain = false
 -- Position at the last placement; nil forces the next one.
 local playerX, playerY
 -- The containers' offset from the minimap's center at the last placement, y down.
@@ -455,10 +468,11 @@ local function _Update()
     end
     local halfWidth, halfHeight = width / 2, height / 2
 
-    if not projection or projection.instanceId ~= instanceId or projection.radius ~= radius or projection.facing ~= facing
-        or projection.halfWidth ~= halfWidth or projection.halfHeight ~= halfHeight
+    if projectAgain or not projection or projection.instanceId ~= instanceId or projection.radius ~= radius
+        or projection.facing ~= facing or projection.halfWidth ~= halfWidth or projection.halfHeight ~= halfHeight
         or math.max(math.abs(x - projection.originX), math.abs(y - projection.originY)) > radius * DRIFT then
         projection, playerX, playerY = _NewProjection(x, y, instanceId, radius, facing, halfWidth, halfHeight), nil, nil
+        projectAgain = false
         for _, state in pairs(states) do state.drawn = false end
     end
 
@@ -520,38 +534,49 @@ end
 
 -- Player holes
 
----A mask around the player. Clamping extends its edges over the rest of the minimap.
----@param frame Frame
----@param texture string
----@param size number
----@return MaskTexture
-local function _CreatePlayerMask(frame, texture, size)
-    local mask = frame:CreateMaskTexture()
-    mask:SetTexture(texture, "CLAMP", "CLAMP")
-    mask:SetPoint("CENTER", minimap, "CENTER")
-    mask:SetSize(size, size)
-    return mask
+-- Every drawing shares these masks, so drawn textures follow at once.
+local function _ApplyHoles()
+    lineHole:SetSize(lineHoleSize, lineHoleSize)
+    fillHole:SetTexture(fillStyle.hole, "CLAMP", "CLAMP")
+    fillHole:SetSize(fillHoleSize, fillHoleSize)
+    if fillStyle.pattern then patternMask:SetTexture(fillStyle.patternMask, "CLAMP", "CLAMP") end
+    patternMask:SetSize(fillHoleSize, fillHoleSize)
 end
 
----The hatch area fills are drawn in again near the player, for drawings with this projection: its image
----and the transform {a, b, c, d, e, f} that shows it at u = a*x + b*y + c, v = d*x + e*y + f, in tiles, where
----x, y are projected units. Its place comes from the world, so it stays on the ground as the player walks
----and turns, and its size from the screen, so it looks the same at any zoom.
+---PROTOTYPE: tries another fill style and hole sizes. Only Modules/Map/Polygon/Prototype calls it;
+---remove it, and the locals it sets, with that folder.
+---@param style MinimapFillStyle
+---@param fillSize number
+---@param lineSize number
+function MinimapCanvas.TryFillStyle(style, fillSize, lineSize)
+    fillStyle, fillHoleSize, lineHoleSize = style, fillSize, lineSize
+    if not root then return end
+    _ApplyHoles()
+    projectAgain = true
+end
+
+---What area fills are drawn in again near the player, for drawings with this projection: an image and
+---the transform {a, b, c, d, e, f} that shows it at u = a*x + b*y + c, v = d*x + e*y + f, in tiles, where
+---x, y are projected units. nil when the fill style has no pattern. The pattern's place comes from
+---the world, so it stays on the ground as the player walks and turns, and its size from the screen, so
+---it looks the same at any zoom.
 ---@param projected MinimapProjection
----@return {texture: string, transform: number[]}
+---@return {texture: string, transform: number[]}?
 function MinimapCanvas.FillPattern(projected)
+    local tile = fillStyle.tile
+    if not fillStyle.pattern then return nil end
     ---@return number u
     ---@return number v
     local function _Tiles(x, y)
         local worldX, worldY = MinimapCanvas.Unproject(projected, x, y)
         -- Negated as Project does, so north up shows the pattern upright.
-        return -worldX * projected.scaleX / HATCH_TILE, -worldY * projected.scaleY / HATCH_TILE
+        return -worldX * projected.scaleX / tile, -worldY * projected.scaleY / tile
     end
     -- Unproject is linear, so three points give the whole transform.
     local u0, v0 = _Tiles(0, 0)
     local u1, v1 = _Tiles(1, 0)
     local u2, v2 = _Tiles(0, 1)
-    return {texture = HATCH, transform = {u1 - u0, u2 - u0, u0, v1 - v0, v2 - v0, v0}}
+    return {texture = fillStyle.pattern, transform = {u1 - u0, u2 - u0, u0, v1 - v0, v2 - v0, v0}}
 end
 
 local function _CreateRoot()
@@ -568,9 +593,13 @@ local function _CreateRoot()
     local mask = frame:CreateMaskTexture()
     mask:SetAllPoints(minimap)
     _ApplyShapeMask(mask)
-    lineHole = _CreatePlayerMask(frame, LINE_HOLE, LINE_HOLE_SIZE)
-    fillHole = _CreatePlayerMask(frame, FILL_HOLE, FILL_HOLE_SIZE)
-    patternMask = _CreatePlayerMask(frame, HATCH_MASK, FILL_HOLE_SIZE)
+    -- Clamped edges extend the holes' opaque ones and the pattern mask's transparent ones over the minimap.
+    lineHole, fillHole, patternMask = frame:CreateMaskTexture(), frame:CreateMaskTexture(), frame:CreateMaskTexture()
+    lineHole:SetPoint("CENTER", minimap, "CENTER")
+    fillHole:SetPoint("CENTER", minimap, "CENTER")
+    patternMask:SetPoint("CENTER", minimap, "CENTER")
+    lineHole:SetTexture(LINE_HOLE, "CLAMP", "CLAMP")
+    _ApplyHoles()
     frame:SetScript("OnUpdate", _OnUpdate)
     frame:SetScript("OnHide", _OnHide)
     shapeMask, root = mask, frame

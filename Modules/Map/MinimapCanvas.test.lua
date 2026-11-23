@@ -631,6 +631,44 @@ describe("MinimapCanvas", function()
                 assert.are_near(1 / 48, math.sqrt(t[2] ^ 2 + t[5] ^ 2), 1e-9)
             end
         end)
+
+        it("tries another style at once, on the masks drawings already carry, and draws the layers for it again", function()
+            local areas = FakeLayer("areas")
+            Tick()
+            local first = areas.projection
+            Forget(areas)
+
+            MinimapCanvas.TryFillStyle({hole = "plain"}, 90, 30)
+            assert.are.same({30, 30}, {areas.masks.lines[2].width, areas.masks.lines[2].height})
+            assert.are.same({"plain", 90, 90}, {areas.masks.fills[2].texture, areas.masks.fills[2].width, areas.masks.fills[2].height})
+            Tick()
+            assert.are.equal(1, #Calls(areas, "Draw"))
+            assert.are_not.equal(first, areas.projection)
+            assert.is_nil(MinimapCanvas.FillPattern(areas.projection))
+
+            Forget(areas)
+            Tick()
+            assert.are.equal(0, #Calls(areas, "Draw"))
+        end)
+
+        it("starts with a style tried before the canvas existed", function()
+            MinimapCanvas.TryFillStyle({hole = "plain"}, 90, 30)
+
+            local fillHole = FakeLayer("areas").masks.fills[2]
+            assert.are.same({"plain", 90, 90}, {fillHole.texture, fillHole.width, fillHole.height})
+        end)
+
+        it("still hides the drawings when the position is lost right after a style was tried", function()
+            local areas = FakeLayer("areas")
+            Tick()
+            Forget(areas)
+
+            MinimapCanvas.TryFillStyle({hole = "plain"}, 90, 30)
+            player.x = nil
+            Tick()
+
+            assert.are.same({{"Draw"}}, Calls(areas, "Draw"))
+        end)
     end)
 
     describe("party dots", function()
