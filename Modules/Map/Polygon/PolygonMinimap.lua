@@ -109,8 +109,9 @@ function PolygonMinimap.New(collect, onHover)
     ---@param area PolygonMinimapArea
     ---@param world PolygonWorldOutline
     ---@param projection MinimapProjection
+    ---@param pattern PolygonPattern? What the fill is drawn in again near the player, for this projection.
     ---@return Frame
-    local function _View(area, world, projection)
+    local function _View(area, world, projection, pattern)
         local view = views[area.key]
         local color, alpha, highlighted = area.color, area.alpha, area.highlighted == true
         if view and view.cluster == area.cluster and view.projection == projection and view.color == color
@@ -128,7 +129,7 @@ function PolygonMinimap.New(collect, onHover)
                 local x, y = MinimapCanvas.Project(projection, point.x, point.y)
                 points[i] = {x = x, y = y}
             end
-            shape.points = points
+            shape.points, shape.pattern = points, pattern
             if view then
                 renderer:Configure(view.frame, shape, 100, 100)
             else
@@ -161,10 +162,11 @@ function PolygonMinimap.New(collect, onHover)
         ---Shows the areas in reach of the projection's origin; nil hides them until there is a position again.
         Draw = function(projection)
             local frames = {}
+            local pattern = projection and MinimapCanvas.FillPattern(projection)
             for _, area in ipairs(projection and areas or {}) do
                 local world = PolygonMinimap.WorldOutline(area.cluster)
                 if world and MinimapCanvas.InReach(projection, area.cluster.instanceId, world.bounds) then
-                    frames[#frames + 1] = _View(area, world, projection)
+                    frames[#frames + 1] = _View(area, world, projection, pattern)
                 end
             end
             _Publish(frames)
@@ -194,7 +196,7 @@ function PolygonMinimap.New(collect, onHover)
         else
             onHover(keys)
         end
-    end}, masks)
+    end}, {fills = masks.fills, borders = masks.lines, patterns = masks.patterns})
     return {
         Invalidate = function() MinimapCanvas.Invalidate("areas") end,
         Clear = layer.Clear,

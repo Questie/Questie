@@ -5,7 +5,7 @@ describe("WaypointMinimap", function()
     local WaypointMinimap
     local QuestieWaypoints
     local saved, savedCompat
-    local renderer, views
+    local renderer, rendererMasks, views
     local player, radius, rotating, facing
     local cursor, focus
     local root, layer, claims
@@ -120,7 +120,10 @@ describe("WaypointMinimap", function()
             Release = spy.new(function(_, view) view:Hide() end),
             Clear = spy.new(function() end),
         }
-        QuestieLoader:ImportModule("WaypointRenderer").New = function() return renderer end
+        QuestieLoader:ImportModule("WaypointRenderer").New = function(_, masks)
+            rendererMasks = masks
+            return renderer
+        end
         dofile("Modules/Libs/QuestieLib.lua")
         dofile("Modules/Map/Waypoints/WaypointGeometry.lua")
         dofile("Modules/Map/MinimapCanvas.lua")
@@ -145,6 +148,14 @@ describe("WaypointMinimap", function()
         for name, value in pairs(saved) do _G[name] = value end
         local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
         QuestieCompat.GetMouseFocus, QuestieCompat.IsGamepadUIEnabled = savedCompat.GetMouseFocus, savedCompat.IsGamepadUIEnabled
+    end)
+
+    it("draws paths within the minimap's shape and around the tight hole over the player arrow", function()
+        Path({{x = 1000, y = 1000}, {x = 1010, y = 1000}})
+        Start()
+
+        assert.are.equal(2, #rendererMasks)
+        assert.are.equal(QuestieLoader:ImportModule("QuestieLib").AddonPath .. "Icons\\minimap-player-mask.tga", rendererMasks[2].asset)
     end)
 
     it("draws only the segments within reach of the player", function()

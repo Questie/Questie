@@ -326,19 +326,51 @@ describe("PolygonRenderer", function()
         assert.are_same({0, 1, 0, 0.75}, frames[1].borders[1].color)
     end)
 
-    it("masks every fill and border once, including pooled textures it reuses", function()
-        local shapeMask, playerMask = {}, {}
-        local renderer = PolygonRenderer.New(canvas, nil, {shapeMask, playerMask})
-        local shapes = {{points = {{x = 0, y = 0}, {x = 30, y = 0}, {x = 15, y = 30}}, color = {1, 0, 0, 0.2}}}
-        _Draw(renderer, shapes, 100, 100, 8)
-        _Draw(renderer, shapes, 100, 100, 8)
+    it("masks fills and borders once each with their own masks, also when it reuses released textures", function()
+        local shapeMask, fillHole, lineHole = {}, {}, {}
+        local renderer = PolygonRenderer.New(canvas, nil, {fills = {shapeMask, fillHole}, borders = {shapeMask, lineHole}})
+        -- The pentagon has 3 fills and 5 border pieces, the triangle 2 and 6: drawing it next leaves a
+        -- released fill spare and needs a new border piece, which must not be that fill.
+        local pentagon = {points = {{x = 50, y = 20}, {x = 78, y = 40}, {x = 68, y = 74}, {x = 32, y = 74}, {x = 22, y = 40}},
+            color = {1, 0, 0, 0.2}}
+        local triangle = {points = {{x = 0, y = 0}, {x = 30, y = 0}, {x = 15, y = 30}}, color = {1, 0, 0, 0.2}}
+        assert.are_same({regions = 1, fills = 3, borders = 5}, _Draw(renderer, {pentagon}, 100, 100, 8))
+        assert.are_same({regions = 1, fills = 2, borders = 6}, _Draw(renderer, {triangle}, 100, 100, 8))
 
-        assert.are_equal(8, #textures)
-        for _, texture in ipairs(textures) do
-            assert.are_same({shapeMask, playerMask}, texture.masks)
+        assert.are_equal(9, #textures)
+        local view = frames[1]
+        for _, texture in ipairs(view.fills) do assert.are_same({shapeMask, fillHole}, texture.masks) end
+        for _, texture in ipairs(view.borders) do assert.are_same({shapeMask, lineHole}, texture.masks) end
+        _Draw(PolygonRenderer.New(canvas), {triangle}, 100, 100, 8)
+        assert.is_nil(textures[10].masks)
+    end)
+
+    it("draws each fill again in a shape's pattern, placed by its coordinates, until the pattern is dropped", function()
+        local shapeMask, patternMask = {}, {}
+        local renderer = PolygonRenderer.New(canvas, nil, {patterns = {shapeMask, patternMask}})
+        -- u = x / 10 and v = y / 20 + 3, in tiles.
+        local points = {{x = 0, y = 0}, {x = 30, y = 0}, {x = 15, y = 30}}
+        local view = renderer:Create({points = points, color = {1, 0, 0, 0.2},
+            pattern = {texture = "hatch", transform = {0.1, 0, 0, 0, 0.05, 3}}}, 100, 100)
+
+        assert.are_equal(2, #view.patterns)
+        for _, patterned in ipairs(view.patterns) do
+            assert.are_same({shapeMask, patternMask}, patterned.masks)
+            assert.are_same({"hatch", {"REPEAT", "REPEAT"}}, {patterned.path, patterned.wrap})
+            assert.are_same({1, 0, 0, 0.2}, patterned.color)
+            -- Every corner shows the pattern where the transform puts its position. The frame
+            -- starts at the outline's 0, 0, so frame units are the outline's percentages here.
+            local corners, expected = _Corners(patterned), {}
+            for i = 1, 8, 2 do
+                expected[i], expected[i + 1] = corners[i] / 10, corners[i + 1] / 20 + 3
+            end
+            _AssertNear(expected, patterned.uv)
         end
-        _Draw(PolygonRenderer.New(canvas), shapes, 100, 100, 8)
-        assert.is_nil(textures[9].masks)
+
+        renderer:Configure(view, {points = points, color = {1, 0, 0, 0.2}}, 100, 100)
+        assert.are_equal(0, #view.patterns)
+        assert.are_equal(2, #renderer.freePatterns)
+        assert.are_equal(2, #view.fills)
     end)
 
     it("uses caller-supplied border opacity independently of fill opacity and resets it on reuse", function()

@@ -208,7 +208,7 @@ function WaypointMinimap.Invalidate()
         local created, result = pcall(function()
             local layerContainer, masks = MinimapCanvas.AddLayer("paths", layer)
             container = layerContainer
-            return WaypointRenderer.New(layerContainer, masks)
+            return WaypointRenderer.New(layerContainer, masks.lines)
         end)
         if not created then
             setupFailed = true

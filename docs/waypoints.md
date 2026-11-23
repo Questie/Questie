@@ -234,7 +234,7 @@ The hover shape is the path fattened by radius *r*: the union of capsules around
 - **Masks:** the canvas clips to the minimap, and every texture gets two masks:
   - **Shape:** the asset last passed to `Minimap:SetMaskTexture`, post-hooked since Blizzard has no getter. That's how minimap addons such as SexyMap set their shapes, and how Forever's own skin sets its mask on every Rotate Minimap change.
   - **Fallback shape:** a mask set before Questie loaded, such as Forever's at login or an addon that loads earlier, can only be read through `GetMinimapShape()`. That is a community convention, not Blizzard's, and it only names the round quarters. A fully square minimap gets the square mask. Any round quarter gets the round mask, so paths stop short in square corners rather than draw past a round edge: Forever's own mask atlas where the client has it, or a round texture.
-  - **Player:** a soft 38 px hole over the player arrow.
+  - **Player:** a soft 38 px hole over the player arrow (`MinimapMasks.lines`; area fills have a wider one).
 - **Culling:** only segments within 2 view radii of the origin are drawn. Everything visible lies within √2 radii of the player, so that covers the view until the canvas projects again. If culling cuts a closed patrol elsewhere, its last run continues into its first, so its start stays a corner.
 - **Layering:** paths sit above the 8 levels objective areas stack in (`MinimapCanvas.LAYER_LEVELS`), 9 above the minimap, and far below Questie's minimap icons. Blizzard's backdrop chrome at the minimap's level + 1 draws beneath them.
 - **Hover:** the [capsule test](#hover) in minimap units, against the runs drawn for the current projection.

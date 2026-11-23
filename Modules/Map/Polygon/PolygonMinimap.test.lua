@@ -247,6 +247,22 @@ describe("PolygonMinimap", function()
         AssertOutlineOnIcons(frame, cluster.outline)
     end)
 
+    it("draws fills, outlines and the fills' pattern each through its own hole, within the minimap's shape", function()
+        Start(function() return {Area()} end)
+        Tick()
+        local frame = renderer.activeFrames[1]
+        local blobs = QuestieLoader:ImportModule("QuestieLib").AddonPath .. "Icons\\blobs\\"
+        local fill, border, patterned = frame.fills[1], frame.borders[1], frame.patterns[1]
+
+        assert.are.equal(blobs .. "blob-hole.png", fill.masks[2].texture)
+        assert.are.equal(38, border.masks[2].width)
+        assert.are.equal(blobs .. "blob-hatch-mask.png", patterned.masks[2].texture)
+        assert.are.equal(blobs .. "blob-hatch.png", patterned.texture)
+        assert.are.equal(#frame.fills, #frame.patterns)
+        assert.are.equal(fill.masks[1], border.masks[1])
+        assert.are.equal(fill.masks[1], patterned.masks[1])
+    end)
+
     it("highlights a previewed area's border and restores it, keeping the outline in place", function()
         local area = Area()
         local areas = {area}
