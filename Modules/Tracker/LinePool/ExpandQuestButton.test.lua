@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Modules/Tracker/TrackerCollapse.lua")
 
 describe("ExpandQuestButton", function()
     ---@type ExpandQuestButton
@@ -36,20 +37,60 @@ describe("ExpandQuestButton", function()
         _G.CreateFrame = originalCreateFrame
     end)
 
-    it("expands a single quest in a minimized zone and requests a redraw", function()
-        local tracker = QuestieLoader:ImportModule("QuestieTracker")
-        tracker.QueueUpdate = spy.new(function() end)
-        Questie.db.char.collapsedQuests = {[11] = true, [112] = true}
-        Questie.db.char.minAllQuestsInZone = {Elwynn = {[11] = true, [112] = true}}
-        local button = _Button()
-        button.questId, button.zoneId = 11, "Elwynn"
-        button:SetMode(0)
+    describe("when clicked", function()
+        local QuestieTracker
+        local originalChar, originalQueueUpdate
 
-        button.scripts.OnClick(button)
+        before_each(function()
+            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            originalChar, originalQueueUpdate = Questie.db.char, QuestieTracker.QueueUpdate
+            Questie.db.char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}}
+            QuestieTracker.QueueUpdate = spy.new(function() end)
+        end)
 
-        assert.are_same({[112] = true}, Questie.db.char.collapsedQuests)
-        assert.are_same({[112] = true}, Questie.db.char.minAllQuestsInZone.Elwynn)
-        assert.spy(tracker.QueueUpdate).was.called_with()
+        after_each(function()
+            Questie.db.char, QuestieTracker.QueueUpdate = originalChar, originalQueueUpdate
+        end)
+
+        it("should collapse the quest of its line and redraw the tracker, and expand it on the next click", function()
+            local button = _Button()
+            button.questId, button.zoneId = 303, "Wetlands"
+
+            button.scripts.OnClick(button)
+
+            assert.is_true(Questie.db.char.collapsedQuests[303])
+            assert.are_same("Interface\\Buttons\\UI-PlusButton-Up", button:GetHighlightTexture():GetTexture())
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
+
+            button.scripts.OnClick(button)
+
+            assert.is_nil(Questie.db.char.collapsedQuests[303])
+            assert.spy(QuestieTracker.QueueUpdate).was.called(2)
+        end)
+
+        it("should keep the quests its group collapsed together in step", function()
+            Questie.db.char.minAllQuestsInZone["Wetlands"] = {[304] = true}
+            local button = _Button()
+            button.questId, button.zoneId = 303, "Wetlands"
+
+            button.scripts.OnClick(button)
+
+            assert.are.same({[303] = true, [304] = true}, Questie.db.char.minAllQuestsInZone["Wetlands"])
+        end)
+
+        it("expands a single quest in a minimized zone and requests a redraw", function()
+            Questie.db.char.collapsedQuests = {[11] = true, [112] = true}
+            Questie.db.char.minAllQuestsInZone = {Elwynn = {[11] = true, [112] = true}}
+            local button = _Button()
+            button.questId, button.zoneId = 11, "Elwynn"
+            button:SetMode(0)
+
+            button.scripts.OnClick(button)
+
+            assert.are_same({[112] = true}, Questie.db.char.collapsedQuests)
+            assert.are_same({[112] = true}, Questie.db.char.minAllQuestsInZone.Elwynn)
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
+        end)
     end)
 
     it("should highlight the minus icon itself on hover", function()
