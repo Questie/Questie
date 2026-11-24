@@ -18,7 +18,7 @@ local ZoneSort = QuestieLoader:CreateModule("ZoneSort")
 
 ---A tracker header and the quests listed under it.
 ---@class QuestGroup
----@field name string Header text, which is also the group's key in `collapsedZones`.
+---@field name string Header text, which is also the name TrackerCollapse knows the group by.
 ---@field questIds QuestId[]
 
 ---@alias GroupOrder fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>) Sorts the groups in place.
