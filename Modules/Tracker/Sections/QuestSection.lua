@@ -7,6 +7,8 @@ local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 local LineBuilder = QuestieLoader:ImportModule("LineBuilder")
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type TrackerQuestTimers
@@ -149,8 +151,8 @@ function QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails)
         local quest = questDetails[questId].quest
         local complete = quest:IsComplete()
         if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
-            and (not Questie.db.char.collapsedZones[questDetails[questId].zoneName])
-            and (not Questie.db.char.collapsedQuests[questId]) then
+            and (not TrackerCollapse.IsGroupCollapsed(questDetails[questId].zoneName))
+            and (not TrackerCollapse.IsQuestCollapsed(questId)) then
             local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
             local timedQuest = quest.trackTimedQuest
             local autoCollapsed = Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest)
@@ -210,7 +212,7 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
             end
 
             -- Add quest
-            if (not Questie.db.char.collapsedZones[zoneName]) then
+            if (not TrackerCollapse.IsGroupCollapsed(zoneName)) then
                 -- Set Completion Text
                 local completionText = TrackerUtils:GetCompletionText(quest)
 
@@ -236,20 +238,18 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
 
                 -- Handles the collapseCompletedQuests option from the Questie Config --> Tracker options.
                 if Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest) then
-                    if (not Questie.db.char.collapsedQuests[quest.Id]) then
-                        Questie.db.char.collapsedQuests[quest.Id] = true
-                    end
+                    TrackerCollapse.CollapseQuest(quest.Id)
                 end
 
                 -- Set Quest Title - This handles the "Auto Minimize Completed Quests" option but we don't auto-minimize timed quests.
                 local coloredQuestName
 
                 if timedQuest then
-                    local showTimedState = isMinimizable and (Questie.db.profile.collapseCompletedQuests or Questie.db.char.collapsedQuests[quest.Id] ~= nil)
+                    local showTimedState = isMinimizable and (Questie.db.profile.collapseCompletedQuests or TrackerCollapse.IsQuestCollapsed(quest.Id))
                     coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel, showTimedState)
                 else
                     coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel,
-                        ((isMinimizable and Questie.db.profile.collapseCompletedQuests) or Questie.db.char.collapsedQuests[quest.Id] ~= nil))
+                        ((isMinimizable and Questie.db.profile.collapseCompletedQuests) or TrackerCollapse.IsQuestCollapsed(quest.Id)))
                 end
 
                 line = LineBuilder.AddTitle({
@@ -271,7 +271,7 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
 
                 local shouldContinue = TrackerUtils.AddQuestItemButtons(quest, complete, line, margins.itemButtonSize, trackerBaseFrame, isMinimizable,
                     function()
-                        if (not Questie.db.char.collapsedQuests[quest.Id]) then
+                        if (not TrackerCollapse.IsQuestCollapsed(quest.Id)) then
                             LineBuilder.IndentTitle(line, margins.itemButtonSize)
                         end
 
@@ -321,7 +321,7 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
                 end
 
                 -- Add quest Objectives (if applicable)
-                if (not Questie.db.char.collapsedQuests[quest.Id]) then
+                if (not TrackerCollapse.IsQuestCollapsed(quest.Id)) then
                     -- Add incomplete Quest Objectives
                     if complete == 0 and quest.isComplete ~= true then
                         for _, objective in ipairs(quest.Objectives) do

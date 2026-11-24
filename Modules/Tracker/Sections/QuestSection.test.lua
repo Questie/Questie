@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Modules/Tracker/TrackerCollapse.lua")
 local match = require("luassert.match")
 
 describe("QuestSection", function()
@@ -149,6 +150,25 @@ describe("QuestSection", function()
         QuestSection.Draw(_Details({{quest = _Quest(1, 0), zoneName = "Elwynn Forest"}}))
 
         assert.are_same("|cFFFFFF00Quest 1|r", texts[2])
+        assert.spy(TrackerData.GetColoredQuestName).was.called_with(match._, match._, false)
+    end)
+
+    it("should show the state of a collapsed quest in its title, since its objectives are hidden", function()
+        TrackerData.GetColoredQuestName = spy.new(function(quest) return "Quest " .. quest.Id end)
+        Questie.db.char.collapsedQuests[1] = true
+
+        QuestSection.Draw(_Details({{quest = _Quest(1, 0), zoneName = "Elwynn Forest"}}))
+
+        assert.spy(TrackerData.GetColoredQuestName).was.called_with(match._, match._, true)
+    end)
+
+    it("should not show the state in the title of a quest that an earlier version saved as expanded", function()
+        TrackerData.GetColoredQuestName = spy.new(function(quest) return "Quest " .. quest.Id end)
+        -- The tracker menu used to save false for "Maximize Quest".
+        Questie.db.char.collapsedQuests[1] = false
+
+        QuestSection.Draw(_Details({{quest = _Quest(1, 0), zoneName = "Elwynn Forest"}}))
+
         assert.spy(TrackerData.GetColoredQuestName).was.called_with(match._, match._, false)
     end)
 

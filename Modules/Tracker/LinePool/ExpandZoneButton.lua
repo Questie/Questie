@@ -9,6 +9,8 @@ local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 
 ---@param index number
 ---@param parent TrackerLineFrame
@@ -36,7 +38,7 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
         if button == "LeftButton" then
             if IsShiftKeyDown() then
                 -- This sets up the minAllQuestsInZone table upon first click
-                if not Questie.db.char.collapsedZones[self.zoneId] then
+                if not TrackerCollapse.IsGroupCollapsed(self.zoneId) then
                     if not Questie.db.char.minAllQuestsInZone[self.zoneId] then
                         Questie.db.char.minAllQuestsInZone[self.zoneId] = {}
                         -- This flag prevents repopulating QuestID's where we don't want them.
@@ -59,24 +61,24 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
             end
 
             if IsShiftKeyDown() then
-                if not Questie.db.char.collapsedZones[self.zoneId] then
+                if not TrackerCollapse.IsGroupCollapsed(self.zoneId) then
                     C_Timer.After(0.1, function()
                         if Questie.db.char.minAllQuestsInZone[self.zoneId].isTrue then
-                            -- Places all QuestID's into the collapsedQuests table and keeps the Min/Max buttons in sync.
+                            -- Collapses all listed quests and keeps the Min/Max buttons in sync.
                             Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerLine:minAllQuestsInZone] - Minimize")
                             for questId, _ in pairs(Questie.db.char.minAllQuestsInZone[self.zoneId]) do
                                 if type(questId) == "number" then
-                                    Questie.db.char.collapsedQuests[questId] = true
+                                    TrackerCollapse.CollapseQuest(questId)
                                 end
                             end
 
                             Questie.db.char.minAllQuestsInZone[self.zoneId].isTrue = nil
                         else
-                            -- Removes all QuestID's from the collapsedQuests table.
+                            -- Expands all listed quests.
                             Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerLine:minAllQuestsInZone] - Maximize")
                             for questId, _ in pairs(Questie.db.char.minAllQuestsInZone[self.zoneId]) do
                                 if type(questId) == "number" then
-                                    Questie.db.char.collapsedQuests[questId] = nil
+                                    TrackerCollapse.ExpandQuest(questId)
                                 end
                             end
 
@@ -97,11 +99,7 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
                     Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerLine:expandZone] - Maximize")
                 end
 
-                if Questie.db.char.collapsedZones[self.zoneId] == true then
-                    Questie.db.char.collapsedZones[self.zoneId] = nil
-                else
-                    Questie.db.char.collapsedZones[self.zoneId] = true
-                end
+                TrackerCollapse.ToggleGroup(self.zoneId)
 
                 QuestieCombatQueue:Queue(function()
                     QuestieTracker:Update()

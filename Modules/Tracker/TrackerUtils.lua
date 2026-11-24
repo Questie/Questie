@@ -20,6 +20,8 @@ local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 ---@type TrackerQuestTimers
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 ---@type QuestSection
@@ -723,7 +725,7 @@ local function _GetZoneName(zoneOrSort, questId, nativeHeader)
     return zoneName or l10n("Unknown Zone")
 end
 
----Returns the tracker group a quest is listed under; `collapsedZones` is keyed by this name.
+---Returns the tracker group a quest is listed under; TrackerCollapse knows the group by this name.
 ---@param quest TrackerQuest
 ---@return string groupName The zone or category when a zone sort is chosen, otherwise the one group that all quests share.
 function TrackerUtils.GetQuestGroupName(quest)
@@ -1008,7 +1010,7 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
             end
 
             -- If the Quest is minimized show the Expand Quest button
-            if Questie.db.char.collapsedQuests[questId] then
+            if TrackerCollapse.IsQuestCollapsed(questId) then
                 if Questie.db.profile.collapseCompletedQuests and isMinimizable then
                     line.expandQuest:Hide()
                 else
@@ -1027,7 +1029,7 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
             -- If the Quest Zone or Quest is minimized then set UIParent and hide buttons since the buttons are normally attached to the Quest frame.
             -- If buttons are left attached to the Quest frame and if the Tracker frame is hidden in combat, then it would also try and hide the
             -- buttons which you can't do in combat. This helps avoid violating the Blizzard SecureActionButtonTemplate restrictions relating to combat.
-            if Questie.db.char.collapsedZones[line.expandZone.zoneId] or Questie.db.char.collapsedQuests[questId] then
+            if TrackerCollapse.IsGroupCollapsed(line.expandZone.zoneId) or TrackerCollapse.IsQuestCollapsed(questId) then
                 button:SetParent(UIParent)
                 button:Hide()
             end
@@ -1062,7 +1064,7 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
                     secondaryButton:SetParent(line)
                     secondaryButton:Show()
 
-                    if Questie.db.char.collapsedZones[line.expandZone.zoneId] or Questie.db.char.collapsedQuests[questId] then
+                    if TrackerCollapse.IsGroupCollapsed(line.expandZone.zoneId) or TrackerCollapse.IsQuestCollapsed(questId) then
                         secondaryButton:SetParent(UIParent)
                         secondaryButton:Hide()
                     end

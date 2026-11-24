@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Modules/Tracker/TrackerCollapse.lua")
 
 describe("ExpandQuestButton", function()
     ---@type ExpandQuestButton
@@ -34,6 +35,50 @@ describe("ExpandQuestButton", function()
 
     after_each(function()
         _G.CreateFrame = originalCreateFrame
+    end)
+
+    describe("when clicked", function()
+        local QuestieTracker, QuestieCombatQueue
+        local originalChar, originalQueue, originalUpdate
+
+        before_each(function()
+            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+            originalChar, originalQueue, originalUpdate = Questie.db.char, QuestieCombatQueue.Queue, QuestieTracker.Update
+            Questie.db.char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}}
+            QuestieCombatQueue.Queue = function(_, callback) callback() end
+            QuestieTracker.Update = spy.new(function() end)
+        end)
+
+        after_each(function()
+            Questie.db.char, QuestieCombatQueue.Queue, QuestieTracker.Update = originalChar, originalQueue, originalUpdate
+        end)
+
+        it("should collapse the quest of its line and redraw the tracker, and expand it on the next click", function()
+            local button = _Button()
+            button.questId, button.zoneId = 303, "Wetlands"
+
+            button.scripts.OnClick(button)
+
+            assert.is_true(Questie.db.char.collapsedQuests[303])
+            assert.are_same("Interface\\Buttons\\UI-PlusButton-Up", button:GetHighlightTexture():GetTexture())
+            assert.spy(QuestieTracker.Update).was.called(1)
+
+            button.scripts.OnClick(button)
+
+            assert.is_nil(Questie.db.char.collapsedQuests[303])
+            assert.spy(QuestieTracker.Update).was.called(2)
+        end)
+
+        it("should keep the quests its group collapsed together in step", function()
+            Questie.db.char.minAllQuestsInZone["Wetlands"] = {[304] = true}
+            local button = _Button()
+            button.questId, button.zoneId = 303, "Wetlands"
+
+            button.scripts.OnClick(button)
+
+            assert.are.same({[303] = true, [304] = true}, Questie.db.char.minAllQuestsInZone["Wetlands"])
+        end)
     end)
 
     it("should highlight the minus icon itself on hover", function()

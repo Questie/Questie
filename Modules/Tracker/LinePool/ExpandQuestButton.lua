@@ -7,6 +7,8 @@ local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker") -- TODO: Rem
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 ---@type QuestieCombatQueue
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
 
@@ -56,21 +58,7 @@ function ExpandQuestButton.New(index, parent)
             self:SetMode(1)
             Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerLine:expandQuest] - Maximize")
         end
-        if Questie.db.char.collapsedQuests[self.questId] then
-            Questie.db.char.collapsedQuests[self.questId] = nil
-
-            -- This keeps both tables in sync so we can use them to maintain Min/Max states.
-            if Questie.db.char.minAllQuestsInZone[self.zoneId] and Questie.db.char.minAllQuestsInZone[self.zoneId][self.questId] then
-                Questie.db.char.minAllQuestsInZone[self.zoneId][self.questId] = nil
-            end
-        else
-            Questie.db.char.collapsedQuests[self.questId] = true
-
-            -- This keeps both tables in sync so we can use them to maintain Min/Max states.
-            if Questie.db.char.minAllQuestsInZone[self.zoneId] then
-                Questie.db.char.minAllQuestsInZone[self.zoneId][self.questId] = true
-            end
-        end
+        TrackerCollapse.ToggleQuest(self.questId, self.zoneId)
         QuestieCombatQueue:Queue(function()
             QuestieTracker:Update()
         end)
