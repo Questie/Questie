@@ -269,6 +269,8 @@ Modules\Tracker\QuestAcceptOrder.lua
 Modules\Tracker\Sorter\Sorter.lua
 Modules\Tracker\Sorter\QuestSort.lua
 Modules\Tracker\Sorter\ZoneSort.lua
+Modules\Tracker\Relevance\ZoneAdjacency.lua
+Modules\Tracker\Relevance\QuestRelevance.lua
 Modules\Tracker\TrackerUtils.lua
 Modules\Tracker\TrackerShortcuts.lua
 Modules\Tracker\TrackerSuperTrack.lua
