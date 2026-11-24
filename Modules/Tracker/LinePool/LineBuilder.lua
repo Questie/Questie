@@ -7,9 +7,11 @@ local LineBuilder = QuestieLoader:CreateModule("LineBuilder")
 local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 
 ---@class HeaderLineOptions
----@field key string The collapsedZones key, e.g. "Elwynn Forest", "Achievements" or "Recipes"
+---@field key string The group's name in TrackerCollapse, e.g. "Elwynn Forest", "Achievements" or "Recipes"
 ---@field text string The shown text, e.g. "Achievements: 3/10"
 ---@field collapsedText string? Defaults to text .. " +"
 
@@ -17,7 +19,7 @@ local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 ---@param key string
 local function _CleanUpMinAllQuestsInZone(key)
     local minAllQuests = Questie.db.char.minAllQuestsInZone[key]
-    if minAllQuests == nil or minAllQuests.isTrue or Questie.db.char.collapsedZones[key] then
+    if minAllQuests == nil or minAllQuests.isTrue or TrackerCollapse.IsGroupCollapsed(key) then
         return
     end
 
@@ -55,7 +57,7 @@ function LineBuilder.AddHeader(options)
     end
 
     local margins = TrackerLayout.GetMargins()
-    local collapsed = Questie.db.char.collapsedZones[options.key] and true or false
+    local collapsed = TrackerCollapse.IsGroupCollapsed(options.key)
 
     line:SetMode("zone")
     line:SetZone(options.key)
@@ -104,8 +106,8 @@ end
 ---@field colored boolean? The text already carries its color
 ---@field clickMode LineClickMode
 ---@field target table The quest, achievement or recipe stored on the line
----@field collapseId number? Shows the expand button and uses collapsedQuests[collapseId]
----@field zoneKey string? The collapsedZones key of the header above, for the minAllQuestsInZone bookkeeping
+---@field collapseId number? Shows the expand button; the quest or achievement ID that TrackerCollapse knows the entry by
+---@field zoneKey string? The key of the header above, for the minAllQuestsInZone bookkeeping
 
 ---@param options TitleLineOptions
 ---@return TrackerLineFrame|nil line, boolean collapsed
@@ -117,7 +119,7 @@ function LineBuilder.AddTitle(options)
 
     local margins = TrackerLayout.GetMargins()
     local collapseId = options.collapseId
-    local collapsed = collapseId ~= nil and Questie.db.char.collapsedQuests[collapseId] and true or false
+    local collapsed = collapseId ~= nil and TrackerCollapse.IsQuestCollapsed(collapseId)
 
     -- Achievement titles must not be mistaken for quest titles by TrackerLinePool.ForEachQuestTitleLine
     line:SetMode(options.clickMode == "achieve" and "achieve" or "quest")

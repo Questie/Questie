@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Modules/Tracker/TrackerCollapse.lua")
 
 describe("TrackerMenu", function()
     ---@type TrackerMenu
@@ -99,6 +100,71 @@ describe("TrackerMenu", function()
         Questie.Colorize = colorizeOriginal
         TrackerData.GetQuest = getQuestOriginal
         TrackerData.GetColoredQuestName = getColoredQuestNameOriginal
+    end)
+
+    describe("minMaxQuestOption", function()
+        local QuestieTracker, QuestieCombatQueue
+        local originalQueue, originalUpdate, originalGetQuestGroupName
+        local quest
+
+        before_each(function()
+            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+            originalQueue, originalUpdate = QuestieCombatQueue.Queue, QuestieTracker.Update
+            originalGetQuestGroupName = TrackerUtils.GetQuestGroupName
+            QuestieCombatQueue.Queue = function(_, callback) callback() end
+            QuestieTracker.Update = spy.new(function() end)
+            TrackerUtils.GetQuestGroupName = function(groupedQuest) return groupedQuest.zoneName end
+            Questie.db.char.minAllQuestsInZone = {}
+            quest = {Id = 303, zoneName = "Wetlands"}
+        end)
+
+        after_each(function()
+            QuestieCombatQueue.Queue, QuestieTracker.Update = originalQueue, originalUpdate
+            TrackerUtils.GetQuestGroupName = originalGetQuestGroupName
+        end)
+
+        it("minimizes an expanded quest and redraws the tracker", function()
+            local menu = {}
+            TrackerMenu.minMaxQuestOption(menu, quest)
+
+            assert.are.equal("Minimize Quest", menu[1].text)
+            menu[1].func()
+
+            assert.is_true(Questie.db.char.collapsedQuests[303])
+            assert.spy(QuestieTracker.Update).was.called(1)
+        end)
+
+        it("maximizes a collapsed quest", function()
+            Questie.db.char.collapsedQuests[303] = true
+            local menu = {}
+            TrackerMenu.minMaxQuestOption(menu, quest)
+
+            assert.are.equal("Maximize Quest", menu[1].text)
+            menu[1].func()
+
+            assert.is_nil(Questie.db.char.collapsedQuests[303])
+        end)
+
+        it("toggles from the state at the click, not from the state when the menu was opened", function()
+            local menu = {}
+            TrackerMenu.minMaxQuestOption(menu, quest)
+            Questie.db.char.collapsedQuests[303] = true
+
+            menu[1].func()
+
+            assert.is_nil(Questie.db.char.collapsedQuests[303])
+        end)
+
+        it("keeps the quests the group collapsed together in step", function()
+            Questie.db.char.minAllQuestsInZone["Wetlands"] = {[304] = true}
+            local menu = {}
+            TrackerMenu.minMaxQuestOption(menu, quest)
+
+            menu[1].func()
+
+            assert.are.same({[303] = true, [304] = true}, Questie.db.char.minAllQuestsInZone["Wetlands"])
+        end)
     end)
 
     describe("Blizzard-first quest menus", function()
