@@ -68,7 +68,7 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
                             Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerLine:minAllQuestsInZone] - Minimize")
                             for questId, _ in pairs(Questie.db.char.minAllQuestsInZone[self.zoneId]) do
                                 if type(questId) == "number" then
-                                    TrackerCollapse.CollapseQuest(questId)
+                                    TrackerCollapse.SetQuestCollapsed(questId, true)
                                 end
                             end
 
@@ -78,7 +78,7 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
                             Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerLine:minAllQuestsInZone] - Maximize")
                             for questId, _ in pairs(Questie.db.char.minAllQuestsInZone[self.zoneId]) do
                                 if type(questId) == "number" then
-                                    TrackerCollapse.ExpandQuest(questId)
+                                    TrackerCollapse.SetQuestCollapsed(questId, false)
                                 end
                             end
 

@@ -7,26 +7,68 @@
 ---@class TrackerCollapse
 local TrackerCollapse = QuestieLoader:CreateModule("TrackerCollapse")
 
+---@type TrackerLazyMode
+local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
+
+---A quest is collapsed when the player collapsed it for good, or when the lazy mode folds it away.
 ---@param questId QuestId
 ---@return boolean
 function TrackerCollapse.IsQuestCollapsed(questId)
-    return Questie.db.char.collapsedQuests[questId] == true
+    if Questie.db.char.collapsedQuests[questId] == true then
+        return true
+    end
+    return TrackerLazyMode.IsActive() and TrackerLazyMode.IsQuestCollapsed(questId)
+end
+
+---Achievements share the saved table of the quests, but the lazy mode never folds them away.
+---@param achievementId number
+---@return boolean
+function TrackerCollapse.IsAchievementCollapsed(achievementId)
+    return Questie.db.char.collapsedQuests[achievementId] == true
 end
 
 ---@param groupName string Header of the group: a zone, a category, "Achievements" or "Recipes".
 ---@return boolean
 function TrackerCollapse.IsGroupCollapsed(groupName)
-    return Questie.db.char.collapsedZones[groupName] == true
+    if Questie.db.char.collapsedZones[groupName] == true then
+        return true
+    end
+    return TrackerLazyMode.IsActive() and TrackerLazyMode.IsGroupCollapsed(groupName)
 end
 
+---Collapses a quest for good, until the player expands it again. For collapses that are not a click of the player.
 ---@param questId QuestId
 function TrackerCollapse.CollapseQuest(questId)
     Questie.db.char.collapsedQuests[questId] = true
 end
 
+---Keeps the list of quests a Shift-click on the header collapsed together in step with a single click.
+---The next Shift-click expands the quests on that list again.
 ---@param questId QuestId
-function TrackerCollapse.ExpandQuest(questId)
-    Questie.db.char.collapsedQuests[questId] = nil
+---@param groupName string? The group the quest is listed under.
+---@param collapse boolean
+local function _UpdateQuestsCollapsedTogether(questId, groupName, collapse)
+    local questsCollapsedTogether = Questie.db.char.minAllQuestsInZone[groupName]
+    if questsCollapsedTogether then
+        questsCollapsedTogether[questId] = collapse or nil
+    end
+end
+
+---Collapses or expands a quest as a click of the player does. A quest that already shows the wanted state is left
+---as it is, also when the lazy mode is what shows it that way.
+---@param questId QuestId
+---@param collapse boolean
+function TrackerCollapse.SetQuestCollapsed(questId, collapse)
+    if TrackerCollapse.IsQuestCollapsed(questId) == collapse then
+        return
+    end
+
+    -- The lazy mode keeps the clicks that only differ from what it shows by itself, and forgets them in time.
+    local savePermanently = collapse
+    if TrackerLazyMode.IsActive() then
+        savePermanently = TrackerLazyMode.SetQuestCollapsed(questId, collapse)
+    end
+    Questie.db.char.collapsedQuests[questId] = savePermanently or nil
 end
 
 ---Collapses an expanded quest and expands a collapsed one.
@@ -34,22 +76,27 @@ end
 ---@param groupName string? The group the quest is listed under.
 function TrackerCollapse.ToggleQuest(questId, groupName)
     local collapse = not TrackerCollapse.IsQuestCollapsed(questId)
-    if collapse then
-        TrackerCollapse.CollapseQuest(questId)
-    else
-        TrackerCollapse.ExpandQuest(questId)
-    end
+    TrackerCollapse.SetQuestCollapsed(questId, collapse)
+    _UpdateQuestsCollapsedTogether(questId, groupName, collapse)
+end
 
-    -- Shift-clicking a header collapses all quests of its group and remembers them, so the next Shift-click expands
-    -- the same quests again. That list has to follow the quests collapsed or expanded one by one since.
-    local questsCollapsedTogether = Questie.db.char.minAllQuestsInZone[groupName]
-    if questsCollapsedTogether then
-        questsCollapsedTogether[questId] = collapse or nil
-    end
+---Collapses an expanded achievement and expands a collapsed one.
+---@param achievementId number
+---@param groupName string? The group the achievement is listed under.
+function TrackerCollapse.ToggleAchievement(achievementId, groupName)
+    local collapse = not TrackerCollapse.IsAchievementCollapsed(achievementId)
+    Questie.db.char.collapsedQuests[achievementId] = collapse or nil
+    _UpdateQuestsCollapsedTogether(achievementId, groupName, collapse)
 end
 
 ---Collapses an expanded group and expands a collapsed one.
 ---@param groupName string
 function TrackerCollapse.ToggleGroup(groupName)
-    Questie.db.char.collapsedZones[groupName] = (not TrackerCollapse.IsGroupCollapsed(groupName)) or nil
+    local collapse = not TrackerCollapse.IsGroupCollapsed(groupName)
+    local savePermanently = collapse
+    if TrackerLazyMode.IsActive() then
+        savePermanently = TrackerLazyMode.SetGroupCollapsed(groupName, collapse)
+    end
+
+    Questie.db.char.collapsedZones[groupName] = savePermanently or nil
 end

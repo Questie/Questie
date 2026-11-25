@@ -9,6 +9,7 @@ describe("TrackerCollapse", function()
         originalChar = Questie.db.char
         Questie.db.char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}}
 
+        dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
         dofile("Modules/Tracker/TrackerCollapse.lua")
         TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
     end)
@@ -32,9 +33,12 @@ describe("TrackerCollapse", function()
             TrackerCollapse.CollapseQuest(1)
             assert.is_true(TrackerCollapse.IsQuestCollapsed(1))
 
-            TrackerCollapse.ExpandQuest(1)
+            TrackerCollapse.SetQuestCollapsed(1, false)
             assert.is_false(TrackerCollapse.IsQuestCollapsed(1))
             assert.is_nil(Questie.db.char.collapsedQuests[1])
+
+            TrackerCollapse.SetQuestCollapsed(1, true)
+            assert.is_true(TrackerCollapse.IsQuestCollapsed(1))
         end)
 
         it("toggle between collapsed and expanded", function()

@@ -19,6 +19,8 @@ local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@field isShown boolean Whether the tracker shows the quest, by QuestSection.IsQuestShown. Only shown quests reach the sorts.
 ---@field acceptOrder number? Journey position of the quest's latest accept; 0 when the journey has none.
 ---Only set by the quest sorts by when a quest was accepted.
+---@field tier QuestTier? How near the quest's remaining work is. Only set for zone sorts with `usesRelevance`.
+---@field isCollapsed boolean? Whether the quest shows only its title. Only set for zone sorts with `usesRelevance`.
 
 ---The sorts chosen in the tracker options.
 ---@return QuestSortDefinition? questSort Nil when this version does not know the saved quest sort.
@@ -58,8 +60,13 @@ function Sorter.Sort(questDetails, questSort, zoneSort)
         if questSort.prepare then
             questSort.prepare(questDetails)
         end
+        local listsOpenQuestsFirst = zoneSort and zoneSort.listsOpenQuestsFirst
         local function _CompareQuestIds(questIdA, questIdB)
-            return questSort.compare(questDetails[questIdA], questDetails[questIdB])
+            local detailsA, detailsB = questDetails[questIdA], questDetails[questIdB]
+            if listsOpenQuestsFirst and detailsA.isCollapsed ~= detailsB.isCollapsed then
+                return detailsB.isCollapsed
+            end
+            return questSort.compare(detailsA, detailsB)
         end
         for _, group in ipairs(groups) do
             table.sort(group.questIds, _CompareQuestIds)

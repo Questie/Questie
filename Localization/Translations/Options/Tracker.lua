@@ -1082,6 +1082,18 @@ local trackerOptionsLocales = {
         ["zhCN"] = "无", -- AI 🤖
         ["zhTW"] = "無", -- AI 🤖
     },
+    ["Lazy"] = {
+        ["enUS"] = true,
+        ["deDE"] = false,
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = false,
+        ["zhTW"] = false,
+    },
     ["By Name"] = {
         ["enUS"] = true,
         ["deDE"] = "Nach Name", -- AI 🤖
