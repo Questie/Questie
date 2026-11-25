@@ -22,6 +22,8 @@ local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerCollapse
 local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
+---@type TrackerLazyMode
+local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 ---@type TrackerQuestTimers
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 ---@type QuestSection
@@ -569,6 +571,9 @@ function TrackerUtils:GetSortedQuestIds()
     -- Instances have no distances to the quests outside, and measuring them is the most expensive part of a sort
     if usesPlayerPosition and (not IsInInstance()) then
         _AddProximityDetails(shownQuestDetails)
+    end
+    if zoneSort and zoneSort.usesRelevance then
+        TrackerLazyMode.Evaluate(questDetails)
     end
 
     -- Follow the player only while a sort depends on their position

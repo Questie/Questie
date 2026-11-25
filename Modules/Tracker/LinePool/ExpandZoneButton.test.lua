@@ -1,5 +1,6 @@
 dofile("setupTests.lua")
 dofile("Modules/Tracker/TrackerCollapse.lua")
+dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 
 describe("ExpandZoneButton", function()
     ---@type ExpandZoneButton
