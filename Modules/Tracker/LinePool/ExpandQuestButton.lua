@@ -58,7 +58,11 @@ function ExpandQuestButton.New(index, parent)
             self:SetMode(1)
             Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerLine:expandQuest] - Maximize")
         end
-        TrackerCollapse.ToggleQuest(self.questId, self.zoneId)
+        if self:GetParent().mode == "achieve" then
+            TrackerCollapse.ToggleAchievement(self.questId, self.zoneId)
+        else
+            TrackerCollapse.ToggleQuest(self.questId, self.zoneId)
+        end
         QuestieCombatQueue:Queue(function()
             QuestieTracker:Update()
         end)

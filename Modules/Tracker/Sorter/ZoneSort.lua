@@ -3,8 +3,11 @@
 -- A zone sort orders the groups but does not form them: whenever a zone sort is chosen, TrackerUtils.GetQuestGroupName
 -- groups the quests by zone or category, and without one all quests share one group. Groups only hold the quests the
 -- tracker shows. The player's position is shared with the quest sorts, so a sort asks for it with `usesPlayerPosition`;
--- anything else it needs, it can work out in its order function, which runs once per tracker update. A saved name this
--- version does not know lists all quests under one group, so a new sort needs no migration.
+-- anything else it needs, it can work out in its order function, which runs once per tracker update. A lazy mode sort
+-- sets `usesRelevance`: TrackerLazyMode then rates every tracked quest, shown or not, and sets `tier` and `isCollapsed`
+-- before the groups are ordered. With `listsOpenQuestsFirst`, quests that show their objectives come first in their
+-- group, whatever the quest sort. A saved name this version does not know lists all quests under one group, so a new
+-- sort needs no migration.
 --
 -- To add a zone sort:
 -- 1. Add an entry to `sorts` below with a `forward` and a `reversed` order function. Break ties by group name, so equal
@@ -15,6 +18,9 @@
 -- 3. Test both directions in ZoneSort.test.lua and update the expected dropdown in NativeOptionsTracker.test.lua.
 ---@class ZoneSort
 local ZoneSort = QuestieLoader:CreateModule("ZoneSort")
+
+---@type TrackerLazyMode
+local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 
 ---A tracker header and the quests listed under it.
 ---@class QuestGroup
@@ -28,6 +34,8 @@ local ZoneSort = QuestieLoader:CreateModule("ZoneSort")
 ---@field order GroupOrder
 ---@field usesPlayerPosition boolean? The sort reads `distance`. TrackerUtils sets it only when the zone sort or the
 ---quest sort asks for the player's position.
+---@field usesRelevance boolean? The sort is the lazy mode, which sets `tier` and `isCollapsed` before the groups are ordered.
+---@field listsOpenQuestsFirst boolean? Inside a group, quests that show their objectives come before the collapsed ones.
 
 ---A group is as near as its nearest quest.
 ---@param groups QuestGroup[]
@@ -78,6 +86,8 @@ end
 ---@field forward GroupOrder
 ---@field reversed GroupOrder
 ---@field usesPlayerPosition boolean?
+---@field usesRelevance boolean?
+---@field listsOpenQuestsFirst boolean?
 
 -- By the value of the trackerZoneSort setting.
 ---@type table<string, ZoneSortEntry>
@@ -105,6 +115,18 @@ local sorts = {
             _OrderByProximity(groups, questDetails, true)
         end,
     },
+}
+
+-- The lazy mode has one order, the nearest groups first, so both directions are the same.
+local function _OrderLazily(groups)
+    TrackerLazyMode.OrderGroups(groups)
+end
+sorts.lazy = {
+    usesRelevance = true,
+    listsOpenQuestsFirst = true,
+
+    forward = _OrderLazily,
+    reversed = _OrderLazily,
 }
 
 ---Everything a sort sets applies to both directions; only the order function differs.

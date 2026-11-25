@@ -76,6 +76,20 @@ describe("Sorter", function()
             }, groups)
         end)
 
+        it("lists the quests that show their objectives before the collapsed ones for a zone sort that asks for it", function()
+            questDetails[3].isCollapsed, questDetails[1].isCollapsed = true, false
+            questDetails[5] = _Details(5, "Zulu", 30)
+            questDetails[5].isCollapsed = true
+            local openQuestsFirst = {order = ZoneSort.Get("alphabetical", false).order, listsOpenQuestsFirst = true}
+
+            local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), openQuestsFirst)
+
+            assert.are.same({
+                {name = "Alpha", questIds = {4, 2}},
+                {name = "Zulu", questIds = {1, 3, 5}},
+            }, groups)
+        end)
+
         it("keeps quests that share a group name in one group when there is no zone sort to order", function()
             for _, details in pairs(questDetails) do
                 details.zoneName = "Quests"

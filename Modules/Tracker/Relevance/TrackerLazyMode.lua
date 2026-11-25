@@ -1,0 +1,351 @@
+-- The tracker's lazy mode: the zone the player is in comes first and shows its quests in full, quests further away
+-- show only their title, and groups with nothing nearby show only their header. Nothing is untracked or hidden.
+--
+-- The player's zone is taken over at zone borders, on landing and on resurrection, never while walking, so the
+-- list stays still inside a zone. What the mode decides is recomputed with every tracker update and never saved.
+-- Only what the player clicks is kept, and in this version only until the UI is reloaded.
+---@class TrackerLazyMode
+local TrackerLazyMode = QuestieLoader:CreateModule("TrackerLazyMode")
+
+---@type QuestRelevance
+local QuestRelevance = QuestieLoader:ImportModule("QuestRelevance")
+---@type ZoneAdjacency
+local ZoneAdjacency = QuestieLoader:ImportModule("ZoneAdjacency")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
+---@type TrackerUtils
+local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
+---@type TrackerQuestFrame
+local TrackerQuestFrame = QuestieLoader:ImportModule("TrackerQuestFrame")
+---@type QuestieTracker
+local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type ZoneDB
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+---@type QuestieCombatQueue
+local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+
+-- Quests in a zone that borders the player's show only their title. Set to true to show their objectives as well.
+local NEIGHBOUR_QUESTS_OPEN = false
+
+---@class LazyQuestState
+---@field tier QuestTier
+---@field progress number Sum of what the objectives have collected, to notice progress between two updates.
+---@field isAcceptedInZone boolean? Accepted since the player entered the zone; shown open until they leave it.
+---@field hasProgressed boolean? Progressed while the mode had it collapsed, so its location data is wrong or
+---incomplete; shown open until its tier changes.
+---@field isCollapsedByMode boolean What the mode shows without a click of the player.
+---@field isCollapsedByPlayer boolean? A click that differs from the mode; forgotten when the tier changes.
+
+---@class LazyGroupState
+---@field tier "own"|"near"|"far" "own" is the group of the player's zone, "far" a group the mode shows as header only.
+---@field isCategory boolean No quest of the group is listed under a zone, as for a class or a profession.
+---@field currentCount number Shown quests with work in the player's zone.
+---@field neighbourCount number Shown quests with work in a bordering zone.
+---@field isHeaderOnlyByMode boolean What the mode shows without a click of the player.
+---@field isCollapsedByPlayer boolean? A click that differs from the mode; forgotten when the tier changes.
+
+---@type AreaId?
+local playerZoneId
+---@type AreaId?
+local previousZoneId
+-- A zone change was held back by a flight or by death, or the zone could not be read. The next evaluation tries
+-- again, in case the event that should follow does not come or comes too early.
+local isZoneCheckPending = false
+-- The zone for which the borders of the continent were last requested.
+---@type AreaId?
+local bordersRequestedForZoneId
+-- A quest that appears after the first evaluation was just accepted. Before it, every quest would look new.
+local hasEvaluated = false
+---@type table<QuestId, LazyQuestState>
+local questStates = {}
+---@type table<string, LazyGroupState>
+local groupStates = {}
+
+local function _RequestTrackerUpdate()
+    QuestieCombatQueue:Queue(function()
+        QuestieTracker:Update()
+    end)
+end
+
+---@param zoneId AreaId?
+---@return string? groupName The header under which the tracker lists the quests of that zone.
+local function _GetGroupName(zoneId)
+    return zoneId and TrackerUtils:GetZoneNameByID(zoneId)
+end
+
+---Takes over the zone the player is in.
+---A flight crosses zones the player has no business in, and a corpse run should keep the quests of the place of
+---death open, so neither changes the zone.
+---@return boolean changed
+local function _TakePlayerZone()
+    if UnitOnTaxi("player") or UnitIsDeadOrGhost("player") then
+        isZoneCheckPending = true
+        return false
+    end
+
+    -- ZoneDB raises an error for a map it does not know. That must not stop the tracker from drawing.
+    local found, zoneId = pcall(QuestiePlayer.GetCurrentZoneId, QuestiePlayer)
+    if (not found) or (not zoneId) then
+        Questie.Debug(Questie.DEBUG_CRITICAL, "[TrackerLazyMode] The player's zone is unknown", zoneId)
+        isZoneCheckPending = true
+        return false
+    end
+    isZoneCheckPending = false
+
+    -- A sub-area with a name of its own, like Blackrock Mountain, belongs to its zone.
+    zoneId = ZoneDB:GetParentZoneId(zoneId) or zoneId
+    if zoneId == playerZoneId then
+        return false
+    end
+
+    previousZoneId, playerZoneId = playerZoneId, zoneId
+    for _, questState in pairs(questStates) do
+        questState.isAcceptedInZone = nil
+    end
+    return true
+end
+
+---@param quest TrackerQuest
+---@return number progress
+local function _GetProgress(quest)
+    local progress = 0
+    for _, objective in ipairs(quest.Objectives) do
+        progress = progress + (objective.Collected or 0) + (objective.Completed and 1 or 0)
+    end
+    return progress
+end
+
+---@return boolean
+function TrackerLazyMode.IsActive()
+    return Questie.db.profile.trackerZoneSort == "lazy"
+end
+
+---Call when the player may have entered another zone: at a zone border, after a flight and on resurrection.
+---The zone is followed while the mode is not chosen as well, so it is right the moment the mode is switched on.
+function TrackerLazyMode.UpdatePlayerZone()
+    if (not _TakePlayerZone()) or (not TrackerLazyMode.IsActive()) then
+        return
+    end
+
+    -- The groups change places, so what the player had scrolled to is somewhere else now.
+    local questFrame = TrackerQuestFrame.questFrame
+    if questFrame then
+        questFrame.ScrollFrame:SetVerticalScroll(0)
+    end
+    _RequestTrackerUpdate()
+end
+
+---Works out what the mode shows for every quest and group. Runs with every tracker update, before sorting and drawing.
+---Sets `tier` and `isCollapsed` on the details.
+---@param questDetails table<QuestId, QuestSortDetails> With `isShown` set.
+function TrackerLazyMode.Evaluate(questDetails)
+    if (not playerZoneId) or isZoneCheckPending then
+        _TakePlayerZone()
+    end
+    -- Until the borders are built no quest is called far; the update afterwards folds them away.
+    if playerZoneId ~= bordersRequestedForZoneId then
+        bordersRequestedForZoneId = playerZoneId
+        ZoneAdjacency.BuildPlayerContinent(_RequestTrackerUpdate)
+    end
+
+    -- Quests: tier, the reasons to show a quest open regardless of it, and clicks that outlived their tier
+    for questId, details in pairs(questDetails) do
+        local quest = details.quest
+        local tier = QuestRelevance.GetTier(quest, playerZoneId)
+        local progress = _GetProgress(quest)
+
+        local questState = questStates[questId]
+        if not questState then
+            questState = {isAcceptedInZone = hasEvaluated or nil}
+            questStates[questId] = questState
+        elseif questState.tier ~= tier then
+            questState.isCollapsedByPlayer = nil
+            questState.hasProgressed = nil
+        elseif progress > questState.progress and questState.isCollapsedByMode then
+            questState.hasProgressed = true
+        end
+        questState.tier = tier
+        questState.progress = progress
+
+        local isFoldedByTier = tier == "far" or (tier == "neighbour" and (not NEIGHBOUR_QUESTS_OPEN))
+        local isShownOpenAnyway = quest.trackTimedQuest or Questie.db.char.TrackerFocus == questId
+            or questState.isAcceptedInZone or questState.hasProgressed
+        questState.isCollapsedByMode = isFoldedByTier and (not isShownOpenAnyway)
+
+        details.tier = tier
+        details.isCollapsed = TrackerCollapse.IsQuestCollapsed(questId)
+    end
+    for questId in pairs(questStates) do
+        if not questDetails[questId] then
+            questStates[questId] = nil
+        end
+    end
+    hasEvaluated = true
+
+    -- Groups: counted from the quests the tracker draws
+    ---@type table<string, LazyGroupState>
+    local newGroupStates = {}
+    for questId, details in pairs(questDetails) do
+        if details.isShown then
+            local groupState = newGroupStates[details.zoneName]
+            if not groupState then
+                groupState = {tier = "near", isCategory = true, currentCount = 0, neighbourCount = 0, isHeaderOnlyByMode = true}
+                newGroupStates[details.zoneName] = groupState
+            end
+
+            if details.tier == "current" then
+                groupState.currentCount = groupState.currentCount + 1
+            elseif details.tier == "neighbour" then
+                groupState.neighbourCount = groupState.neighbourCount + 1
+            end
+            -- Only far quests that the mode all shows as a title leave nothing to list under the header.
+            -- What the player clicked does not count, so a click on a quest cannot move or fold its group.
+            if details.tier ~= "far" or (not questStates[questId].isCollapsedByMode) then
+                groupState.isHeaderOnlyByMode = false
+            end
+            if (details.quest.zoneOrSort or 0) > 0 then
+                groupState.isCategory = false
+            end
+        end
+    end
+
+    local ownGroupName = _GetGroupName(playerZoneId)
+    for groupName, groupState in pairs(newGroupStates) do
+        if groupName == ownGroupName then
+            groupState.tier = "own"
+        elseif groupState.isHeaderOnlyByMode then
+            groupState.tier = "far"
+        end
+
+        local formerState = groupStates[groupName]
+        if formerState and formerState.tier == groupState.tier then
+            groupState.isCollapsedByPlayer = formerState.isCollapsedByPlayer
+        end
+    end
+    groupStates = newGroupStates
+end
+
+---@param questId QuestId
+---@return boolean collapsed False for a quest the mode has not evaluated.
+function TrackerLazyMode.IsQuestCollapsed(questId)
+    local questState = questStates[questId]
+    if not questState then
+        return false
+    elseif questState.isCollapsedByPlayer ~= nil then
+        return questState.isCollapsedByPlayer
+    end
+    return questState.isCollapsedByMode
+end
+
+---@param groupName string
+---@return boolean collapsed False for a group without quests, like the achievements.
+function TrackerLazyMode.IsGroupCollapsed(groupName)
+    local groupState = groupStates[groupName]
+    if not groupState then
+        return false
+    elseif groupState.isCollapsedByPlayer ~= nil then
+        return groupState.isCollapsedByPlayer
+    end
+    return groupState.isHeaderOnlyByMode
+end
+
+---Remembers a click of the player on a quest.
+---@param questId QuestId
+---@param collapse boolean
+---@return boolean savePermanently The collapse is the player's lasting choice and belongs in the saved state.
+---Everything else lasts until the quest changes tier.
+function TrackerLazyMode.SetQuestCollapsed(questId, collapse)
+    local questState = questStates[questId]
+    if not questState then
+        return collapse
+    end
+
+    -- A quest with work where the player stands is one they looked at and chose to put away.
+    if collapse and (questState.tier == "current" or questState.tier == "noLocation") then
+        questState.isCollapsedByPlayer = nil
+        return true
+    end
+
+    if collapse == questState.isCollapsedByMode then
+        questState.isCollapsedByPlayer = nil
+    else
+        questState.isCollapsedByPlayer = collapse
+    end
+    return false
+end
+
+---Remembers a click of the player on a group header.
+---@param groupName string
+---@param collapse boolean
+---@return boolean savePermanently The collapse is the player's lasting choice and belongs in the saved state.
+---Everything else lasts until the group changes tier.
+function TrackerLazyMode.SetGroupCollapsed(groupName, collapse)
+    local groupState = groupStates[groupName]
+    if not groupState then
+        return collapse
+    end
+
+    if collapse and groupState.tier == "own" then
+        groupState.isCollapsedByPlayer = nil
+        return true
+    end
+
+    if collapse == groupState.isHeaderOnlyByMode then
+        groupState.isCollapsedByPlayer = nil
+    else
+        groupState.isCollapsedByPlayer = collapse
+    end
+    return false
+end
+
+---Where a group is listed:
+---1. the group of the player's zone,
+---2. groups with something to show, the ones with the most work in the player's zone first,
+---3. categories without work in the player's zone, which are never treated as far,
+---4. zones and dungeons that show only their header.
+---@param groupState LazyGroupState? Nil for a group without a shown quest, which is not drawn.
+---@return number section
+local function _GetSection(groupState)
+    if not groupState then
+        return 5
+    elseif groupState.tier == "own" then
+        return 1
+    elseif groupState.isCategory and groupState.currentCount == 0 then
+        return 3
+    elseif groupState.isHeaderOnlyByMode then
+        return 4
+    end
+    return 2
+end
+
+---Orders the groups for the "lazy" zone sort. Clicks of the player do not move a group.
+---@param groups QuestGroup[]
+function TrackerLazyMode.OrderGroups(groups)
+    local previousGroupName = _GetGroupName(previousZoneId)
+
+    table.sort(groups, function(a, b)
+        local stateA, stateB = groupStates[a.name], groupStates[b.name]
+        local sectionA, sectionB = _GetSection(stateA), _GetSection(stateB)
+        if sectionA ~= sectionB then
+            return sectionA < sectionB
+        end
+
+        if sectionA == 2 then
+            if stateA.currentCount ~= stateB.currentCount then
+                return stateA.currentCount > stateB.currentCount
+            end
+            -- The zone the player just came from is the one they most likely still care about.
+            if (a.name == previousGroupName) ~= (b.name == previousGroupName) then
+                return a.name == previousGroupName
+            end
+            if stateA.neighbourCount ~= stateB.neighbourCount then
+                return stateA.neighbourCount > stateB.neighbourCount
+            end
+        elseif sectionA == 3 and stateA.isHeaderOnlyByMode ~= stateB.isHeaderOnlyByMode then
+            return stateB.isHeaderOnlyByMode
+        end
+        return a.name < b.name
+    end)
+end

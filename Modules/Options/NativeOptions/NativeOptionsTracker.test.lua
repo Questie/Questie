@@ -183,8 +183,8 @@ describe("native tracker options", function()
             local items = _SortItems()
 
             -- The dropdown only shows options that are listed in sortOrder
-            assert.are.same({"none", "alphabetical", "proximity"}, items.zoneSort.sortOrder)
-            assert.are.equal(3, _CountKeys(items.zoneSort.options()))
+            assert.are.same({"none", "alphabetical", "proximity", "lazy"}, items.zoneSort.sortOrder)
+            assert.are.equal(4, _CountKeys(items.zoneSort.options()))
             for _, sortName in ipairs(items.zoneSort.sortOrder) do
                 assert.is_string(items.zoneSort.options()[sortName])
                 if sortName ~= "none" then
@@ -261,6 +261,11 @@ describe("native tracker options", function()
 
             assert.is_false(items.zoneSortReversed.shown())
             assert.is_true(items.questSortReversed.shown())
+
+            -- The lazy mode has one order.
+            Questie.db.profile.trackerZoneSort = "lazy"
+
+            assert.is_false(items.zoneSortReversed.shown())
 
             Questie.db.profile.trackerZoneSort = "alphabetical"
 

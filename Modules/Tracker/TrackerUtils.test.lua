@@ -1,5 +1,6 @@
 dofile("setupTests.lua")
 dofile("Modules/Tracker/TrackerCollapse.lua")
+dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 dofile("Modules/Quest/ActiveQuests.lua")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
@@ -1935,6 +1936,71 @@ describe("TrackerUtils", function()
             local sortedIds = TrackerUtils:GetSortedQuestIds()
 
             assert.are.same({2, 4, 3, 1}, sortedIds)
+        end)
+
+        describe("lazy zone sort", function()
+            local QuestRelevance, QuestiePlayer, ZoneAdjacency, ZoneDB
+            local originalGetTier, originalGetCurrentZoneId, originalBuildPlayerContinent, originalGetParentZoneId
+            local originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalQuestLog, originalSecondsToTime
+            local tiers
+
+            local function _NewQuest(id, zoneName, level, tier)
+                tiers[id] = tier
+                return {Id = id, level = level, zoneName = zoneName, zoneOrSort = 1, Objectives = {}, IsComplete = function() return 0 end}
+            end
+
+            before_each(function()
+                QuestRelevance = QuestieLoader:ImportModule("QuestRelevance")
+                QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+                ZoneAdjacency = QuestieLoader:ImportModule("ZoneAdjacency")
+                originalGetTier, originalGetCurrentZoneId = QuestRelevance.GetTier, QuestiePlayer.GetCurrentZoneId
+                originalBuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent
+                ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+                originalGetParentZoneId = ZoneDB.GetParentZoneId
+                ZoneDB.GetParentZoneId = function() return nil end
+                originalUnitOnTaxi, originalUnitIsDeadOrGhost = _G.UnitOnTaxi, _G.UnitIsDeadOrGhost
+                originalQuestLog, originalSecondsToTime = _G.C_QuestLog, _G.SecondsToTime
+                _G.C_QuestLog = {GetQuestTimers = function() return {} end}
+                _G.SecondsToTime = function(seconds) return tostring(seconds) end
+                dofile("Modules/Tracker/TrackerQuestTimers.lua")
+
+                tiers = {}
+                QuestRelevance.GetTier = function(quest) return tiers[quest.Id] end
+                QuestiePlayer.GetCurrentZoneId = function() return ZoneIDs.ELWYNN_FOREST end
+                ZoneAdjacency.BuildPlayerContinent = function() end
+                _G.UnitOnTaxi = function() return false end
+                _G.UnitIsDeadOrGhost = function() return false end
+                QuestieTracker.IsTrackedByQuestie = function() return true end
+                Questie.db.profile.trackerZoneSort = "lazy"
+                -- Module state of an earlier test must not carry over
+                dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+            end)
+
+            after_each(function()
+                QuestRelevance.GetTier, QuestiePlayer.GetCurrentZoneId = originalGetTier, originalGetCurrentZoneId
+                ZoneAdjacency.BuildPlayerContinent = originalBuildPlayerContinent
+                ZoneDB.GetParentZoneId = originalGetParentZoneId
+                _G.UnitOnTaxi, _G.UnitIsDeadOrGhost = originalUnitOnTaxi, originalUnitIsDeadOrGhost
+                _G.C_QuestLog, _G.SecondsToTime = originalQuestLog, originalSecondsToTime
+            end)
+
+            it("lists the player's zone first, far zones last, and open quests before collapsed ones by level", function()
+                trackerQuests = {
+                    [1] = _NewQuest(1, "Zul'Drak", 80, "far"),
+                    [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
+                    [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
+                    [4] = _NewQuest(4, "Elwynn Forest", 7, "current"),
+                    [5] = _NewQuest(5, "Durotar", 3, "neighbour"),
+                    [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
+                }
+
+                local sortedIds, details = TrackerUtils:GetSortedQuestIds()
+
+                assert.are.same({4, 2, 6, 3, 5, 1}, sortedIds)
+                assert.are.equal("far", details[1].tier)
+                assert.is_true(details[3].isCollapsed)
+                assert.is_false(details[2].isCollapsed)
+            end)
         end)
 
         describe("quest proximity", function()
