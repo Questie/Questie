@@ -1,5 +1,6 @@
 dofile("setupTests.lua")
 dofile("Modules/Tracker/TrackerCollapse.lua")
+dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 local match = require("luassert.match")
 
 describe("LineBuilder", function()

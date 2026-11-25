@@ -119,7 +119,14 @@ function LineBuilder.AddTitle(options)
 
     local margins = TrackerLayout.GetMargins()
     local collapseId = options.collapseId
-    local collapsed = collapseId ~= nil and TrackerCollapse.IsQuestCollapsed(collapseId)
+    local collapsed = false
+    if collapseId ~= nil then
+        if options.clickMode == "achieve" then
+            collapsed = TrackerCollapse.IsAchievementCollapsed(collapseId)
+        else
+            collapsed = TrackerCollapse.IsQuestCollapsed(collapseId)
+        end
+    end
 
     -- Achievement titles must not be mistaken for quest titles by TrackerLinePool.ForEachQuestTitleLine
     line:SetMode(options.clickMode == "achieve" and "achieve" or "quest")

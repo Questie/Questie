@@ -1,5 +1,6 @@
 dofile("setupTests.lua")
 dofile("Modules/Tracker/TrackerCollapse.lua")
+dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 
 describe("ExpandQuestButton", function()
     ---@type ExpandQuestButton
@@ -52,8 +53,24 @@ describe("ExpandQuestButton", function()
             Questie.db.char, QuestieTracker.QueueUpdate = originalChar, originalQueueUpdate
         end)
 
-        it("should collapse the quest of its line and redraw the tracker, and expand it on the next click", function()
+        ---@param lineMode string "quest" or "achieve": what the title line of the button shows.
+        local function _ButtonOnLine(lineMode)
             local button = _Button()
+            button.GetParent = function() return {mode = lineMode} end
+            return button
+        end
+
+        it("should collapse the achievement of its line", function()
+            local button = _ButtonOnLine("achieve")
+            button.questId, button.zoneId = 1050, "Achievements"
+
+            button.scripts.OnClick(button)
+
+            assert.is_true(Questie.db.char.collapsedQuests[1050])
+        end)
+
+        it("should collapse the quest of its line and redraw the tracker, and expand it on the next click", function()
+            local button = _ButtonOnLine("quest")
             button.questId, button.zoneId = 303, "Wetlands"
 
             button.scripts.OnClick(button)
@@ -70,7 +87,7 @@ describe("ExpandQuestButton", function()
 
         it("should keep the quests its group collapsed together in step", function()
             Questie.db.char.minAllQuestsInZone["Wetlands"] = {[304] = true}
-            local button = _Button()
+            local button = _ButtonOnLine("quest")
             button.questId, button.zoneId = 303, "Wetlands"
 
             button.scripts.OnClick(button)
@@ -81,7 +98,7 @@ describe("ExpandQuestButton", function()
         it("expands a single quest in a minimized zone and requests a redraw", function()
             Questie.db.char.collapsedQuests = {[11] = true, [112] = true}
             Questie.db.char.minAllQuestsInZone = {Elwynn = {[11] = true, [112] = true}}
-            local button = _Button()
+            local button = _ButtonOnLine("quest")
             button.questId, button.zoneId = 11, "Elwynn"
             button:SetMode(0)
 
