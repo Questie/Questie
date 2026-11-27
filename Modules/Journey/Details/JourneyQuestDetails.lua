@@ -29,8 +29,6 @@ local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 local QuestXP = QuestieLoader:ImportModule("QuestXP")
 ---@type JourneyQuestCategories
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
----@type ManualNotes
-local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type JourneyDetails
@@ -510,16 +508,7 @@ local function _AddObjectives(rows, quest, category, onChanged)
                 row.tag = live.Collected .. "/" .. live.Needed
             elseif spawns and next(spawns) and category ~= "log" then
                 -- Many are summoned, or stand in for one, and are nowhere on the map
-                local isShown = ManualNotes.IsShown(kind, id)
-                row.state = isShown and "shown" or "not shown"
-                row.action = {
-                    isOn = isShown,
-                    tooltip = isShown and l10n("Remove from Map") or l10n("Show on Map"),
-                    onClick = function()
-                        if ManualNotes.IsShown(kind, id) then ManualNotes.Hide(kind, id) else ManualNotes.Show(kind, id) end
-                        onChanged()
-                    end,
-                }
+                row.action, row.state = JourneyEntityDetails.GetMapAction(kind, id, onChanged)
             end
             table.insert(added, JourneyLinks.Link(row, kind, id))
         end
