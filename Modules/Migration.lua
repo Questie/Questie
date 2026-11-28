@@ -341,6 +341,14 @@ local migrationFunctions = {
         -- The Isle of Quel'Danas phase lives in the global scope; this profile copy was never read by the phase logic
         Questie.db.profile.isleOfQuelDanasPhase = nil
     end,
+    [56] = function()
+        -- The default progress sound changed from "ObjectiveProgress" to "Map Ping". Keep the old default for
+        -- users who have progress sounds enabled and never picked a sound themselves.
+        local profile = Questie.db.profile
+        if profile.soundOnObjectiveProgress and rawget(profile, "objectiveProgressSoundChoiceName") == nil then
+            profile.objectiveProgressSoundChoiceName = "ObjectiveProgress"
+        end
+    end,
 }
 
 function Migration:Migrate()

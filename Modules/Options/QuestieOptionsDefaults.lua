@@ -193,7 +193,9 @@ function QuestieOptionsDefaults:Load()
             soundOnObjectiveComplete = false,
             objectiveCompleteSoundChoiceName = "ObjectiveDefault",
             soundOnObjectiveProgress = false,
-            objectiveProgressSoundChoiceName = "ObjectiveProgress",
+            objectiveProgressSoundChoiceName = "Map Ping",
+            soundOnQuestItemLooted = false,
+            questItemLootedSoundChoiceName = "ObjectiveProgress",
             soundChannel = "Master",
             iconTheme = "questie",
 
