@@ -4,7 +4,7 @@ local match = require("luassert.match")
 describe("QuestSection", function()
     ---@type QuestSection
     local QuestSection
-    local TrackerLinePool, TrackerLayout, TrackerUtils, TrackerData, TrackerQuestTimers, QuestiePlayer
+    local TrackerLinePool, TrackerLayout, TrackerUtils, TrackerData, TrackerQuestTimers, QuestiePlayer, QuestieDB
 
     local texts, availableLines, drawnLines
 
@@ -97,6 +97,10 @@ describe("QuestSection", function()
 
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
         QuestiePlayer.GetCurrentZoneId = spy.new(function() return 12 end)
+
+        QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+        QuestieDB.GetNPC = function() return nil end
+        QuestieDB.GetObject = function() return nil end
 
         dofile("Localization/l10n.lua")
         dofile("Modules/Tracker/LinePool/LineBuilder.lua")
@@ -238,17 +242,81 @@ describe("QuestSection", function()
         assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1", "Bear slain: 0/5"}, texts)
     end)
 
+    ---A quest with Questie's original quest behind it: one objective whose spawns are in `objectiveZone`,
+    ---and a finisher NPC (id 500) the QuestieDB stub places in `finisherZone`.
+    local function _LocatedQuest(id, complete, zoneOrSort, objectiveZone, finisherZone)
+        local quest = _Quest(id, complete, {
+            {Description = "Bear slain: 0/5", enrichment = {spawnList = {[1] = {Spawns = {[objectiveZone] = {{10, 20}}}}}}},
+        }, zoneOrSort)
+        quest.enrichment = {Finisher = {NPC = {500}}, SpecialObjectives = {}}
+        QuestieDB.GetNPC = function(_, npcId)
+            return npcId == 500 and {spawns = {[finisherZone] = {{30, 40}}}} or nil
+        end
+        return quest
+    end
+
     it("should only draw the quests of the current zone when the current zone filter is on", function()
         Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
 
         QuestSection.Draw(_Details({
             {quest = _Quest(1, 0, nil, 12), zoneName = "Elwynn Forest"},
             {quest = _Quest(2, 0, nil, 40), zoneName = "Westfall"},
-            {quest = _Quest(3, 0, nil, -81), zoneName = "Warrior"},
+            {quest = _LocatedQuest(3, 0, -81, 40, 40), zoneName = "Warrior"},
         }))
 
         assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1"}, texts)
         assert.spy(QuestiePlayer.GetCurrentZoneId).was.called(1)
+    end)
+
+    it("should draw a quest of another zone whose open objective is in the current zone", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+
+        QuestSection.Draw(_Details({
+            {quest = _LocatedQuest(1, 0, 1519, 12, 1519), zoneName = "Stormwind City"},
+        }))
+
+        assert.are_same({"|cFFC0C0C0Stormwind City|r", "Quest 1", "Bear slain: 0/5"}, texts)
+    end)
+
+    it("should draw a complete quest of another zone whose finisher is in the current zone", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _LocatedQuest(1, 1, 40, 40, 12)
+        quest.isComplete = true
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Westfall"}}))
+
+        assert.are_same("|cFFC0C0C0Westfall|r", texts[1])
+        assert.are_same("Quest 1", texts[2])
+    end)
+
+    it("should not draw a complete quest whose finisher is in another zone, even with its objectives here", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _LocatedQuest(1, 1, 40, 12, 40)
+        quest.isComplete = true
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Westfall"}}))
+
+        assert.are_same({}, texts)
+    end)
+
+    it("should draw a category quest without any known location", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _Quest(1, 0, {{Description = "Talk to your trainer"}}, -81)
+        quest.enrichment = {Finisher = {}, SpecialObjectives = {}}
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Warrior"}}))
+
+        assert.are_same({"|cFFC0C0C0Warrior|r", "Quest 1", "Talk to your trainer"}, texts)
+    end)
+
+    it("should draw a quest of another zone whose special objective is in the current zone", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _Quest(1, 0, nil, 40)
+        quest.enrichment = {Finisher = {}, SpecialObjectives = {{spawnList = {[7] = {Spawns = {[12] = {{1, 2}}}}}}}}
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Westfall"}}))
+
+        assert.are_same({"|cFFC0C0C0Westfall|r", "Quest 1"}, texts)
     end)
 
     it("should draw the quests of every zone when the current zone filter is off", function()

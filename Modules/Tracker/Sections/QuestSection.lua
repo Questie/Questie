@@ -15,6 +15,8 @@ local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 
 ---The zone "Only Show Quests In Current Zone" limits the tracker to.
 ---@return AreaId? @nil when the setting is off or the current zone is unknown, then every zone is shown
@@ -29,6 +31,79 @@ local function _GetShownZoneId()
     return zoneId
 end
 
+---@param original table? Original Questie objective (its spawnList: id -> {Spawns = {[AreaId] = coords}})
+---@param zoneId AreaId
+---@return boolean hasLocations, boolean inZone
+local function _ObjectiveLocations(original, zoneId)
+    if not (original and original.spawnList and next(original.spawnList)) then
+        return false, false
+    end
+    for _, spawn in pairs(original.spawnList) do
+        if spawn.Spawns and spawn.Spawns[zoneId] then
+            return true, true
+        end
+    end
+    return true, false
+end
+
+---@param ids number[]?
+---@param getter fun(self: QuestieDB, id: number): table?
+---@param zoneId AreaId
+---@return boolean hasLocations, boolean inZone
+local function _FinisherLocations(ids, getter, zoneId)
+    local hasLocations = false
+    for _, id in ipairs(ids or {}) do
+        local finisher = getter(QuestieDB, id)
+        if finisher and finisher.spawns and next(finisher.spawns) then
+            hasLocations = true
+            if finisher.spawns[zoneId] then
+                return true, true
+            end
+        end
+    end
+    return hasLocations, false
+end
+
+---A quest belongs to the current zone when the quest log files it there, when one of its open objectives
+---is there, or, once it's complete, when its finisher is. A quest the log files under another zone or a
+---category (class, profession) can still be done here: "Deliver to Westfall" picked up in Stormwind, a
+---class quest's mobs. One without any zone or known location is shown, as nothing tells where it is.
+---@param quest TrackerQuest
+---@param complete number
+---@param zoneId AreaId
+---@return boolean
+local function _IsQuestInZone(quest, complete, zoneId)
+    if quest.zoneOrSort == zoneId then
+        return true
+    end
+    local original = quest.enrichment
+    local hasLocations = false
+    if original then
+        local isComplete = complete == 1 or (complete ~= -1 and quest.isComplete == true)
+        if isComplete then
+            local finisher = original.Finisher or {}
+            local has, inZone = _FinisherLocations(finisher.NPC, QuestieDB.GetNPC, zoneId)
+            if inZone then return true end
+            hasLocations = has
+            has, inZone = _FinisherLocations(finisher.GameObject, QuestieDB.GetObject, zoneId)
+            if inZone then return true end
+            hasLocations = hasLocations or has
+        else
+            for _, objective in pairs(quest.Objectives or {}) do
+                local has, inZone = _ObjectiveLocations(objective.enrichment, zoneId)
+                if inZone then return true end
+                hasLocations = hasLocations or has
+            end
+            for _, special in pairs(original.SpecialObjectives or {}) do
+                local has, inZone = _ObjectiveLocations(special, zoneId)
+                if inZone then return true end
+                hasLocations = hasLocations or has
+            end
+        end
+    end
+    return (not hasLocations) and ((not quest.zoneOrSort) or quest.zoneOrSort <= 0)
+end
+
 ---@param questId QuestId
 ---@param quest TrackerQuest
 ---@param complete number
@@ -39,7 +114,7 @@ local function _IsQuestShown(questId, quest, complete, shownZoneId)
     return ((complete ~= 1 and (not quest.isComplete)) or Questie.db.profile.trackerShowCompleteQuests or timedQuest)
         and ((Questie.db.profile.autoTrackQuests and (not Questie.db.char.AutoUntrackedQuests[questId]))
         or (not Questie.db.profile.autoTrackQuests and Questie.db.char.TrackedQuests[questId]))
-        and ((not shownZoneId) or quest.zoneOrSort == shownZoneId) and true or false
+        and ((not shownZoneId) or _IsQuestInZone(quest, complete, shownZoneId)) and true or false
 end
 
 ---Collapsed quests and quests in collapsed zones hide their quest item buttons.
