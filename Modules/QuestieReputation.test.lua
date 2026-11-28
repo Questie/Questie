@@ -49,6 +49,367 @@ describe("QuestieReputation", function()
         QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
     end)
 
+    local GELKIS = 92
+    local MAGRAM = 93
+    local HATED, HOSTILE, UNFRIENDLY, NEUTRAL, FRIENDLY, HONORED, EXALTED = 1, 2, 3, 4, 5, 6, 8
+
+    ---Mocks the reputations of a Classic client.
+    ---@param factions {[1]: number, [2]: number, [3]: number, [4]: boolean}[] @factionId, standingId, barValue, atWarWith
+    ---@param listedFactions table[]? @The factions the reputation list shows, when not all: the others are below a collapsed header
+    local function _SetFactions(factions, listedFactions)
+        local function _FactionInfo(faction)
+            if (not faction) then
+                return nil
+            end
+            local id, standingId, barValue, atWarWith = faction[1], faction[2], faction[3], faction[4]
+            return "Faction " .. id, "A faction", standingId, nil, nil, barValue, atWarWith, true, false, nil, nil, nil, nil, id, false, nil
+        end
+
+        listedFactions = listedFactions or factions
+        _G.GetNumFactions = function() return #listedFactions end
+        _G.GetFactionInfo = function(index) return _FactionInfo(listedFactions[index]) end
+        _G.GetFactionInfoByID = spy.new(function(factionId)
+            for _, faction in pairs(factions) do
+                if faction[1] == factionId then
+                    return _FactionInfo(faction)
+                end
+            end
+            return nil
+        end)
+    end
+
+    ---Mocks the reputation of one faction as Forever's C_Reputation returns it by ID.
+    ---@param factionData {factionID: number, reaction: number, atWarWith: boolean}
+    local function _SetForeverFaction(factionData)
+        _G.C_Reputation = {
+            GetFactionDataByID = function(factionId)
+                if factionId ~= factionData.factionID then
+                    return nil
+                end
+                return {
+                    name = "Faction " .. factionId, description = "A faction", reaction = factionData.reaction, currentStanding = 3000,
+                    atWarWith = factionData.atWarWith, canToggleAtWar = true, isHeader = false, factionID = factionId,
+                }
+            end,
+        }
+    end
+
+    describe("CanAttackFaction", function()
+        local originalCReputation
+
+        before_each(function()
+            originalCReputation = _G.C_Reputation
+        end)
+
+        after_each(function()
+            _G.C_Reputation = originalCReputation
+        end)
+
+        it("should return true for a faction the player has not discovered", function()
+            _SetFactions({})
+
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should return true up to Neutral", function()
+            for _, standingId in pairs({HATED, HOSTILE, UNFRIENDLY, NEUTRAL}) do
+                _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+                QuestieReputation.UpdateAttackableFactions()
+                assert.is_false(QuestieReputation.CanAttackFaction(GELKIS), "standing " .. standingId)
+
+                _SetFactions({{GELKIS, standingId, 0, false}})
+                QuestieReputation.UpdateAttackableFactions()
+
+                assert.is_true(QuestieReputation.CanAttackFaction(GELKIS), "standing " .. standingId)
+            end
+        end)
+
+        it("should return false from Friendly on", function()
+            for _, standingId in pairs({FRIENDLY, HONORED, EXALTED}) do
+                _SetFactions({{GELKIS, NEUTRAL, 0, false}})
+                QuestieReputation.UpdateAttackableFactions()
+                assert.is_true(QuestieReputation.CanAttackFaction(GELKIS), "standing " .. standingId)
+
+                _SetFactions({{GELKIS, standingId, 0, false}})
+                QuestieReputation.UpdateAttackableFactions()
+
+                assert.is_false(QuestieReputation.CanAttackFaction(GELKIS), "standing " .. standingId)
+            end
+        end)
+
+        it("should return true when the player is at war with a Friendly faction", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, true}})
+
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should return true when the player is at war with an Exalted faction", function()
+            _SetFactions({{GELKIS, EXALTED, 42000, true}})
+
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should tell the factions apart", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}, {MAGRAM, HATED, -6000, true}})
+
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+            assert.is_true(QuestieReputation.CanAttackFaction(MAGRAM))
+        end)
+
+        it("should know a faction the reputation list does not show, as below a collapsed header", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}}, {})
+            QuestieReputation:Update(true)
+
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should keep its answer until UpdateAttackableFactions reads the faction again", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+            _SetFactions({{GELKIS, FRIENDLY, 3000, true}})
+
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+            assert.spy(_G.GetFactionInfoByID).was.not_called()
+
+            QuestieReputation.UpdateAttackableFactions()
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should read the standing and the at war state of Forever's faction data", function()
+            _SetForeverFaction({factionID = GELKIS, reaction = FRIENDLY, atWarWith = false})
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+            assert.is_true(QuestieReputation.CanAttackFaction(MAGRAM))
+
+            _SetForeverFaction({factionID = GELKIS, reaction = FRIENDLY, atWarWith = true})
+            QuestieReputation.UpdateAttackableFactions()
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+
+            _SetForeverFaction({factionID = GELKIS, reaction = NEUTRAL, atWarWith = false})
+            QuestieReputation.UpdateAttackableFactions()
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+    end)
+
+    describe("UpdateAttackableFactions", function()
+        local originalCReputation
+
+        before_each(function()
+            originalCReputation = _G.C_Reputation
+        end)
+
+        after_each(function()
+            _G.C_Reputation = originalCReputation
+        end)
+
+        it("should read nothing while CanAttackFaction was not asked about any faction", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+
+            assert.is_nil(QuestieReputation.UpdateAttackableFactions())
+            assert.spy(_G.GetFactionInfoByID).was.not_called()
+        end)
+
+        it("should only read the factions CanAttackFaction was asked about", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}, {MAGRAM, HATED, -6000, true}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}, {MAGRAM, HATED, -6000, true}})
+
+            QuestieReputation.UpdateAttackableFactions()
+
+            assert.spy(_G.GetFactionInfoByID).was.called(1)
+            assert.spy(_G.GetFactionInfoByID).was.called_with(GELKIS)
+        end)
+
+        it("should report a faction reaching Friendly", function()
+            _SetFactions({{GELKIS, NEUTRAL, 2900, false}, {MAGRAM, NEUTRAL, 0, false}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            QuestieReputation.CanAttackFaction(MAGRAM)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}, {MAGRAM, NEUTRAL, 0, false}})
+
+            assert.are_same({[GELKIS] = true}, QuestieReputation.UpdateAttackableFactions())
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+            assert.is_true(QuestieReputation.CanAttackFaction(MAGRAM))
+        end)
+
+        it("should report a faction falling below Friendly", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, NEUTRAL, 2900, false}})
+
+            assert.are_same({[GELKIS] = true}, QuestieReputation.UpdateAttackableFactions())
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should report a Friendly faction the player went to war with", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, true}})
+
+            assert.are_same({[GELKIS] = true}, QuestieReputation.UpdateAttackableFactions())
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should report a Friendly faction the player made peace with", function()
+            _SetFactions({{GELKIS, HONORED, 9000, true}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, HONORED, 9000, false}})
+
+            assert.are_same({[GELKIS] = true}, QuestieReputation.UpdateAttackableFactions())
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+
+        it("should report a faction found Friendly which was not discovered before", function()
+            _SetFactions({})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+
+            assert.are_same({[GELKIS] = true}, QuestieReputation.UpdateAttackableFactions())
+        end)
+
+        it("should report a change only once", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, true}})
+            QuestieReputation.UpdateAttackableFactions()
+
+            assert.is_nil(QuestieReputation.UpdateAttackableFactions())
+            local _, _, attackabilityChanged = QuestieReputation:Update(false)
+            assert.is_nil(attackabilityChanged)
+        end)
+
+        it("should not report an ordinary reputation gain", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}, {MAGRAM, HATED, -6000, true}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            QuestieReputation.CanAttackFaction(MAGRAM)
+            _SetFactions({{GELKIS, FRIENDLY, 3500, false}, {MAGRAM, HATED, -6500, true}})
+
+            assert.is_nil(QuestieReputation.UpdateAttackableFactions())
+        end)
+
+        it("should not report a new standing on the same side of Friendly", function()
+            _SetFactions({{GELKIS, FRIENDLY, 5999, false}, {MAGRAM, HOSTILE, -3001, true}})
+            QuestieReputation.CanAttackFaction(GELKIS)
+            QuestieReputation.CanAttackFaction(MAGRAM)
+            _SetFactions({{GELKIS, HONORED, 6000, false}, {MAGRAM, UNFRIENDLY, -3000, false}})
+
+            assert.is_nil(QuestieReputation.UpdateAttackableFactions())
+        end)
+
+        it("should not report going to war with a faction the player can attack either way", function()
+            _SetFactions({{MAGRAM, NEUTRAL, 0, false}})
+            QuestieReputation.CanAttackFaction(MAGRAM)
+            _SetFactions({{MAGRAM, NEUTRAL, 0, true}})
+
+            assert.is_nil(QuestieReputation.UpdateAttackableFactions())
+            assert.is_true(QuestieReputation.CanAttackFaction(MAGRAM))
+        end)
+
+        it("should report the at war state of Forever's faction data being toggled", function()
+            _SetForeverFaction({factionID = GELKIS, reaction = FRIENDLY, atWarWith = false})
+            QuestieReputation.CanAttackFaction(GELKIS)
+
+            _SetForeverFaction({factionID = GELKIS, reaction = FRIENDLY, atWarWith = true})
+            assert.are_same({[GELKIS] = true}, QuestieReputation.UpdateAttackableFactions())
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+
+            _SetForeverFaction({factionID = GELKIS, reaction = FRIENDLY, atWarWith = false})
+            assert.are_same({[GELKIS] = true}, QuestieReputation.UpdateAttackableFactions())
+            assert.is_false(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+    end)
+
+    describe("Update", function()
+        it("should report a faction reaching Friendly, next to its new standing", function()
+            _SetFactions({{GELKIS, NEUTRAL, 2900, false}})
+            QuestieReputation:Update(true)
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+
+            local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
+
+            assert.is_true(factionChanged)
+            assert.is_false(newFaction)
+            assert.are_same({[GELKIS] = true}, attackabilityChanged)
+        end)
+
+        it("should report a Friendly faction the player went to war with, without a standing change", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+            QuestieReputation:Update(true)
+            QuestieReputation.CanAttackFaction(GELKIS)
+            QuestieQuest.ResetAutoblacklistCategory:clear()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, true}})
+
+            local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
+
+            assert.is_false(factionChanged)
+            assert.is_false(newFaction)
+            assert.are_same({[GELKIS] = true}, attackabilityChanged)
+            assert.spy(QuestieQuest.ResetAutoblacklistCategory).was.not_called()
+        end)
+
+        it("should report a faction the reputation list does not show, as below a collapsed header", function()
+            _SetFactions({{GELKIS, NEUTRAL, 2900, false}}, {})
+            QuestieReputation:Update(true)
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}}, {})
+
+            local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
+
+            assert.is_false(factionChanged)
+            assert.is_false(newFaction)
+            assert.are_same({[GELKIS] = true}, attackabilityChanged)
+        end)
+
+        it("should not report an ordinary reputation gain", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}, {MAGRAM, HATED, -6000, true}})
+            QuestieReputation:Update(true)
+            QuestieReputation.CanAttackFaction(GELKIS)
+            QuestieReputation.CanAttackFaction(MAGRAM)
+            _SetFactions({{GELKIS, FRIENDLY, 3500, false}, {MAGRAM, HATED, -6500, true}})
+
+            local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
+
+            assert.is_false(factionChanged)
+            assert.is_false(newFaction)
+            assert.is_nil(attackabilityChanged)
+        end)
+
+        it("should not report a faction CanAttackFaction was not asked about", function()
+            _SetFactions({{GELKIS, NEUTRAL, 2900, false}})
+            QuestieReputation:Update(true)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+
+            local factionChanged, _, attackabilityChanged = QuestieReputation:Update(false)
+
+            assert.is_true(factionChanged)
+            assert.is_nil(attackabilityChanged)
+        end)
+
+        it("should report nothing on the first init, when CanAttackFaction was not asked yet", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+
+            local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(true)
+
+            assert.is_false(factionChanged)
+            assert.is_true(newFaction)
+            assert.is_nil(attackabilityChanged)
+        end)
+
+        -- QuestieQuest:SmoothReset runs Update(true): a change it is the first to notice must not be lost
+        it("should report a change on a later init as well", function()
+            _SetFactions({{GELKIS, FRIENDLY, 3000, false}})
+            QuestieReputation:Update(true)
+            QuestieReputation.CanAttackFaction(GELKIS)
+            _SetFactions({{GELKIS, FRIENDLY, 3000, true}})
+
+            local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(true)
+
+            assert.is_false(factionChanged)
+            assert.is_false(newFaction)
+            assert.are_same({[GELKIS] = true}, attackabilityChanged)
+            assert.is_true(QuestieReputation.CanAttackFaction(GELKIS))
+        end)
+    end)
+
     describe("HasFactionAndReputationLevel", function()
         it("should detect if the player has reached the min required reputation value", function()
             QuestieReputation:Update()

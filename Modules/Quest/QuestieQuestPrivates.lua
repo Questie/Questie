@@ -9,6 +9,10 @@ local _QuestieQuest = QuestieQuest.private
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieCorrections
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+---@type QuestieReputation
+local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+---@type NpcReputationFactions
+local NpcReputationFactions = QuestieLoader:ImportModule("NpcReputationFactions")
 
 local function _GetIconScaleForMonster()
     return Questie.db.profile.monsterScale or 1
@@ -195,6 +199,104 @@ event = function(eventId, objective)
     }
 end
 
+---@param source table @An entry of Item.Sources
+---@return FactionId? @The reputation faction of an NPC dropping the item; nil for a vendor, an object and any other NPC
+local function _GetDropperFactionId(source)
+    if source.Type == "monster" and (not source.Vendor) then
+        return NpcReputationFactions.GetFactionId(source.Id)
+    end
+    return nil
+end
+
+---@param source table @An entry of Item.Sources
+---@return boolean @Whether the source is an NPC dropping the item which the player cannot attack
+local function _IsUnattackableDropper(source)
+    local factionId = _GetDropperFactionId(source)
+    return factionId ~= nil and (not QuestieReputation.CanAttackFaction(factionId))
+end
+
+---Leaves out the NPCs dropping an item which the player cannot attack, because of the reputation with their faction.
+---Item.Sources itself stays complete: the item is cached, the reputation changes.
+---@param sources table[] @Item.Sources
+---@return table[]
+local function _GetLootableSources(sources)
+    local hasUnattackableDropper = false
+    for _, source in pairs(sources) do
+        if _IsUnattackableDropper(source) then
+            hasUnattackableDropper = true
+            break
+        end
+    end
+    -- Nearly every item: no copy of its sources is needed
+    if (not hasUnattackableDropper) then
+        return sources
+    end
+
+    local lootableSources = {}
+    for _, source in pairs(sources) do
+        if (not _IsUnattackableDropper(source)) then
+            lootableSources[#lootableSources + 1] = source
+        end
+    end
+
+    -- An item only those NPCs drop keeps them: better than showing no source at all
+    if (not next(lootableSources)) then
+        return sources
+    end
+    return lootableSources
+end
+
+---Whether NPCs of one of the reputation factions drop the item the objective asks for: then its spawn list depends on
+---QuestieReputation.CanAttackFaction and has to be built again when that changes.
+---@param objective QuestObjective
+---@param objectiveData table @The quest's ObjectiveData entry, or the objective itself for a special objective
+---@param factionIds table<FactionId, true>
+---@return boolean
+function _QuestieQuest.IsLootedFromFactions(objective, objectiveData, factionIds)
+    local itemId
+    if objectiveData.Type == "item" then
+        itemId = objective.Id
+    elseif objectiveData.Type == "spell" then
+        itemId = objectiveData.ItemSourceId
+    end
+
+    local item = itemId and QuestieDB:GetItem(itemId)
+    if item and item.Sources then
+        for _, source in pairs(item.Sources) do
+            local factionId = _GetDropperFactionId(source)
+            if factionId and factionIds[factionId] then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+---Empties the spawn list of each objective of the quest IsLootedFromFactions holds for, so that it is built again.
+---An icon the objective took over from its first spawn goes as well: item() would give it to every source otherwise.
+---@param quest Quest
+---@param factionIds table<FactionId, true>
+---@return boolean @Whether a spawn list was emptied
+function _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, factionIds)
+    local hasReset = false
+    for _, objectiveList in pairs({quest.Objectives, quest.SpecialObjectives}) do
+        for _, objective in pairs(objectiveList) do
+            -- As in QuestieQuest:PopulateObjective: a special objective is its own objective data
+            local objectiveData = quest.ObjectiveData[objective.Index] or objective
+            if _QuestieQuest.IsLootedFromFactions(objective, objectiveData, factionIds) then
+                objective.spawnList = {}
+                -- Not objectiveData.Icon: a special objective is its own objective data, so that is the icon taken over
+                if objective.hasIconOfSpawn then
+                    objective.Icon = nil
+                    objective.hasIconOfSpawn = nil
+                end
+                hasReset = true
+            end
+        end
+    end
+    return hasReset
+end
+
 ---comment
 ---@param itemId any
 ---@param objective any
@@ -212,7 +314,12 @@ item = function(itemId, objective)
     local ret = {}
     local item = QuestieDB:GetItem(itemId)
     if item and item.Sources and (not item.Hidden) then
-        for _, source in pairs(item.Sources) do
+        local sources = item.Sources
+        -- A party member's objective keeps all sources: their reputation is unknown, and QuestiePartyObjectives caches its spawn list
+        if (not objective.IsPartyObjective) then
+            sources = _GetLootableSources(sources)
+        end
+        for _, source in pairs(sources) do
             if _QuestieQuest.objectiveSpawnListCallTable[source.Type] and source.Type ~= "item" then -- anti-recursive-loop check, should never be possible but would be bad if it was
                 local sourceList = _QuestieQuest.objectiveSpawnListCallTable[source.Type](source.Id, objective)
                 if not sourceList then

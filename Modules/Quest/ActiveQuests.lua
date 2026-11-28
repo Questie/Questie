@@ -8,6 +8,7 @@ local pairs = pairs
 ---@class Acceptance
 ---@field questId QuestId
 ---@field quest Quest? @nil when Questie's database lacks the quest
+---@field isRedrawing true? @Set while QuestLifecycle.RedrawItemObjectives unloads the quest's icons: no objective is drawn then
 
 ---@type table<QuestId, Acceptance>
 local acceptances = {}

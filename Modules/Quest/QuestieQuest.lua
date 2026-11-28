@@ -309,12 +309,17 @@ function QuestieQuest:SmoothReset()
             -- make sure complete db is correct
             Questie.db.char.complete = QuestieCompat.GetQuestsCompleted()
             QuestieProfessions:Update()
-            QuestieReputation:Update(true)
+            local _, _, attackabilityChanged = QuestieReputation:Update(true)
 
             QuestieQuest:GetAllQuestIdsNoObjectives()
             restQuestIds, restIndex = {}, 1
-            for questId in ActiveQuests.Iterate() do
+            for questId, acceptance in ActiveQuests.Iterate() do
                 restQuestIds[#restQuestIds + 1] = questId
+                -- A spawn list outlasts the reset. UpdateQuest below only builds it again for the factions the player can
+                -- attack now once it is emptied; nothing else follows a change the Update(true) above was first to notice.
+                if attackabilityChanged and acceptance.quest then
+                    _QuestieQuest.ResetSpawnListsLootedFromFactions(acceptance.quest, attackabilityChanged)
+                end
             end
             return true
         end,
@@ -911,6 +916,12 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
 
     assert(coroutine.running(), "PopulateObjective must be called from a coroutine")
 
+    -- QuestLifecycle.RedrawItemObjectives draws the quest itself once its icons are unloaded. An icon drawn before that is
+    -- lost: the unload removes it or forgets it (it empties AlreadySpawned of the objective of each icon it removes).
+    if acceptance and acceptance.isRedrawing then
+        return
+    end
+
     if (not objective.Update) then
         Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:PopulateObjective] - Quest is already updated. --> Exiting!")
         return
@@ -1051,6 +1062,9 @@ _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCent
 
         if (not objective.Icon) and spawnData.Icon then
             objective.Icon = spawnData.Icon
+            -- Not the objective's own icon: a spawn list built again must not get it for all of its sources,
+            -- see _QuestieQuest.ResetSpawnListsLootedFromFactions
+            objective.hasIconOfSpawn = true
         end
 
         if (not objective.AlreadySpawned[id]) and (not objective.Completed) and Questie.db.profile.enableObjectives then

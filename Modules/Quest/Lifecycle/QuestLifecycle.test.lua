@@ -444,6 +444,377 @@ describe("QuestLifecycle", function()
         end)
     end)
 
+    describe("RedrawItemObjectives", function()
+        local GELKIS = 92
+        local MAGRAM = 93
+        local questId = 1366
+        local quest, earObjective, killObjective, unloaded
+
+        before_each(function()
+            -- Only the quest's item objective is looted here, and only from the Gelkis
+            QuestieQuest.private.ResetSpawnListsLootedFromFactions = spy.new(function(resetQuest, factionIds)
+                if resetQuest == quest and factionIds[GELKIS] then
+                    earObjective.spawnList = {}
+                    return true
+                end
+                return false
+            end)
+            QuestieQuest.AddToQuestLog = spy.new(function() end)
+            unloaded = nil
+            AvailableQuests.RemoveQuest = spy.new(function(_, callback) unloaded = callback end)
+
+            earObjective = {Index = 1, Id = 6067, spawnList = {[4632] = {}, [4638] = {}}, AlreadySpawned = {[4632] = {}}}
+            killObjective = {Index = 2, Id = 4632, spawnList = {[4632] = {}}, AlreadySpawned = {[4632] = {}}}
+            quest = {
+                Id = questId,
+                ObjectiveData = {{Type = "item"}, {Type = "monster"}},
+                Objectives = {earObjective, killObjective},
+                SpecialObjectives = {},
+            }
+            ActiveQuests.Add(questId, quest)
+        end)
+
+        it("should draw a quest again whose item objective NPCs of the faction drop", function()
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+
+            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
+            assert.are_equal(questId, AvailableQuests.RemoveQuest.calls[1].vals[1])
+            assert.spy(QuestieQuest.AddToQuestLog).was.not_called()
+
+            unloaded()
+
+            assert.spy(QuestieQuest.AddToQuestLog).was.called(1)
+            assert.spy(QuestieQuest.AddToQuestLog).was.called_with(QuestieQuest, quest)
+        end)
+
+        it("should empty the spawn lists and forget the icons of all objectives before the frames are unloaded", function()
+            local killSpawnList = killObjective.spawnList
+            local specialObjective = {Type = "item", Id = 4984, isSpecial = true, spawnList = {}, AlreadySpawned = {[4632] = {}}}
+            quest.SpecialObjectives = {[4984] = specialObjective}
+            AvailableQuests.RemoveQuest = spy.new(function()
+                assert.are_same({}, earObjective.spawnList)
+                assert.are_equal(killSpawnList, killObjective.spawnList)
+                assert.are_same({}, earObjective.AlreadySpawned)
+                assert.are_same({}, killObjective.AlreadySpawned)
+                assert.are_same({}, specialObjective.AlreadySpawned)
+            end)
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+
+            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
+            assert.are_same({[4632] = {}}, killObjective.spawnList)
+        end)
+
+        it("should stop the work pending for the old spawn lists", function()
+            local acceptance = ActiveQuests.Get(questId)
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+
+            assert.is_false(ActiveQuests.IsCurrent(acceptance))
+            assert.are_equal(quest, ActiveQuests.Get(questId).quest)
+        end)
+
+        it("should leave a quest alone no NPC of the faction drops an item for", function()
+            local acceptance = ActiveQuests.Get(questId)
+
+            QuestLifecycle.RedrawItemObjectives({[MAGRAM] = true})
+
+            assert.spy(AvailableQuests.RemoveQuest).was.not_called()
+            assert.spy(QuestieQuest.AddToQuestLog).was.not_called()
+            assert.is_true(ActiveQuests.IsCurrent(acceptance))
+            assert.are_same({[4632] = {}, [4638] = {}}, earObjective.spawnList)
+            assert.are_same({[4632] = {}}, earObjective.AlreadySpawned)
+        end)
+
+        it("should only draw the quests again which are concerned", function()
+            local otherQuest = {
+                Id = 2,
+                ObjectiveData = {{Type = "monster"}},
+                Objectives = {{Index = 1, Id = 4632, spawnList = {}, AlreadySpawned = {}}},
+                SpecialObjectives = {},
+            }
+            ActiveQuests.Add(2, otherQuest)
+            -- A quest the database lacks has no quest object
+            ActiveQuests.Add(999)
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            unloaded()
+
+            assert.spy(QuestieQuest.private.ResetSpawnListsLootedFromFactions).was.called(2)
+            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
+            assert.spy(QuestieQuest.AddToQuestLog).was.called(1)
+            assert.spy(QuestieQuest.AddToQuestLog).was.called_with(QuestieQuest, quest)
+        end)
+
+        it("should not draw a quest turned in before its frames were unloaded", function()
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            QuestLifecycle:CompleteQuest(questId)
+            unloaded = AvailableQuests.RemoveQuest.calls[1].vals[2]
+            unloaded()
+
+            assert.spy(QuestieQuest.AddToQuestLog).was.not_called()
+        end)
+
+        it("should draw a quest only once when the reputation changes again during the unload", function()
+            local unloads = {}
+            AvailableQuests.RemoveQuest = spy.new(function(_, callback) unloads[#unloads + 1] = callback end)
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            unloads[1]()
+            unloads[2]()
+
+            assert.spy(QuestieQuest.AddToQuestLog).was.called(1)
+        end)
+
+        it("should keep the objectives from being drawn until the frames are unloaded", function()
+            local isRedrawingWhenUnloadStarted, isRedrawingWhenDrawn
+            AvailableQuests.RemoveQuest = spy.new(function(_, callback)
+                isRedrawingWhenUnloadStarted = ActiveQuests.Get(questId).isRedrawing
+                unloaded = callback
+            end)
+            QuestieQuest.AddToQuestLog = spy.new(function()
+                isRedrawingWhenDrawn = ActiveQuests.Get(questId).isRedrawing
+            end)
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+
+            assert.is_true(isRedrawingWhenUnloadStarted)
+            assert.is_true(ActiveQuests.Get(questId).isRedrawing)
+
+            unloaded()
+
+            assert.spy(QuestieQuest.AddToQuestLog).was.called(1)
+            assert.is_nil(isRedrawingWhenDrawn)
+            assert.is_nil(ActiveQuests.Get(questId).isRedrawing)
+        end)
+
+        it("should let the objectives be drawn again when the quest is not in the quest log once the frames are unloaded", function()
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            QuestLogCache.TryGetQuest = function() return nil end
+
+            unloaded()
+
+            assert.spy(QuestieQuest.AddToQuestLog).was.not_called()
+            assert.is_nil(ActiveQuests.Get(questId).isRedrawing)
+        end)
+    end)
+
+    -- QuestieQuest is real here: its drawing and the unload meet in the objectives' AlreadySpawned
+    describe("RedrawItemObjectives of a quest which is updated before its frames are unloaded", function()
+        local GELKIS = 92
+        local KOLKAR_CENTAUR, GELKIS_OUTRUNNER, WARUG = 4632, 4646, 6069
+        local CENTAUR_EAR = 6067
+        local SPAWNS_PER_NPC = 300
+        local questId = 1366
+
+        local quest, unloaded
+        ---@type {thread: thread, callback: function?}[] @What ThreadLib would resume on the next frame
+        local threads
+        ---@type table[] @The map icons which exist
+        local frames
+        ---@type table<string, number> @How often an icon was drawn, by NPC and spawn
+        local drawCounts
+        local isGelkisAttackable
+        local replacements, questieQuestFunctions, questieQuestPrivates
+
+        local function replace(owner, key, value)
+            replacements[#replacements + 1] = {owner, key, owner[key]}
+            owner[key] = value
+        end
+
+        ---@param npcId NpcId
+        local function SpawnListEntry(npcId)
+            local spawns = {}
+            for index = 1, SPAWNS_PER_NPC do
+                spawns[index] = {index * 0.1, 50}
+            end
+            return {Id = npcId, Name = "NPC " .. npcId, Icon = Questie.ICON_TYPE_LOOT, GetIconScale = function() return 1 end,
+                Spawns = {[405] = spawns}, TooltipKey = "m_" .. npcId, Hostile = true}
+        end
+
+        ---Resumes each thread once, as ThreadLib does every frame.
+        local function Tick()
+            local resumed = threads
+            threads = {}
+            for _, entry in ipairs(resumed) do
+                local ok, err = coroutine.resume(entry.thread)
+                assert.is_true(ok, err)
+                if coroutine.status(entry.thread) ~= "dead" then
+                    threads[#threads + 1] = entry
+                elseif entry.callback then
+                    entry.callback()
+                end
+            end
+        end
+
+        local function RunThreads()
+            while #threads > 0 do
+                Tick()
+            end
+        end
+
+        ---What QuestieMap:UnloadQuestFrames does to the icons existing now: they go, and the objective of each forgets its icons.
+        local function UnloadFrames()
+            for _, frame in ipairs(frames) do
+                frame.data.ObjectiveData.AlreadySpawned = {}
+            end
+            frames = {}
+        end
+
+        ---@return number iconCount
+        local function CountIcons()
+            local iconCount = 0
+            for _ in pairs(drawCounts) do
+                iconCount = iconCount + 1
+            end
+            return iconCount
+        end
+
+        before_each(function()
+            replacements, threads, frames, drawCounts = {}, {}, {}, {}
+            isGelkisAttackable = false
+
+            replace(Questie.db, "profile", {enableObjectives = true, objectiveFilterDistance = 0, enableIconLimit = false})
+            Questie.db.char.TrackerHiddenQuests = {}
+            Questie.db.char.TrackerHiddenObjectives = {}
+
+            local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
+            local function Thread(work, callback)
+                threads[#threads + 1] = {thread = coroutine.create(work), callback = callback}
+            end
+            replace(ThreadLib, "ThreadCallbackInstant", Thread)
+            replace(ThreadLib, "ThreadInstant", Thread)
+
+            local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+            replace(QuestieMap, "DrawWorldIcon", function(_, data, _, x)
+                local frame = {data = data}
+                frames[#frames + 1] = frame
+                local key = data.ObjectiveTargetId .. " " .. x
+                drawCounts[key] = (drawCounts[key] or 0) + 1
+                return frame, {data = data}
+            end)
+            replace(QuestieMap, "DrawWaypoints", function() end)
+            replace(QuestieLoader:ImportModule("HBD"), "GetWorldCoordinatesFromZone", function(_, x, y) return x, y, 1 end)
+            replace(QuestieLoader:ImportModule("Phasing"), "IsSpawnVisible", function() return true end)
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            replace(ZoneDB, "GetDungeons", function() return {} end)
+            replace(ZoneDB, "GetUiMapIdByAreaId", function(_, areaId) return areaId * 10 end)
+            replace(ZoneDB, "GetDungeonLocation", function() return nil end)
+            local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+            replace(QuestieLib, "Euclid", function() return 0 end)
+            replace(QuestieLib, "ColorWheel", function() return {1, 1, 1} end)
+            replace(QuestieLib, "GetFullObjectiveText", function(text) return text end)
+            replace(QuestieTooltips, "RegisterObjectiveTooltip", function() end)
+            replace(QuestieLoader:ImportModule("QuestieAnnounce"), "ObjectiveChanged", function() end)
+            local questLogEntry = {
+                isComplete = 0,
+                objectives = {{type = "item", text = "Centaur Ear", numFulfilled = 0, numRequired = 10, finished = false}},
+            }
+            replace(QuestLogCache, "GetQuest", function() return questLogEntry end)
+            replace(QuestLogCache, "TryGetQuest", function() return questLogEntry end)
+            replace(QuestLogCache, "GetQuestObjectives", function() return questLogEntry.objectives end)
+            replace(QuestieDB, "QueryQuestSingle", function() return {} end)
+            replace(QuestieDB, "QueryItemSingle", function() return nil end)
+            replace(AvailableQuests, "RemoveQuest", function(_, callback) unloaded = callback end)
+
+            local QuestieQuestModule = QuestieLoader:ImportModule("QuestieQuest")
+            questieQuestFunctions, questieQuestPrivates = {}, {}
+            for key, value in pairs(QuestieQuestModule) do
+                questieQuestFunctions[key] = value
+            end
+            for key, value in pairs(QuestieQuestModule.private) do
+                questieQuestPrivates[key] = value
+            end
+            dofile("Modules/Map/MapIconVisibility.lua")
+            dofile("Modules/Quest/QuestieQuest.lua")
+
+            -- A required source item only Warug has: a special objective, whose table and spawn list outlast the redraw
+            local specialObjective = {Type = "monster", Id = WARUG, isSpecial = true, spawnList = {[WARUG] = SpawnListEntry(WARUG)}}
+            quest = {
+                Id = questId, sourceItemId = 0, Color = {1, 1, 1},
+                IsComplete = function() return 0 end,
+                ObjectiveData = {{Type = "item", Id = CENTAUR_EAR}},
+                Objectives = {},
+                SpecialObjectives = {specialObjective},
+            }
+            replace(QuestieDB, "GetQuest", function() return quest end)
+            -- As item() of QuestieQuestPrivates: the Gelkis only while the player can attack them
+            QuestieQuest.private.objectiveSpawnListCallTable = {item = function()
+                local spawnList = {[KOLKAR_CENTAUR] = SpawnListEntry(KOLKAR_CENTAUR)}
+                if isGelkisAttackable then
+                    spawnList[GELKIS_OUTRUNNER] = SpawnListEntry(GELKIS_OUTRUNNER)
+                end
+                return spawnList
+            end}
+            QuestieQuest.private.ResetSpawnListsLootedFromFactions = function(resetQuest)
+                resetQuest.Objectives[1].spawnList = {}
+                return true
+            end
+
+            QuestieQuest:AddToQuestLog(quest)
+            RunThreads()
+        end)
+
+        after_each(function()
+            for index = #replacements, 1, -1 do
+                local entry = replacements[index]
+                entry[1][entry[2]] = entry[3]
+            end
+            -- The other tests of this file expect QuestieQuest to be a stub
+            local QuestieQuestModule = QuestieLoader:ImportModule("QuestieQuest")
+            for key in pairs(QuestieQuestModule) do
+                QuestieQuestModule[key] = questieQuestFunctions[key]
+            end
+            for key in pairs(QuestieQuestModule.private) do
+                QuestieQuestModule.private[key] = questieQuestPrivates[key]
+            end
+        end)
+
+        it("should draw each icon once, also when the unload forgets the icons after the update", function()
+            assert.are_equal(2 * SPAWNS_PER_NPC, CountIcons())
+            drawCounts = {}
+            isGelkisAttackable = true
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            -- New progress or the like, while the unload spans the next frames. Drawn here, the icons would be lost to it.
+            QuestLifecycle:UpdateQuest(questId)
+            Tick()
+            Tick()
+            UnloadFrames()
+            RunThreads()
+
+            assert.are_same({}, drawCounts)
+
+            unloaded()
+            RunThreads()
+
+            assert.are_equal(3 * SPAWNS_PER_NPC, CountIcons())
+            for key, drawCount in pairs(drawCounts) do
+                assert.are_equal(1, drawCount, key)
+            end
+            assert.are_equal(3 * SPAWNS_PER_NPC, #frames)
+            assert.is_nil(ActiveQuests.Get(questId).isRedrawing)
+        end)
+
+        it("should draw the quest for an update after the frames are unloaded as before", function()
+            drawCounts = {}
+            isGelkisAttackable = true
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            UnloadFrames()
+            unloaded()
+            RunThreads()
+            QuestLifecycle:UpdateQuest(questId)
+            RunThreads()
+
+            assert.are_equal(3 * SPAWNS_PER_NPC, CountIcons())
+            for key, drawCount in pairs(drawCounts) do
+                assert.are_equal(1, drawCount, key)
+            end
+        end)
+    end)
+
     describe("CompleteQuest", function()
         it("should remove quest from the quest log", function()
             local questId = 100

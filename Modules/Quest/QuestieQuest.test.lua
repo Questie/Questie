@@ -349,6 +349,67 @@ describe("QuestieQuest", function()
             assert.are.equal(5, QuestieQuest.UpdateQuest.calls[1].vals[2])
         end)
 
+        -- A spawn list outlasts the reset, so one depending on a reputation which changed has to be emptied
+        it("should empty the spawn lists of the factions the reputation update found changed, before the quests are drawn", function()
+            local tick
+            _G.C_Timer = {NewTicker = function(_, callback)
+                tick = callback
+                return {Cancel = function() end}
+            end}
+            local quest = {Id = 5}
+            QuestieQuest.GetAllQuestIdsNoObjectives = function()
+                ActiveQuests.Reset()
+                ActiveQuests.Restore(5, quest)
+                -- A quest the database lacks has no quest object
+                ActiveQuests.Restore(6)
+            end
+            QuestieDB.GetQuest = function() return nil end
+            local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+            QuestieReputation.Update = spy.new(function() return false, false, {[92] = true} end)
+            replace(QuestieQuest.private, "ResetSpawnListsLootedFromFactions", spy.new(function() return true end))
+            local resetsBeforeFirstUpdate
+            QuestieQuest.CheckQuestSourceItem = function() end
+            QuestieQuest.UpdateQuest = function()
+                resetsBeforeFirstUpdate = resetsBeforeFirstUpdate or #QuestieQuest.private.ResetSpawnListsLootedFromFactions.calls
+            end
+
+            QuestieQuest:SmoothReset()
+            for _ = 1, 10 do
+                tick()
+            end
+
+            assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, true)
+            assert.spy(QuestieQuest.private.ResetSpawnListsLootedFromFactions).was.called(1)
+            assert.spy(QuestieQuest.private.ResetSpawnListsLootedFromFactions).was.called_with(quest, {[92] = true})
+            assert.are.equal(1, resetsBeforeFirstUpdate)
+        end)
+
+        it("should keep the spawn lists when the reputation update found no faction changed", function()
+            local tick
+            _G.C_Timer = {NewTicker = function(_, callback)
+                tick = callback
+                return {Cancel = function() end}
+            end}
+            local quest = {Id = 5}
+            QuestieQuest.GetAllQuestIdsNoObjectives = function()
+                ActiveQuests.Reset()
+                ActiveQuests.Restore(5, quest)
+            end
+            QuestieDB.GetQuest = function() return nil end
+            QuestieLoader:ImportModule("QuestieReputation").Update = function() return false, true, nil end
+            replace(QuestieQuest.private, "ResetSpawnListsLootedFromFactions", spy.new(function() return true end))
+            QuestieQuest.CheckQuestSourceItem = function() end
+            QuestieQuest.UpdateQuest = spy.new(function() end)
+
+            QuestieQuest:SmoothReset()
+            for _ = 1, 10 do
+                tick()
+            end
+
+            assert.spy(QuestieQuest.UpdateQuest).was.called(1)
+            assert.spy(QuestieQuest.private.ResetSpawnListsLootedFromFactions).was.not_called()
+        end)
+
         it("should refresh the party objectives once the reset is done", function()
             local tick
             local finished = false
@@ -1356,6 +1417,21 @@ describe("QuestieQuest", function()
 
                 assert.are.same({}, draws)
             end)
+
+            -- The unload would remove or forget the icons, see QuestLifecycle.RedrawItemObjectives
+            it("should draw nothing while the icons of its acceptance are unloaded to be drawn again", function()
+                acceptance.isRedrawing = true
+
+                populateUntilDone(function() end)
+
+                assert.are.same({}, draws)
+                assert.are.same({}, objective.AlreadySpawned)
+
+                acceptance.isRedrawing = nil
+                populateUntilDone(function() end)
+
+                assert.is_true(#draws > 0)
+            end)
         end)
     end)
 
@@ -1526,6 +1602,34 @@ describe("QuestieQuest", function()
             table.sort(patrolsDrawn)
             return patrolsDrawn
         end
+
+        ---@param objectiveIcon number?
+        ---@return QuestObjective
+        local function PopulateWithIcon(objectiveIcon)
+            local objective = {Index = 1, Description = "Wolves", Type = "monster", Update = function() end,
+                Color = {1, 1, 1}, AlreadySpawned = {}, spawnList = {[1] = Target(1)}, Icon = objectiveIcon}
+            local quest = {Id = 42, Color = {1, 1, 1}, ObjectiveData = {objective}}
+            local thread = coroutine.create(function() QuestieQuest:PopulateObjective(quest, 1, objective, false) end)
+            while coroutine.status(thread) ~= "dead" do
+                local ok, err = coroutine.resume(thread)
+                assert.is_true(ok, err)
+            end
+            return objective
+        end
+
+        it("should note that an objective without an icon took over the icon of a spawn", function()
+            local objective = PopulateWithIcon(nil)
+
+            assert.are.equal(1, objective.Icon)
+            assert.is_true(objective.hasIconOfSpawn)
+        end)
+
+        it("should not note that for an objective with an icon of its own", function()
+            local objective = PopulateWithIcon(7)
+
+            assert.are.equal(7, objective.Icon)
+            assert.is_nil(objective.hasIconOfSpawn)
+        end)
 
         it("should leave out a rare target's patrol while a common target shows where to go", function()
             assert.are.same({"m_1"}, Populate({[1] = Target(1), [2] = Target(2, true)}))

@@ -426,11 +426,112 @@ describe("EventHandler event dispatch", function()
         end)
     end)
 
+    describe("reputation factions the player can or cannot attack", function()
+        local GELKIS = 92
+        local MAGRAM = 93
+        local QuestieReputation
+        local QuestLifecycle
+        local QuestieCombatQueue
+        local QuestieTracker
+        local savedCallbacks
+
+        before_each(function()
+            QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+            QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
+            QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            savedCallbacks = {
+                Update = QuestieReputation.Update,
+                UpdateAttackableFactions = QuestieReputation.UpdateAttackableFactions,
+                RedrawItemObjectives = QuestLifecycle.RedrawItemObjectives,
+                ReputationChange = QuestEventHandler.ReputationChange,
+                Queue = QuestieCombatQueue.Queue,
+                UpdateTracker = QuestieTracker.Update,
+            }
+            QuestieReputation.Update = spy.new(function() return false, false, nil end)
+            QuestieReputation.UpdateAttackableFactions = spy.new(function() return nil end)
+            QuestLifecycle.RedrawItemObjectives = spy.new(function() end)
+            QuestEventHandler.ReputationChange = spy.new(function() end)
+            QuestieCombatQueue.Queue = spy.new(function(_, callback) callback() end)
+            QuestieTracker.Update = spy.new(function() end)
+        end)
+
+        after_each(function()
+            QuestieReputation.Update = savedCallbacks.Update
+            QuestieReputation.UpdateAttackableFactions = savedCallbacks.UpdateAttackableFactions
+            QuestLifecycle.RedrawItemObjectives = savedCallbacks.RedrawItemObjectives
+            QuestEventHandler.ReputationChange = savedCallbacks.ReputationChange
+            QuestieCombatQueue.Queue = savedCallbacks.Queue
+            QuestieTracker.Update = savedCallbacks.UpdateTracker
+        end)
+
+        it("only reads the factions asked about on UPDATE_FACTION, which fires often", function()
+            assert.are.equal(1, bucketEvents.UPDATE_FACTION.interval)
+
+            bucketEvents.UPDATE_FACTION.callback()
+
+            assert.spy(QuestieReputation.UpdateAttackableFactions).was.called(1)
+            -- Update() walks the whole reputation list and expands its headers
+            assert.spy(QuestieReputation.Update).was.not_called()
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.not_called()
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
+        end)
+
+        it("draws the item objectives again when going to war or making peace changed whom the player can attack", function()
+            QuestieReputation.UpdateAttackableFactions = spy.new(function() return {[GELKIS] = true} end)
+
+            bucketEvents.UPDATE_FACTION.callback()
+
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.called(1)
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.called_with({[GELKIS] = true})
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
+        end)
+
+        it("draws the item objectives again when a reputation change made a faction friendly", function()
+            QuestieReputation.Update = spy.new(function() return true, false, {[GELKIS] = true} end)
+
+            bucketEvents.CHAT_MSG_COMBAT_FACTION_CHANGE.callback()
+
+            assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.called(1)
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.called_with({[GELKIS] = true})
+            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+        end)
+
+        it("draws the item objectives again when a reputation change found the player at war, without a new standing", function()
+            QuestieReputation.Update = spy.new(function() return false, false, {[MAGRAM] = true} end)
+
+            bucketEvents.CHAT_MSG_COMBAT_FACTION_CHANGE.callback()
+
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.called_with({[MAGRAM] = true})
+            assert.spy(QuestieTracker.Update).was.not_called()
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
+        end)
+
+        it("draws nothing again for an ordinary reputation gain", function()
+            bucketEvents.CHAT_MSG_COMBAT_FACTION_CHANGE.callback()
+
+            assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.not_called()
+        end)
+
+        it("draws nothing again for a new standing which leaves the factions as attackable as before", function()
+            QuestieReputation.Update = spy.new(function() return true, false, nil end)
+
+            bucketEvents.CHAT_MSG_COMBAT_FACTION_CHANGE.callback()
+
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.not_called()
+        end)
+    end)
+
     describe("system messages", function()
         local savedSystemGlobals
         local savedSystemCallbacks
         local MinimapIcon
         local QuestieReputation
+        local QuestLifecycle
         local QuestieCombatQueue
         local QuestieTracker
         local QuestieInit
@@ -452,18 +553,21 @@ describe("EventHandler event dispatch", function()
 
             MinimapIcon = QuestieLoader:ImportModule("MinimapIcon")
             QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+            QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
             QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
             QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
             QuestieInit = QuestieLoader:ImportModule("QuestieInit")
             savedSystemCallbacks = {
                 UpdateText = MinimapIcon.UpdateText,
                 UpdateReputation = QuestieReputation.Update,
+                RedrawItemObjectives = QuestLifecycle.RedrawItemObjectives,
                 Queue = QuestieCombatQueue.Queue,
                 UpdateTracker = QuestieTracker.Update,
                 Init = QuestieInit.Init,
             }
             MinimapIcon.UpdateText = spy.new(function() end)
             QuestieReputation.Update = spy.new(function() return false, false end)
+            QuestLifecycle.RedrawItemObjectives = spy.new(function() end)
             QuestieCombatQueue.Queue = spy.new(function(_, callback) callback() end)
             QuestieTracker.Update = spy.new(function() end)
             QuestieInit.Init = function() end
@@ -479,6 +583,7 @@ describe("EventHandler event dispatch", function()
             _G.issecretvalue = savedSystemGlobals.issecretvalue
             MinimapIcon.UpdateText = savedSystemCallbacks.UpdateText
             QuestieReputation.Update = savedSystemCallbacks.UpdateReputation
+            QuestLifecycle.RedrawItemObjectives = savedSystemCallbacks.RedrawItemObjectives
             QuestieCombatQueue.Queue = savedSystemCallbacks.Queue
             QuestieTracker.Update = savedSystemCallbacks.UpdateTracker
             QuestieInit.Init = savedSystemCallbacks.Init
@@ -523,6 +628,16 @@ describe("EventHandler event dispatch", function()
             assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
             assert.spy(QuestieCombatQueue.Queue).was.called(1)
             assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+        end)
+
+        it("draws the item objectives again when the new standing changed whom the player can attack", function()
+            QuestieReputation.Update = spy.new(function() return true, false, {[92] = true} end)
+
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Friendly with Gelkis Clan Centaur.")
+
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.called(1)
+            assert.spy(QuestLifecycle.RedrawItemObjectives).was.called_with({[92] = true})
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
         end)
 

@@ -40,6 +40,8 @@ local TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieReputation
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+---@type QuestLifecycle
+local QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
 ---@type QuestieNameplate
 local QuestieNameplate = QuestieLoader:ImportModule("QuestieNameplate")
 ---@type QuestieMap
@@ -150,6 +152,10 @@ function EventHandler:RegisterLateEvents()
         QuestEventHandler.ReputationChange()
         _EventHandler:ChatMsgCompatFactionChange()
     end)
+    -- Cheap enough for this frequent event, see _EventHandler.UpdateFaction. It does not fire for the "At War" checkbox
+    -- (checked in game on Forever 1.60.1): that toggle is noticed with the next reputation change, see
+    -- QuestieReputation:Update.
+    Questie:RegisterBucketEvent("UPDATE_FACTION", 1, _EventHandler.UpdateFaction)
     Questie:RegisterEvent("CHAT_MSG_SYSTEM", _EventHandler.ChatMsgSystem)
 
     -- Spell objectives
@@ -457,13 +463,16 @@ function _EventHandler:ChatMsgSystem(message)
     if string.find(message, questCompletedMessage) == 1 or string.find(message, questAcceptedMessage) == 1 then
         MinimapIcon:UpdateText(message)
     elseif string.find(message, FACTION_STANDING_CHANGED_PATTERN) then -- When you discover a new faction or increase standing eg. Neutral -> Friendly
-        local factionChanged, newFaction = QuestieReputation:Update(false)
+        local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
         if factionChanged or newFaction then
             QuestieCombatQueue:Queue(function()
                 QuestieTracker:Update()
             end)
 
             AvailableQuests.CalculateAndDrawAll()
+        end
+        if attackabilityChanged then
+            QuestLifecycle.RedrawItemObjectives(attackabilityChanged)
         end
     end
 end
@@ -615,13 +624,28 @@ end
 --- Fires when some chat messages about reputations are displayed
 function _EventHandler:ChatMsgCompatFactionChange()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHAT_MSG_COMBAT_FACTION_CHANGE")
-    local factionChanged, newFaction = QuestieReputation:Update(false)
+    local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
     if factionChanged or newFaction then
         QuestieCombatQueue:Queue(function()
             QuestieTracker:Update()
         end)
 
         AvailableQuests.CalculateAndDrawAll()
+    end
+    if attackabilityChanged then
+        QuestLifecycle.RedrawItemObjectives(attackabilityChanged)
+    end
+end
+
+--- Fires on UPDATE_FACTION, which is frequent. QuestieReputation:Update() must not run here: it walks the whole reputation
+--- list and expands its headers. In Forever's reputation frame (forever branch 1.60.1.71139, Camelot/ReputationFrame.lua)
+--- the header buttons only call C_Reputation.ExpandFactionHeader or CollapseFactionHeader and the frame redraws on this
+--- event, so expanding most likely fires it again. That is inferred from the source, not observed in game; the other
+--- clients handle their header buttons in XML, which was not read.
+function _EventHandler.UpdateFaction()
+    local attackabilityChanged = QuestieReputation.UpdateAttackableFactions()
+    if attackabilityChanged then
+        QuestLifecycle.RedrawItemObjectives(attackabilityChanged)
     end
 end
 
