@@ -487,6 +487,79 @@ describe("EventHandler event dispatch", function()
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
         end)
 
+        describe("the At War checkbox, which fires no UPDATE_FACTION", function()
+            local savedHookGlobals
+            local hooks
+
+            before_each(function()
+                savedHookGlobals = {
+                    hooksecurefunc = _G.hooksecurefunc,
+                    C_Reputation = _G.C_Reputation,
+                    FactionToggleAtWar = _G.FactionToggleAtWar,
+                }
+                hooks = {}
+                _G.hooksecurefunc = function(...)
+                    hooks[#hooks + 1] = {...}
+                end
+            end)
+
+            after_each(function()
+                _G.hooksecurefunc = savedHookGlobals.hooksecurefunc
+                _G.C_Reputation = savedHookGlobals.C_Reputation
+                _G.FactionToggleAtWar = savedHookGlobals.FactionToggleAtWar
+            end)
+
+            it("follows Forever's toggle and reads the factions a moment later", function()
+                _G.C_Reputation = {ToggleFactionAtWar = function() end}
+                _G.FactionToggleAtWar = function() end
+                QuestieReputation.UpdateAttackableFactions = spy.new(function() return {[GELKIS] = true} end)
+
+                QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
+
+                assert.are.equal(1, #hooks)
+                assert.are.equal(_G.C_Reputation, hooks[1][1])
+                assert.are.equal("ToggleFactionAtWar", hooks[1][2])
+
+                scheduledTimers = {}
+                hooks[1][3]()
+
+                -- Nothing is read inside the hook itself
+                assert.spy(QuestieReputation.UpdateAttackableFactions).was.not_called()
+                assert.are.equal(1, #scheduledTimers)
+                assert.are.equal(1, scheduledTimers[1].delay)
+
+                scheduledTimers[1].callback()
+
+                assert.spy(QuestieReputation.UpdateAttackableFactions).was.called(1)
+                assert.spy(QuestieReputation.Update).was.not_called()
+                assert.spy(QuestLifecycle.RedrawItemObjectives).was.called_with({[GELKIS] = true})
+            end)
+
+            it("follows the Classic toggle when there is no C_Reputation one", function()
+                _G.C_Reputation = nil
+                _G.FactionToggleAtWar = function() end
+
+                QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
+
+                assert.are.equal(1, #hooks)
+                assert.are.equal("FactionToggleAtWar", hooks[1][1])
+
+                scheduledTimers = {}
+                hooks[1][2]()
+
+                assert.are.equal(1, #scheduledTimers)
+            end)
+
+            it("hooks nothing on a client with neither toggle", function()
+                _G.C_Reputation = nil
+                _G.FactionToggleAtWar = nil
+
+                QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
+
+                assert.are.equal(0, #hooks)
+            end)
+        end)
+
         it("draws the item objectives again when a reputation change made a faction friendly", function()
             QuestieReputation.Update = spy.new(function() return true, false, {[GELKIS] = true} end)
 

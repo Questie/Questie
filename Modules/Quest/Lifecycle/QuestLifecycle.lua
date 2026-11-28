@@ -216,6 +216,11 @@ function QuestLifecycle.RedrawItemObjectives(factionIds)
                 if ActiveQuests.IsCurrent(redrawnAcceptance) and QuestLogCache.TryGetQuest(questId) then
                     QuestieQuest:AddToQuestLog(quest)
                 end
+            end, function()
+                -- The unload failed, which ThreadLib has reported. Nothing is drawn now, as in the other unload paths, but
+                -- the objectives must not stay blocked: the next update draws them. Frames the failed unload left behind
+                -- stay until the quest is next unloaded.
+                redrawnAcceptance.isRedrawing = nil
             end)
         end
     end

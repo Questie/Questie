@@ -589,6 +589,20 @@ describe("QuestLifecycle", function()
             assert.is_nil(ActiveQuests.Get(questId).isRedrawing)
         end)
 
+        it("should let the objectives be drawn again when unloading the frames fails, without drawing the quest", function()
+            local unloadFailed
+            AvailableQuests.RemoveQuest = spy.new(function(_, _, onError) unloadFailed = onError end)
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+
+            assert.is_true(ActiveQuests.Get(questId).isRedrawing)
+
+            unloadFailed("error in the unload")
+
+            assert.is_nil(ActiveQuests.Get(questId).isRedrawing)
+            assert.spy(QuestieQuest.AddToQuestLog).was.not_called()
+        end)
+
         it("should let the objectives be drawn again when the quest is not in the quest log once the frames are unloaded", function()
             QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
             QuestLogCache.TryGetQuest = function() return nil end

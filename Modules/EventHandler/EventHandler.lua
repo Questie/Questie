@@ -153,9 +153,14 @@ function EventHandler:RegisterLateEvents()
         _EventHandler:ChatMsgCompatFactionChange()
     end)
     -- Cheap enough for this frequent event, see _EventHandler.UpdateFaction. It does not fire for the "At War" checkbox
-    -- (checked in game on Forever 1.60.1): that toggle is noticed with the next reputation change, see
-    -- QuestieReputation:Update.
+    -- though (checked in game on Forever 1.60.1), so the toggle itself is followed. The hook runs after Blizzard's function
+    -- and only schedules a read.
     Questie:RegisterBucketEvent("UPDATE_FACTION", 1, _EventHandler.UpdateFaction)
+    if C_Reputation and C_Reputation.ToggleFactionAtWar then
+        hooksecurefunc(C_Reputation, "ToggleFactionAtWar", _EventHandler.FactionAtWarToggled)
+    elseif FactionToggleAtWar then
+        hooksecurefunc("FactionToggleAtWar", _EventHandler.FactionAtWarToggled)
+    end
     Questie:RegisterEvent("CHAT_MSG_SYSTEM", _EventHandler.ChatMsgSystem)
 
     -- Spell objectives
@@ -647,6 +652,12 @@ function _EventHandler.UpdateFaction()
     if attackabilityChanged then
         QuestLifecycle.RedrawItemObjectives(attackabilityChanged)
     end
+end
+
+--- Fires after the player set or cleared "At War" for a faction in the reputation frame. The reputation data is read a
+--- moment later, so that the game had the time to apply the toggle (a second was enough in game on Forever 1.60.1).
+function _EventHandler.FactionAtWarToggled()
+    Questie:ScheduleTimer(_EventHandler.UpdateFaction, 1)
 end
 
 local journeyHiddenByCombat = false

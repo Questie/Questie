@@ -79,6 +79,34 @@ describe("ThreadLib", function()
             end)
         end)
     end)
+
+    describe("ThreadCallbackInstant", function()
+        it("should call errorCallback and not callbackFunction when the coroutine errors", function()
+            local callback = spy.new(function() end)
+            local errorCallback = spy.new(function() end)
+
+            Questie.Error = function() end -- suppress output
+
+            ThreadLib.ThreadCallbackInstant(function() error("boom") end, callback, errorCallback)
+
+            tick()
+            tick()
+
+            assert.spy(errorCallback).was.called(1)
+            assert.spy(callback).was.not_called()
+        end)
+
+        it("should call callbackFunction as before when there is no errorCallback", function()
+            local callback = spy.new(function() end)
+
+            ThreadLib.ThreadCallbackInstant(function() end, callback)
+
+            tick()
+            tick()
+
+            assert.spy(callback).was.called(1)
+        end)
+    end)
 end)
 
 describe("ThreadLib profiling callbacks", function()
