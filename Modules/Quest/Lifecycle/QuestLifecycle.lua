@@ -190,7 +190,11 @@ function QuestLifecycle.RedrawItemObjectives(factionIds)
     for questId, acceptance in ActiveQuests.Iterate() do
         local quest = acceptance.quest
         -- Emptied spawn lists are built again
-        if quest and _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, factionIds) then
+        local hasReset = quest and _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, factionIds)
+        -- A redraw whose unload is still running draws from the spawn lists emptied just now once it is done. A second
+        -- unload of the same quest must not start meanwhile: both keep the quest's frames across their yields, so the
+        -- later one could unload a frame the earlier one had returned to the pool and another quest took since.
+        if hasReset and (not acceptance.isRedrawing) then
             Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestLifecycle.RedrawItemObjectives] Drawing quest", questId, "again")
 
             -- Work still pending for the old spawn lists must not draw over the redraw below

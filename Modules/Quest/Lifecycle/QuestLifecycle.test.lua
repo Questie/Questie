@@ -555,16 +555,43 @@ describe("QuestLifecycle", function()
             assert.spy(QuestieQuest.AddToQuestLog).was.not_called()
         end)
 
-        it("should draw a quest only once when the reputation changes again during the unload", function()
+        it("should not unload a quest a second time when the reputation changes again during the unload", function()
             local unloads = {}
             AvailableQuests.RemoveQuest = spy.new(function(_, callback) unloads[#unloads + 1] = callback end)
 
             QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            local redrawnAcceptance = ActiveQuests.Get(questId)
+            -- What a draw would have built again by now
+            earObjective.spawnList = {[4632] = {}}
+
             QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+
+            -- One unload, still the same acceptance, and the spawn list is emptied for the latest reputation
+            assert.are_equal(1, #unloads)
+            assert.are_equal(redrawnAcceptance, ActiveQuests.Get(questId))
+            assert.is_true(ActiveQuests.Get(questId).isRedrawing)
+            assert.are_same({}, earObjective.spawnList)
+            assert.spy(QuestieQuest.AddToQuestLog).was.not_called()
+
             unloads[1]()
-            unloads[2]()
 
             assert.spy(QuestieQuest.AddToQuestLog).was.called(1)
+            assert.is_nil(ActiveQuests.Get(questId).isRedrawing)
+        end)
+
+        it("should unload a quest again for a reputation change after its redraw is done", function()
+            local unloads = {}
+            AvailableQuests.RemoveQuest = spy.new(function(_, callback) unloads[#unloads + 1] = callback end)
+
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+            unloads[1]()
+            QuestLifecycle.RedrawItemObjectives({[GELKIS] = true})
+
+            assert.are_equal(2, #unloads)
+
+            unloads[2]()
+
+            assert.spy(QuestieQuest.AddToQuestLog).was.called(2)
         end)
 
         it("should keep the objectives from being drawn until the frames are unloaded", function()
