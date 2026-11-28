@@ -247,6 +247,17 @@ describe("QuestieQuestPrivates", function()
 
                 assert.are_equal(5, #_GetNpcIds(spawnList))
             end)
+
+            -- QuestiePartyObjectives draws the spawn list of a special objective for party members as well
+            it("should keep all sources for a special objective", function()
+                unattackableFactions = {[GELKIS] = true}
+
+                local objective = {Type = "item", Id = CENTAUR_EAR, Description = "Centaur Ear", isSpecial = true}
+
+                local spawnList = _QuestieQuest.objectiveSpawnListCallTable.item(CENTAUR_EAR, objective)
+
+                assert.are_same({KOLKAR_CENTAUR, MAGRAM_SCOUT, GELKIS_OUTRUNNER, KHAN_SHAKA, OUTCAST_NECROMANCER}, _GetNpcIds(spawnList))
+            end)
         end)
 
         describe("spell", function()
@@ -288,8 +299,8 @@ describe("QuestieQuestPrivates", function()
                 assert.is_true(_QuestieQuest.IsLootedFromFactions({Id = CENTAUR_EAR}, {Type = "item"}, {[529] = true, [MAGRAM] = true}))
             end)
 
-            it("should be true for a special objective, which is its own objective data", function()
-                local objective = {Type = "item", Id = CENTAUR_EAR, isSpecial = true}
+            it("should be true for an objective without objective data, which is its own", function()
+                local objective = {Type = "item", Id = CENTAUR_EAR}
 
                 assert.is_true(_QuestieQuest.IsLootedFromFactions(objective, objective, {[GELKIS] = true}))
             end)
@@ -364,18 +375,37 @@ describe("QuestieQuestPrivates", function()
                 assert.is_true(_QuestieQuest.ResetSpawnListsLootedFromFactions(quest, {[GELKIS] = true}))
 
                 assert.are_same({}, earObjective.spawnList)
-                assert.are_same({}, requiredSourceItem.spawnList)
                 assert.are_equal(killSpawnList, killObjective.spawnList)
                 assert.are_equal(peltSpawnList, peltObjective.spawnList)
             end)
 
-            it("should empty the spawn list of a special objective not drawn yet, which has no index", function()
-                requiredSourceItem.Index = nil
-                quest.Objectives = {}
+            it("should empty the spawn list of an objective without objective data, which is its own", function()
+                -- As QuestieQuest:CheckQuestSourceItem makes it for a missing source item
+                local sourceItemObjective = {Type = "item", Id = CENTAUR_EAR, questId = 1366, spawnList = {[KOLKAR_CENTAUR] = {}}}
+                quest.ObjectiveData = {}
+                quest.Objectives = {sourceItemObjective}
 
                 assert.is_true(_QuestieQuest.ResetSpawnListsLootedFromFactions(quest, {[MAGRAM] = true}))
 
-                assert.are_same({}, requiredSourceItem.spawnList)
+                assert.are_same({}, sourceItemObjective.spawnList)
+            end)
+
+            -- item() keeps all sources for a special objective, so nothing is to build again
+            it("should leave the special objectives alone", function()
+                local specialSpawnList = requiredSourceItem.spawnList
+                requiredSourceItem.Icon, requiredSourceItem.hasIconOfSpawn = Questie.ICON_TYPE_OBJECT, true
+
+                _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, {[GELKIS] = true})
+
+                assert.are_equal(specialSpawnList, requiredSourceItem.spawnList)
+                assert.are_equal(Questie.ICON_TYPE_OBJECT, requiredSourceItem.Icon)
+                assert.is_true(requiredSourceItem.hasIconOfSpawn)
+            end)
+
+            it("should leave a quest alone when NPCs of the faction only drop the item of a special objective", function()
+                quest.Objectives = {killObjective, peltObjective}
+
+                assert.is_false(_QuestieQuest.ResetSpawnListsLootedFromFactions(quest, {[GELKIS] = true}))
             end)
 
             it("should leave a quest alone no NPC of the factions drops an item for", function()
@@ -396,27 +426,22 @@ describe("QuestieQuestPrivates", function()
             -- Drawing an objective without an icon gives it the icon of its first spawn, which item() prefers for each source
             it("should forget the icon an objective took over from its first spawn", function()
                 earObjective.Icon, earObjective.hasIconOfSpawn = Questie.ICON_TYPE_LOOT, true
-                requiredSourceItem.Icon, requiredSourceItem.hasIconOfSpawn = Questie.ICON_TYPE_OBJECT, true
                 peltObjective.Icon, peltObjective.hasIconOfSpawn = Questie.ICON_TYPE_LOOT, true
 
                 _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, {[GELKIS] = true})
 
                 assert.is_nil(earObjective.Icon)
                 assert.is_nil(earObjective.hasIconOfSpawn)
-                assert.is_nil(requiredSourceItem.Icon)
-                assert.is_nil(requiredSourceItem.hasIconOfSpawn)
                 -- Its spawn list stays, and so does its icon
                 assert.are_equal(Questie.ICON_TYPE_LOOT, peltObjective.Icon)
             end)
 
             it("should keep the icon a correction gave an objective", function()
                 earObjective.Icon = Questie.ICON_TYPE_EVENT
-                requiredSourceItem.Icon = Questie.ICON_TYPE_EVENT
 
                 _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, {[GELKIS] = true})
 
                 assert.are_equal(Questie.ICON_TYPE_EVENT, earObjective.Icon)
-                assert.are_equal(Questie.ICON_TYPE_EVENT, requiredSourceItem.Icon)
             end)
 
             it("should give objects and NPCs their own icon again when the spawn list is built again", function()
@@ -453,6 +478,10 @@ describe("QuestieQuestPrivates with the real reputation modules", function()
     local KOLKAR_CENTAUR, MAGRAM_SCOUT, GELKIS_OUTRUNNER, KHAN_SHAKA, GELKIS_GUARDIAN = 4632, 4638, 4646, 5602, 255561
     local CENTAUR_EAR = 6067
 
+    local ALL_NPCS = {KOLKAR_CENTAUR, MAGRAM_SCOUT, GELKIS_OUTRUNNER, KHAN_SHAKA, GELKIS_GUARDIAN}
+
+    ---@type QuestieDB
+    local QuestieDB
     local originalCReputation, originalGetFactionInfoByID
     local isAtWarWithGelkis
 
@@ -490,12 +519,11 @@ describe("QuestieQuestPrivates with the real reputation modules", function()
         dofile("Database/Corrections/NpcReputationFactions.lua")
         dofile("Modules/QuestieReputation.lua")
         dofile("Modules/Quest/QuestieQuestPrivates.lua")
-        local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+        QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
         _QuestieQuest = QuestieLoader:ImportModule("QuestieQuest").private
 
-        local npcIds = {KOLKAR_CENTAUR, MAGRAM_SCOUT, GELKIS_OUTRUNNER, KHAN_SHAKA, GELKIS_GUARDIAN}
-        for _, npcId in pairs(npcIds) do
+        for _, npcId in pairs(ALL_NPCS) do
             mock.SetBaseRow("Npc", npcId, {
                 [QuestieDB.npcKeys.name] = "NPC " .. npcId,
                 [QuestieDB.npcKeys.spawns] = {[405] = {{50, 50}}},
@@ -503,7 +531,7 @@ describe("QuestieQuestPrivates with the real reputation modules", function()
         end
         mock.SetBaseRow("Item", CENTAUR_EAR, {
             [QuestieDB.itemKeys.name] = "Centaur Ear",
-            [QuestieDB.itemKeys.npcDrops] = npcIds,
+            [QuestieDB.itemKeys.npcDrops] = ALL_NPCS,
         })
     end)
 
@@ -531,6 +559,80 @@ describe("QuestieQuestPrivates with the real reputation modules", function()
 
         objective.spawnList = _QuestieQuest.objectiveSpawnListCallTable.item(CENTAUR_EAR, objective)
 
-        assert.are_same({KOLKAR_CENTAUR, MAGRAM_SCOUT, GELKIS_OUTRUNNER, KHAN_SHAKA, GELKIS_GUARDIAN}, _GetNpcIds(objective.spawnList))
+        assert.are_same(ALL_NPCS, _GetNpcIds(objective.spawnList))
+    end)
+
+    -- Their spawn lists stay on the cached quest, and QuestiePartyObjectives draws them for party members as they are
+    describe("special objectives of QuestieDB.GetQuest", function()
+        local QUEST_ID = 1366
+        local EXTRA_OBJECTIVE_INDEX = 1
+
+        ---@param questData table @The quest's database row
+        ---@return Quest
+        local function _GetQuest(questData)
+            questData[QuestieDB.questKeys.name] = "Centaur Bounty"
+            questData[QuestieDB.questKeys.startedBy] = {{100}}
+            questData[QuestieDB.questKeys.finishedBy] = {{100}}
+            QuestieDB.QueryQuest = function() return questData end
+            QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {}
+            QuestieLoader:ImportModule("QuestieLib").GetEffectiveQuestLevel = function() return 33, 33 end
+            return QuestieDB.GetQuest(QUEST_ID)
+        end
+
+        ---@return table @An extra objective of the quest database for the item
+        local function _GetExtraObjective()
+            return {nil, Questie.ICON_TYPE_LOOT, "Cut off the ears", 0, {{"item", CENTAUR_EAR}}}
+        end
+
+        ---The objective QuestiePartyObjectives draws a special objective with for the party members
+        ---@param special QuestObjective
+        ---@return table
+        local function _GetPartyObjective(special)
+            return {Id = special.Id, Type = special.Type, spawnList = special.spawnList or {}, IsPartyObjective = true}
+        end
+
+        -- The player is Friendly with the Gelkis in each of these, a party member may not be
+
+        it("should keep all sources in the spawn list an extra objective is created with", function()
+            local quest = _GetQuest({[QuestieDB.questKeys.extraObjectives] = {[EXTRA_OBJECTIVE_INDEX] = _GetExtraObjective()}})
+
+            local partyObjective = _GetPartyObjective(quest.SpecialObjectives[EXTRA_OBJECTIVE_INDEX])
+
+            assert.are_same(ALL_NPCS, _GetNpcIds(partyObjective.spawnList))
+        end)
+
+        it("should keep all sources in the spawn list the quest of the player builds for a required source item", function()
+            local quest = _GetQuest({[QuestieDB.questKeys.requiredSourceItems] = {CENTAUR_EAR}})
+            local special = quest.SpecialObjectives[CENTAUR_EAR]
+            -- As QuestieQuest:PopulateObjective builds it: a special objective is its own objective data
+            special.spawnList = _QuestieQuest.objectiveSpawnListCallTable[special.Type](special.Id, special, special)
+
+            assert.are_same(ALL_NPCS, _GetNpcIds(special.spawnList))
+
+            local partyObjective = _GetPartyObjective(special)
+
+            assert.are_equal(special.spawnList, partyObjective.spawnList)
+        end)
+
+        it("should keep the spawn lists when the player can attack the faction again", function()
+            local quest = _GetQuest({
+                [QuestieDB.questKeys.requiredSourceItems] = {CENTAUR_EAR},
+                [QuestieDB.questKeys.extraObjectives] = {[EXTRA_OBJECTIVE_INDEX] = _GetExtraObjective()},
+            })
+            local requiredSourceItem = quest.SpecialObjectives[CENTAUR_EAR]
+            local extraObjective = quest.SpecialObjectives[EXTRA_OBJECTIVE_INDEX]
+            requiredSourceItem.spawnList = _QuestieQuest.objectiveSpawnListCallTable.item(CENTAUR_EAR, requiredSourceItem)
+            local requiredSpawnList, extraSpawnList = requiredSourceItem.spawnList, extraObjective.spawnList
+            -- Only a regular item objective asks about the reputation, here the one of another quest
+            _QuestieQuest.objectiveSpawnListCallTable.item(CENTAUR_EAR, {Description = "Centaur Ear"})
+
+            isAtWarWithGelkis = true
+            local attackabilityChanged = QuestieReputation.UpdateAttackableFactions()
+
+            assert.are_same({[GELKIS] = true}, attackabilityChanged)
+            assert.is_false(_QuestieQuest.ResetSpawnListsLootedFromFactions(quest, attackabilityChanged))
+            assert.are_equal(requiredSpawnList, requiredSourceItem.spawnList)
+            assert.are_equal(extraSpawnList, extraObjective.spawnList)
+        end)
     end)
 end)

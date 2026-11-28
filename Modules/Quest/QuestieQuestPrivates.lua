@@ -249,7 +249,7 @@ end
 ---Whether NPCs of one of the reputation factions drop the item the objective asks for: then its spawn list depends on
 ---QuestieReputation.CanAttackFaction and has to be built again when that changes.
 ---@param objective QuestObjective
----@param objectiveData table @The quest's ObjectiveData entry, or the objective itself for a special objective
+---@param objectiveData table @The quest's ObjectiveData entry, or the objective itself when it has none
 ---@param factionIds table<FactionId, true>
 ---@return boolean
 function _QuestieQuest.IsLootedFromFactions(objective, objectiveData, factionIds)
@@ -274,24 +274,23 @@ end
 
 ---Empties the spawn list of each objective of the quest IsLootedFromFactions holds for, so that it is built again.
 ---An icon the objective took over from its first spawn goes as well: item() would give it to every source otherwise.
+---The special objectives are left alone: item() keeps all sources for them, so their spawn lists do not depend on the reputation.
 ---@param quest Quest
 ---@param factionIds table<FactionId, true>
 ---@return boolean @Whether a spawn list was emptied
 function _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, factionIds)
     local hasReset = false
-    for _, objectiveList in pairs({quest.Objectives, quest.SpecialObjectives}) do
-        for _, objective in pairs(objectiveList) do
-            -- As in QuestieQuest:PopulateObjective: a special objective is its own objective data
-            local objectiveData = quest.ObjectiveData[objective.Index] or objective
-            if _QuestieQuest.IsLootedFromFactions(objective, objectiveData, factionIds) then
-                objective.spawnList = {}
-                -- Not objectiveData.Icon: a special objective is its own objective data, so that is the icon taken over
-                if objective.hasIconOfSpawn then
-                    objective.Icon = nil
-                    objective.hasIconOfSpawn = nil
-                end
-                hasReset = true
+    for _, objective in pairs(quest.Objectives) do
+        -- As in QuestieQuest:PopulateObjective: an objective without objective data is its own
+        local objectiveData = quest.ObjectiveData[objective.Index] or objective
+        if _QuestieQuest.IsLootedFromFactions(objective, objectiveData, factionIds) then
+            objective.spawnList = {}
+            -- Not objectiveData.Icon: an objective without objective data is its own, so that is the icon taken over
+            if objective.hasIconOfSpawn then
+                objective.Icon = nil
+                objective.hasIconOfSpawn = nil
             end
+            hasReset = true
         end
     end
     return hasReset
@@ -315,8 +314,9 @@ item = function(itemId, objective)
     local item = QuestieDB:GetItem(itemId)
     if item and item.Sources and (not item.Hidden) then
         local sources = item.Sources
-        -- A party member's objective keeps all sources: their reputation is unknown, and QuestiePartyObjectives caches its spawn list
-        if (not objective.IsPartyObjective) then
+        -- A party member's objective keeps all sources: their reputation is unknown, and QuestiePartyObjectives caches its spawn list.
+        -- So does a special objective: its spawn list stays on the cached quest, and QuestiePartyObjectives draws it for party members.
+        if (not objective.IsPartyObjective) and (not objective.isSpecial) then
             sources = _GetLootableSources(sources)
         end
         for _, source in pairs(sources) do
