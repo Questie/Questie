@@ -941,6 +941,26 @@ describe("QuestieTracker", function()
             assert.spy(QuestieTracker.Hide).was.called()
         end)
 
+        it("should update the tracker when only the quests of the current zone are shown", function()
+            Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+            _G.IsInInstance = function() return false end
+            QuestieTracker.Update = spy.new(function() end)
+
+            QuestieTracker.HandleZoneChanged()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker)
+        end)
+
+        it("should not update the tracker on a zone change when quests of every zone are shown", function()
+            Questie.db.profile.trackerShowOnlyCurrentZoneQuests = false
+            _G.IsInInstance = function() return false end
+            QuestieTracker.Update = spy.new(function() end)
+
+            QuestieTracker.HandleZoneChanged()
+
+            assert.spy(QuestieTracker.Update).was.not_called()
+        end)
+
         it("should do nothing when the tracker is disabled, even if in an instance with minimize enabled", function()
             Questie.db.profile.trackerEnabled = false
             Questie.db.profile.minimizeTrackerInInstances = true
