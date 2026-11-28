@@ -27,7 +27,6 @@ describe("QuestiePartyObjectives", function()
     local MapIconTooltip
 
     local QUEST_ID = 42
-    -- Mirrors MAX_PARTY_ICONS in the module, which is a file-local constant. Keep in sync.
     local MAX_PARTY_ICONS = 500
 
     -- Queue thread bodies instead of running them, so a test controls when (and whether) they run.
@@ -127,6 +126,7 @@ describe("QuestiePartyObjectives", function()
         pendingObjectiveLoadFailure = nil
 
         Questie.db.profile.showPartyQuestObjectives = true
+        Questie.db.profile.partyIconLimit = MAX_PARTY_ICONS
         Questie.db.profile.enableObjectives = true
 
         _G.UnitIsConnected = function() return true end

@@ -6,6 +6,8 @@ local Popup = QuestieLoader:ImportModule("QuestiePopup")
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type QuestiePartyObjectives
+local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
 ---@type TaintWatch
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieOptionsEngine
@@ -158,6 +160,46 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 set = function(self, value)
                     Questie.db.profile.availableIconLimit = value
                     QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                end,
+            },
+            partyIconLimit = {
+                type = "slider",
+                order = 1.44,
+                title = "Party icon limit",
+                tooltip = { "Limits the total number of party members' quest icons drawn on the map. (Default: %s)", optionsDefaults.profile.partyIconLimit },
+                width = "half",
+                min = 0,
+                max = 1000,
+                step = 10,
+                enabled = function()
+                    return Questie.db.profile.showPartyQuestObjectives
+                end,
+                get = function()
+                    return Questie.db.profile.partyIconLimit
+                end,
+                set = function(self, value)
+                    Questie.db.profile.partyIconLimit = value
+                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, l10n("Setting icon limit value to %s : Redrawing!", value), "party")
+                end,
+            },
+            partyObjectiveFilterDistance = {
+                type = "slider",
+                order = 1.45,
+                title = "Party objective icon filter distance",
+                tooltip = "Minimum distance between two party members' objective icons in the same zone.\n\nSet to 0 to show all icons. Higher values reduce icon clutter.",
+                width = "half",
+                min = 0,
+                max = 5,
+                step = 1,
+                enabled = function()
+                    return Questie.db.profile.showPartyQuestObjectives
+                end,
+                get = function()
+                    return Questie.db.profile.partyObjectiveFilterDistance
+                end,
+                set = function(self, value)
+                    Questie.db.profile.partyObjectiveFilterDistance = value
+                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, l10n("Setting filter distance to %s : Redrawing!", value), "party")
                 end,
             },
             npcrules_group = {

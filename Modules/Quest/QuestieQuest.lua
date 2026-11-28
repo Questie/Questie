@@ -1130,9 +1130,9 @@ end
 ---Returns true if coords are far enough from every already-placed icon in the same zone.
 ---@param coords table  {x, y} in zone-local coordinates (numeric indices)
 ---@param placed table  array of {x, y} coords already placed in this zone
+---@param minDist number  minimum allowed distance (0 disables filtering)
 ---@return boolean
-local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed)
-    local minDist = Questie.db.profile.objectiveFilterDistance
+local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed, minDist)
     if minDist == 0 then
         return true
     end
@@ -1146,6 +1146,10 @@ end
 
 _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acceptance)
     Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:_DrawObjectiveIcons] Adding Icons for quest:", questId)
+
+    -- Party members' objectives use their own clustering distance so a full
+    -- group can be thinned separately from the local player's icons.
+    local minDist = objective.IsPartyObjective and Questie.db.profile.partyObjectiveFilterDistance or Questie.db.profile.objectiveFilterDistance
 
     local spawnedIconCount = 0
     local icon
@@ -1189,7 +1193,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
         end
 
         local coords = {icon.x, icon.y}
-        if zoneKey and _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey]) then
+        if zoneKey and _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey], minDist) then
             local spawnsMapRefs = objective.AlreadySpawned[icon.AlreadySpawnedId].mapRefs
             local spawnsMinimapRefs = objective.AlreadySpawned[icon.AlreadySpawnedId].minimapRefs
 

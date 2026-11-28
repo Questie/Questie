@@ -254,6 +254,18 @@ local debugMessagesLocales = {
         ["zhCN"] = "图标限制值设置为 %s：重新绘制中！",
         ["zhTW"] = "圖示數量限制為 %s：重新繪製中！",
     },
+    ["Setting filter distance to %s : Redrawing!"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Filterdistanz auf %s gesetzt: Zeichne neu!", -- 🤖
+        ["esES"] = "Estableciendo la distancia de filtrado en %s: ¡Redibujando!", -- 🤖
+        ["esMX"] = "Estableciendo la distancia de filtrado en %s: ¡Redibujando!", -- 🤖
+        ["frFR"] = "Distance de filtrage réglée sur %s : Redessiner !", -- 🤖
+        ["koKR"] = "필터 거리를 %s(으)로 설정: 다시 그리는 중!", -- 🤖
+        ["ptBR"] = "Definindo a distância de filtragem para %s: Redesenhando!", -- 🤖
+        ["ruRU"] = "Установка расстояния фильтрации на %s: перерисовка!", -- 🤖
+        ["zhCN"] = "正在将过滤距离设置为%s：重新绘制中！", -- 🤖
+        ["zhTW"] = "正在將過濾距離設為%s：重新繪製中！", -- 🤖
+    },
     ["%s for %s!"] = {
         ["enUS"] = true,
         ["deDE"] = "%s für %s!",
