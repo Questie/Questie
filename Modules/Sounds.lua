@@ -49,6 +49,14 @@ function Sounds.PlayQuestComplete()
     PlaySoundFile(Sounds.GetSelectedSoundFile(Questie.db.profile.questCompleteSoundChoiceName), Questie.db.profile.soundChannel)
 end
 
+function Sounds.PlayQuestItemLooted()
+    if (not Questie.db.profile.soundOnQuestItemLooted) then
+        return
+    end
+
+    PlaySoundFile(Sounds.GetSelectedSoundFile(Questie.db.profile.questItemLootedSoundChoiceName), Questie.db.profile.soundChannel)
+end
+
 function Sounds.GetSelectedSoundFile(typeSelected)
     local soundFile = soundTable[typeSelected]
     if (not soundFile) then

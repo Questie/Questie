@@ -42,6 +42,7 @@ describe("QuestieQuest", function()
         l10n = QuestieLoader:ImportModule("l10n")
         setmetatable(l10n, {__call = function(_, key, ...) return key end})
 
+        dofile("Modules/Map/MapIconVisibility.lua")
         dofile("Modules/Quest/QuestieQuest.lua")
         QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
     end)
@@ -264,8 +265,15 @@ describe("QuestieQuest", function()
 
     describe("SmoothReset", function()
         local originalCTimer, originalThreadCallback, originalThreadInstant
+        local replacements
+
+        local function replace(owner, key, value)
+            replacements[#replacements + 1] = {owner, key, owner[key]}
+            owner[key] = value
+        end
 
         before_each(function()
+            replacements = {}
             originalCTimer = _G.C_Timer
             local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
             originalThreadCallback = ThreadLib.ThreadCallbackInstant
@@ -284,6 +292,10 @@ describe("QuestieQuest", function()
         end)
 
         after_each(function()
+            for index = #replacements, 1, -1 do
+                local entry = replacements[index]
+                entry[1][entry[2]] = entry[3]
+            end
             _G.C_Timer = originalCTimer
             QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = originalThreadCallback
             QuestieLoader:ImportModule("ThreadLib").ThreadInstant = originalThreadInstant
@@ -450,6 +462,74 @@ describe("QuestieQuest", function()
             assert.are.equal(1, #pending)
             assert.spy(QuestieQuest.PopulateObjective).was.not_called()
         end)
+
+        it("should redraw required item markers only for quests still incomplete when the thread runs", function()
+            local tick
+            _G.C_Timer = {NewTicker = function(_, callback)
+                tick = callback
+                return {Cancel = function() end}
+            end}
+            local completed, delayed, incomplete = 5, 6, 7
+            local questLog = {
+                [completed] = {isComplete = 1},
+                [delayed] = {isComplete = 0},
+                [incomplete] = {isComplete = 0},
+            }
+            local quests = {}
+            for questId in pairs(questLog) do
+                quests[questId] = {
+                    Id = questId, Objectives = {}, ObjectiveData = {},
+                    IsComplete = function(quest) return questLog[quest.Id].isComplete end,
+                    SpecialObjectives = {{
+                        Id = 8, Type = "item", Color = {}, isSpecial = true,
+                        spawnList = {[8] = {
+                            Id = 8, Name = "Required item", TooltipKey = "m_1",
+                            Spawns = {[1] = {{10, 20}}}, GetIconScale = function() return 1 end,
+                        }},
+                    }},
+                }
+            end
+            local pending, draws, finishers, tooltips = {}, {}, {}, {}
+            local threadLib = QuestieLoader:ImportModule("ThreadLib")
+            threadLib.ThreadCallbackInstant = function(work, callback) work() callback() end
+            threadLib.ThreadInstant = function(work) table.insert(pending, work) end
+            QuestieDB.GetQuest = function(questId) return quests[questId] end
+            QuestieQuest.GetAllQuestIdsNoObjectives = function()
+                for questId, quest in pairs(quests) do ActiveQuests.Restore(questId, quest) end
+            end
+            QuestieQuest.CheckQuestSourceItem = function() end
+            replace(QuestLogCache, "GetQuest", function(questId) return questLog[questId] end)
+            replace(QuestLogCache, "GetQuestObjectives", function() return {} end)
+            replace(Questie.db, "profile", {enableObjectives = true, objectiveFilterDistance = 0})
+            replace(QuestieLoader:ImportModule("HBD"), "GetWorldCoordinatesFromZone", function() return 0, 0 end)
+            replace(QuestieLoader:ImportModule("Phasing"), "IsSpawnVisible", function() return true end)
+            replace(QuestieLoader:ImportModule("QuestieLib"), "Euclid", function() return 0 end)
+            replace(ZoneDB, "GetUiMapIdByAreaId", function() return 10 end)
+            replace(ZoneDB, "GetDungeonLocation", function() end)
+            replace(QuestieMap, "DrawWorldIcon", function(_, data) draws[data.Id] = true end)
+            replace(QuestieMap, "UnloadQuestFrames", function() end)
+            replace(QuestieLoader:ImportModule("QuestFinisher"), "AddFinisher", function(quest) finishers[quest.Id] = true end)
+            replace(QuestieLoader:ImportModule("QuestieTooltips"), "RegisterObjectiveTooltip", function(_, questId, key)
+                tooltips[questId] = key
+            end)
+            local oldIcon = {Unload = function() end}
+            local unload = spy.new(function() end)
+            replace(QuestieLoader:ImportModule("QuestieFramePool"), "UnloadFrame", unload)
+            replace(_G, "QuestieTestSpecialIcon", oldIcon)
+            replace(QuestieMap, "questIdFrames", {[completed] = {"QuestieTestSpecialIcon"}})
+            ActiveQuests.Add(completed, quests[completed])
+
+            QuestieQuest:SmoothReset()
+            for _ = 1, 10 do tick() end
+            questLog[delayed].isComplete = 1
+            QuestieQuest:UpdateQuest(delayed)
+            for _, work in ipairs(pending) do coroutine.wrap(work)() end
+
+            assert.are.equal(oldIcon, unload.calls[1].refs[2])
+            assert.are.same({[completed] = true, [delayed] = true}, finishers)
+            assert.are.same({[completed] = "m_1", [delayed] = "m_1", [incomplete] = "m_1"}, tooltips)
+            assert.are.same({[incomplete] = true}, draws)
+        end)
     end)
 
     describe("ClearAllNotes", function()
@@ -512,42 +592,6 @@ describe("QuestieQuest", function()
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
             assert.spy(QuestieDB.GetQuest).was.called_with(123)
             assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called_with(QuestieQuest, {})
-        end)
-    end)
-
-    describe("ShowQuestIcons", function()
-        it("should not throw an error when called from a coroutine", function()
-            QuestieMap.questIdFrames = {}
-
-            local co = coroutine.create(function()
-                QuestieQuest:ShowQuestIcons()
-            end)
-
-            assert.is_true(coroutine.resume(co))
-        end)
-
-        it("should throw an error when not called from a coroutine", function()
-            assert.has_error(function()
-                QuestieQuest:ShowQuestIcons()
-            end, "ShowQuestIcons must be called from a coroutine")
-        end)
-    end)
-
-    describe("HideQuestIcons", function()
-        it("should not throw an error when called from a coroutine", function()
-            QuestieMap.questIdFrames = {}
-
-            local co = coroutine.create(function()
-                QuestieQuest:HideQuestIcons()
-            end)
-
-            assert.is_true(coroutine.resume(co))
-        end)
-
-        it("should throw an error when not called from a coroutine", function()
-            assert.has_error(function()
-                QuestieQuest:HideQuestIcons()
-            end, "HideQuestIcons must be called from a coroutine")
         end)
     end)
 
@@ -777,48 +821,6 @@ describe("QuestieQuest", function()
             QuestieQuest:ToggleNotes(true)
             assert.spy(mapIcon.FakeShow).was.not_called()
             assert.spy(minimapIcon.FakeShow).was.called(1)
-        end)
-    end)
-
-    describe("ToggleQuestNotes", function()
-        local ThreadLib, originalThreadInstant, originalThreadCallback
-
-        before_each(function()
-            ThreadLib = QuestieLoader:ImportModule("ThreadLib")
-            originalThreadInstant, originalThreadCallback = ThreadLib.ThreadInstant, ThreadLib.ThreadCallbackInstant
-            ThreadLib.ThreadInstant = function(work) coroutine.wrap(work)() end
-            ThreadLib.ThreadCallbackInstant = spy.new(function() end)
-            QuestieQuest.ShowQuestIcons = spy.new(function() end)
-            QuestieQuest.HideQuestIcons = spy.new(function() end)
-        end)
-
-        after_each(function()
-            ThreadLib.ThreadInstant, ThreadLib.ThreadCallbackInstant = originalThreadInstant, originalThreadCallback
-        end)
-
-        it("should show the quest icons without rebuilding the quest log", function()
-            QuestieQuest.ToggleQuestNotes(true)
-
-            assert.spy(QuestieQuest.ShowQuestIcons).was.called()
-            assert.spy(ThreadLib.ThreadCallbackInstant).was.not_called()
-        end)
-
-        it("should hide the quest icons without rebuilding the quest log", function()
-            QuestieQuest.ToggleQuestNotes(false)
-
-            assert.spy(QuestieQuest.HideQuestIcons).was.called()
-            assert.spy(ThreadLib.ThreadCallbackInstant).was.not_called()
-        end)
-
-        it("should keep townsfolk icons visible when hiding quest icons", function()
-            local townsfolkIcon = {FakeHide = spy.new(function() end)}
-            _G.QuestieTownsfolkTestIcon = townsfolkIcon
-            QuestieMap.manualFrames = {Vendor = {[1] = {"QuestieTownsfolkTestIcon"}}}
-
-            QuestieQuest.ToggleQuestNotes(false)
-            _G.QuestieTownsfolkTestIcon = nil
-
-            assert.spy(townsfolkIcon.FakeHide).was.not_called()
         end)
     end)
 

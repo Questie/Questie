@@ -13,6 +13,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type Sounds
+local Sounds = QuestieLoader:ImportModule("Sounds")
 
 local GetItemInfo = QuestieCompat.GetItemInfo
 
@@ -272,6 +274,7 @@ function QuestieAnnounce:ItemLooted(text, notPlayerName, _, _, playerName)
         end
 
         if startQuestId then
+            Sounds.PlayQuestItemLooted()
             if not QuestieAnnounce:AnnounceQuestItemLootedToChannel(startQuestId, itemId) then
                 _QuestieAnnounce:AnnounceSelf(startQuestId, itemId)
             end

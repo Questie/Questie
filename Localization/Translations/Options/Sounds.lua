@@ -170,6 +170,54 @@ local soundsOptionsLocales = {
         ["zhCN"] = "当你在任务目标上取得进展时所听到的音效",
         ["zhTW"] = "當你在任務目標上取得進展時所聽到的音效",
     },
+    ["Quest starting item looted"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Quest-startender Gegenstand erhalten", -- AI 🤖
+        ["esES"] = "Objeto que inicia misión obtenido", -- AI 🤖
+        ["esMX"] = "Objeto que inicia misión obtenido", -- AI 🤖
+        ["frFR"] = "Objet de début de quête looté", -- AI 🤖
+        ["koKR"] = "퀘스트 시작 아이템 획득", -- AI 🤖
+        ["ptBR"] = "Item que inicia missão obtido", -- AI 🤖
+        ["ruRU"] = "Получен предмет, начинающий задание", -- AI 🤖
+        ["zhCN"] = "获得开始任务的物品", -- AI 🤖
+        ["zhTW"] = "獲得開始任務的物品", -- AI 🤖
+    },
+    ["Play a short sound when you loot an item that starts a quest."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Spielt einen kurzen Ton, wenn du einen Gegenstand erhältst, der eine Quest startet.", -- AI 🤖
+        ["esES"] = "Reproduce un sonido corto al obtener un objeto que inicia una misión.", -- AI 🤖
+        ["esMX"] = "Reproduce un sonido corto al obtener un objeto que inicia una misión.", -- AI 🤖
+        ["frFR"] = "Joue un court son lorsque vous lootez un objet qui commence une quête.", -- AI 🤖
+        ["koKR"] = "퀘스트를 시작하는 아이템을 획득하면 짧은 소리를 재생합니다.", -- AI 🤖
+        ["ptBR"] = "Toca um som curto ao obter um item que inicia uma missão.", -- AI 🤖
+        ["ruRU"] = "Воспроизводит короткий звук при получении предмета, начинающего задание.", -- AI 🤖
+        ["zhCN"] = "获得可开始任务的物品时播放简短音效。", -- AI 🤖
+        ["zhTW"] = "獲得可開始任務的物品時播放簡短音效。", -- AI 🤖
+    },
+    ["Quest Starting Item Sound Selection"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Sound-Auswahl für quest-startenden Gegenstand", -- AI 🤖
+        ["esES"] = "Selección de sonido de objeto que inicia misión", -- AI 🤖
+        ["esMX"] = "Selección de sonido de objeto que inicia misión", -- AI 🤖
+        ["frFR"] = "Sélection du son d'objet de début de quête", -- AI 🤖
+        ["koKR"] = "퀘스트 시작 아이템 소리 선택", -- AI 🤖
+        ["ptBR"] = "Seleção de som de item que inicia missão", -- AI 🤖
+        ["ruRU"] = "Выбор звука предмета, начинающего задание", -- AI 🤖
+        ["zhCN"] = "开始任务物品的音效选择", -- AI 🤖
+        ["zhTW"] = "開始任務物品的音效選擇", -- AI 🤖
+    },
+    ["The sound you hear when you loot an item that starts a quest"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Der Ton, den du hörst, wenn du einen Gegenstand erhältst, der eine Quest startet", -- AI 🤖
+        ["esES"] = "El sonido que oyes al obtener un objeto que inicia una misión", -- AI 🤖
+        ["esMX"] = "El sonido que oyes al obtener un objeto que inicia una misión", -- AI 🤖
+        ["frFR"] = "Le son que vous entendez lorsque vous lootez un objet qui commence une quête", -- AI 🤖
+        ["koKR"] = "퀘스트를 시작하는 아이템을 획득할 때 들리는 소리", -- AI 🤖
+        ["ptBR"] = "O som que você ouve ao obter um item que inicia uma missão", -- AI 🤖
+        ["ruRU"] = "Звук, который вы слышите при получении предмета, начинающего задание", -- AI 🤖
+        ["zhCN"] = "获得开始任务的物品时听到的音效", -- AI 🤖
+        ["zhTW"] = "獲得開始任務的物品時聽到的音效", -- AI 🤖
+    },
     ["Progress Sound Delay"] = {
         ["enUS"] = true,
         ["deDE"] = "Fortschritts-Sound-Verzögerung",

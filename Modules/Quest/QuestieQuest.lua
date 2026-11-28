@@ -21,6 +21,8 @@ local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestiePartyObjectives
 local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
 ---@type QuestieFramePool
@@ -121,9 +123,9 @@ function QuestieQuest.ToggleAvailableQuests(showIcons)
             AvailableQuests.CalculateAndDrawAll(function()
                 ThreadLib.ThreadInstant(function()
                     if showIcons then
-                        QuestieQuest:ShowQuestIcons()
+                        MapIconVisibility.ShowQuestIcons()
                     else
-                        QuestieQuest:HideQuestIcons()
+                        MapIconVisibility.HideQuestIcons()
                     end
                 end)
             end)
@@ -141,135 +143,15 @@ function QuestieQuest:ToggleNotes(showIcons)
         function()
             ThreadLib.ThreadInstant(function()
                 if showIcons then
-                    QuestieQuest:ShowQuestIcons()
-                    _QuestieQuest:ShowManualIcons()
+                    MapIconVisibility.ShowQuestIcons()
+                    MapIconVisibility.ShowManualIcons()
                 else
-                    QuestieQuest:HideQuestIcons()
-                    _QuestieQuest:HideManualIcons()
+                    MapIconVisibility.HideQuestIcons()
+                    MapIconVisibility.HideManualIcons()
                 end
             end)
         end
     )
-end
-
----Updates all quest icons to ensure they are correctly shown/hidden, e.g. after a focus change. Manual icons stay as they are.
----Icons of hidden quests already exist, so the quest log is not rebuilt; that would redraw the finishers of complete quests.
----@param showIcons boolean @ Whether to show or hide the icons
-function QuestieQuest.ToggleQuestNotes(showIcons)
-    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest.ToggleQuestNotes] showIcons:", showIcons)
-
-    ThreadLib.ThreadInstant(function()
-        if showIcons then
-            QuestieQuest:ShowQuestIcons()
-        else
-            QuestieQuest:HideQuestIcons()
-        end
-    end)
-end
-
---- Shows all quest icons. Needs to be called from a coroutine.
-function QuestieQuest:ShowQuestIcons()
-    assert(coroutine.running(), "ShowQuestIcons must be called from a coroutine")
-
-    local trackerHiddenQuests = Questie.db.char.TrackerHiddenQuests
-    local questCount = 0
-    for questId, frameList in pairs(QuestieMap.questIdFrames) do
-        if (not trackerHiddenQuests) or (not trackerHiddenQuests[questId]) then -- Skip quests which are completely hidden from the Tracker menu
-            for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
-                ---@type IconFrame
-                local icon = _G[frameName];
-                local objectiveString = tostring(questId) .. " " .. tostring(icon.data.ObjectiveIndex)
-                if (not Questie.db.char.TrackerHiddenObjectives) or (not Questie.db.char.TrackerHiddenObjectives[objectiveString]) then
-                    if icon ~= nil and icon.hidden and (not icon:ShouldBeHidden()) then
-                        icon:FakeShow()
-                    end
-                    if icon.data.QuestData.FadeIcons and icon.data.Type ~= "complete" then
-                        icon:FadeOut()
-                    else
-                        icon:FadeIn()
-                    end
-                end
-            end
-        end
-
-        questCount = questCount + 1
-        if questCount >= TICKS_PER_YIELD then
-            questCount = 0
-            coYield()
-        end
-    end
-end
-
--- Manual notes follow map visibility and exploration without quest-specific filters.
----@param icon IconFrame
----@return boolean
-local function _ShouldShowManualIcon(icon)
-    local profile = Questie.db.profile
-    if (not profile.enabled) then
-        return false
-    end
-
-    if profile.hideUnexploredMapIcons and icon.manualType ~= "any" and (not QuestieMap.utils.IsExplored(icon.UiMapID, icon.x, icon.y)) then
-        return false
-    end
-
-    if icon.miniMapIcon then
-        return profile.enableMiniMapIcons
-    end
-    return profile.enableMapIcons
-end
-
-function _QuestieQuest:ShowManualIcons()
-    for _, townsfolk in pairs(QuestieMap.manualFrames) do
-        for _, frameList in pairs(townsfolk) do
-            for _, frameName in pairs(frameList) do
-                local icon = _G[frameName];
-                if icon ~= nil and icon.hidden and _ShouldShowManualIcon(icon) then
-                    icon:FakeShow()
-                end
-            end
-        end
-    end
-end
-
---- Hides all quest icons. Needs to be called from a coroutine
-function QuestieQuest:HideQuestIcons()
-    assert(coroutine.running(), "HideQuestIcons must be called from a coroutine")
-
-    local questCount = 0
-    for _, frameList in pairs(QuestieMap.questIdFrames) do
-        for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
-            local icon = _G[frameName];
-            if icon ~= nil and (not icon.hidden) and icon:ShouldBeHidden() then -- check for function to make sure its a frame
-                -- Hides Objective Icons
-                icon:FakeHide()
-            end
-            if icon.data.QuestData.FadeIcons and icon.data.Type ~= "complete" then
-                icon:FadeOut()
-            else
-                icon:FadeIn()
-            end
-        end
-
-        questCount = questCount + 1
-        if questCount >= TICKS_PER_YIELD then
-            questCount = 0
-            coYield()
-        end
-    end
-end
-
-function _QuestieQuest:HideManualIcons()
-    for _, townsfolk in pairs(QuestieMap.manualFrames) do
-        for _, frameList in pairs(townsfolk) do
-            for _, frameName in pairs(frameList) do
-                local icon = _G[frameName];
-                if icon ~= nil and (not icon.hidden) and (not _ShouldShowManualIcon(icon)) then
-                    icon:FakeHide()
-                end
-            end
-        end
-    end
 end
 
 function QuestieQuest:ClearAllNotes()
@@ -1047,7 +929,8 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
     -- For completed and uncompleted objectives
     _RegisterObjectiveTooltips(objective, quest.Id, blockItemTooltips)
 
-    if completed then
+    -- A local special objective such as a required source item can outlast quest completion.
+    if completed or (objective.isSpecial and quest.WasComplete) then
         _UnloadAlreadySpawnedIcons(objective)
         return
     end
@@ -1132,7 +1015,7 @@ _RegisterObjectiveTooltips = function(objective, questId, blockItemTooltips)
 end
 
 _UnloadAlreadySpawnedIcons = function(objective)
-    if next(objective.spawnList) then
+    if objective.spawnList and next(objective.spawnList) then
         for id, _ in pairs(objective.spawnList) do
             local spawn = objective.AlreadySpawned[id]
             if spawn then

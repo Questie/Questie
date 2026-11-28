@@ -6,6 +6,8 @@ local _QuestieTooltips = QuestieTooltips.private
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type DistanceUtils
+local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 
 local lastGuid
 
@@ -134,6 +136,18 @@ function _QuestieTooltips.AddSpellIdToTooltip(tooltip, spellId)
     end
 end
 
+---Dungeon markers ({-1, -1}) only resolve to the entrance, which says nothing about which object is closest.
+local function _HasDungeonMarker(spawns)
+    for _, zoneSpawns in pairs(spawns) do
+        for _, spawn in pairs(zoneSpawns) do
+            if spawn[1] == -1 or spawn[2] == -1 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 ---Resolves a hovered name through the provider, then adds local and party quest lines for matching Objects.
 ---The caller owns showing/resizing the tooltip after its native render pass.
 ---@param name string
@@ -161,23 +175,54 @@ function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone)
     -- Only a provider-wide unique name can bypass zone disambiguation (0 = any zone).
     local zoneFilter = count == 1 and 0 or playerZone
 
-    local addedObjects = 0
-    local alreadyAddedObjectiveLines = {}
+    local candidates = {}
     -- GetTooltip checks local and Comms registrations; party-only Objects need no local registration.
     for _, gameObjectId in ipairs(ids or {}) do
-        if addedObjects >= 10 then
+        if #candidates >= 10 then
             break
         end
 
         local tooltipData = QuestieTooltips.GetTooltip("o_" .. gameObjectId, zoneFilter)
         if tooltipData and next(tooltipData) then
-            for _, line in pairs(tooltipData) do
-                if not alreadyAddedObjectiveLines[line] then
-                    alreadyAddedObjectiveLines[line] = true
-                    GameTooltip:AddLine(line)
-                end
+            candidates[#candidates + 1] = {id = gameObjectId, lines = tooltipData}
+        end
+    end
+
+    -- Several quest related Objects with the same name in the zone: only the one closest to the player is meant.
+    if #candidates > 1 and zoneFilter ~= 0 then
+        local closest, closestDistance = {}, nil
+        local unresolved = {}
+        for _, candidate in ipairs(candidates) do
+            local spawns = QuestieDB.QueryObjectSingle(candidate.id, "spawns")
+            local spawn, _, distance
+            if spawns and next(spawns) and (not _HasDungeonMarker(spawns)) then
+                spawn, _, distance = DistanceUtils.GetNearestSpawn(spawns)
             end
-            addedObjects = addedObjects + 1
+            if spawn and distance then
+                if (not closestDistance) or distance < closestDistance then
+                    closest, closestDistance = {candidate}, distance
+                elseif distance == closestDistance then
+                    closest[#closest + 1] = candidate
+                end
+            else
+                unresolved[#unresolved + 1] = candidate
+            end
+        end
+        if closestDistance then
+            for _, candidate in ipairs(closest) do
+                unresolved[#unresolved + 1] = candidate
+            end
+            candidates = unresolved
+        end
+    end
+
+    local alreadyAddedObjectiveLines = {}
+    for _, candidate in ipairs(candidates) do
+        for _, line in pairs(candidate.lines) do
+            if not alreadyAddedObjectiveLines[line] then
+                alreadyAddedObjectiveLines[line] = true
+                GameTooltip:AddLine(line)
+            end
         end
     end
 

@@ -346,12 +346,34 @@ describe("Migration", function()
         assert.are_same(56, Questie.db.profile.migrationVersion)
     end)
 
-    it("should not filter the tracker by usable quest items when upgrading from version 55", function()
-        Questie.db.profile.migrationVersion = 55
+    describe("progress sound default", function()
+        before_each(function()
+            Questie.db.profile.migrationVersion = 55
+        end)
 
-        Migration:Migrate()
+        it("should keep the old default for users with progress sounds enabled and no stored choice", function()
+            Questie.db.profile.soundOnObjectiveProgress = true
 
-        assert.is_false(Questie.db.profile.trackerShowOnlyQuestsWithItems)
-        assert.are_same(56, Questie.db.profile.migrationVersion)
+            Migration:Migrate()
+
+            assert.are_same("ObjectiveProgress", rawget(Questie.db.profile, "objectiveProgressSoundChoiceName"))
+        end)
+
+        it("should not change an explicitly stored choice", function()
+            Questie.db.profile.soundOnObjectiveProgress = true
+            Questie.db.profile.objectiveProgressSoundChoiceName = "Boat Docked"
+
+            Migration:Migrate()
+
+            assert.are_same("Boat Docked", Questie.db.profile.objectiveProgressSoundChoiceName)
+        end)
+
+        it("should not store a choice for users with progress sounds disabled", function()
+            Questie.db.profile.soundOnObjectiveProgress = false
+
+            Migration:Migrate()
+
+            assert.is_nil(rawget(Questie.db.profile, "objectiveProgressSoundChoiceName"))
+        end)
     end)
 end)

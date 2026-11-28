@@ -11,6 +11,10 @@ local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type Forever
+local Forever = QuestieLoader:ImportModule("Forever")
+---@type QuestieLib
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 
 local REFRESH_INTERVAL = 0.5
 
@@ -79,11 +83,15 @@ local function _GetShortcutText(bind)
     return click
 end
 
+local function _IsShareBound()
+    local bind = Questie.db.profile.trackerbindShareQuest
+    return bind ~= nil and bind ~= "disabled"
+end
+
 ---@param questId QuestId
 ---@return boolean
 local function _CanShare(questId)
-    local bind = Questie.db.profile.trackerbindShareQuest
-    return bind ~= nil and bind ~= "disabled" and TrackerUtils.CanShareQuest(questId)
+    return _IsShareBound() and TrackerUtils.CanShareQuest(questId)
 end
 
 local function _HasPartyProgress()
@@ -95,6 +103,37 @@ end
 local function _CanShow(canShare)
     return IsInGroup() and Questie.db.profile.enableTooltips and Questie.db.profile.trackerEnabled
         and (_HasPartyProgress() or canShare)
+end
+
+local INDENT = "   "
+
+---@param quest TrackerQuest
+---@param members QuestPartyMember[]
+local function _RenderParty(quest, members)
+    tooltip:SetText(TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, true))
+
+    local pending, longest = {}, 0
+    for _, member in ipairs(members) do
+        local name = member.classColor .. member.name .. "|r"
+        local complete = member.complete or (member.isPlayer and (quest:IsComplete() == 1 or quest.isComplete))
+        if complete then
+            tooltip:AddLine(INDENT .. Questie:Colorize(l10n("Quest Complete!"), "28FF28") .. " (" .. name .. ")", 238 / 255, 238 / 255, 238 / 255, false)
+        else
+            pending[#pending + 1] = {name = name, objectives = member.objectives}
+            longest = math.max(longest, #member.objectives)
+        end
+    end
+
+    for index = 1, longest do
+        for _, member in ipairs(pending) do
+            local objective = member.objectives[index]
+            if objective then
+                local counters = {fulfilled = objective.fulfilled, required = objective.required}
+                local color = QuestieLib:GetRGBForObjective(counters)
+                tooltip:AddLine(INDENT .. color .. objective.text .. "|r (" .. member.name .. ")", 238 / 255, 238 / 255, 238 / 255, false)
+            end
+        end
+    end
 end
 
 local function _Refresh()
@@ -114,7 +153,11 @@ local function _Refresh()
     local titleLine = _GetTitleLine(line)
     tooltip:SetOwner(titleLine, "ANCHOR_NONE")
     tooltip:SetPoint("BOTTOMLEFT", titleLine, "TOPLEFT")
-    if _HasPartyProgress() then
+    local quest = TrackerData.GetQuest(questId)
+    local members = quest and _HasPartyProgress() and Forever.GetQuestPartyMembers(C_TooltipInfo.GetQuestPartyProgress(questId, true, false))
+    if members then
+        _RenderParty(quest, members)
+    elseif _HasPartyProgress() then
         -- Keep native rendering in its secure accessor path, including the title and solo player's progress.
         -- Missing native data hides the tooltip; keep refreshing while hovered so it can recover.
         if not tooltip:SetQuestPartyProgress(questId, false, false) then
@@ -128,8 +171,11 @@ local function _Refresh()
     if canShare then
         local hint = l10n("(") .. _GetShortcutText(Questie.db.profile.trackerbindShareQuest) .. l10n(": ") .. l10n("Share Quest") .. l10n(")")
         tooltip:AddLine(Questie:Colorize(hint, "gray"))
-        tooltip:Show()
+    elseif _IsShareBound() then
+        tooltip:AddLine(Questie:Colorize(l10n("(") .. l10n("Quest can't be shared") .. l10n(")"), "gray"))
     end
+    -- Resizes the tooltip to the objective rows Questie widened after Blizzard laid them out
+    tooltip:Show()
 end
 
 ---@param line TrackerLineFrame
