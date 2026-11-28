@@ -71,6 +71,38 @@ describe("native advanced options", function()
         end)
     end)
 
+    describe("party icon sliders", function()
+        local items
+
+        before_each(function()
+            items = QuestieLoader:ImportModule("QuestieOptionsEngine").tabs.advanced:Initialize().items
+        end)
+
+        it("should be disabled when party quest objectives are hidden", function()
+            Questie.db.profile.showPartyQuestObjectives = false
+
+            assert.is_false(items.partyIconLimit.enabled())
+            assert.is_false(items.partyObjectiveFilterDistance.enabled())
+        end)
+
+        it("should be enabled when party quest objectives are shown", function()
+            Questie.db.profile.showPartyQuestObjectives = true
+
+            assert.is_true(items.partyIconLimit.enabled())
+            assert.is_true(items.partyObjectiveFilterDistance.enabled())
+        end)
+
+        it("should store the party values in the profile", function()
+            QuestieLoader:ImportModule("QuestieOptionsUtils").Delay = function() end
+            setmetatable(QuestieLoader:ImportModule("l10n"), {__call = function(_, key) return key end})
+            items.partyIconLimit.set(nil, 200)
+            items.partyObjectiveFilterDistance.set(nil, 4)
+
+            assert.are_equal(200, items.partyIconLimit.get())
+            assert.are_equal(4, items.partyObjectiveFilterDistance.get())
+        end)
+    end)
+
     describe("Disable Phase reminder toggle", function()
         it("is enabled on TBC", function()
             local Expansions = QuestieLoader:ImportModule("Expansions")
