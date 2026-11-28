@@ -481,8 +481,18 @@ describe("TrackerUtils", function()
             assert.spy(printMock).was.called(1)
         end)
 
-        it("should select the quest and open its map on Forever without the gamepad UI", function()
+        it("opens the clicked quest details on Forever outside combat", function()
             Questie.IsForever = true
+            _G.InputUtil = {IsGamepadUIEnabled = function() return false end}
+
+            TrackerUtils:ShowQuestLog({Id = 783})
+
+            assert.spy(_G.QuestMapFrame_OpenToQuestDetails).was.called_with(783)
+        end)
+
+        it("falls back to the quest map on Forever when the details API is unavailable", function()
+            Questie.IsForever = true
+            _G.QuestMapFrame_OpenToQuestDetails = nil
             _G.InputUtil = {IsGamepadUIEnabled = function() return false end}
             _G.C_QuestLog = {SetSelectedQuest = spy.new(function() end)}
             local compat = QuestieLoader:ImportModule("QuestieCompat")
@@ -494,7 +504,6 @@ describe("TrackerUtils", function()
 
             assert.spy(_G.C_QuestLog.SetSelectedQuest).was.called_with(783)
             assert.stub(openStub).was.called_with(1429)
-            assert.spy(_G.QuestMapFrame_OpenToQuestDetails).was.not_called()
             assert.spy(printMock).was.not_called()
             mapStub:revert()
             openStub:revert()
@@ -502,6 +511,7 @@ describe("TrackerUtils", function()
 
         it("should open the map on the player's zone on Forever when Blizzard knows no map for the quest", function()
             Questie.IsForever = true
+            _G.QuestMapFrame_OpenToQuestDetails = nil
             _G.InputUtil = {IsGamepadUIEnabled = function() return false end}
             _G.C_QuestLog = {SetSelectedQuest = spy.new(function() end)}
             _G.C_Map = {GetBestMapForUnit = function() return 1411 end}
@@ -520,6 +530,7 @@ describe("TrackerUtils", function()
 
         it("should only select the quest on Forever when neither the quest nor the player has a map", function()
             Questie.IsForever = true
+            _G.QuestMapFrame_OpenToQuestDetails = nil
             _G.InputUtil = {IsGamepadUIEnabled = function() return false end}
             _G.C_QuestLog = {SetSelectedQuest = spy.new(function() end)}
             _G.C_Map = {GetBestMapForUnit = function() return nil end}
@@ -547,6 +558,7 @@ describe("TrackerUtils", function()
 
             TrackerUtils:ShowQuestLog({Id = 783})
 
+            assert.spy(_G.QuestMapFrame_OpenToQuestDetails).was.not_called()
             assert.spy(_G.C_QuestLog.SetSelectedQuest).was.not_called()
             assert.stub(openStub).was.not_called()
             assert.spy(printMock).was.called(1)

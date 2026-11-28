@@ -83,13 +83,16 @@ function TrackerUtils:ShowQuestLog(quest)
         return
     end
 
-    -- Forever: QuestMapFrame_OpenToQuestDetails changes the world map from addon code, which leaves the map's state
-    -- tainted for the session. Later map navigation in combat then gets Blizzard's pins blocked
-    -- (SetPassThroughButtons, SetPropagateMouseClicks). Selecting the quest and opening its map through the client
-    -- keeps Blizzard's own code in charge of the map.
     if Questie.IsForever then
         if InCombatLockdown() then
             Questie:Print(l10n("Can't open Quest Log while in combat. Open it manually."))
+            return
+        end
+        -- Forever's QuestMapFrame_OpenToQuestDetails opens the quest log and shows the supplied quest ID.
+        -- This can still taint map pins used later in combat.
+        if QuestMapFrame_OpenToQuestDetails then
+            TaintWatch.Note("QuestMapFrame_OpenToQuestDetails", quest.Id)
+            QuestMapFrame_OpenToQuestDetails(quest.Id)
             return
         end
         TaintWatch.Note("C_QuestLog.SetSelectedQuest", quest.Id)
