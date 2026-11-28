@@ -319,6 +319,29 @@ describe("QuestSection", function()
         assert.are_same({"|cFFC0C0C0Westfall|r", "Quest 1"}, texts)
     end)
 
+    it("should draw a category quest whose objective has no spawn area", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _Quest(1, 0, {{Description = "Rat slain: 0/5", enrichment = {spawnList = {[9] = {Spawns = {}}}}}}, -81)
+        quest.enrichment = {Finisher = {}, SpecialObjectives = {{spawnList = {[7] = {}}}}}
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Warrior"}}))
+
+        assert.are_same({"|cFFC0C0C0Warrior|r", "Quest 1", "Rat slain: 0/5"}, texts)
+    end)
+
+    it("should not draw a quest of another zone whose only objectives here are finished", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _Quest(1, 0, {
+            {Description = "Wolf slain: 5/5", Completed = true, enrichment = {spawnList = {[1] = {Spawns = {[12] = {{1, 2}}}}}}},
+            {Description = "Bear slain: 0/5", Completed = false, enrichment = {spawnList = {[2] = {Spawns = {[40] = {{3, 4}}}}}}},
+        }, 40)
+        quest.enrichment = {Finisher = {}, SpecialObjectives = {{Completed = true, spawnList = {[7] = {Spawns = {[12] = {{1, 2}}}}}}}}
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Westfall"}}))
+
+        assert.are_same({}, texts)
+    end)
+
     it("should draw the quests of every zone when the current zone filter is off", function()
         QuestSection.Draw(_Details({
             {quest = _Quest(1, 0, nil, 12), zoneName = "Elwynn Forest"},

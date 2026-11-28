@@ -31,19 +31,24 @@ local function _GetShownZoneId()
     return zoneId
 end
 
+---An entry without any spawn area (NPC without spawn data, blacklisted NPC) is no known location.
 ---@param original table? Original Questie objective (its spawnList: id -> {Spawns = {[AreaId] = coords}})
 ---@param zoneId AreaId
 ---@return boolean hasLocations, boolean inZone
 local function _ObjectiveLocations(original, zoneId)
-    if not (original and original.spawnList and next(original.spawnList)) then
+    if not (original and original.spawnList) then
         return false, false
     end
+    local hasLocations = false
     for _, spawn in pairs(original.spawnList) do
-        if spawn.Spawns and spawn.Spawns[zoneId] then
-            return true, true
+        if spawn.Spawns and next(spawn.Spawns) then
+            hasLocations = true
+            if spawn.Spawns[zoneId] then
+                return true, true
+            end
         end
     end
-    return true, false
+    return hasLocations, false
 end
 
 ---@param ids number[]?
@@ -89,15 +94,20 @@ local function _IsQuestInZone(quest, complete, zoneId)
             if inZone then return true end
             hasLocations = hasLocations or has
         else
+            -- Finished objectives keep their spawnList, but nothing is left to do there.
             for _, objective in pairs(quest.Objectives or {}) do
-                local has, inZone = _ObjectiveLocations(objective.enrichment, zoneId)
-                if inZone then return true end
-                hasLocations = hasLocations or has
+                if not objective.Completed then
+                    local has, inZone = _ObjectiveLocations(objective.enrichment, zoneId)
+                    if inZone then return true end
+                    hasLocations = hasLocations or has
+                end
             end
             for _, special in pairs(original.SpecialObjectives or {}) do
-                local has, inZone = _ObjectiveLocations(special, zoneId)
-                if inZone then return true end
-                hasLocations = hasLocations or has
+                if not special.Completed then
+                    local has, inZone = _ObjectiveLocations(special, zoneId)
+                    if inZone then return true end
+                    hasLocations = hasLocations or has
+                end
             end
         end
     end
