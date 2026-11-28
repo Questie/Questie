@@ -4,7 +4,7 @@ local match = require("luassert.match")
 describe("QuestSection", function()
     ---@type QuestSection
     local QuestSection
-    local TrackerLinePool, TrackerLayout, TrackerUtils, TrackerData, TrackerQuestTimers, QuestiePlayer, QuestieDB
+    local TrackerLinePool, TrackerLayout, TrackerUtils, TrackerData, TrackerQuestTimers, QuestiePlayer, QuestieDB, ZoneDB
 
     local texts, availableLines, drawnLines
 
@@ -101,6 +101,11 @@ describe("QuestSection", function()
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.GetNPC = function() return nil end
         QuestieDB.GetObject = function() return nil end
+
+        ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+        ZoneDB.GetAreaIdByName = function(_, name)
+            return ({["Elwynn Forest"] = 12, ["Westfall"] = 40, ["Mount Hyjal"] = 616})[name]
+        end
 
         dofile("Localization/l10n.lua")
         dofile("Modules/Tracker/LinePool/LineBuilder.lua")
@@ -340,6 +345,37 @@ describe("QuestSection", function()
         QuestSection.Draw(_Details({{quest = quest, zoneName = "Westfall"}}))
 
         assert.are_same({}, texts)
+    end)
+
+    it("should not draw a quest unknown to the database whose quest log header is another zone", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _Quest(1, 0, {{Description = "Ember Worg slain: 0/8"}})
+        quest.zoneName = "Mount Hyjal"
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Mount Hyjal"}}))
+
+        assert.are_same({}, texts)
+    end)
+
+    it("should draw a quest unknown to the database whose quest log header is the current zone", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        QuestiePlayer.GetCurrentZoneId = function() return 616 end
+        local quest = _Quest(1, 0, {{Description = "Ember Worg slain: 0/8"}})
+        quest.zoneName = "Mount Hyjal"
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Mount Hyjal"}}))
+
+        assert.are_same({"|cFFC0C0C0Mount Hyjal|r", "Quest 1", "Ember Worg slain: 0/8"}, texts)
+    end)
+
+    it("should draw a quest unknown to the database whose quest log header is no zone", function()
+        Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+        local quest = _Quest(1, 0, {{Description = "Talk to your trainer"}})
+        quest.zoneName = "Warrior"
+
+        QuestSection.Draw(_Details({{quest = quest, zoneName = "Warrior"}}))
+
+        assert.are_same({"|cFFC0C0C0Warrior|r", "Quest 1", "Talk to your trainer"}, texts)
     end)
 
     it("should draw the quests of every zone when the current zone filter is off", function()

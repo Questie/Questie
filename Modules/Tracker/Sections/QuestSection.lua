@@ -17,6 +17,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type ZoneDB
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 
 ---The zone "Only Show Quests In Current Zone" limits the tracker to.
 ---@return AreaId? @nil when the setting is off or the current zone is unknown, then every zone is shown
@@ -72,7 +74,8 @@ end
 ---A quest belongs to the current zone when the quest log files it there, when one of its open objectives
 ---is there, or, once it's complete, when its finisher is. A quest the log files under another zone or a
 ---category (class, profession) can still be done here: "Deliver to Westfall" picked up in Stormwind, a
----class quest's mobs. One without any zone or known location is shown, as nothing tells where it is.
+---class quest's mobs. One without any zone or known location goes by its quest log header when that names a
+---zone, and is shown otherwise, as nothing tells where it is.
 ---@param quest TrackerQuest
 ---@param complete number
 ---@param zoneId AreaId
@@ -111,7 +114,13 @@ local function _IsQuestInZone(quest, complete, zoneId)
             end
         end
     end
-    return (not hasLocations) and ((not quest.zoneOrSort) or quest.zoneOrSort <= 0)
+    if hasLocations or (quest.zoneOrSort and quest.zoneOrSort > 0) then
+        return false
+    end
+    -- A quest the database doesn't know (new WoW Forever content, e.g. Mount Hyjal) has no zone and no locations,
+    -- but the quest log header still names its zone. A header that is no zone (a class or profession) tells nothing.
+    local headerZoneId = quest.zoneName and ZoneDB:GetAreaIdByName(quest.zoneName)
+    return (not headerZoneId) or headerZoneId == zoneId
 end
 
 ---@param questId QuestId
