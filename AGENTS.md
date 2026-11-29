@@ -333,6 +333,14 @@ Localization files are in `Localization/`.
 - Never use `coroutine.running()` to guard `coroutine.yield()` calls. If code is as expensive that it needs yielding, every caller should acknowledge that and use the ThreadLib to
   wrap the call in a coroutine.
 
+### Feature efficiency and lifecycle
+
+- Features must be zero cost unless enabled. A user who never enables a new setting must incur no feature-specific event registrations, hooks doing work, `OnUpdate` handlers, tickers, or background processing. An inert event frame may be created at load, provided it has no registered events and does no work while off; build everything else lazily on first enable.
+- Register feature events only while the feature is active. Disabling/deactivating it must unregister its events, cancel owned timers/tickers/scheduled callbacks, and stop ongoing work. Do not leave an always-running handler or hook that merely checks the setting on every invocation; preserve unrelated owners when cleaning up shared infrastructure.
+- Enabled features must remain low cost: use event-driven updates, not `OnUpdate` polling; do not use wall-clock timers as logic gates; avoid per-frame table allocations in hot paths and keep loops small and bounded.
+- If the feature genuinely requires an exception, such as per-frame bar animation, stop before implementing that exception and ask the user to choose between concrete approaches. Explain why it is necessary, the runtime/lifecycle costs and tradeoffs, and the recommended approach. Do not silently waive these rules or remove intended behavior to meet them.
+- Validate both never-enabled and enable/disable/re-enable paths. Verify no feature work while off, no duplicate registrations or callbacks after re-enable, and no stale callback restarting work after disable. Exercise callbacks in tests rather than relying on no-op scheduler mocks.
+
 ### Functions vs Methods
 
 Prefer plain **functions** over **methods** when `self` is not needed. This avoids unnecessary method dispatch overhead and makes the code simpler to test and mock.
@@ -397,3 +405,18 @@ gh api "repos/Gethe/wow-ui-source/contents/Interface/AddOns/Blizzard_Menu/Dropdo
 ```
 
 Say in a comment what was checked, so the next reader doesn't have to check it again.
+
+### API evidence sources
+
+- Use Blizzard UI source mirrored at [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) as the authoritative source for documented API contracts and native UI usage. Search `Interface/AddOns/Blizzard_APIDocumentationGenerated` for the exact function/event and inspect relevant implementation code. Select the branch/build matching the client being targeted; `live`, PTR, and beta are not interchangeable.
+- [Warcraft Wiki: Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values) provides supporting guidance on secret arguments, returns, predicates, and restrictions. Check each API's actual contract rather than inferring permission from another API or from the unit token alone.
+- Use [Warcraft Wiki: TOC format](https://warcraft.wiki.gg/wiki/TOC_format) as the authoritative reference when understanding, creating, or editing `.toc` files, including metadata directives, dependencies, and client-specific behavior. Check applicability to the targeted client/version. `plunderstorm`, `wowhack`, and `wowlabs` do not support addons and are listed there for completeness only; never define these game types in Questie `.toc` files.
+- Distinguish permission to call an API from permission to branch on its result. Check conditional return-secrecy and token-comparability rules, not just `SecretArguments`. In particular, threat-state, detailed threat-value, unit-comparison, and unit-identity predicates are separate contracts. Source review and mocks do not establish live-client validation.
+
+### Secret-value operations and storage
+
+- On tainted addon execution paths, secret values remain opaque. Never compare them (`==`, `~=`, `<`, etc.), do arithmetic on them, measure them with `#`, parse them, sort them, or derive public identity/routing/cache metadata from them. `if secretValue ~= 0 then` is forbidden even when only testing for a nonzero value.
+- Never use a secret as a table key: `cache[secretValue]`, `{[secretValue] = value}`, sets, memoization, and indirect helper/metatable lookups have the same restriction. Never index or assign fields on a secret table value, or measure/iterate a forbidden table. Metatables and `rawget`/`rawset` are not bypasses. Where table accessibility is uncertain, use the supported `canaccesstable`/`issecrettable` APIs before access; checking the table's ordinary Lua type is insufficient.
+- Storing a secret as an opaque value in an otherwise accessible table is technically permitted, unlike using it as a key. That storage does not declassify it or authorize later comparison, parsing, aggregation, deduplication, or caching for logic. Preserve established display-only forwarding; inspect downstream consumers before introducing any new storage.
+- Boolean tests are permitted for non-boolean secret types only: `if secretNumber then` tests presence, not whether the number is nonzero (Lua treats zero as truthy). A secret boolean cannot drive `if`, `not`, `and`, or `or`; do not use `value or default` or `value and result` when the value may be a secret boolean. `type(value)` is public, but does not reveal the secret value. Use supported secrecy/access predicates when needed, without rejecting valid opaque display inputs merely because they are secret.
+- Pass opaque values only to Lua forwarding paths and native APIs whose contracts accept secrets from tainted callers. Permitted concatenation/native formatting may produce secret output, not readable public text. Do not inspect the formatted result or use conversion/formatting as a declassification workaround. Verify rendering and sinks accept secret values.

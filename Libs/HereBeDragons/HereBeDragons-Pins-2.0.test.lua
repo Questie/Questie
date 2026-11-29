@@ -26,8 +26,13 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         map = {
             activePins = {},
             enumerateCount = 0,
+            acquireCount = 0,
+            removeAllCount = 0,
+            mapId = 1,
         }
+        function map:GetMapID() return self.mapId end
         function map:AcquirePin(_, icon, x, y, frameLevelType)
+            self.acquireCount = self.acquireCount + 1
             local pin = setmetatable({
                 UseFrameLevelType = function() end,
                 SetPosition = function() end,
@@ -43,6 +48,12 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         function map:EnumeratePinsByTemplate()
             self.enumerateCount = self.enumerateCount + 1
             return pairs(self.activePins)
+        end
+        function map:RemoveAllPinsByTemplate()
+            self.removeAllCount = self.removeAllCount + 1
+            for pin in pairs(self.activePins) do
+                self:RemovePin(pin)
+            end
         end
 
         local frame = {SetScript = function() end, UnregisterAllEvents = function() end, RegisterEvent = function() end}
@@ -128,5 +139,77 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         pins.worldmapProvider:HandlePin(icon, {})
 
         assert.is_nil(map.activePins[oldPin])
+    end)
+
+    describe("refresh after incremental changes", function()
+        local ref
+
+        local function AddIcon()
+            local icon = CreateIcon()
+            pins.worldmapPins[icon] = {x = 0.1, y = 0.2}
+            pins.worldmapPinRegistry[ref][icon] = true
+            pins.worldmapProvider:HandlePin(icon, pins.worldmapPins[icon])
+            return icon
+        end
+
+        before_each(function()
+            ref = {}
+            pins.worldmapPinRegistry[ref] = {}
+            -- Isolate invalidation from coordinate projection, keeping the real pin ownership lifecycle.
+            pins.worldmapProvider.HandlePin = function(_, icon, data)
+                map:AcquirePin(pins.worldmapPinTemplate, icon, data.x, data.y)
+            end
+            pins.worldmapProvider:RefreshAllData()
+            map.removeAllCount = 0
+        end)
+
+        it("keeps unrelated pins through removals, additions and subsequent same-map refreshes", function()
+            local removed = AddIcon()
+            local kept = AddIcon()
+            local keptPin = pins.worldmapIconPins[kept]
+            pins:RemoveWorldMapIcon(ref, removed)
+            local added = AddIcon()
+
+            pins.worldmapProvider:RefreshAllData()
+            pins.worldmapProvider:RefreshAllData(true)
+
+            assert.is_nil(pins.worldmapIconPins[removed])
+            assert.are.equal(keptPin, pins.worldmapIconPins[kept])
+            assert.is_not_nil(pins.worldmapIconPins[added])
+            assert.are.equal(3, map.acquireCount)
+            assert.are.equal(0, map.removeAllCount)
+        end)
+
+        it("removes one owner's pins without rebuilding another owner's pins", function()
+            local removed = AddIcon()
+            local kept = AddIcon()
+            local keptPin = pins.worldmapIconPins[kept]
+            pins.worldmapPinRegistry[ref][kept] = nil
+            pins.worldmapPinRegistry.other = {[kept] = true}
+
+            pins:RemoveAllWorldMapIcons(ref)
+            pins.worldmapProvider:RefreshAllData()
+
+            assert.is_nil(pins.worldmapIconPins[removed])
+            assert.are.equal(keptPin, pins.worldmapIconPins[kept])
+            assert.is_nil(pins.worldmapPins[removed])
+            assert.are.equal(2, map.acquireCount)
+            assert.are.equal(0, map.removeAllCount)
+        end)
+
+        it("still rebuilds remaining pins when the map changes or a refresh is explicitly forced", function()
+            local removed = AddIcon()
+            local kept = AddIcon()
+            pins:RemoveWorldMapIcon(ref, removed)
+            map.mapId = 2
+            pins.worldmapProvider:RefreshAllData()
+            pins.worldmapProvider.forceUpdate = true
+            pins.worldmapProvider:RefreshAllData()
+
+            assert.is_nil(pins.worldmapIconPins[removed])
+            assert.is_not_nil(pins.worldmapIconPins[kept])
+            assert.are.equal(4, map.acquireCount)
+            assert.are.equal(2, map.removeAllCount)
+        end)
     end)
 end)
