@@ -462,6 +462,93 @@ describe("QuestiePartyObjectives", function()
             assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
         end)
 
+        it("should keep unchanged quests through full visibility and roster reconciliations", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
+        end)
+
+        it("should clear a removed remote quest without redrawing another quest", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+        end)
+
+        it("should reconcile visibility changes without touching still-visible quests", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+            CommsVisibility.ShouldShowPartyObjective = function(_, _, questId) return questId ~= QUEST_ID end
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+
+            CommsVisibility.ShouldShowPartyObjective = function() return true end
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+            assert.are.equal(3, #drawnObjectives)
+        end)
+
+        it("should restore missing icons during a full reconciliation without redrawing intact quests", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+            local damaged = drawnObjectives[1]
+            damaged.AlreadySpawned[1].minimapRefs[1].data = nil
+            local iconCount = #damaged.AlreadySpawned[1].mapRefs
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            assert.are.equal(3, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(iconCount * 2 - 1)
+        end)
+
+        it("should not revive a removed quest whose drawing is still queued during a full reconciliation", function()
+            givenPartyQuest(2)
+            QuestiePartyObjectives:ScheduleUpdate()
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            assert.are.equal(0, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
+        end)
+
+        it("should use a removed quest's refunded budget to draw a previously blocked quest", function()
+            givenPartyQuests({[QUEST_ID] = MAX_PARTY_ICONS, [43] = 1})
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+            assert.are.equal(1, #drawnObjectives)
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[2].questId)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(MAX_PARTY_ICONS * 2)
+        end)
+
         it("should not redraw a quest when another member reports the same needed objectives", function()
             givenPartyQuest(2)
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)

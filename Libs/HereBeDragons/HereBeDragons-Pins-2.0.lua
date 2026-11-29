@@ -830,9 +830,9 @@ function pins:RemoveWorldMapIcon(ref, icon)
         recycle(worldmapPins[icon])
         worldmapPins[icon] = nil
     end
+    -- Questie modification: MapCanvas:RemovePin releases only this pin and marks the canvas dirty.
+    -- Checked Gethe/wow-ui-source classic_era, classic_anniversary, classic_titan, 4.4.2, classic and forever.
     worldmapProvider:RemovePinByIcon(icon)
-
-    worldmapProvider.forceUpdate = true -- Questie modification
 end
 
 --- Remove all worldmap icons belonging to your addon (as tracked by "ref")
@@ -845,8 +845,6 @@ function pins:RemoveAllWorldMapIcons(ref)
     end
     worldmapProvider:RemovePinsByRef(ref)
     wipe(worldmapPinRegistry[ref])
-
-    worldmapProvider.forceUpdate = true -- Questie modification
 end
 
 --- Return the angle and distance from the player to the specified pin

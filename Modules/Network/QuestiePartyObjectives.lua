@@ -63,6 +63,7 @@ local drawnIconCount = 0
 -- Scheduling state.
 local dirtyQuests = {}
 local fullRefreshPending = false
+local forceRefreshPending = false
 local updateScheduled = false
 local processing = false
 
@@ -605,6 +606,7 @@ _ProcessScheduled = function()
         QuestiePartyObjectives:Clear()
         dirtyQuests = {}
         fullRefreshPending = false
+        forceRefreshPending = false
         return
     end
 
@@ -612,7 +614,16 @@ _ProcessScheduled = function()
     if fullRefreshPending then
         fullRefreshPending = false
         dirtyQuests = {}
-        QuestiePartyObjectives:Clear()
+        if forceRefreshPending then
+            forceRefreshPending = false
+            QuestiePartyObjectives:Clear()
+        end
+        -- Reconcile quests no longer reported too, without discarding unchanged icons.
+        for questId in pairs(drawnByQuest) do
+            if not QuestieComms.remoteQuestLogs[questId] then
+                queue[#queue + 1] = questId
+            end
+        end
         for questId in pairs(QuestieComms.remoteQuestLogs) do
             queue[#queue + 1] = questId
         end
@@ -662,11 +673,13 @@ end
 -- Immediate full refresh, used by the options toggle.
 function QuestiePartyObjectives:Update()
     fullRefreshPending = true
+    forceRefreshPending = true
     _ProcessScheduled()
 end
 
--- Schedule a debounced redraw. Pass a questId to redraw only that quest (incremental); pass
--- nothing to request a full refresh (e.g. a player left the group).
+-- Schedule a debounced reconciliation. Pass a questId to check only that quest; pass nothing
+-- to check all reported and previously drawn quests (e.g. visibility changed or a player left).
+-- Unchanged icons stay in place; Update forces a redraw after drawing settings change.
 ---@param questId number?
 function QuestiePartyObjectives:ScheduleUpdate(questId)
     if not Questie.db.profile.showPartyQuestObjectives then
