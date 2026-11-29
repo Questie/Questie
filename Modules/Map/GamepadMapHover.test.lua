@@ -84,6 +84,8 @@ describe("GamepadMapHover", function()
         dofile("Modules/Map/GamepadMapHover.lua")
         GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
         _GamepadMapHover = GamepadMapHover.private
+        -- The loader retains the private module table between test cases.
+        _GamepadMapHover.tooltip = nil
         GamepadMapHover.Initialize()
     end)
 
