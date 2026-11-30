@@ -509,13 +509,15 @@ local function _AddObjectives(rows, quest, category, onChanged)
         elseif objective.Type == "object" or objective.Type == "item" then
             kind, id = objective.Type, objective.Id
         end
-        local name
+        local name, spawns
         if kind == "npc" then
             name = QuestieDB.QueryNPCSingle(id, "name")
             name = name and JourneyNameColors.Npc(id, name)
+            spawns = QuestieDB.QueryNPCSingle(id, "spawns")
         elseif kind == "object" then
             name = QuestieDB.QueryObjectSingle(id, "name")
             name = name and JourneyNameColors.Object(name)
+            spawns = QuestieDB.QueryObjectSingle(id, "spawns")
         elseif kind == "item" then
             name = QuestieDB.QueryItemSingle(id, "name")
             name = name and JourneyNameColors.Item(id, name)
@@ -529,7 +531,8 @@ local function _AddObjectives(rows, quest, category, onChanged)
             local live = category == "log" and (quest.Objectives or {})[index]
             if live and (live.Needed or 0) > 0 then
                 row.tag = live.Collected .. "/" .. live.Needed
-            elseif kind ~= "item" and category ~= "log" then
+            elseif spawns and next(spawns) and category ~= "log" then
+                -- Many are summoned, or stand in for one, and are nowhere on the map
                 local isShown = ManualNotes.IsShown(kind, id)
                 row.state = isShown and "shown" or "not shown"
                 row.action = {

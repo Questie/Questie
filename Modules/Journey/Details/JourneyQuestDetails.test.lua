@@ -680,7 +680,11 @@ describe("JourneyQuestDetails", function()
     -- Pending while the objectives are turned off, see SHOWS_OBJECTIVES
     describe("the objectives", function()
         before_each(function()
-            QuestieDB.QueryNPCSingle = function(id, field) return id == 197 and field == "name" and "Marshal McBride" or nil end
+            local npcs = {
+                [197] = {name = "Marshal McBride", spawns = {[12] = {{48.92, 41.6}}}},
+                [198] = {name = "Summoned Imp"},
+            }
+            QuestieDB.QueryNPCSingle = function(id, field) return npcs[id] and npcs[id][field] end
             QuestieDB.QueryItemSingle = function(id, field) return id == 725 and field == "name" and "Gnoll Paw" or nil end
             QuestieDB.QueryObjectSingle = function() return nil end
             QuestieLoader:ImportModule("QuestieMap").manualFrames = {}
@@ -694,6 +698,14 @@ describe("JourneyQuestDetails", function()
             Find(rows, "Marshal McBride").onClick()
             Find(rows, "Gnoll Paw").onClick()
             assert.are_same({{"npc", 197}, {"item", 725}}, opened)
+        end)
+
+        pending("should offer to show what is to be killed on the map, unless it is nowhere on it", function()
+            local rows = GetRows({ObjectiveData = {{Type = "monster", Id = 197}, {Type = "monster", Id = 198}, {Type = "item", Id = 725}}})
+
+            assert.are.equal("Show on Map", Find(rows, "Marshal McBride").action.tooltip)
+            assert.is_nil(Find(rows, "Summoned Imp").action)
+            assert.is_nil(Find(rows, "Gnoll Paw").action)
         end)
 
         pending("should show how far the player is while the quest is in the log", function()
