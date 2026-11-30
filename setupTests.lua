@@ -74,6 +74,18 @@ _G.wipe = function(t)
     end
     return t
 end
+-- Like Blizzard's in SharedXMLBase/TableUtil.lua
+_G.CopyTable = function(settings, shallow)
+    local copy = {}
+    for k, v in pairs(settings) do
+        if type(v) == "table" and not shallow then
+            copy[k] = _G.CopyTable(v)
+        else
+            copy[k] = v
+        end
+    end
+    return copy
+end
 
 -- QuestieDB is installed per test file by test/QuestieDBMock.lua; never inherit another file's fake.
 _G.LibQuestieDB = nil

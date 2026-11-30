@@ -860,6 +860,7 @@ globals = {
     "ContainerRefundItemPurchase",
     "ConvertToParty",
     "ConvertToRaid",
+    "CopyTable",
     "CopyToClipboard",
     "CreateColorFromHexString",
     "CreateFont",

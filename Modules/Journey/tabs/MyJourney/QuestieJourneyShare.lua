@@ -111,7 +111,7 @@ end
 local function _ImportSelected()
     local journey = characters[selectedCharacter]
     if not _ValidateJourneyData(journey) then
-        Questie:Print(l10n("Invalid journey data - paste the full exported text."))
+        Questie:Print(l10n("This character's journey can't be imported."))
         return
     end
     _pendingJourneyImport = journey
@@ -181,7 +181,8 @@ Popup.Dialogs["QUESTIE_JOURNEY_IMPORT_CONFIRM"] = {
     button1 = YES,
     button2 = NO,
     OnAccept = function()
-        Questie.db.char.journey = _pendingJourneyImport
+        -- The other character's journey is in the saved variables as well. Both would be added to otherwise, until the next login.
+        Questie.db.char.journey = CopyTable(_pendingJourneyImport)
         _pendingJourneyImport = nil
         window:Hide()
         JourneyWindow.Refresh()

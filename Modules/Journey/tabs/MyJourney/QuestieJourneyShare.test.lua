@@ -137,7 +137,7 @@ describe("Importing a journey", function()
 
         Accept()
 
-        assert.are.equal(alice, Questie.db.char.journey)
+        assert.are_same(alice, Questie.db.char.journey)
         assert.is_false(Window():IsShown())
         assert.are.equal(1, refreshes)
         assert.are_same({"Journey imported. Open the My Journey tab to see the changes."}, messages)
@@ -151,7 +151,20 @@ describe("Importing a journey", function()
 
         Accept()
 
-        assert.are.equal(bob, Questie.db.char.journey)
+        assert.are_same(bob, Questie.db.char.journey)
+    end)
+
+    it("should leave the journey of the other character as it is when this one's grows", function()
+        local aliceEntries = #alice
+        QuestieJourney:ShowCharacterBrowserFrame()
+        ClickImport()
+        Accept()
+
+        table.insert(Questie.db.char.journey, {Event = "Note", Title = "Mine", Note = "", Timestamp = 3})
+        Questie.db.char.journey[1].Timestamp = 4
+
+        assert.are.equal(aliceEntries, #alice)
+        assert.are_not.equal(4, alice[1].Timestamp)
     end)
 
     it("should not import a journey when that is cancelled", function()
@@ -181,7 +194,7 @@ describe("Importing a journey", function()
             ClickImport()
 
             assert.is_nil(popup)
-            assert.are.equal(1, #messages)
+            assert.are_same({"This character's journey can't be imported."}, messages)
         end)
     end
 
@@ -195,7 +208,7 @@ describe("Importing a journey", function()
         ClickImport()
         Accept()
 
-        assert.are.equal(alice, Questie.db.char.journey)
+        assert.are_same(alice, Questie.db.char.journey)
     end)
 
     it("should say so when there is nothing to import", function()
@@ -220,7 +233,7 @@ describe("Importing a journey", function()
 
         ClickImport()
         Accept()
-        assert.are.equal(bob, Questie.db.char.journey)
+        assert.are_same(bob, Questie.db.char.journey)
     end)
 
     it("should notice when other characters have a journey meanwhile, and create nothing again", function()

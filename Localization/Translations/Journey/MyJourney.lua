@@ -806,17 +806,17 @@ local myJourneyLocales = {
         ["zhCN"] = "导入",
         ["zhTW"] = "匯入",
     },
-    ["Invalid journey data - paste the full exported text."] = {
+    ["This character's journey can't be imported."] = {
         ["enUS"] = true,
-        ["deDE"] = "Ungültige Reisedaten – füge den vollständigen exportierten Text ein.", -- AI 🤖
-        ["esES"] = "Datos del viaje no válidos: pega el texto exportado completo.", -- AI 🤖
-        ["esMX"] = "Datos del viaje no válidos: pega el texto exportado completo.", -- AI 🤖
-        ["frFR"] = "Données de voyage invalides : collez le texte exporté en entier.", -- AI 🤖
-        ["koKR"] = "잘못된 여정 데이터입니다. 내보낸 텍스트 전체를 붙여 넣으세요.", -- AI 🤖
-        ["ptBR"] = "Dados da viagem inválidos: cole o texto exportado completo.", -- AI 🤖
-        ["ruRU"] = "Неверные данные путешествия — вставьте весь экспортированный текст.", -- AI 🤖
-        ["zhCN"] = "旅程数据无效——请粘贴完整的导出文本。", -- AI 🤖
-        ["zhTW"] = "冒險日記資料無效——請貼上完整的匯出文字。", -- AI 🤖
+        ["deDE"] = "Die Reise dieses Charakters kann nicht importiert werden.", -- AI 🤖
+        ["esES"] = "No se puede importar el viaje de este personaje.", -- AI 🤖
+        ["esMX"] = "No se puede importar el viaje de este personaje.", -- AI 🤖
+        ["frFR"] = "Le voyage de ce personnage ne peut pas être importé.", -- AI 🤖
+        ["koKR"] = "이 캐릭터의 여정을 가져올 수 없습니다.", -- AI 🤖
+        ["ptBR"] = "Não é possível importar a viagem deste personagem.", -- AI 🤖
+        ["ruRU"] = "Путешествие этого персонажа нельзя импортировать.", -- AI 🤖
+        ["zhCN"] = "无法导入该角色的旅程。", -- AI 🤖
+        ["zhTW"] = "無法匯入此角色的冒險日記。", -- AI 🤖
     },
     ["Import Journey data"] = {
         ["enUS"] = true,
