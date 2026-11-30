@@ -1219,17 +1219,6 @@ local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed, minDi
     return true
 end
 
-local function _DrawBudgetedObjectiveIcon(objective, data, zone, x, y)
-    if objective.TryClaimPartyIcon and not objective.TryClaimPartyIcon() then
-        return nil, nil, false
-    end
-    local iconMap, iconMini = QuestieMap:DrawWorldIcon(data, zone, x, y)
-    if not (iconMap and iconMini) and objective.ReleasePartyIcon then
-        objective.ReleasePartyIcon()
-    end
-    return iconMap, iconMini, true
-end
-
 _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acceptance)
     Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:_DrawObjectiveIcons] Adding Icons for quest:", questId)
 
@@ -1293,8 +1282,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
                     zoneKey = icon.UiMapID
                     local dX, dY = secondDungeonLocation[2], secondDungeonLocation[3]
 
-                    local iconMap, iconMini, allowed = _DrawBudgetedObjectiveIcon(objective, icon.data, icon.zone, dX, dY)
-                    if not allowed then break end
+                    local iconMap, iconMini = QuestieMap:DrawWorldIcon(icon.data, icon.zone, dX, dY)
                     if iconMap and iconMini then
                         iconPerZone[icon.zone] = {iconMap, dX, dY}
                         spawnsMapRefs[#spawnsMapRefs + 1] = iconMap
@@ -1314,8 +1302,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
                 coords = {x, y}
             end
 
-            local iconMap, iconMini, allowed = _DrawBudgetedObjectiveIcon(objective, icon.data, icon.zone, x, y)
-            if not allowed then break end
+            local iconMap, iconMini = QuestieMap:DrawWorldIcon(icon.data, icon.zone, x, y)
             if iconMap and iconMini then
                 iconPerZone[icon.zone] = {iconMap, x, y}
                 spawnsMapRefs[#spawnsMapRefs + 1] = iconMap
@@ -1389,9 +1376,7 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
 
                 if (not iconPerZone[zone]) and icon and firstWaypoint[1] ~= -1 and firstWaypoint[2] ~= -1 then -- spawn an icon in this zone for the mob
                     -- Phase is already checked in _DetermineIconsToDraw
-                    local iconMap, iconMini, allowed = _DrawBudgetedObjectiveIcon(
-                        objective, icon.data, zone, firstWaypoint[1], firstWaypoint[2])
-                    if not allowed then return end
+                    local iconMap, iconMini = QuestieMap:DrawWorldIcon(icon.data, zone, firstWaypoint[1], firstWaypoint[2]) -- clustering code takes care of duplicates as long as min-dist is more than 0
 
                     if iconMap and iconMini then
                         iconPerZone[zone] = {iconMap, firstWaypoint[1], firstWaypoint[2]}
