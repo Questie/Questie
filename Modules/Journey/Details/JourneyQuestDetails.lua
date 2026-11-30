@@ -379,15 +379,15 @@ local function _AddPerson(rows, person, quest)
     end
     table.insert(rows, JourneyLinks.Link(row, person.kind, person.entity.id))
 
-    -- Others worth a visit at the same place
+    -- Others worth a visit at the same place: those to take where this quest is taken, and to turn in where it is turned in
     local available, inLog = {}, {}
-    for _, questId in pairs(person.entity.questStarts or {}) do
+    for _, questId in pairs(person.starts and person.entity.questStarts or {}) do
         local category = questId ~= quest.Id and QuestieDB.QuestPointers[questId] and JourneyQuestCategories.Get(questId)
         if category == "available" or category == "repeatable" then
             table.insert(available, questId)
         end
     end
-    for _, questId in pairs(person.entity.questEnds or {}) do
+    for _, questId in pairs(person.ends and person.entity.questEnds or {}) do
         if questId ~= quest.Id and QuestieDB.QuestPointers[questId] and JourneyQuestCategories.Get(questId) == "log" then
             table.insert(inLog, questId)
         end

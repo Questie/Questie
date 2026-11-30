@@ -492,6 +492,20 @@ describe("JourneyQuestDetails", function()
         }, Section(GetRows({Finisher = {NPC = {240}}}), "Where"))
     end)
 
+    it("should list the quests to take where the quest is taken, and those to turn in where it is turned in", function()
+        categories[7], categories[9] = {category = "available"}, {category = "log"} -- Of Marshal McBride
+        categories[10], categories[8] = {category = "available"}, {category = "log"} -- Of Marshal Dughan
+
+        assert.are_same({
+            "Marshal McBride, Starts this quest\nElwynn Forest  48.9, 41.6",
+            "Also available there",
+            "Quest 7",
+            "Marshal Dughan, Ends this quest\nElwynn Forest  42.1, 65.9",
+            "Also turned in there",
+            "Quest 8",
+        }, Section(GetRows({Starts = {NPC = {197}}, Finisher = {NPC = {240}}}), "Where"))
+    end)
+
     it("should show objects and items that start the quest, and objects that end it", function()
         local rows = GetRows({Starts = {GameObject = {55}, Item = {725}}, Finisher = {GameObject = {55}}})
 
