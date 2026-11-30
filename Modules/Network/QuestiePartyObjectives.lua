@@ -291,6 +291,13 @@ local function _CollectIndices(questId)
     return neededIndices, knownIndices, (not localEntry) or localDrawsNothing
 end
 
+---@param objectiveIndex number
+---@param objective table
+---@return string
+local function _GetObjectiveSignature(objectiveIndex, objective)
+    return objectiveIndex .. ":" .. tostring(objective.type) .. ":" .. tostring(objective.id)
+end
+
 -- Everything a quest's party icons depend on. Progress counts are left out on purpose: tooltips read them from
 -- QuestieComms when they are shown, so a changed count needs no redraw, only a refresh of open tooltips.
 ---@param neededIndices table?
@@ -303,7 +310,7 @@ local function _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
     end
     local parts = {}
     for objectiveIndex, objective in pairs(neededIndices) do
-        parts[#parts + 1] = objectiveIndex .. ":" .. tostring(objective.type) .. ":" .. tostring(objective.id)
+        parts[#parts + 1] = _GetObjectiveSignature(objectiveIndex, objective)
     end
     for objectiveIndex in pairs(knownIndices) do
         parts[#parts + 1] = "k" .. objectiveIndex
@@ -342,7 +349,14 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     -- whose first resume happens on a later frame, so the icons it draws must already be reachable
     -- from drawnByQuest by the time they appear, otherwise _ClearQuest/Clear can never unload them
     -- and the icons survive leaving a group.
-    local entry = {objectives = {}, iconCount = 0, signature = signature}
+    local entry = {
+        objectives = {}, iconCount = 0, signature = signature, pendingDraws = 0, loading = true,
+        drawTargets = {}, knownIndices = knownIndices, drawSpecials = drawSpecials,
+        objectivesEnabled = Questie.db.profile.enableObjectives,
+    }
+    for objectiveIndex, objective in pairs(neededIndices) do
+        entry.drawTargets[objectiveIndex] = _GetObjectiveSignature(objectiveIndex, objective)
+    end
     drawnByQuest[questId] = entry
 
     -- The quest may be cleared (or the group left) while a coroutine is queued or yielding.
@@ -356,7 +370,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param objectiveIndex number @Index handed to PopulateObjective
     ---@param cacheSpawnListAt number? @Objective index to cache the built spawn list under; nil skips caching
     local function _ScheduleObjectiveDraw(objective, objectiveIndex, cacheSpawnListAt)
-        ThreadLib.Thread(function()
+        local function _DrawAndAdopt()
             -- Nothing has been drawn yet, so an already-cleared quest can bail without cleanup.
             if _IsStale() then
                 -- Dropped while still current (e.g. the group was briefly too large), so it must not be skipped later
@@ -397,9 +411,16 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             entry.objectives[#entry.objectives + 1] = objective
             entry.iconCount = entry.iconCount + objectiveIconCount
             drawnIconCount = drawnIconCount + objectiveIconCount
+        end
+
+        entry.pendingDraws = entry.pendingDraws + 1
+        ThreadLib.Thread(function()
+            _DrawAndAdopt()
+            entry.pendingDraws = entry.pendingDraws - 1
         end, 0, nil, nil, function()
             -- Left incomplete, so a later update must draw the quest again, however releasing what it drew so far goes
             entry.signature = nil
+            entry.pendingDraws = entry.pendingDraws - 1
             _UnloadObjective(objective)
         end)
     end
@@ -486,6 +507,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             return
         end
         _DrawObjectivesOrInvalidate(loadedObjectives)
+        entry.loading = false
     end, function()
         -- Drawn with fallback wording or not at all, so the next update retries loading the API wording
         entry.signature = nil
@@ -533,6 +555,8 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 AlreadySpawned = {},
                 Update = NOP_FUNCTION,
                 IsPartyObjective = true,
+                IsPartySpecialObjective = true,
+                RealObjectiveIndex = realIndex,
                 hasRegisteredTooltips = true,
                 registeredItemTooltips = true,
             }
@@ -541,6 +565,62 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             _ScheduleObjectiveDraw(objective, objective.Index, nil)
         end
     end
+end
+
+-- Finishing one task only removes its icons and linked extras; intact tasks keep their frames and HUD markers.
+-- Additions, identity changes, missing icons and unfinished drawing still use the full reconciliation path.
+local function _TrimFinishedObjectives(entry, neededIndices, knownIndices, drawSpecials, signature)
+    if entry.loading or entry.pendingDraws > 0 or not entry.signature
+        or entry.objectivesEnabled ~= Questie.db.profile.enableObjectives or entry.drawSpecials ~= drawSpecials
+        or not _HasAllIcons(entry) then
+        return false
+    end
+    for index in pairs(knownIndices) do
+        if not entry.knownIndices[index] then
+            return false
+        end
+    end
+    for index in pairs(entry.knownIndices) do
+        if not knownIndices[index] then
+            return false
+        end
+    end
+    for index, objective in pairs(neededIndices) do
+        if entry.drawTargets[index] ~= _GetObjectiveSignature(index, objective) then
+            return false
+        end
+    end
+
+    local retained = {}
+    for _, objective in ipairs(entry.objectives) do
+        local keep
+        if objective.IsPartySpecialObjective then
+            local realIndex = objective.RealObjectiveIndex
+            if realIndex and knownIndices[realIndex] then
+                keep = neededIndices[realIndex] ~= nil
+            else
+                keep = drawSpecials
+            end
+        else
+            keep = neededIndices[objective.Index] ~= nil
+        end
+        if keep then
+            retained[#retained + 1] = objective
+        else
+            local count = _CountIcons(objective)
+            _UnloadObjectiveLater(objective)
+            entry.iconCount = entry.iconCount - count
+            drawnIconCount = drawnIconCount - count
+        end
+    end
+    for index in pairs(entry.drawTargets) do
+        if not neededIndices[index] then
+            entry.drawTargets[index] = nil
+        end
+    end
+    entry.objectives = retained
+    entry.signature = signature
+    return true
 end
 
 -- Process a queue of questIds in chunks, one chunk per frame, to avoid a single large hitch.
@@ -554,7 +634,10 @@ _ProcessQueue = function(queue, index)
         local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
         local entry = drawnByQuest[questId]
         -- Most updates only change progress counts, which leaves the icons as they are
-        if not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
+        local keepIcons = signature and entry and
+            ((entry.signature == signature and _HasAllIcons(entry))
+                or _TrimFinishedObjectives(entry, neededIndices, knownIndices, drawSpecials, signature))
+        if not keepIcons then
             _ClearQuest(questId)
             if signature then
                 local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature)
