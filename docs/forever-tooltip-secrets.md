@@ -172,6 +172,7 @@ For presentation-specific choices, [C_CurveUtil.EvaluateColorFromBoolean and Eva
 - We can potentially improve presentation without first identifying the object. Pass secret text or progress to documented secret-capable widgets, keeping the values secret.
 - A diagnostic view could show a public `secret` label beside a separate FontString rendering the actual value. It must not parse the rendered text or use text measurements as public layout decisions. The temporary inspector substituted markers and was not that renderer.
 - Do not put secret values into the current generic string dump. Its sorting, truncation and layout measurements are designed for public snapshots. A display-only view needs a separate, bounded layout.
+- Readable Unit GUIDs and quest IDs can support normal addon lookups when public. Secret Object names and quest IDs cannot become database keys simply because `tostring`, concatenation, printing, or a widget setter accepted them.
 - Appending a public or secret line through the exact GameTooltip path still merits an ordinary-addon combat test. The hidden FontString probe does not prove every tooltip helper, measurement, or protected-frame operation is safe.
 - No supported way to turn the secret Object payload into public identity data was established. Independent proximity inference remains an inference, not a revealed native ID.
 
