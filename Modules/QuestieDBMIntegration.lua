@@ -5,6 +5,7 @@
 ------------------------
 ---@class QuestieDBMIntegration
 local QuestieDBMIntegration = QuestieLoader:CreateModule("QuestieDBMIntegration");
+local _QuestieDBMIntegration = QuestieDBMIntegration.private
 
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
@@ -21,7 +22,7 @@ local NorthrendPoints = {}--Maintains Northrend Kingdoms objective list
 local PandariaPoints = {}--Maintains Pandaria objective list
 local AddedHudIds = {}--Tracking table of all active hud markers
 local AddedHudEdges = {}
-local QuestieHUDEnabled = false
+_QuestieDBMIntegration.hudEnabled = false
 local HudRadius, HudShowAlert
 
 ----------------------------------------------
@@ -152,7 +153,7 @@ do
     end
 
     local function DelayedMapCheck()
-        if not QuestieHUDEnabled then return end
+        if not _QuestieDBMIntegration.hudEnabled then return end
         -- Only remove markers if the continent actually changes.
         local _, _, _, _, _, _, _, mapID = GetInstanceInfo()
         if not mapID then return end
@@ -172,15 +173,15 @@ do
     end
 
     local function OnHudEnabledChanged(_, enabled)
-        if enabled and QuestieHUDEnabled then
+        if enabled and _QuestieDBMIntegration.hudEnabled then
             DelayedMapCheck()
         end
     end
 
     --Called when Hud Option in questie options is toggled to on
     function QuestieDBMIntegration:EnableHUD()
-        if DBM and DBM.HudMap and not QuestieHUDEnabled then
-            QuestieHUDEnabled = true
+        if DBM and DBM.HudMap and not _QuestieDBMIntegration.hudEnabled then
+            _QuestieDBMIntegration.hudEnabled = true
             LastInstanceMapID = nil
             HudRadius = Questie.db.profile.dbmHUDRadius or 3
             HudShowAlert = Questie.db.profile.dbmHUDShowAlert
@@ -203,7 +204,7 @@ do
 
     function QuestieDBMIntegration:SoftReset()
         -- Filter changes only remove affected markers; size/alert changes need new markers.
-        if DBM and DBM.HudMap and QuestieHUDEnabled then
+        if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled then
             local radius = Questie.db.profile.dbmHUDRadius or 3
             local showAlert = Questie.db.profile.dbmHUDShowAlert
             if HudRadius ~= radius or HudShowAlert ~= showAlert then
@@ -229,7 +230,7 @@ do
     function QuestieDBMIntegration:ClearAll(disable)
         --Needed for QuestieQuest:SmoothReset(), which should call QuestieDBMIntegration:ClearAll() to also wipe hud markers. Do not call disable arg
         --Hud Markers will be regenerated when questie regenerates it's own icons
-        if DBM and DBM.HudMap and QuestieHUDEnabled then
+        if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled then
             Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieDBMIntegration] Clearing HUD for reset/disable", disable)
             for tableString, points in pairs(AddedHudIds) do
                 RemoveHudQuestIcon(tableString)
@@ -241,7 +242,7 @@ do
             PandariaPoints = {}
             --Also used onClick for GUI option to turn feature off, of course, just pass disable arg
             if disable then
-                QuestieHUDEnabled = false
+                _QuestieDBMIntegration.hudEnabled = false
                 LastInstanceMapID = nil
                 if DBM.HudMap.Version and DBM.HudMap.Version >= 3 then
                     DBM.HudMap.UnregisterCallback(self, "EnabledChanged")
@@ -265,14 +266,14 @@ do
 
     if UIParent then
         UIParent:HookScript("OnHide", function()
-            if QuestieHUDEnabled then
+            if _QuestieDBMIntegration.hudEnabled then
                 Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieDBMIntegration] Hiding HUD with UIParent")
                 CleanupPoints(9999)
             end
         end)
 
         UIParent:HookScript("OnShow", function()
-            if QuestieHUDEnabled then
+            if _QuestieDBMIntegration.hudEnabled then
                 ReAddHudIcons()
             end
         end)
@@ -286,7 +287,7 @@ end
 --QuestieDBMIntegration:RegisterHudQuestIcon(tostring(icon), data.Icon, ZoneDB:GetUiMapIdByAreaId(AreaID), x, y, colors[1], colors[2], colors[3])
 --Take note of x, y. do not /100 the coords sent to this itegration, since HudMap expects unmodified values
 function QuestieDBMIntegration:RegisterHudQuestIcon(tableString, icon, AreaID, x, y, r, g, b)
-    if DBM and DBM.HudMap and QuestieHUDEnabled and tableString then
+    if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled and tableString then
         local _, _, instanceID = HBD:GetWorldCoordinatesFromZone(x / 100, y / 100, AreaID)
         local points
         if instanceID == 0 then
@@ -321,7 +322,7 @@ end
 --Called in QuestieFramePool in Unload right after HBDPins:RemoveWorldMapIcon. Add the below line
 --QuestieDBMIntegration:UnregisterHudQuestIcon(tostring(self))
 function QuestieDBMIntegration:UnregisterHudQuestIcon(tableString)
-    if DBM and DBM.HudMap and QuestieHUDEnabled and tableString then
+    if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled and tableString then
         if KalimdorPoints[tableString] then KalimdorPoints[tableString] = nil end
         if EKPoints[tableString] then EKPoints[tableString] = nil end
         if OutlandPoints[tableString] then OutlandPoints[tableString] = nil end
@@ -334,13 +335,13 @@ function QuestieDBMIntegration:UnregisterHudQuestIcon(tableString)
 end
 
 function QuestieDBMIntegration:ChangeZoomLevel(zoom)
-    if DBM and DBM.HudMap and QuestieHUDEnabled then
+    if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled then
         DBM.HudMap:SetFixedZoom(zoom)
     end
 end
 
 function QuestieDBMIntegration:ChangeRefreshRate(rate)
-    if DBM and DBM.HudMap and QuestieHUDEnabled and DBM.HudMap.Version then
+    if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled and DBM.HudMap.Version then
         if rate < 0.01 then rate = 0.01 end--just to protect against a user who might try to hack their config file
         DBM.HudMap:SetFixedUpdateRate(rate)
     end
@@ -348,7 +349,7 @@ end
 
 --Creates a line between player and a specific point
 function QuestieDBMIntegration:EdgeTo(tableString)
-    if not QuestieHUDEnabled or not DBM or not DBM.HudMap or not tableString then return end
+    if not _QuestieDBMIntegration.hudEnabled or not DBM or not DBM.HudMap or not tableString then return end
     if not AddedHudEdges[tableString] then
         --Request Marker table from DBM for specific tableString
         local marker2 = AddedHudIds[tableString]
