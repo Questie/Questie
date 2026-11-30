@@ -976,6 +976,81 @@ describe("QuestiePartyObjectives", function()
     end)
 
     describe("quests the local player also has", function()
+        it("waits for completion cleanup before handing the local quest's objectives to the party", function()
+            givenPartyQuests({[QUEST_ID] = 1, [43] = 1})
+            local quest, otherQuest = QuestieDB.GetQuest(QUEST_ID), QuestieDB.GetQuest(43)
+            QuestieDB.GetQuest = function(questId) return questId == QUEST_ID and quest or otherQuest end
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+            local retainedFrame = drawnObjectives[1].AlreadySpawned[1].mapRefs[1]
+            quest.finisherUnloadPending = {}
+            QuestLogCache.questLog_DO_NOT_MODIFY = {[QUEST_ID] = {isComplete = 1, objectives = {{finished = true}}}}
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            assert.are.equal(1, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
+
+            -- The completion callback releases this token and requests only this quest's handoff.
+            quest.finisherUnloadPending = nil
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(QUEST_ID, drawnObjectives[2].questId)
+            assert.is_true(drawnObjectives[2].IsPartyObjective)
+            assert.are.equal(1, #drawnObjectives[2].AlreadySpawned[1].mapRefs)
+            assert.are.equal(1, #drawnObjectives[2].AlreadySpawned[1].minimapRefs)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called_with(QuestieFramePool, retainedFrame)
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            assert.are.equal(2, #drawnObjectives)
+        end)
+
+        it("drops a queued party draw when completion cleanup starts before it runs", function()
+            givenPartyQuest(1)
+            local quest = QuestieDB.GetQuest(QUEST_ID)
+            QuestieDB.GetQuest = function() return quest end
+            QuestLogCache.questLog_DO_NOT_MODIFY = {[QUEST_ID] = {isComplete = 1, objectives = {{finished = true}}}}
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            quest.finisherUnloadPending = {}
+
+            runPendingThreads()
+            assert.are.equal(0, #drawnObjectives)
+            quest.finisherUnloadPending = nil
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(1, #drawnObjectives)
+        end)
+
+        it("releases an in-progress party draw if completion cleanup starts before its pins are adopted", function()
+            givenPartyQuest(1)
+            QuestieFramePool.UnloadFrame = spy.new(function(_, frame) frame.data = nil end)
+            local quest = QuestieDB.GetQuest(QUEST_ID)
+            QuestieDB.GetQuest = function() return quest end
+            QuestLogCache.questLog_DO_NOT_MODIFY = {[QUEST_ID] = {isComplete = 1, objectives = {{finished = true}}}}
+            local populate = QuestieQuest.PopulateObjective
+            QuestieQuest.PopulateObjective = function(...)
+                populate(...)
+                quest.finisherUnloadPending = {}
+            end
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(2)
+            assert.is_nil(drawnObjectives[1].AlreadySpawned[1].mapRefs[1].data)
+            assert.is_nil(drawnObjectives[1].AlreadySpawned[1].minimapRefs[1].data)
+
+            QuestieQuest.PopulateObjective = populate
+            quest.finisherUnloadPending = nil
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(1, #drawnObjectives[2].AlreadySpawned[1].mapRefs)
+            assert.are.equal(1, #drawnObjectives[2].AlreadySpawned[1].minimapRefs)
+        end)
+
         it("should draw a party member's objective the local player already finished", function()
             givenPartyQuest(2)
             QuestLogCache.questLog_DO_NOT_MODIFY = {[QUEST_ID] = {objectives = {{finished = true}}}}

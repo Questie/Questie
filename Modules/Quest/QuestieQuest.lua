@@ -539,6 +539,8 @@ local function _UpdateFinisher(quest, wasComplete)
             if quest.WasComplete and ActiveQuests.IsCurrent(acceptance) then
                 QuestFinisher.AddFinisher(quest)
             end
+            -- The unload's notification can arrive before this callback, or not at all when no frames remain.
+            QuestiePartyObjectives:ScheduleUpdate(quest.Id)
         end
     end, function()
         if quest.finisherUnloadPending == pending then
@@ -1121,10 +1123,14 @@ _UnloadAlreadySpawnedIcons = function(objective)
             local spawn = objective.AlreadySpawned[id]
             if spawn then
                 for _, mapIcon in pairs(spawn.mapRefs) do
-                    QuestieFramePool:UnloadFrame(mapIcon)
+                    if mapIcon.data == spawn.data then
+                        QuestieFramePool:UnloadFrame(mapIcon)
+                    end
                 end
                 for _, minimapIcon in pairs(spawn.minimapRefs) do
-                    QuestieFramePool:UnloadFrame(minimapIcon)
+                    if minimapIcon.data == spawn.data then
+                        QuestieFramePool:UnloadFrame(minimapIcon)
+                    end
                 end
                 spawn.mapRefs = {}
                 spawn.minimapRefs = {}
