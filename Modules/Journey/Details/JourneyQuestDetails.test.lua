@@ -113,7 +113,7 @@ describe("JourneyQuestDetails", function()
             local quest = categories[id] or {category = "later", reason = "Level 5", stateName = "LEVEL_TOO_LOW"}
             return quest.category, quest.reason, quest.stateName
         end
-        JourneyQuestCategories.GetIcon = function(_, category) return "icon of " .. category end
+        JourneyQuestCategories.GetIcon = function(_, category) return category and "icon of " .. category or nil end
         JourneyQuestCategories.GetKindIcon = function() return "available" end
         JourneyQuestCategories.GetStartIcon = function() return "available" end
         JourneyQuestCategories.GetCompleteIcon = function() return "complete" end
@@ -393,6 +393,40 @@ describe("JourneyQuestDetails", function()
             questFields[93036].preQuestSingle = {92517, 94568}
 
             assert.are_same({"Quest 92517", "Quest 93036"}, Section(GetRows(), "Chain"))
+        end)
+
+        -- The chain went through the first one, and so ended at the quest itself
+        it("should leave out a quest of which one is required that isn't in the database", function()
+            questFields[93036].preQuestSingle = {404404, 92517}
+            local rows = GetRows()
+
+            assert.are_same({"Quest 92517", "Quest 93036"}, Section(rows, "Chain"))
+            assert.are_same({"Quest 92517"}, Section(rows, "Requires one of these quests to be finished"))
+        end)
+
+        -- GetShown shows all when the race masks would leave out every one, which they are wrong for then
+        it("should still show the other faction's quest when the only other one isn't in the database", function()
+            questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
+            questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
+            questFields[93036].preQuestSingle = {404404, 94568}
+
+            assert.are_same({"Quest 94568"}, Section(GetRows(), "Requires one of these quests to be finished"))
+        end)
+
+        it("should lead the chain through the quest of which one is required that the player completed", function()
+            questFields[93036].preQuestSingle = {92517, 94568}
+            Questie.db.char.complete[94568] = true
+
+            assert.are_same({"Quest 94568", "Quest 93036"}, Section(GetRows(), "Chain"))
+        end)
+
+        -- Like one for another race, or one that is no longer available
+        it("should lead the chain through a quest of which one is required that the player can still do", function()
+            questFields[93036].preQuestSingle = {92517, 94568, 10}
+            categories[92517] = {category = "unobtainable"}
+            categories[94568] = {}
+
+            assert.are_same({"Quest 10", "Quest 93036"}, Section(GetRows(), "Chain"))
         end)
 
         it("should list every prerequisite the quest's faction can finish, when only one of them is required", function()

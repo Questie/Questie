@@ -248,8 +248,32 @@ end
 ---@param questId QuestId
 ---@return QuestId[] questIds Of which the quest requires one to be finished, without those only the other faction can do
 local function _GetPrerequisites(questId)
-    return JourneyPrerequisites.GetShown(
-        QuestieDB.QueryQuestSingle(questId, "requiredRaces"), QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {})
+    -- One that isn't in the database couldn't be shown or opened. Left out first, so that GetShown still shows the others
+    -- when it would leave out all of them.
+    local inDatabase = {}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
+        if QuestieDB.QuestPointers[id] then
+            table.insert(inDatabase, id)
+        end
+    end
+    return JourneyPrerequisites.GetShown(QuestieDB.QueryQuestSingle(questId, "requiredRaces"), inDatabase)
+end
+
+---The way to a quest goes through the prerequisite the player completed, or else through one the player can still do.
+---@param prerequisites QuestId[] Of which the quest requires one
+---@return QuestId?
+local function _ChoosePrerequisite(prerequisites)
+    local doable
+    for _, id in ipairs(prerequisites) do
+        if Questie.db.char.complete[id] then
+            return id
+        end
+        if not doable then
+            local category = JourneyQuestCategories.Get(id)
+            doable = category and category ~= "unobtainable" and id or nil
+        end
+    end
+    return doable or prerequisites[1]
 end
 
 ---@param quest Quest
@@ -258,13 +282,8 @@ local function _GetPreviousInChain(quest)
     local questIds, visited = {}, {[quest.Id] = true}
     local questId = quest.Id
     while #questIds < 30 do
-        local previousId
-        for _, id in ipairs(_GetPrerequisites(questId)) do
-            if not previousId or Questie.db.char.complete[id] then
-                previousId = id
-            end
-        end
-        if not previousId or visited[previousId] or not QuestieDB.QuestPointers[previousId] then
+        local previousId = _ChoosePrerequisite(_GetPrerequisites(questId))
+        if not previousId or visited[previousId] then
             break
         end
         visited[previousId] = true
@@ -684,9 +703,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
 
     -- Also in the chain, but there it isn't said that the quest needs them
     local anyNeeded = {}
-    for _, id in ipairs(_GetPrerequisites(quest.Id)) do
-        if QuestieDB.QuestPointers[id] then table.insert(anyNeeded, _GetStep(id)) end
-    end
+    for _, id in ipairs(_GetPrerequisites(quest.Id)) do table.insert(anyNeeded, _GetStep(id)) end
     _AddSection(rows, "Requires one of these quests to be finished", anyNeeded)
 
     local allNeeded = {}
