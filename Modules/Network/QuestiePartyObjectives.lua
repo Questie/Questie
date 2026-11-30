@@ -244,7 +244,7 @@ end
 -- needed holds the unfinished ones, known every reported one (see the SpecialObjectives loop in _DrawQuest).
 -- drawSpecials is false while the local player's own quest still draws the special objectives.
 ---@param questId number
----@return table? needed, table? known, boolean drawSpecials
+---@return table? needed, table? known, boolean drawSpecials, boolean? waitForLocalUnload
 local function _CollectIndices(questId)
     local players = QuestieComms.remoteQuestLogs[questId]
     if not players then
@@ -254,6 +254,11 @@ local function _CollectIndices(questId)
     -- The local player's own quest draws the objectives they still need, so the party only adds the ones they
     -- finished already. Once their quest is complete it draws none of them anymore.
     local localEntry = QuestLogCache.questLog_DO_NOT_MODIFY[questId] -- DO NOT MODIFY THE RETURNED TABLE
+    local localQuest = localEntry and QuestieDB.GetQuest(questId)
+    if localQuest and localQuest.finisherUnloadPending then
+        -- Its completion callback schedules this quest again once the local frames are gone.
+        return nil, nil, false, true
+    end
     local localObjectives = localEntry and localEntry.objectives or {}
     -- A failed quest draws its quest giver instead, and Questie shows the finisher once every objective is finished,
     -- even before the game reports the quest complete. A sequenced quest shows its next stage instead (as in
@@ -261,8 +266,7 @@ local function _CollectIndices(questId)
     local localDrawsNothing = localEntry and (localEntry.isComplete == 1 or localEntry.isComplete == -1
         or ((not QuestieCompat.IsQuestSequenced(questId)) and _AllFinished(localObjectives)))
     -- Only objectives with ObjectiveData have a runtime objective, which the local quest draws icons for
-    local localQuest = localEntry and (not localDrawsNothing) and QuestieDB.GetQuest(questId)
-    local localMapped = localQuest and localQuest.Objectives or {}
+    local localMapped = (not localDrawsNothing) and localQuest and localQuest.Objectives or {}
 
     -- An objective index is drawn if at least one visible, online party member still needs it.
     -- Offline members disappear until they reconnect, and CommsVisibility can suppress members
@@ -361,7 +365,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
 
     -- The quest may be cleared (or the group left) while a coroutine is queued or yielding.
     local function _IsStale()
-        return drawnByQuest[questId] ~= entry or (not _ShouldDraw())
+        return drawnByQuest[questId] ~= entry or (not _ShouldDraw()) or quest.finisherUnloadPending ~= nil
     end
 
     -- Draw one objective and adopt the icons it produced. The body is queued, not run here: it
@@ -630,31 +634,33 @@ _ProcessQueue = function(queue, index)
     local stop = math.min(index + CHUNK_SIZE - 1, #queue)
     for i = index, stop do
         local questId = queue[i]
-        local neededIndices, knownIndices, drawSpecials = _CollectIndices(questId)
-        local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
-        local entry = drawnByQuest[questId]
-        -- Most updates only change progress counts, which leaves the icons as they are
-        local keepIcons = signature and entry and
-            ((entry.signature == signature and _HasAllIcons(entry))
-                or _TrimFinishedObjectives(entry, neededIndices, knownIndices, drawSpecials, signature))
-        if not keepIcons then
-            _ClearQuest(questId)
-            if signature then
-                local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature)
-                if not ok then
-                    -- Left incomplete, so a later update must draw the quest again
-                    local failed = drawnByQuest[questId]
-                    if failed then
-                        failed.signature = nil
+        local neededIndices, knownIndices, drawSpecials, waitForLocalUnload = _CollectIndices(questId)
+        if not waitForLocalUnload then
+            local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
+            local entry = drawnByQuest[questId]
+            -- Most updates only change progress counts, which leaves the icons as they are
+            local keepIcons = signature and entry and
+                ((entry.signature == signature and _HasAllIcons(entry))
+                    or _TrimFinishedObjectives(entry, neededIndices, knownIndices, drawSpecials, signature))
+            if not keepIcons then
+                _ClearQuest(questId)
+                if signature then
+                    local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature)
+                    if not ok then
+                        -- Left incomplete, so a later update must draw the quest again
+                        local failed = drawnByQuest[questId]
+                        if failed then
+                            failed.signature = nil
+                        end
+                        error(err, 0)
                     end
-                    error(err, 0)
                 end
-            end
-        else
-            -- The icons stay, so open tooltips would keep the progress they were built with
-            MapIconTooltip.RefreshQuest(questId)
-            if GamepadMapHover.RefreshQuest then
-                GamepadMapHover.RefreshQuest(questId)
+            else
+                -- The icons stay, so open tooltips would keep the progress they were built with
+                MapIconTooltip.RefreshQuest(questId)
+                if GamepadMapHover.RefreshQuest then
+                    GamepadMapHover.RefreshQuest(questId)
+                end
             end
         end
     end

@@ -122,6 +122,7 @@ describe("QuestieQuest", function()
     describe("sequenced completion overrides", function()
         local quest, compat, originalIsSequenced, finisher
         local originalSendMessage, originalThread
+        local partyObjectives, originalScheduleUpdate
 
         before_each(function()
             compat = QuestieLoader:ImportModule("QuestieCompat")
@@ -149,12 +150,16 @@ describe("QuestieQuest", function()
             QuestieQuest.UpdateObjectiveNotes = spy.new(function() end)
             QuestieQuest.RegisterObjectiveTooltips = spy.new(function() end)
             QuestieQuest.ShouldShowQuestNotes = function() return true end
+            partyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
+            originalScheduleUpdate = partyObjectives.ScheduleUpdate
+            partyObjectives.ScheduleUpdate = spy.new(function() end)
         end)
 
         after_each(function()
             compat.IsQuestSequenced = originalIsSequenced
             Questie.SendMessage = originalSendMessage
             QuestieLoader:ImportModule("ThreadLib").Thread = originalThread
+            partyObjectives.ScheduleUpdate = originalScheduleUpdate
         end)
 
         it("updates a finished visible stage without promoting the whole quest to complete", function()
@@ -402,6 +407,28 @@ describe("QuestieQuest", function()
             queued[1]()
             assert.spy(finisher.AddFinisher).was.called(1)
             assert.is_nil(quest.finisherUnloadPending)
+        end)
+
+        it("requests the party handoff after completion even when the unload has no frames to notify about", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            quest.IsComplete = function() return 1 end
+            local finish
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
+                work()
+                finish = callback
+            end
+            partyObjectives.ScheduleUpdate = spy.new(function()
+                assert.is_nil(quest.finisherUnloadPending)
+            end)
+
+            QuestieQuest:UpdateQuest(93927)
+            assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+            finish()
+
+            assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, 93927)
+            QuestieQuest:UpdateQuest(93927)
+            assert.spy(partyObjectives.ScheduleUpdate).was.called(1)
         end)
 
         it("allows a later update to retry a failed completion unload", function()
@@ -1543,6 +1570,29 @@ describe("QuestieQuest", function()
             assert.has_error(function()
                 QuestieQuest:PopulateObjective({}, 1, {Description = "test"}, false)
             end, "PopulateObjective must be called from a coroutine")
+        end)
+
+        it("does not unload a completed objective's frames after they have been reused for party pins", function()
+            local ownData, partyData = {}, {}
+            local ownFrame = {data = ownData}
+            local partyMapFrame, partyMinimapFrame = {data = partyData}, {data = partyData}
+            local objective = {
+                Index = 1, Description = "Finished task", Type = "monster", Completed = true, Update = function() end,
+                hasRegisteredTooltips = true, spawnList = {[1] = {}},
+                AlreadySpawned = {[1] = {data = ownData,
+                    mapRefs = {ownFrame, partyMapFrame}, minimapRefs = {partyMinimapFrame}}},
+            }
+            local pool = QuestieLoader:ImportModule("QuestieFramePool")
+            pool.UnloadFrame = spy.new(function() end)
+            local thread = coroutine.create(function()
+                QuestieQuest:PopulateObjective({Id = 42, ObjectiveData = {}}, 1, objective, false)
+            end)
+
+            local ok, err = coroutine.resume(thread)
+            assert.is_true(ok, err)
+            assert.spy(pool.UnloadFrame).was.called(1)
+            assert.spy(pool.UnloadFrame).was.called_with(pool, ownFrame)
+            assert.are.same({}, objective.AlreadySpawned)
         end)
     end)
 
