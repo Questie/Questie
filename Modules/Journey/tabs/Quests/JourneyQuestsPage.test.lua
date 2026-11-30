@@ -20,6 +20,7 @@ describe("JourneyQuestsPage", function()
         {key = "available", text = "Available Quests"},
         {key = "repeatable", text = "Repeatable Quests"},
         {key = "completed", text = "Completed Quests"},
+        {key = "hidden", text = "Hidden Quests"},
     }
 
     ---Like JourneyQuestCategories.Collect, new each time: the categories, with the quests in them.
@@ -183,6 +184,15 @@ describe("JourneyQuestsPage", function()
             Open("zone:12")
 
             assert.are_same({"Completed Quests"}, ListTexts())
+            assert.are_same({}, Details())
+        end)
+
+        it("should keep the completed quests closed also when one of them was hidden", function()
+            categoriesBySource["zone:12"] = {completed = {DONE}, hidden = {DONE}}
+
+            Open("zone:12")
+
+            assert.are_same({"Completed Quests", "Hidden Quests"}, ListTexts())
             assert.are_same({}, Details())
         end)
 

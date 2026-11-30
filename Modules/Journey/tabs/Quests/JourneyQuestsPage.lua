@@ -22,7 +22,8 @@ local EXPANDED_CATEGORIES = {"log", "available", "repeatable"}
 ---@return JourneyTreeNode?
 local function _GetFirstQuest(nodes)
     for _, node in ipairs(nodes) do
-        if node.value ~= "completed" and node.children and node.children[1] then
+        -- A hidden quest is also in its own category, which was looked at already
+        if node.value ~= "completed" and node.value ~= "hidden" and node.children and node.children[1] then
             return node.children[1]
         end
     end
