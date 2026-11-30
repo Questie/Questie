@@ -458,11 +458,7 @@ function WaypointMinimap.New(minimap)
         renderer = WaypointRenderer.New(container, {mask, playerMask}),
         entries = {}, paths = {}, shown = {}, targets = {}, dirty = true, stale = true}, Layer)
     -- A failure stops drawing until the next change rather than repeating every frame.
-    local elapsedSinceUpdate = 0
-    root:SetScript("OnUpdate", function(_, elapsed)
-        elapsedSinceUpdate = elapsedSinceUpdate + elapsed
-        if elapsedSinceUpdate < HBDPins.MINIMAP_UPDATE_INTERVAL and not layer.dirty then return end
-        elapsedSinceUpdate = 0
+    root:SetScript("OnUpdate", function()
         local updated, err = pcall(layer.Update, layer)
         if not updated then
             Questie.Error("Waypoint minimap drawing failed:", err)

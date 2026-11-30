@@ -181,8 +181,8 @@ function QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
     end)
 end
 
----Updates a logged quest after its quest log entry changed. A quest that fell back to incomplete after it was complete,
----or just lost the item it starts with, is reset and drawn again; an item still missing needs no further reset.
+---Updates a logged quest after its quest log entry changed. A quest that fell back to incomplete after it was complete
+---or lost its source item is reset and drawn again.
 ---@param questId QuestId
 function QuestLifecycle:UpdateQuest(questId)
     local quest = QuestieDB.GetQuest(questId)
@@ -190,22 +190,17 @@ function QuestLifecycle:UpdateQuest(questId)
         return
     end
 
-    if quest:IsComplete() == 0 then
-        local sourceItemMissing = quest.sourceItemId > 0 and QuestieQuest:CheckQuestSourceItem(questId, false) == false
-        local sourceItemLost = sourceItemMissing and not quest.sourceItemMissing
-        quest.sourceItemMissing = sourceItemMissing
+    if quest:IsComplete() == 0 and (quest.WasComplete or
+        (quest.sourceItemId > 0 and QuestieQuest:CheckQuestSourceItem(questId, false) == false)) then
+        Questie.Debug(Questie.DEBUG_DEVELOP,
+            "[QuestLifecycle:UpdateQuest] Quest was once complete or Quest Item(s) were removed. Resetting quest.")
 
-        if quest.WasComplete or sourceItemLost then
-            Questie.Debug(Questie.DEBUG_DEVELOP,
-                "[QuestLifecycle:UpdateQuest] Quest was once complete or Quest Item(s) were removed. Resetting quest.")
-
-            _ResetProgress(quest)
-            -- Work still pending from before the reset must not draw over the redraw below
-            ActiveQuests.Add(questId, quest)
-            Questie.db.char.collapsedQuests[questId] = nil
-            _RedrawLoggedQuest(questId, quest)
-            return
-        end
+        _ResetProgress(quest)
+        -- Work still pending from before the reset must not draw over the redraw below
+        ActiveQuests.Add(questId, quest)
+        Questie.db.char.collapsedQuests[questId] = nil
+        _RedrawLoggedQuest(questId, quest)
+        return
     end
 
     QuestieQuest:UpdateQuest(questId)

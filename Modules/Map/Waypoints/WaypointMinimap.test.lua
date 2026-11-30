@@ -107,7 +107,6 @@ describe("WaypointMinimap", function()
         _G.GetMinimapShape = nil
         QuestieLoader:ImportModule("HBD").GetPlayerWorldPosition = function() return player[1], player[2], player[3] end
         QuestieLoader:ImportModule("HBDPins").GetMinimapView = function() return radius, rotating end
-        QuestieLoader:ImportModule("HBDPins").MINIMAP_UPDATE_INTERVAL = 0.05
         QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
         QuestieWaypoints.paths = {}
         QuestieWaypoints.MinimapAlpha = function(path) return path.minimapAlpha end
@@ -133,7 +132,7 @@ describe("WaypointMinimap", function()
         for name, value in pairs(saved) do _G[name] = value end
     end)
 
-    it("limits routine position and minimap view requests to 20 per second", function()
+    it("updates player position and minimap view on every frame", function()
         Path({{x = 950, y = 1000}, {x = 960, y = 1000}})
         local layer = Layer()
         layer:Update()
@@ -144,8 +143,8 @@ describe("WaypointMinimap", function()
             layer.root.scripts.OnUpdate(layer.root, 0.01)
         end
 
-        assert.spy(position).was.called(20)
-        assert.spy(view).was.called(20)
+        assert.spy(position).was.called(100)
+        assert.spy(view).was.called(100)
     end)
 
     it("removes vanished paths on the next frame without waiting for the polling interval", function()

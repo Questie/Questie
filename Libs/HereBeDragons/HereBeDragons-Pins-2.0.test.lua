@@ -96,7 +96,7 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         end
     end)
 
-    it("should limit routine minimap position requests to 20 per second", function()
+    it("should update minimap positions on every frame", function()
         local hbd = QuestieLoader:ImportModule("HBD")
         hbd.GetPlayerWorldPosition = spy.new(function() return nil end)
         hbd.GetPlayerZone = function() return nil end
@@ -105,16 +105,13 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
         end
 
-        assert.spy(hbd.GetPlayerWorldPosition).was.called(20)
+        assert.spy(hbd.GetPlayerWorldPosition).was.called(100)
     end)
 
-    it("should bypass the polling limit when a new minimap pin needs drawing", function()
+    it("should update a new minimap pin immediately", function()
         local hbd = QuestieLoader:ImportModule("HBD")
         hbd.GetPlayerWorldPosition = spy.new(function() return nil end)
         hbd.GetPlayerZone = function() return nil end
-        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
-        assert.spy(hbd.GetPlayerWorldPosition).was.not_called()
-
         pins:AddMinimapIconWorld({}, CreateIcon(), 0, 100, 100)
         pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
 
@@ -134,8 +131,7 @@ describe("HereBeDragons-Pins world-map icon removal", function()
 
         playerX = 10
         pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
-        assert.are.equal(oldPoint, icon.point)
-        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.04)
+        assert.are_not.equal(oldPoint, icon.point)
 
         local radius = pins:GetMinimapView()
         assert.are.near(-90 / radius * 70, icon.point[4], 1e-9)

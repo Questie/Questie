@@ -962,15 +962,12 @@ end
 -- to the player and the Quest is immediately flagged as Complete. If the note is destroyed then a slightly modified version
 -- of QuestieDB.IsComplete() that uses this function, returns zero allowing the quest updates to properly set the quests state.
 ---@param questId number @QuestID
----@param makeObjective boolean @Records sourceItemMissing and creates an objective for a missing item when no native rows exist
+---@param makeObjective boolean @Creates an objective for a missing item when no native rows exist
 ---@return boolean @Returns true if quest.sourceItemId matches an item in a players bag
 function QuestieQuest:CheckQuestSourceItem(questId, makeObjective)
     local quest = QuestieDB.GetQuest(questId)
     if quest and quest.sourceItemId > 0 then
         if QuestieCompat.GetItemCount(quest.sourceItemId) > 0 then
-            if makeObjective then
-                quest.sourceItemMissing = false
-            end
             return true
         end
 
@@ -978,7 +975,6 @@ function QuestieQuest:CheckQuestSourceItem(questId, makeObjective)
         -- player has a visual indication as to what item is missing and so the quest has a "tag" of some kind.
         -- Also double check the quests leaderboard and make sure an objective doesn't already exist.
         if makeObjective then
-            quest.sourceItemMissing = true
             local leaderBoard = QuestieQuest:GetAllLeaderBoardDetails(quest.Id)
             if leaderBoard and (not leaderBoard[1]) then
                 local itemName = QuestieDB.QueryItemSingle(quest.sourceItemId, "name")
@@ -996,9 +992,6 @@ function QuestieQuest:CheckQuestSourceItem(questId, makeObjective)
             end
         end
     else
-        if quest and makeObjective then
-            quest.sourceItemMissing = false
-        end
         return true
     end
 

@@ -430,7 +430,7 @@ describe("QuestLifecycle", function()
             assert.spy(AvailableQuests.RemoveQuest).was.called(1)
         end)
 
-        it("does not reset pins again while a source item remains missing", function()
+        it("resets and redraws again while a source item remains missing", function()
             quest.sourceItemId = 254871
             QuestieQuest.CheckQuestSourceItem = spy.new(function() return false end)
 
@@ -438,20 +438,9 @@ describe("QuestLifecycle", function()
             local acceptance = ActiveQuests.Get(questId)
             QuestLifecycle:UpdateQuest(questId)
 
-            assert.are.equal(acceptance, ActiveQuests.Get(questId))
-            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
-            assert.spy(QuestieQuest.UpdateQuest).was.called(1)
-        end)
-
-        it("keeps objective pins when the source item was already missing at population", function()
-            quest.sourceItemId = 254871
-            quest.sourceItemMissing = true
-            QuestieQuest.CheckQuestSourceItem = spy.new(function() return false end)
-
-            QuestLifecycle:UpdateQuest(questId)
-
-            assert.spy(AvailableQuests.RemoveQuest).was.not_called()
-            assert.spy(QuestieQuest.UpdateQuest).was.called_with(QuestieQuest, questId)
+            assert.are_not.equal(acceptance, ActiveQuests.Get(questId))
+            assert.spy(AvailableQuests.RemoveQuest).was.called(2)
+            assert.spy(QuestieQuest.UpdateQuest).was.not_called()
         end)
 
         it("resets again if the source item returns and is subsequently lost", function()
