@@ -9,6 +9,8 @@ QuestiePartyObjectives.private = QuestiePartyObjectives.private or {}
 local QuestieComms = QuestieLoader:ImportModule("QuestieComms")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type QuestieMap
+local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieLib
@@ -421,27 +423,6 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param objectiveIndex number @Index handed to PopulateObjective
     ---@param cacheSpawnListAt number? @Objective index to cache the built spawn list under; nil skips caching
     local function _ScheduleObjectiveDraw(objective, objectiveIndex, cacheSpawnListAt)
-        local claimedIcons = 0
-        objective.TryClaimPartyIcon = function()
-            if _IsStale() then
-                return false
-            end
-            if drawnIconCount >= Questie.db.profile.partyIconLimit then
-                budgetBlockedQuests[questId] = true
-                return false
-            end
-            claimedIcons = claimedIcons + 1
-            entry.iconCount = entry.iconCount + 1
-            drawnIconCount = drawnIconCount + 1
-            return true
-        end
-        objective.ReleasePartyIcon = function()
-            claimedIcons = claimedIcons - 1
-            if drawnByQuest[questId] == entry then
-                entry.iconCount = entry.iconCount - 1
-                drawnIconCount = drawnIconCount - 1
-            end
-        end
         local function _DrawAndAdopt()
             -- Nothing has been drawn yet, so an already-cleared quest can bail without cleanup.
             if _IsStale() then
@@ -450,17 +431,37 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 return
             end
 
-            -- Register before yielding so partial draws remain owned and budgeted while in flight.
-            entry.objectives[#entry.objectives + 1] = objective
+            local spawned = objective.AlreadySpawned
             QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, true)
 
             -- PopulateObjective yields, so re-check before adopting the icons it drew.
-            if _IsStale() then
+            if _IsStale() or objective.AlreadySpawned ~= spawned then
                 entry.signature = nil
-                if drawnByQuest[questId] == entry then
-                    _UnloadObjective(objective)
-                end
+                _UnloadObjective(objective)
                 return
+            end
+
+            local objectiveIconCount = _CountIcons(objective)
+            if drawnIconCount + objectiveIconCount > Questie.db.profile.partyIconLimit then
+                budgetBlockedQuests[questId] = true
+                _UnloadObjective(objective)
+                return
+            end
+
+            -- A local quest can unload and recycle frames while this draw yields.
+            for _, spawn in pairs(objective.AlreadySpawned) do
+                for _, icon in pairs(spawn.mapRefs) do
+                    if icon.data ~= spawn.data or not icon.minimapTwin or icon.minimapTwin.data ~= spawn.data then
+                        entry.signature = nil
+                        _UnloadObjective(objective)
+                        return
+                    end
+                end
+            end
+            for _, spawn in pairs(objective.AlreadySpawned) do
+                for _, icon in pairs(spawn.mapRefs) do
+                    QuestieMap.RegisterHudQuestIcon(icon)
+                end
             end
 
             -- Only standard objectives build a spawn list worth caching (see spawnListCache).
@@ -470,6 +471,10 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 end
                 spawnListCache[questId][cacheSpawnListAt] = objective.spawnList
             end
+
+            entry.objectives[#entry.objectives + 1] = objective
+            entry.iconCount = entry.iconCount + objectiveIconCount
+            drawnIconCount = drawnIconCount + objectiveIconCount
         end
 
         entry.pendingDraws = entry.pendingDraws + 1
@@ -482,19 +487,6 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             entry.signature = nil
             entry.pendingDraws = entry.pendingDraws - 1
             _UnloadObjective(objective)
-            if drawnByQuest[questId] == entry then
-                for index, drawn in ipairs(entry.objectives) do
-                    if drawn == objective then
-                        table.remove(entry.objectives, index)
-                        break
-                    end
-                end
-                entry.iconCount = entry.iconCount - claimedIcons
-                drawnIconCount = drawnIconCount - claimedIcons
-                if claimedIcons > 0 then
-                    _RetryBudgetBlockedQuests(questId)
-                end
-            end
             _FinishDraw()
         end)
     end
