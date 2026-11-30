@@ -439,6 +439,14 @@ describe("JourneyQuestDetails", function()
             assert.are_same({"Quest 93036", "Quest 10"}, Section(GetRows(), "Chain"))
         end)
 
+        it("should end the chain before a quest that isn't in the database", function()
+            questFields[93036].nextQuestInChain = 10
+            questFields[10] = {nextQuestInChain = 404}
+            questFields[404] = {nextQuestInChain = 11}
+
+            assert.are_same({"Quest 93036", "Quest 10"}, Section(GetRows(), "Chain"))
+        end)
+
         it("should not show a caption without anything under it", function()
             local rows = GetRows()
 

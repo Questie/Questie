@@ -235,7 +235,9 @@ local function _GetNextInChain(quest)
     end
 
     local nextId = GetNext(quest.Id)
-    while nextId and nextId > 0 and not visited[nextId] and not QuestieCorrections.hiddenQuests[nextId] do
+    -- Ends before a quest that isn't in the database, which couldn't be shown or opened
+    while nextId and nextId > 0 and not visited[nextId] and not QuestieCorrections.hiddenQuests[nextId]
+        and QuestieDB.QuestPointers[nextId] do
         visited[nextId] = true
         table.insert(questIds, nextId)
         nextId = GetNext(nextId)
