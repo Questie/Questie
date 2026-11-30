@@ -8,7 +8,7 @@ describe("JourneyFactions", function()
     local ui
     -- Globals replaced by a test, with what they were before
     local stubbed
-    local reputations, metFactions, rewards, questZones
+    local reputations, metFactions, rewards, questZones, friendships
 
     local STORMWIND, DARNASSUS, IRONFORGE, GNOMEREGAN, BOOTY_BAY, EXODAR = 72, 69, 47, 54, 21, 930
     local FACTION_NAMES = {
@@ -46,6 +46,8 @@ describe("JourneyFactions", function()
         Stub("FACTION_BAR_COLORS", colors)
         Stub("GetText", function(token) return STANDING_NAMES[tonumber(token:match("^FACTION_STANDING_LABEL(%d)$"))] end)
         Stub("UnitSex", function() return 2 end)
+        friendships = {}
+        Stub("C_GossipInfo", {GetFriendshipReputation = function(factionId) return {friendshipFactionID = friendships[factionId] or 0} end})
         Stub("Questie", {
             db = {profile = {}},
             icons = {incomplete = "incomplete icon", available = "available icon", repeatable = "repeatable icon", checkmark = "checkmark icon"},
@@ -160,6 +162,14 @@ describe("JourneyFactions", function()
 
             assert.are_same({id = 6, name = "Honored", reputation = 9500, value = 500, size = 12000}, Describe(JourneyFactions.GetStanding(STORMWIND)))
             assert.is_nil(JourneyFactions.GetStanding(DARNASSUS))
+        end)
+
+        -- Its ranks aren't Hated to Exalted
+        it("should have no standing of a friendship", function()
+            reputations[STORMWIND] = 9500
+            friendships[STORMWIND] = STORMWIND
+
+            assert.is_nil(JourneyFactions.GetStanding(STORMWIND))
         end)
     end)
 

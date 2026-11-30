@@ -67,8 +67,13 @@ function JourneyFactions.GetStandingAt(reputation)
 end
 
 ---@param factionId FactionId
----@return JourneyFactions.Standing?
+---@return JourneyFactions.Standing? standing Nil for a friendship, like with the Tillers in Mists
 function JourneyFactions.GetStanding(factionId)
+    -- A friendship has ranks of its own, which take other amounts of reputation, and they aren't supported yet. Blizzard
+    -- tells them apart like this in Mists' ReputationFrame.lua. The function is in the GossipInfoDocumentation of every client.
+    if C_GossipInfo.GetFriendshipReputation(factionId).friendshipFactionID > 0 then
+        return nil
+    end
     local name, _, _, _, _, reputation = QuestieCompat.GetFactionInfoByID(factionId)
     return name and reputation and JourneyFactions.GetStandingAt(reputation) or nil
 end
@@ -253,8 +258,8 @@ end
 ---@field faction JourneyPlace
 ---@field standing JourneyFactions.Standing
 
----@return JourneyFactions.Met[] met In the player's list of factions, with the highest reputation first
----@return JourneyPlace[] others Sorted by name
+---@return JourneyFactions.Met[] met In the player's list of factions and with a standing, the highest reputation first
+---@return JourneyPlace[] others Sorted by name. Also friendships, which have no standing.
 function JourneyFactions.GetMet()
     local met, others = {}, {}
     for _, faction in ipairs(JourneyPlaces.GetFactions()) do
