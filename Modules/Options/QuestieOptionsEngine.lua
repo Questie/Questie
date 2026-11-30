@@ -371,8 +371,10 @@ local function _CreatePopup()
     QuestieOptionsWindow.CreateLinkTab(window, "journey", {
         title = "My Journey", icon = JourneyWindow.ICON, iconCrop = JourneyWindow.ICON_CROP,
     }, function()
-        QuestieOptionsEngine:HideFrame()
-        QuestieJourney.OpenTab()
+        -- Stays open when the Journey doesn't, like in combat
+        if QuestieJourney.OpenTab() then
+            QuestieOptionsEngine:HideFrame()
+        end
     end)
 
     _SelectPopupTab(visibleTabs[1].key)

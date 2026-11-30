@@ -833,13 +833,25 @@ describe("QuestieOptionsEngine", function()
             it("should switch to My Journey from its tab", function()
                 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
                 local journeyOpened = 0
-                QuestieJourney.OpenTab = function() journeyOpened = journeyOpened + 1 end
+                QuestieJourney.OpenTab = function()
+                    journeyOpened = journeyOpened + 1
+                    return true
+                end
                 OpenWindow()
 
                 ClickSideTab("journey")
 
                 assert.is_false(QuestieOptionsEngine:IsShown())
                 assert.are.equal(1, journeyOpened)
+            end)
+
+            it("should stay open when My Journey doesn't open, like in combat", function()
+                QuestieLoader:ImportModule("QuestieJourney").OpenTab = function() return false end
+                OpenWindow()
+
+                ClickSideTab("journey")
+
+                assert.is_true(QuestieOptionsEngine:IsShown())
             end)
 
             it("should keep the way to My Journey while a search hides the other tabs", function()

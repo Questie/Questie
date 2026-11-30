@@ -61,10 +61,10 @@ function TrackerHeaderFrame.Initialize(baseFrame, OnTrackedQuestClick)
 
             return
         elseif button == "RightButton" then
-            if QuestieOptionsEngine:IsShown() then
+            -- The settings stay open when the Journey doesn't, like in combat
+            if QuestieJourney:ToggleJourneyWindow() and QuestieOptionsEngine:IsShown() then
                 QuestieOptionsEngine:ToggleConfigWindow()
             end
-            QuestieJourney:ToggleJourneyWindow()
 
             return
         end

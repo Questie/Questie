@@ -113,17 +113,18 @@ end
 
 ---Opens the window on a tab. Every way to open the Journey comes here.
 ---@param tabKey string? One of "journey", "zone", "faction" and "search". The tab that was shown last when nil.
+---@return boolean isShown False while Questie loads and in combat, so a caller can keep what it would close for the window
 function QuestieJourney.OpenTab(tabKey)
     -- Reachable while Questie is loading, before the data for the tabs is ready
     if (not Questie.started) then
         print(Questie:Colorize(l10n("Please wait a moment for Questie to finish loading")))
-        return
+        return false
     end
     -- The window never opens in combat, and combat closes it (EventHandler). The error is Blizzard's own, as its
     -- queue status shows it on every supported client.
     if _IsInCombat() then
         UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-        return
+        return false
     end
 
     if not JourneyWindow.IsShown() then
@@ -131,6 +132,7 @@ function QuestieJourney.OpenTab(tabKey)
         CompletedQuests.Update()
     end
     JourneyWindow.Show(tabKey)
+    return true
 end
 
 ---Opens the window on the quests of a zone, a faction, and so on.
@@ -142,12 +144,13 @@ function QuestieJourney.OpenSource(source)
     end
 end
 
+---@return boolean isShown See OpenTab
 function QuestieJourney:ToggleJourneyWindow()
     if JourneyWindow.IsShown() then
         JourneyWindow.Hide()
-    else
-        QuestieJourney.OpenTab()
+        return false
     end
+    return QuestieJourney.OpenTab()
 end
 
 local function _ApplyDefaultKeybinding()

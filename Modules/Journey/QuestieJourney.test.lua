@@ -71,6 +71,13 @@ describe("QuestieJourney", function()
             assert.are_same({"the last one"}, openedTabs)
         end)
 
+        -- The settings close only when the Journey is shown instead
+        it("should tell its caller whether the window is shown afterwards", function()
+            assert.is_true(QuestieJourney:ToggleJourneyWindow())
+            assert.is_false(QuestieJourney:ToggleJourneyWindow())
+            assert.is_true(QuestieJourney.OpenTab("search"))
+        end)
+
         it("should look for quests the game completed before it shows the window", function()
             local wasUpdatedBeforeShowing
             local show = JourneyWindow.Show
@@ -143,6 +150,14 @@ describe("QuestieJourney", function()
                 end)
             end
         end
+
+        -- So the settings, which the Journey replaces, aren't closed for nothing
+        it("should tell its caller that the window didn't open", function()
+            Stub("InCombatLockdown", function() return true end)
+
+            assert.is_false(QuestieJourney.OpenTab("search"))
+            assert.is_false(QuestieJourney:ToggleJourneyWindow())
+        end)
     end)
 
     describe("SetupKeybinding", function()
