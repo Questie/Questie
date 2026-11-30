@@ -152,6 +152,15 @@ describe("QuestieSlash", function()
             assert.are_same({"/questie tomap object young wolf: No match found, nothing added to map."}, ui.printed)
         end)
 
+        it("should only add what was asked for last, also when that is an ID", function()
+            QuestieSlash.HandleCommands("tomap npc young wolf")
+            ui.RunFrame()
+
+            Run("tomap object 55")
+
+            assert.are_same({-55}, Shown())
+        end)
+
         it("should treat a number with more words as a name", function()
             Run("tomap npc 299 wolves")
 

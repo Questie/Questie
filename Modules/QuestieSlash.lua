@@ -178,6 +178,10 @@ function QuestieSlash.HandleCommands(input)
             end
             local prefix = Questie:Colorize("/questie " .. input .. ":")
             local id = tonumber(commands[3])
+            -- Only what was asked for last is added
+            if tomapSearch then
+                tomapSearch:Cancel()
+            end
             -- Search term is an ID
             if id and numCommands == 3 then
                 local name = QuestieSearch.GetName(searchType, id)
@@ -191,9 +195,6 @@ function QuestieSlash.HandleCommands(input)
             end
             -- Search term is not an ID
             local query = table.concat(commands, " ", 3, numCommands)
-            if tomapSearch then
-                tomapSearch:Cancel()
-            end
             tomapSearch = JourneyThread.Start("QuestieSlash", function()
                 local ids = QuestieSearch.Search(searchType, query)
                 if #ids == 0 then
