@@ -66,6 +66,13 @@ describe("JourneyResultsPage", function()
             }}, groups[2])
         end)
 
+        it("should only list the zones and factions of the exact name in quotes", function()
+            local groups = JourneyResultsPage.Find("「Stormwind」")
+
+            assert.are.equal("0", groups[1].note)
+            assert.are_same({"faction:72"}, {groups[2].children[1].value})
+        end)
+
         it("should list what was found in the databases after the places, by kind, with how many there are", function()
             local groups = JourneyResultsPage.Find("storm")
 

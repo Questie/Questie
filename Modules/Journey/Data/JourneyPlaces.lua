@@ -247,11 +247,18 @@ end
 
 ---@param places JourneyPlace[]
 ---@param query string In lower case
+---@param isExact boolean? Whether only the whole name counts
 ---@return JourneyPlace[] matches Those that start with it come first
-local function _Filter(places, query)
+local function _Filter(places, query, isExact)
     local starting, containing = {}, {}
     for _, place in ipairs(places) do
-        local position = place.name:lower():find(query, 1, true)
+        local name = place.name:lower()
+        local position
+        if isExact then
+            position = name == query and 1 or nil
+        else
+            position = name:find(query, 1, true)
+        end
         if position then
             table.insert(position == 1 and starting or containing, place)
         end
@@ -263,9 +270,10 @@ local function _Filter(places, query)
 end
 
 ---@param query string
+---@param isExact boolean? Whether only the whole name counts, see QuestieSearch.ParseQuery
 ---@return JourneyPlace[] zones
 ---@return JourneyPlace[] factions
-function JourneyPlaces.Search(query)
+function JourneyPlaces.Search(query, isExact)
     local allZones = {}
     for _, group in ipairs(JourneyPlaces.GetGroups()) do
         for _, zone in ipairs(JourneyPlaces.GetZones(group.id)) do
@@ -273,7 +281,7 @@ function JourneyPlaces.Search(query)
         end
     end
     query = query:lower()
-    return _Filter(allZones, query), _Filter(JourneyPlaces.GetFactions(), query)
+    return _Filter(allZones, query, isExact), _Filter(JourneyPlaces.GetFactions(), query, isExact)
 end
 
 return JourneyPlaces

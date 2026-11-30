@@ -38,7 +38,7 @@ end
 ---@param query string
 ---@return JourneyTreeNode[] groups What was found are their children. A child that has a source leads to its own tab.
 function JourneyResultsPage.Find(query)
-    local zones, factions = JourneyPlaces.Search(query)
+    local zones, factions = JourneyPlaces.Search(QuestieSearch.ParseQuery(query))
     local groups = {
         _GetPlacesNode(l10n("Quests by Zone"), "zone", zones),
         _GetPlacesNode(l10n("Quests by Faction"), "faction", factions),

@@ -71,11 +71,17 @@ describe("QuestieSearch", function()
         assert.are_same({}, QuestieSearch.Search("quest", "murloc"))
     end)
 
-    for quote, name in pairs({['"'] = "double", ["'"] = "single"}) do
-        it("should only find exact matches in " .. name .. " quotes", function()
-            assert.are_same({330}, QuestieSearch.Search("quest", quote .. "Wolf" .. quote))
+    -- Input methods of Chinese and Japanese type the full-width ones
+    for _, quotes in ipairs({{'"', '"'}, {"'", "'"}, {"“", "”"}, {"‘", "’"}, {"「", "」"}, {"『", "』"}, {"＂", "＂"}, {"＇", "＇"}}) do
+        it("should only find exact matches in the quotes " .. quotes[1] .. quotes[2], function()
+            assert.are_same({330}, QuestieSearch.Search("quest", quotes[1] .. "Wolf" .. quotes[2]))
         end)
     end
+
+    it("should not take quotes that don't belong together, or nothing between them, for exact matches", function()
+        assert.are_same({"“wolf\"", false}, {QuestieSearch.ParseQuery("“Wolf\"")})
+        assert.are_same({"「」", false}, {QuestieSearch.ParseQuery("「」")})
+    end)
 
     it("should not treat a lone quote or an apostrophe as quotes", function()
         assert.are_same({1033}, QuestieSearch.Search("quest", "'"))

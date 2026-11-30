@@ -220,6 +220,13 @@ describe("JourneyPlaces", function()
             assert.are_same({id = STORMWIND_CITY, name = "Stormwind City", group = "Eastern Kingdoms", groupId = 1}, zones[1])
         end)
 
+        it("should only find whole names when asked for exact matches", function()
+            local zones, factions = JourneyPlaces.Search("Stormwind", true)
+
+            assert.are_same({}, Names(zones)) -- Not Stormwind City
+            assert.are_same({"Stormwind"}, Names(factions))
+        end)
+
         it("should take the text as it is, not as a pattern", function()
             local zones, factions = JourneyPlaces.Search(".")
             assert.are_same({}, zones)

@@ -28,6 +28,22 @@ local function _GetDatabase(kind)
     error("Unknown kind: " .. tostring(kind))
 end
 
+-- The quotes around a text that ask for exact matches, by the opening one. Input methods of Chinese and Japanese type the
+-- full-width ones.
+local QUOTES = {['"'] = '"', ["'"] = "'", ["“"] = "”", ["‘"] = "’", ["「"] = "」", ["『"] = "』", ["＂"] = "＂", ["＇"] = "＇"}
+
+---@param query string
+---@return string text In lower case, without the quotes
+---@return boolean isExact Whether it is in quotes, so only an exact match counts
+function QuestieSearch.ParseQuery(query)
+    for opening, closing in pairs(QUOTES) do
+        if #query > #opening + #closing and query:sub(1, #opening) == opening and query:sub(-#closing) == closing then
+            return query:sub(#opening + 1, -#closing - 1):lower(), true
+        end
+    end
+    return query:lower(), false
+end
+
 ---@param kind JourneyKind
 ---@param id number
 ---@return string? name
@@ -43,13 +59,8 @@ end
 function QuestieSearch.Search(kind, query)
     local queryName, pointers = _GetDatabase(kind)
     local isIdSearch = tonumber(query) ~= nil
-
-    local first, last = query:sub(1, 1), query:sub(-1)
-    local isExact = #query > 1 and (first == '"' or first == "'") and first == last
-    if isExact then
-        query = query:sub(2, -2)
-    end
-    query = query:lower()
+    local isExact
+    query, isExact = QuestieSearch.ParseQuery(query)
 
     local ids = {}
     for id in pairs(pointers) do
