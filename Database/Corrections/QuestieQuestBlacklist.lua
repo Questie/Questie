@@ -3438,7 +3438,7 @@ function QuestieQuestBlacklist:Load()
         [3501] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [3502] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [3503] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [3504] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [3504] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata
         [3505] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [3506] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [3507] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -4122,9 +4122,9 @@ function QuestieQuestBlacklist:Load()
         [5704] = true,
         [5705] = true,
         [5706] = true,
-        [5707] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [5708] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [5709] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [5707] = true,
+        [5708] = true,
+        [5709] = true,
         [5710] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [5711] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [5712] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -7077,6 +7077,7 @@ function QuestieQuestBlacklist:Load()
         [79535] = HIDE_ON_MAP, -- Basilisks: Should Petrification be Feared?
         [79536] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 3 quest
         [79637] = not Questie.IsSoD, -- A Ticking Present - SoD replacement for 8769s
+        [79731] = not Questie.IsSoD, -- The Troll Scroll
         [79947] = HIDE_ON_MAP, -- Geomancy: The Stone-Cold Truth
         [79948] = HIDE_ON_MAP, -- Defensive Magics 101
         [79949] = HIDE_ON_MAP, -- A Web of Lies: Debunking Myths and Legends
@@ -7184,12 +7185,13 @@ function QuestieQuestBlacklist:Load()
         [93862] = HIDE_ON_MAP, -- Crate Return
 
         [93928] = true, -- Of Mice and Milk
-        [94969] = not Questie.IsSoD, -- Krol'dok No More!
-        [95056] = not Questie.IsSoD, -- Krol'dok No More!
+        [94969] = true, -- Krol'dok No More!
+        [95056] = true, -- Krol'dok No More!
 
         [96339] = HIDE_ON_MAP, -- Legacy Reward: Replica Ironforge Air Rifle -- todo fix
         [96383] = HIDE_ON_MAP, -- Legacy Reward: Spectral Bear Cub -- todo fix
 
+        [98426] = true, -- REUSEME
         [99267] = true, -- An Unfortunate End
     }
 
