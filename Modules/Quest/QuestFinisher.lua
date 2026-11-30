@@ -55,14 +55,25 @@ function QuestFinisher.AddFinisher(quest)
     end
 
     if quest.Finisher.NPC then
+        local finishers, friendlyFinishers = {}, {}
+        local hostileFaction = QuestiePlayer.faction == "Alliance" and "H" or (QuestiePlayer.faction == "Horde" and "A")
+
         for i = 1, #quest.Finisher.NPC do
             local finisher = QuestieDB:GetNPC(quest.Finisher.NPC[i])
 
             if finisher then
-                _AddFinisherToMap(finisher, quest, "m_" .. finisher.id)
+                finishers[#finishers + 1] = finisher
+                if finisher.friendlyToFaction ~= hostileFaction then
+                    friendlyFinishers[#friendlyFinishers + 1] = finisher
+                end
             else
                 Questie.Warning("Finisher NPC", quest.Finisher.NPC[i], "for quest:", questId, "is not in the DB")
             end
+        end
+
+        -- Never hide the only turn-in of a quest, even if it is hostile
+        for _, finisher in ipairs(#friendlyFinishers > 0 and friendlyFinishers or finishers) do
+            _AddFinisherToMap(finisher, quest, "m_" .. finisher.id)
         end
     end
 
