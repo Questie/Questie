@@ -50,6 +50,7 @@ describe("JourneyQuestDetails", function()
         QuestieDB.IsRepeatable = function() return false end
         QuestieDB.IsDailyQuest = function() return false end
         QuestieDB.IsWeeklyQuest = function() return false end
+        QuestieDB.IsMonthlyQuest = function() return false end
         QuestieDB.IsDungeonQuest = function() return false end
         QuestieDB.IsRaidQuest = function() return false end
         QuestieDB.IsPvPQuest = function() return false end
@@ -561,7 +562,7 @@ describe("JourneyQuestDetails", function()
         assert.is_nil(Section(rows, "Where"))
     end)
 
-    for period, tag in pairs({Daily = "Daily", Weekly = "Weekly", Monthly = "Repeatable", none = "Repeatable"}) do
+    for period, tag in pairs({Daily = "Daily", Weekly = "Weekly", Monthly = "Monthly", none = "Repeatable"}) do
         it("should say how often the quest can be repeated: " .. period, function()
             QuestieDB.IsRepeatable = function() return true end
             for _, candidate in ipairs({"Daily", "Weekly", "Monthly"}) do

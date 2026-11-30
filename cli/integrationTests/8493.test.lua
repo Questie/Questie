@@ -66,7 +66,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         end
         QuestieDB.GetZoneOrSortForClass = function() return -161 end
         QuestieDB.IsComplete = function(id) return questLog[id] end
-        for _, name in ipairs({"IsRepeatable", "IsDailyQuest", "IsWeeklyQuest", "IsPvPQuest", "IsDungeonQuest", "IsRaidQuest", "IsActiveEventQuest"}) do
+        for _, name in ipairs({"IsRepeatable", "IsDailyQuest", "IsWeeklyQuest", "IsMonthlyQuest", "IsPvPQuest", "IsDungeonQuest", "IsRaidQuest", "IsActiveEventQuest"}) do
             QuestieDB[name] = function() return false end
         end
         QuestieDB.IsDoable = function() return false end

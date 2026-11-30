@@ -563,6 +563,7 @@ local function _GetTags(quest)
     local tags = {}
     if QuestieDB.IsDailyQuest(quest.Id) then table.insert(tags, l10n("Daily"))
     elseif QuestieDB.IsWeeklyQuest(quest.Id) then table.insert(tags, l10n("Weekly"))
+    elseif QuestieDB.IsMonthlyQuest(quest.Id) then table.insert(tags, l10n("Monthly"))
     elseif QuestieDB.IsRepeatable(quest.Id) then table.insert(tags, l10n("Repeatable")) end
     if QuestieDB.IsDungeonQuest(quest.Id) then table.insert(tags, l10n("Dungeon")) end
     if QuestieDB.IsRaidQuest(quest.Id) then table.insert(tags, l10n("Raid")) end
