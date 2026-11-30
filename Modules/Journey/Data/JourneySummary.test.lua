@@ -6,12 +6,12 @@ describe("JourneySummary", function()
     local originalUnitLevel
     ---@type table<QuestId, JourneyQuestCategory> What the quests are, tested with JourneyQuestCategories
     local categories
-    local unlisted, completeQuests, levels
+    local unlisted, completeQuests, levels, repeatable
 
     before_each(function()
         originalUnitLevel = _G.UnitLevel
         _G.UnitLevel = function() return 10 end
-        categories, unlisted, completeQuests, levels = {}, {}, {}, {}
+        categories, unlisted, completeQuests, levels, repeatable = {}, {}, {}, {}, {}
 
         QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = function() end
         -- Its rule of which categories count towards the total is used as it is
@@ -21,6 +21,7 @@ describe("JourneySummary", function()
         JourneyQuestCategories.Get = function(questId) return categories[questId] end
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.IsComplete = function(questId) return completeQuests[questId] and 1 or 0 end
+        QuestieDB.IsRepeatable = function(questId) return repeatable[questId] == true end
         QuestieDB.IsTrivial = function(level) return level < 6 end -- Too low for the player
         QuestieLoader:ImportModule("QuestieLib").GetEffectiveQuestLevel = function(questId) return levels[questId] or 10 end
 
@@ -57,6 +58,17 @@ describe("JourneySummary", function()
                 completed = summary.completed, total = summary.total,
             }
         )
+    end)
+
+    it("should leave repeatable quests out of the total and the completed ones, but not out of the log and the others", function()
+        -- A daily in the log, one done today, and one that can't be done yet. Only the last quest can be done once.
+        categories = {"log", "completed", "later", "completed"}
+        repeatable[1], repeatable[2], repeatable[3] = true, true, true
+
+        local summary = JourneySummary.Count("zone:12", AllQuests())
+
+        assert.are_same({log = 1, later = 1, completed = 1, total = 1},
+            {log = summary.log, later = summary.later, completed = summary.completed, total = summary.total})
     end)
 
     it("should count the quests in the log or available that are right for the player's level", function()

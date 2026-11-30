@@ -21,8 +21,8 @@ local MAX_LEVELS_ABOVE = 3
 ---@field complete number Of those in the log
 ---@field available number
 ---@field later number
----@field completed number
----@field total number Of those that can be done once
+---@field completed number Of those in the total
+---@field total number Of those that can be done once, see JourneyQuestCategories.IsCounted
 ---@field suited number In the log or available, and right for the player's level
 
 ---What can be shown until something is counted.
@@ -50,11 +50,16 @@ end
 ---@param questIds table<QuestId, any>
 ---@return JourneySummary.Summary
 function JourneySummary.Count(source, questIds)
-    local summary = {log = 0, complete = 0, available = 0, repeatable = 0, later = 0, completed = 0, unobtainable = 0, suited = 0}
+    local summary = {log = 0, complete = 0, available = 0, repeatable = 0, later = 0, completed = 0, unobtainable = 0, suited = 0, total = 0}
     for questId in pairs(questIds) do
         JourneyThread.YieldIfNeeded()
         local category = JourneyQuestCategories.IsListed(questId) and JourneyQuestCategories.Get(questId)
-        if category then
+        local isCounted = category and JourneyQuestCategories.IsCounted(questId, category)
+        if isCounted then
+            summary.total = summary.total + 1
+        end
+        -- Only the completed ones that are counted, so there are never more than the total
+        if category and (category ~= "completed" or isCounted) then
             summary[category] = summary[category] + 1
         end
         if category == "log" and QuestieDB.IsComplete(questId) == 1 then
@@ -67,13 +72,6 @@ function JourneySummary.Count(source, questIds)
             end
         end
     end
-    local total = 0
-    for category, count in pairs(summary) do
-        if JourneyQuestCategories.IsCounted(category) then
-            total = total + count
-        end
-    end
-    summary.total = total
     summaries[source] = summary
     return summary
 end

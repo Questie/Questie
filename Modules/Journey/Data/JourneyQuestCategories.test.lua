@@ -418,6 +418,19 @@ describe("JourneyQuestCategories", function()
             assert.are_same({1, 4}, {completed, total})
         end)
 
+        it("should not count repeatable quests, also not while they are in the log or completed until they reset", function()
+            SetStates({[WOLVES] = "QUEST_LOG", [KOBOLDS] = "COMPLETED", [FOLLOW_UP] = "COMPLETED"})
+            repeatableQuests[WOLVES], repeatableQuests[KOBOLDS] = true, true
+
+            local _, completed, total = JourneyQuestCategories.Collect({[WOLVES] = 1, [KOBOLDS] = 1, [FOLLOW_UP] = 1})
+
+            assert.are_same({1, 1}, {completed, total})
+            -- They are still listed
+            local listed = Collect(WOLVES, KOBOLDS, FOLLOW_UP)
+            assert.are_same({WOLVES}, listed.log)
+            assert.are.equal(2, #listed.completed)
+        end)
+
         describe("note", function()
             it("should be how far a quest in the log is", function()
                 SetState("QUEST_LOG")

@@ -266,20 +266,23 @@ function JourneyQuestCategories.IsListed(questId)
         and (not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP or QuestieEvent.IsEventQuest(questId))
 end
 
----Yields, so it runs in a thread.
----@async
 -- The quests that can be done once, done or not yet: what "of how many" counts
 local COUNTED = {log = true, available = true, later = true, completed = true}
 
----@param category string
----@return boolean isCounted Whether the quests of the category count towards how many quests there are
-function JourneyQuestCategories.IsCounted(category)
-    return COUNTED[category] == true
+---Whether a quest counts towards how many quests there are, and how many of them are completed. A repeatable quest never does,
+---whatever its category: it can't be done for good, and a daily one would move between completed and available every day.
+---@param questId QuestId
+---@param category JourneyQuestCategory
+---@return boolean
+function JourneyQuestCategories.IsCounted(questId, category)
+    return COUNTED[category] == true and not QuestieDB.IsRepeatable(questId)
 end
 
+---Yields, so it runs in a thread.
+---@async
 ---@param questIds table<QuestId, any>
 ---@return JourneyTreeNode[] nodes The categories with their quests
----@return number completed
+---@return number completed Of those that are counted, so never more than the total
 ---@return number total Of those that can be done once
 function JourneyQuestCategories.Collect(questIds)
     local completionTimes = _GetCompletionTimes()
@@ -289,6 +292,7 @@ function JourneyQuestCategories.Collect(questIds)
         nodesByKey[category.key] = nodes[index]
     end
 
+    local completed, total = 0, 0
     for _, levelAndQuest in ipairs(QuestieLib:SortQuestIDsByLevel(questIds, false, JourneyThread.YieldIfNeeded)) do
         JourneyThread.YieldIfNeeded()
         local questId = levelAndQuest[2]
@@ -307,17 +311,17 @@ function JourneyQuestCategories.Collect(questIds)
             if Questie.db.char.hidden[questId] then
                 table.insert(nodesByKey.hidden.children, node)
             end
+            if JourneyQuestCategories.IsCounted(questId, category) then
+                total = total + 1
+                completed = completed + (category == "completed" and 1 or 0)
+            end
         end
     end
 
-    local total = 0
     for _, node in ipairs(nodes) do
         node.note = tostring(#node.children)
-        if JourneyQuestCategories.IsCounted(node.value) then
-            total = total + #node.children
-        end
     end
-    return nodes, #nodesByKey.completed.children, total
+    return nodes, completed, total
 end
 
 return JourneyQuestCategories
