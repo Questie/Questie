@@ -40,19 +40,26 @@ local function _Range(low, high)
     return low == high and low or (low .. " - " .. high)
 end
 
----Where an NPC or object is. Prefers a place with coordinates, which something inside an instance doesn't have.
+---Where an NPC or object is. Prefers a place with coordinates, which something inside an instance doesn't have, and of those
+---one in a zone the map can be opened at.
 ---@param spawns table<AreaId, CoordPair[]>?
 ---@return AreaId? zoneId
 ---@return number? x
 ---@return number? y
 local function _GetPlace(spawns)
-    local anyZoneId
+    local anyZoneId, unmapped
     for zoneId, coordinates in pairs(spawns or {}) do
         anyZoneId = anyZoneId or zoneId
         local x, y = coordinates[1] and coordinates[1][1], coordinates[1] and coordinates[1][2]
         if x and y and (x ~= -1 or y ~= -1) then
-            return zoneId, x, y
+            if ManualNotes.GetMap(zoneId) then
+                return zoneId, x, y
+            end
+            unmapped = unmapped or {zoneId, x, y}
         end
+    end
+    if unmapped then
+        return unmapped[1], unmapped[2], unmapped[3]
     end
     return anyZoneId
 end
@@ -223,22 +230,21 @@ local function _GetSpawnRows(kind, id, onChanged)
     local footer
     if entity.spawns then
         local isShown = ManualNotes.IsShown(kind, id)
-        local buttons = {}
         rows[#rows].onShowMap = showOnMap
-        if isShown then
-            table.insert(buttons, {
-                text = l10n("Remove from Map"),
-                icon = JourneyIcon.HIDDEN,
-                onClick = function()
-                    ManualNotes.Hide(kind, id)
-                    onChanged()
-                end,
-            })
-        end
+        -- Unlike opening the map at it, this keeps the window open, so several can be put on the map. It also works where the
+        -- map can't be opened at its zone.
+        local buttons = {{
+            text = l10n(isShown and "Remove from Map" or "Show on Map"),
+            icon = isShown and JourneyIcon.HIDDEN or JourneyWindow.MAP_ICON,
+            onClick = function()
+                if ManualNotes.IsShown(kind, id) then ManualNotes.Hide(kind, id) else ManualNotes.Show(kind, id) end
+                onChanged()
+            end,
+        }}
         if setTomTomTarget then
             table.insert(buttons, {text = "TomTom", icon = JourneyIcon.ARROW, onClick = setTomTomTarget})
         end
-        footer = #buttons > 0 and {type = "footer", buttons = buttons, state = tostring(isShown)} or nil
+        footer = {type = "footer", buttons = buttons, state = tostring(isShown)}
     else
         table.insert(rows, {type = "text", text = l10n("No spawn data available.")})
     end

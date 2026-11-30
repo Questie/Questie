@@ -153,6 +153,7 @@ describe("JourneyEntityDetails", function()
                 "step: Quest 7",
                 "caption: Ends the following quests",
                 "step: Quest 8",
+                "footer: nil",
             }, Describe(rows))
             assert.are.equal("NPC ID: 299", rows[1].tag)
             assert.are.equal(299, rows[3].npcId)
@@ -252,33 +253,58 @@ describe("JourneyEntityDetails", function()
             assert.is_false(windowHidden)
         end)
 
-        it("should be removed from the map again", function()
-            local rows = GetRows("npc", 299)
-            assert.are_not.equal("footer", rows[#rows].type)
-            rows[3].onShowMap()
+        it("should be put on the map and removed again, without opening the map", function()
+            local button = GetRows("npc", 299)[8].buttons[1]
+            assert.are.equal("Show on Map", button.text)
+            button.onClick()
+            assert.are_same({[299] = {}}, notes)
+            assert.are_same({}, openedMaps)
 
-            rows = GetRows("npc", 299)
-            local button = rows[#rows].buttons[1]
+            button = GetRows("npc", 299)[8].buttons[1]
             assert.are.equal("Remove from Map", button.text)
             button.onClick()
 
             assert.are_same({}, notes)
-            assert.are.equal(1, changes)
+            assert.are.equal(2, changes)
         end)
+
+        it("should be put on the map also where the map can't be opened at it", function()
+            QuestieDB:GetNPC(299).spawns = {[ZONE_WITHOUT_MAP] = {{1, 2}}}
+            local rows = GetRows("npc", 299)
+
+            rows[#rows].buttons[1].onClick()
+
+            assert.are_same({[299] = {}}, notes)
+        end)
+
+        -- Which of the two zones comes first is up to Lua, so each of them is the one without a map once
+        for _, unmapped in ipairs({ELWYNN, ZONE_WITHOUT_MAP}) do
+            it("should open the map at a zone it can be opened at, also when " .. unmapped .. " has no map", function()
+                local mapped = unmapped == ELWYNN and ZONE_WITHOUT_MAP or ELWYNN
+                QuestieLoader:ImportModule("ZoneDB").GetUiMapIdByAreaId = function(_, zoneId)
+                    return zoneId == mapped and 1000 + zoneId or nil
+                end
+                QuestieDB:GetNPC(299).spawns = {[ZONE_WITHOUT_MAP] = {{1, 2}}, [ELWYNN] = {{48.92, 41.6}}}
+
+                GetRows("npc", 299)[3].onShowMap()
+
+                assert.are_same({1000 + mapped}, openedMaps)
+            end)
+        end
 
         it("should offer TomTom only with the addon, and only where there are coordinates", function()
             local rows = GetRows("npc", 299)
-            assert.are_not.equal("footer", rows[#rows].type)
+            assert.are.equal(1, #rows[#rows].buttons)
 
             _G.TomTom = {AddWaypoint = function() end}
             rows = GetRows("npc", 299)
-            assert.are.equal("TomTom", rows[#rows].buttons[1].text)
-            rows[#rows].buttons[1].onClick()
+            assert.are.equal("TomTom", rows[#rows].buttons[2].text)
+            rows[#rows].buttons[2].onClick()
             assert.are_same({{"Young Wolf", ELWYNN, 48.92, 41.6}}, tomTomTargets)
 
             QuestieDB:GetNPC(299).spawns = {[1581] = {{-1, -1}}}
             rows = GetRows("npc", 299)
-            assert.are_not.equal("footer", rows[#rows].type)
+            assert.are.equal(1, #rows[#rows].buttons)
         end)
     end)
 
@@ -289,6 +315,7 @@ describe("JourneyEntityDetails", function()
             "page: Half-eaten body",
             "gap: nil",
             "entity: Elwynn Forest  72.6, 60.3",
+            "footer: nil",
         }, Describe(rows))
         assert.are.equal("Object ID: 55", rows[1].tag)
         assert.is_nil(rows[3].npcId)
