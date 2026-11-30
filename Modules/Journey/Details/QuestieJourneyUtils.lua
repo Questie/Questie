@@ -29,7 +29,7 @@ function QuestieJourneyUtils:GetZoneName(id)
     return l10n(dungeonName or "Unknown Zone")
 end
 
----@param desc table | string
+---@param desc (string[]|string)? Nil for a quest that is completed right away
 ---@return string
 function QuestieJourneyUtils.CreateObjectiveText(desc)
     local objText = ""

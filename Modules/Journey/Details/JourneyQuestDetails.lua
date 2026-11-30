@@ -69,7 +69,7 @@ end
 ---@param questMinLevel number
 ---@return number|nil red
 ---@return number|nil orange
----@return number|nil yellow
+---@return number|string|nil yellow A range like "1-5" for a quest that scales with the player
 ---@return number|nil green
 ---@return number|nil gray
 local function GetLevelDifficultyRanges(questLevel, questMinLevel)
