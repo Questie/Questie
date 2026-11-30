@@ -299,10 +299,13 @@ describe("JourneyTabBar", function()
 
         it("should only be there while every tab can still be about as wide as a short name", function()
             local tabs = {}
-            while JourneyTabBar.HasRoom(bar) do
+            -- Bounded, so that room that never ends fails instead of running forever
+            for _ = 1, 20 do
+                if not JourneyTabBar.HasRoom(bar) then break end
                 table.insert(tabs, Tab(LONG_NAME .. " " .. #tabs))
                 JourneyTabBar.SetTabs(bar, tabs)
             end
+            assert.is_false(JourneyTabBar.HasRoom(bar))
             assert.is_true(#tabs > 2)
             for _, button in ipairs(Buttons()) do
                 assert.is_true(button:GetWidth() >= ROOM_PER_TAB)

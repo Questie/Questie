@@ -662,6 +662,7 @@ describe("JourneyDetails", function()
             ui.RunUntilIdle()
 
             assert.are.equal(firstText, Part(1).Text.text)
+            assert.are.equal(158, RowHeight(1))
         end)
 
         it("should still have its height the next time the item is shown", function()

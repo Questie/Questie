@@ -141,7 +141,7 @@ describe("JourneyPage", function()
 
     describe("its list", function()
         -- A list can have thousands of quests, which would freeze the game
-        it("should be filled by its content from the next frame on, a bit in each frame", function()
+        it("should be filled by its content from the next frame on", function()
             page = CreatePage()
 
             JourneyPage.Refresh(page)

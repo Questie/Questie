@@ -352,6 +352,17 @@ describe("JourneyOverviewPage", function()
             assert.are_same({31, 38}, {Tile("All Quests").value, Tile("All Quests").maximum})
         end)
 
+        it("should count the completed quests on the tiles without the repeatable ones, like the total", function()
+            -- Two completed dailies don't count towards the total
+            Count("Elwynn Forest", {completed = 3})
+            counts["zone:" .. ID["Elwynn Forest"]].completedOfTotal = 1
+            counts["zone:" .. ID["Elwynn Forest"]].total = 2
+
+            Open()
+
+            assert.are_same({1, 2}, {Tile("Eastern Kingdoms").value, Tile("Eastern Kingdoms").maximum})
+        end)
+
         it("should show how many of all quests are completed above the page", function()
             Count("Elwynn Forest", {completed = 10, available = 3})
             Count("The Deadmines", {completed = 2, later = 5})
