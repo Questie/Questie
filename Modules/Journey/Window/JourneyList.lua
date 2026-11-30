@@ -42,6 +42,19 @@ local function _UpdateBackground(row)
     row.Background:SetAtlas(row.isSelected and SELECTED_ATLAS or HOVER_ATLAS)
 end
 
+---Shows what doesn't fit into the row, while it doesn't.
+---@param row Button
+local function _ShowTooltip(row)
+    if row.Label:IsTruncated() or row.isNoteHidden then
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+        GameTooltip:SetText(row.Label:GetText(), 1, 1, 1, 1, true)
+        if row.Note:GetText() then
+            GameTooltip:AddLine(row.Note:GetText(), 0.7, 0.7, 0.7, true)
+        end
+        GameTooltip:Show()
+    end
+end
+
 ---@param row Button
 ---@param onClick fun(index: number)
 local function _CreateRow(row, onClick)
@@ -74,14 +87,7 @@ local function _CreateRow(row, onClick)
     row:SetScript("OnEnter", function()
         row.isHovered = true
         _UpdateBackground(row)
-        if label:IsTruncated() or row.isNoteHidden then
-            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-            GameTooltip:SetText(label:GetText(), 1, 1, 1, 1, true)
-            if note:GetText() then
-                GameTooltip:AddLine(note:GetText(), 0.7, 0.7, 0.7, true)
-            end
-            GameTooltip:Show()
-        end
+        _ShowTooltip(row)
     end)
     row:SetScript("OnLeave", function()
         row.isHovered = false
@@ -134,6 +140,11 @@ local function _UpdateRow(row, content, width)
     row.isSelected = content.isSelected
     row.isHovered = row:IsMouseMotionFocus() -- Unlike IsMouseOver not when something covers the row
     _UpdateBackground(row)
+    -- Rows are updated where they are, like while the progress of a quest changes, so a tooltip would stay as it was
+    if GameTooltip:IsOwned(row) then
+        GameTooltip:Hide()
+        _ShowTooltip(row)
+    end
 end
 
 ---@param parent Frame The list fills it

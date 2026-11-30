@@ -160,6 +160,33 @@ describe("JourneyList", function()
             assert.is_false(GameTooltip:IsShown())
         end)
 
+        -- Like the progress of a quest, while the mouse is over its row
+        it("should show what it shows now in its tooltip, when it is brought up to date", function()
+            ui.isTextTruncated = true
+            local row = ShowRow({text = "Wolves", note = "3/8", isSelected = false})
+            row.scripts.OnEnter(row)
+            ui.mouseFocus = row
+
+            contents[1] = {text = "Wolves", note = "4/8", isSelected = false}
+            JourneyList.Update(list)
+
+            assert.is_true(GameTooltip:IsShown())
+            assert.are.equal(row, GameTooltip.owner)
+            assert.are_same({"4/8"}, GameTooltip.lines)
+        end)
+
+        it("should leave the tooltip of something else alone when it is brought up to date", function()
+            local row = ShowRow({text = "Wolves", note = "3/8", isSelected = false})
+            GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
+            GameTooltip:SetText("Something else")
+            GameTooltip:Show()
+
+            JourneyList.Update(list)
+
+            assert.are.equal("Something else", GameTooltip.text)
+            assert.are_not.equal(row, GameTooltip.owner)
+        end)
+
         describe("note", function()
             -- FakeUI makes each character 7 wide. The text of a row starts 22 from its left, and its note ends 8 from its right.
             local QUEST = "Supplies to Private Thorsen" -- 189 wide
