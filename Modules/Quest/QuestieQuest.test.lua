@@ -1997,7 +1997,7 @@ describe("QuestieQuest", function()
             HBD = QuestieLoader:ImportModule("HBD")
             originalGetWorldCoordinatesFromZone = HBD.GetWorldCoordinatesFromZone
             HBD.GetWorldCoordinatesFromZone = function(_, x, y) return x, y, 1 end
-            Questie.db.profile = {enableObjectives = true, objectiveFilterDistance = 0}
+            Questie.db.profile = {enableObjectives = true, objectiveFilterDistance = 0, partyObjectiveFilterDistance = 0}
             QuestieLoader:ImportModule("Phasing").IsSpawnVisible = function() return true end
             ZoneDB.GetUiMapIdByAreaId = function(_, areaId) return areaId * 10 end
             ZoneDB.GetDungeonLocation = function() return nil end
@@ -2035,6 +2035,79 @@ describe("QuestieQuest", function()
             table.sort(patrolsDrawn)
             return patrolsDrawn
         end
+
+        local function PopulateBudgeted(spawnList, limit)
+            local count, blocked = 0, false
+            local objective = {Index = 1, Description = "Wolves", Type = "monster", Update = function() end,
+                Color = {1, 1, 1}, AlreadySpawned = {}, spawnList = spawnList, IsPartyObjective = true}
+            objective.TryClaimPartyIcon = function()
+                if count >= limit then
+                    blocked = true
+                    return false
+                end
+                count = count + 1
+                return true
+            end
+            objective.ReleasePartyIcon = function() count = count - 1 end
+            local quest = {Id = 42, Color = {1, 1, 1}, ObjectiveData = {objective}}
+            local thread = coroutine.create(function() QuestieQuest:PopulateObjective(quest, 1, objective, false) end)
+            while coroutine.status(thread) ~= "dead" do
+                local ok, err = coroutine.resume(thread)
+                assert.is_true(ok, err)
+            end
+            return count, blocked, objective
+        end
+
+        it("limits actual spawn markers and allows the exact budget", function()
+            local target = Target(1)
+            target.Spawns[1] = {{10, 20}, {20, 30}, {30, 40}}
+            target.Waypoints = {}
+            local count, blocked, objective = PopulateBudgeted({[1] = target}, 2)
+            assert.are.equal(2, count)
+            assert.is_true(blocked)
+            assert.are.equal(2, #objective.AlreadySpawned[1].mapRefs)
+            target.Spawns[1] = {{10, 20}, {20, 30}}
+            count, blocked = PopulateBudgeted({[1] = target}, 2)
+            assert.are.equal(2, count)
+            assert.is_false(blocked)
+        end)
+
+        it("refunds a failed marker creation for the next spawn", function()
+            local target = Target(1)
+            target.Spawns[1] = {{10, 20}, {20, 30}}
+            target.Waypoints = {}
+            local draw, calls = QuestieMap.DrawWorldIcon, 0
+            QuestieMap.DrawWorldIcon = function(...)
+                calls = calls + 1
+                if calls == 1 then return nil, nil end
+                return draw(...)
+            end
+            local count, blocked, objective = PopulateBudgeted({[1] = target}, 1)
+            assert.are.equal(2, calls)
+            assert.are.equal(1, count)
+            assert.is_false(blocked)
+            assert.are.equal(1, #objective.AlreadySpawned[1].mapRefs)
+        end)
+
+        it("applies the budget to both dungeon entrances", function()
+            local target = Target(1)
+            target.Spawns[1] = {{-1, -1}}
+            target.Waypoints = {}
+            ZoneDB.GetDungeonLocation = function() return {{2, 10, 20}, {3, 30, 40}} end
+            local count, blocked, objective = PopulateBudgeted({[1] = target}, 1)
+            assert.are.equal(1, count)
+            assert.is_true(blocked)
+            assert.are.equal(1, #objective.AlreadySpawned[1].mapRefs)
+        end)
+
+        it("applies the budget to waypoint-only zone markers", function()
+            local target = Target(1)
+            target.Waypoints = {[2] = {{{30, 40}, {40, 50}}}}
+            local count, blocked = PopulateBudgeted({[1] = target}, 1)
+            assert.are.equal(1, count)
+            assert.is_true(blocked)
+            assert.are.same({}, patrolsDrawn)
+        end)
 
         it("should leave out a rare target's patrol while a common target shows where to go", function()
             assert.are.same({"m_1"}, Populate({[1] = Target(1), [2] = Target(2, true)}))
