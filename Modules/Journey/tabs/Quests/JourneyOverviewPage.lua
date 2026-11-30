@@ -121,7 +121,7 @@ local function _CountZones(zones)
     for _, zone in ipairs(zones) do
         local summary = _GetSummary(zone)
         if summary then
-            completed, total = completed + summary.completed, total + summary.total
+            completed, total = completed + summary.completedOfTotal, total + summary.total
         end
     end
     return completed, total
@@ -302,7 +302,7 @@ local function _GetZoneRow(page, zone, index)
         suited = summary.suited,
         log = summary.log,
         isLogComplete = summary.complete > 0,
-        completed = summary.completed,
+        completed = summary.completedOfTotal,
         total = summary.total,
         isOdd = index % 2 == 1,
         onClick = function() page.onOpenSource("zone:" .. zone.id) end,

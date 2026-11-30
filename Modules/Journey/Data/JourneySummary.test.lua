@@ -60,15 +60,18 @@ describe("JourneySummary", function()
         )
     end)
 
-    it("should leave repeatable quests out of the total and the completed ones, but not out of the log and the others", function()
+    it("should leave repeatable quests out of the total, but count them in their category like the lists do", function()
         -- A daily in the log, one done today, and one that can't be done yet. Only the last quest can be done once.
         categories = {"log", "completed", "later", "completed"}
         repeatable[1], repeatable[2], repeatable[3] = true, true, true
 
         local summary = JourneySummary.Count("zone:12", AllQuests())
 
-        assert.are_same({log = 1, later = 1, completed = 1, total = 1},
-            {log = summary.log, later = summary.later, completed = summary.completed, total = summary.total})
+        assert.are_same({log = 1, later = 1, completed = 2, total = 1, completedOfTotal = 1}, {
+            log = summary.log, later = summary.later, completed = summary.completed, total = summary.total,
+            completedOfTotal = summary.completedOfTotal,
+        })
+        assert.is_true(JourneySummary.IsFinished(summary))
     end)
 
     it("should count the quests in the log or available that are right for the player's level", function()

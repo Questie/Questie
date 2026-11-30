@@ -21,13 +21,14 @@ local MAX_LEVELS_ABOVE = 3
 ---@field complete number Of those in the log
 ---@field available number
 ---@field later number
----@field completed number Of those in the total
+---@field completed number Like the list of completed quests, also repeatable ones until they can be done again
 ---@field total number Of those that can be done once, see JourneyQuestCategories.IsCounted
+---@field completedOfTotal number Of those in the total, so never more than it: what the bars show
 ---@field suited number In the log or available, and right for the player's level
 
 ---What can be shown until something is counted.
 ---@type JourneySummary.Summary
-JourneySummary.EMPTY = {log = 0, complete = 0, available = 0, later = 0, completed = 0, total = 0, suited = 0}
+JourneySummary.EMPTY = {log = 0, complete = 0, available = 0, later = 0, completed = 0, total = 0, completedOfTotal = 0, suited = 0}
 
 ---@type table<string, JourneySummary.Summary> By source
 local summaries = {}
@@ -50,17 +51,18 @@ end
 ---@param questIds table<QuestId, any>
 ---@return JourneySummary.Summary
 function JourneySummary.Count(source, questIds)
-    local summary = {log = 0, complete = 0, available = 0, repeatable = 0, later = 0, completed = 0, unobtainable = 0, suited = 0, total = 0}
+    local summary = {
+        log = 0, complete = 0, available = 0, repeatable = 0, later = 0, completed = 0, unobtainable = 0, suited = 0, total = 0, completedOfTotal = 0,
+    }
     for questId in pairs(questIds) do
         JourneyThread.YieldIfNeeded()
         local category = JourneyQuestCategories.IsListed(questId) and JourneyQuestCategories.Get(questId)
-        local isCounted = category and JourneyQuestCategories.IsCounted(questId, category)
-        if isCounted then
-            summary.total = summary.total + 1
-        end
-        -- Only the completed ones that are counted, so there are never more than the total
-        if category and (category ~= "completed" or isCounted) then
+        if category then
             summary[category] = summary[category] + 1
+        end
+        if category and JourneyQuestCategories.IsCounted(questId, category) then
+            summary.total = summary.total + 1
+            summary.completedOfTotal = summary.completedOfTotal + (category == "completed" and 1 or 0)
         end
         if category == "log" and QuestieDB.IsComplete(questId) == 1 then
             summary.complete = summary.complete + 1
@@ -79,7 +81,7 @@ end
 ---@param summary JourneySummary.Summary
 ---@return boolean
 function JourneySummary.IsFinished(summary)
-    return summary.total > 0 and summary.completed == summary.total
+    return summary.total > 0 and summary.completedOfTotal == summary.total
 end
 
 return JourneySummary

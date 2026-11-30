@@ -50,6 +50,7 @@ describe("JourneyOverviewPage", function()
         for key, value in pairs(fields or {}) do summary[key] = value end
         -- Like JourneySummary counts it
         summary.total = summary.log + summary.available + summary.later + summary.completed
+        summary.completedOfTotal = summary.completed
         return summary
     end
 
@@ -433,6 +434,21 @@ describe("JourneyOverviewPage", function()
             Zone("Westfall").onClick()
 
             assert.are_same({"zone:" .. ID["Westfall"]}, opened)
+        end)
+
+        it("should fill the bar with the completed quests of the total, and name all completed ones in the tooltip", function()
+            -- Two completed dailies don't count towards the total, but are in the list of completed quests
+            Count("Duskwood", {available = 1, completed = 3})
+            counts["zone:" .. ID["Duskwood"]].completedOfTotal = 1
+            counts["zone:" .. ID["Duskwood"]].total = 2
+            JourneyPage.Refresh(page)
+            ui.RunUntilIdle()
+
+            local duskwood = Zone("Duskwood")
+            assert.are_same({1, 2}, {duskwood.completed, duskwood.total})
+            GameTooltip:SetOwner(UIParent)
+            duskwood.showTooltip()
+            assert.are_same({"Eastern Kingdoms", {"Level", "18 - 30"}, {"Available Quests", "1"}, {"Completed Quests", "3"}}, GameTooltip.lines)
         end)
 
         it("should explain a zone in its tooltip, with only what there is", function()
