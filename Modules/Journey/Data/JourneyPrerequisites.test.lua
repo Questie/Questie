@@ -114,4 +114,20 @@ describe("JourneyPrerequisites", function()
             assert.are_same({1, 2, 3}, JourneyPrerequisites.GetShown(0, {1, 2, 3}))
         end)
     end)
+
+    describe("GetForFaction", function()
+        -- Breadcrumbs are optional, so unlike prerequisites none have to be left
+        it("should leave out every quest only the other faction has access to, even when none are left", function()
+            requiredRaces = {[1] = ALLIANCE, [2] = ALLIANCE}
+
+            assert.are_same({}, JourneyPrerequisites.GetForFaction(HORDE, {1, 2}))
+        end)
+
+        it("should keep the quests of both factions for a player without a faction", function()
+            QuestiePlayer.faction = "Neutral"
+            requiredRaces = {[1] = ALLIANCE, [2] = HORDE}
+
+            assert.are_same({1, 2}, JourneyPrerequisites.GetForFaction(0, {1, 2}))
+        end)
+    end)
 end)

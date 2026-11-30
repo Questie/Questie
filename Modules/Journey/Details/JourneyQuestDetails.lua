@@ -695,6 +695,17 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
     _AddSection(rows, "Requires all of these quests to be finished", allNeeded)
 
+    -- Optional quests that lead here. Each faction often has its own. Unlike prerequisites, none of them may fit.
+    local breadcrumbIds = {}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(quest.Id, "breadcrumbs") or {}) do
+        if QuestieDB.QuestPointers[id] and not QuestieCorrections.hiddenQuests[id] then table.insert(breadcrumbIds, id) end
+    end
+    local breadcrumbs = {}
+    for _, id in ipairs(JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces"), breadcrumbIds)) do
+        table.insert(breadcrumbs, _GetStep(id))
+    end
+    _AddSection(rows, "Breadcrumb Quests", breadcrumbs)
+
     if #previous + #following > 0 then
         local chain = {}
         for _, id in ipairs(previous) do table.insert(chain, _GetStep(id)) end

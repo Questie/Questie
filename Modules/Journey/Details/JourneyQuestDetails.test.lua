@@ -406,6 +406,27 @@ describe("JourneyQuestDetails", function()
             assert.are_same({"Quest 92517", "Quest 10"}, Section(GetRows(), "Requires one of these quests to be finished"))
         end)
 
+        it("should lead to the breadcrumbs of the quest, without the other faction's and those not in the database", function()
+            questFields[92517] = {requiredRaces = QuestieDB.raceKeys.ALL_HORDE}
+            questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
+            questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
+            questFields[93036].breadcrumbs = {92517, 94568, 404}
+            local rows = GetRows()
+
+            assert.are_same({"Quest 92517"}, Section(rows, "Breadcrumb Quests"))
+            Find(rows, "Quest 92517").onClick()
+            assert.are_same({{"quest", 92517}}, opened)
+        end)
+
+        it("should show no breadcrumbs when only the other faction has them, or Questie hides them", function()
+            questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
+            questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
+            questFields[93036].breadcrumbs = {94568, 10}
+            QuestieCorrections.hiddenQuests[10] = true
+
+            assert.is_nil(Section(GetRows(), "Breadcrumb Quests"))
+        end)
+
         it("should lead to each grouped prerequisite, of which some have a negative ID", function()
             local rows = GetRows({preQuestGroup = {-92517, 94568}})
 
@@ -458,6 +479,7 @@ describe("JourneyQuestDetails", function()
             assert.is_nil(Section(rows, "Chain"))
             assert.is_nil(Section(rows, "Requires one of these quests to be finished"))
             assert.is_nil(Section(rows, "Requires all of these quests to be finished"))
+            assert.is_nil(Section(rows, "Breadcrumb Quests"))
         end)
     end)
 

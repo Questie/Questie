@@ -36,27 +36,36 @@ local function _GetOnlyFaction(requiredRaces)
     return isForAlliance and "Alliance" or "Horde"
 end
 
+---Leaves out the quests only the other faction has access to, of those related to a quest, like its breadcrumbs. A quest for
+---both factions goes by the player's faction. Only meant for display.
+---@param requiredRaces number? @Race mask of the quest they are related to, nil or 0 for all races
+---@param questIds QuestId[]
+---@return QuestId[]
+function JourneyPrerequisites.GetForFaction(requiredRaces, questIds)
+    local otherFaction = OTHER_FACTION[_GetOnlyFaction(requiredRaces) or QuestiePlayer.faction]
+    if not otherFaction then
+        -- Neutral Pandaren can still become either
+        return questIds
+    end
+
+    local shown = {}
+    for _, questId in ipairs(questIds) do
+        if _GetOnlyFaction(QuestieDB.QueryQuestSingle(questId, "requiredRaces")) ~= otherFaction then
+            shown[#shown + 1] = questId
+        end
+    end
+    return shown
+end
+
 ---Returns which of the quests to show, of which a quest requires only one. QuestieDB lists every version of a prerequisite,
----so this leaves out those only the other faction has access to. A quest for both factions goes by the player's faction.
+---so this leaves out those only the other faction has access to, see GetForFaction.
 ---
----Only meant for display: race masks are wrong for some quests. All are returned when the masks would hide every one.
+---Race masks are wrong for some quests, and a quest needs one of them. So all are returned when the masks would hide every one.
 ---@param requiredRaces number? @Race mask of the quest that requires them, nil or 0 for all races
 ---@param preQuestSingle QuestId[]
 ---@return QuestId[]
 function JourneyPrerequisites.GetShown(requiredRaces, preQuestSingle)
-    local otherFaction = OTHER_FACTION[_GetOnlyFaction(requiredRaces) or QuestiePlayer.faction]
-    if not otherFaction then
-        -- Neutral Pandaren can still become either
-        return preQuestSingle
-    end
-
-    local shown = {}
-    for _, preQuestId in ipairs(preQuestSingle) do
-        if _GetOnlyFaction(QuestieDB.QueryQuestSingle(preQuestId, "requiredRaces")) ~= otherFaction then
-            shown[#shown + 1] = preQuestId
-        end
-    end
-
+    local shown = JourneyPrerequisites.GetForFaction(requiredRaces, preQuestSingle)
     return next(shown) and shown or preQuestSingle
 end
 
