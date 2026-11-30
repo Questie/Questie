@@ -2827,6 +2827,10 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [96776] = {81, l10n("Dungeon")}, -- An'she's Radiance
         [96800] = {81, l10n("Dungeon")}, -- Past Due
         [96876] = {1, l10n("Elite")}, -- Ukor's Lost Pack
+        [96912] = {41, l10n("PvP")}, -- Field of Honor: Week 1
+        [96913] = {41, l10n("PvP")}, -- Field of Honor: Week 2
+        [96914] = {41, l10n("PvP")}, -- Field of Honor: Week 3
+        [96915] = {41, l10n("PvP")}, -- Field of Honor: Week 4
         [96983] = {1, l10n("Elite")}, -- Yashiro's Windwalk
         [96984] = {81, l10n("Dungeon")}, -- Heart of Disruption
         [96986] = {81, l10n("Dungeon")}, -- The Grave Knight
