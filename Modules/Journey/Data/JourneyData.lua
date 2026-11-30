@@ -9,7 +9,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---Build Journey's quest groups and matching dropdown choices after the database and ZoneDB are initialized.
 ---QuestieJourney:Initialize stores both results in self.zoneMap and self.zones. Tabs should read those tables,
 ---not call Build again: every call scans the quest database; this module does not cache results.
----Treat the returned tables as read-only. The quest map is also ZoneDB's latest generated map, not a copy.
+---Treat the quest map as read-only: it is ZoneDB's latest generated map, not a copy. The dropdown choices are built anew
+---for each call, so the caller owns them (QuestieJourney narrows the class group to the player's class).
 ---@param yield boolean? @True requires a coroutine managed by ThreadLib; false/nil builds synchronously.
 ---@return table<ZoneOrSort, table<QuestId, boolean>> zoneMap @Quest ID sets keyed by area ID or negative quest sort.
 ---@return table<number, table<ZoneOrSort, string>> zones @Localized dropdown labels grouped by Journey category ID.

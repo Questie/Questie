@@ -18,6 +18,8 @@ local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 local CompletedQuests = QuestieLoader:ImportModule("CompletedQuests")
 ---@type QuestieJourneyFactions
 local QuestieJourneyFactions = QuestieLoader:ImportModule("QuestieJourneyFactions")
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 
 local tinsert = table.insert
 
@@ -83,6 +85,13 @@ function QuestieJourney:Initialize()
     self.continents = continents
     -- Generate once here; JourneyPlaces reads these quest groups and zone names instead of rescanning the database.
     self.zoneMap, self.zones = JourneyData.Build(true)
+    -- Only the player's class. The quests of the others can't be done, so their pages would be empty.
+    local playerClassSort = QuestieDB:GetZoneOrSortForClass(select(2, UnitClass("player")))
+    for sort in pairs(self.zones[questCategoryKeys.CLASS] or {}) do
+        if sort ~= playerClassSort then
+            self.zones[questCategoryKeys.CLASS][sort] = nil
+        end
+    end
     coroutine.yield()
     QuestieJourneyFactions.Initialize()
 
