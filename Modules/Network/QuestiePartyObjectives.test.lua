@@ -634,6 +634,86 @@ describe("QuestiePartyObjectives", function()
             assert.spy(QuestieFramePool.UnloadFrame).was.called(MAX_PARTY_ICONS * 2)
         end)
 
+        for _, reason in ipairs({"hidden", "offline"}) do
+            it("should refund a later " .. reason .. " quest before drawing additions without clearing unchanged pins", function()
+                givenPartyQuests({[1] = 1, [2] = 1, [3] = 2})
+                Questie.db.profile.partyIconLimit = 3
+                QuestieComms.remoteQuestLogs[3].OfflineMember = QuestieComms.remoteQuestLogs[3].Partymember
+                QuestieComms.remoteQuestLogs[3].Partymember = nil
+                QuestiePartyObjectives:ScheduleUpdate(2)
+                runPendingThreads()
+                local retained = drawnObjectives[1].AlreadySpawned[1].mapRefs[1]
+                QuestiePartyObjectives:ScheduleUpdate(3)
+                runPendingThreads()
+                if reason == "hidden" then
+                    CommsVisibility.ShouldShowPartyObjective = function(_, _, questId) return questId ~= 3 end
+                else
+                    _G.UnitIsConnected = function(name) return name ~= "OfflineMember" end
+                end
+
+                QuestiePartyObjectives:ScheduleUpdate()
+                runPendingThreads()
+
+                assert.are.equal(3, #drawnObjectives)
+                assert.are.equal(1, drawnObjectives[3].questId)
+                assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+                assert.spy(QuestieFramePool.UnloadFrame).was.not_called_with(QuestieFramePool, retained)
+                assert.spy(MapIconTooltip.RefreshQuest).was.called(1)
+                assert.spy(MapIconTooltip.RefreshQuest).was.called_with(2)
+            end)
+        end
+
+        it("should refund finished tasks in later quests before drawing additions", function()
+            givenPartyQuests({[1] = 1, [2] = 1})
+            Questie.db.profile.partyIconLimit = 2
+            local getQuest = QuestieDB.GetQuest
+            local quest = getQuest(2)
+            quest.ObjectiveData[2] = {Type = "monster", Id = 101, Text = "Kill other things"}
+            QuestieDB.GetQuest = function(questId) return questId == 2 and quest or getQuest(questId) end
+            QuestieComms.remoteQuestLogs[2].Partymember[2] = {finished = false, type = "m", id = 101}
+            QuestiePartyObjectives:ScheduleUpdate(2)
+            runPendingThreads()
+            QuestieComms.remoteQuestLogs[2].Partymember[1].finished = true
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+
+            assert.are.equal(3, #drawnObjectives)
+            assert.are.equal(1, drawnObjectives[3].questId)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(2)
+        end)
+
+        it("should release budget across queued chunks before starting additions", function()
+            givenPartyQuests({[1] = 1, [12] = 2})
+            Questie.db.profile.partyIconLimit = 2
+            for questId = 2, 11 do
+                QuestieComms.remoteQuestLogs[questId] = {
+                    Partymember = {[1] = {finished = true, type = "m", id = 100}},
+                }
+            end
+            QuestiePartyObjectives:ScheduleUpdate(12)
+            runPendingThreads()
+            CommsVisibility.ShouldShowPartyObjective = function(_, _, questId) return questId ~= 12 end
+            local callbacks = {}
+            _G.C_Timer.After = function(_, callback) callbacks[#callbacks + 1] = callback end
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            callbacks[1]()
+            callbacks[2]()
+            assert.are.equal(0, #pendingThreads)
+            local index = 3
+            while callbacks[index] do
+                local callback = callbacks[index]
+                index = index + 1
+                callback()
+            end
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(1, drawnObjectives[2].questId)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+        end)
+
         it("should not redraw a quest when another member reports the same needed objectives", function()
             givenPartyQuest(2)
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
