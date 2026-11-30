@@ -15,7 +15,11 @@ JourneyThread.YieldIfNeeded = budget.YieldIfSpent
 ---@param work fun()
 ---@return Ticker timer Cancelling it stops the work
 function JourneyThread.Start(name, work)
-    return (ThreadLib.Thread(work, 0, "Error in " .. name .. ":", nil, nil, name))
+    return (ThreadLib.Thread(function()
+        -- So that what the work does before it first checks counts as well, and waits when other work spent the frame already
+        JourneyThread.YieldIfNeeded()
+        work()
+    end, 0, "Error in " .. name .. ":", nil, nil, name))
 end
 
 return JourneyThread

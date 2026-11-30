@@ -41,6 +41,22 @@ describe("JourneyThread", function()
         assert.are.equal(20, done)
     end)
 
+    it("should count what work does before it first checks, also for work that is started after it", function()
+        local done = {}
+        JourneyThread.Start("JourneyTest", function()
+            ui.clock = ui.clock + 0.01 -- More than a frame may take
+            JourneyThread.YieldIfNeeded()
+            table.insert(done, "first")
+        end)
+        JourneyThread.Start("JourneyTest", function() table.insert(done, "second") end)
+
+        ui.RunFrame()
+        assert.are_same({}, done)
+
+        ui.RunUntilIdle()
+        assert.are_same({"first", "second"}, done)
+    end)
+
     it("should be possible to stop", function()
         local hasRun = false
         local timer = JourneyThread.Start("JourneyTest", function() hasRun = true end)
