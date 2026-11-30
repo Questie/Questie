@@ -409,6 +409,21 @@ describe("JourneyEntityDetails", function()
             assert.are.equal(2, changes)
         end)
 
+        -- Shift-click on the map removes it, and the button was made before
+        it("should show the sources again with one click, when they were removed from the map another way", function()
+            local button = FindNoteButton("Objects")
+            button.onClick()
+            ui.RunUntilIdle()
+            local shownButton = FindNoteButton("Objects")
+            notes[-55] = nil
+
+            shownButton.onClick()
+            ui.RunUntilIdle()
+
+            assert.are_same({[-55] = {}}, notes)
+            assert.are.equal("Remove from Map", FindNoteButton("Objects").text)
+        end)
+
         it("should only show those sources on the map that are listed", function()
             FindNoteButton("NPCs").onClick()
             ui.RunUntilIdle()

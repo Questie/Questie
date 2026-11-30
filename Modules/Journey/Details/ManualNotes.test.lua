@@ -113,18 +113,49 @@ describe("ManualNotes", function()
             ManualNotes.ShowGroup("item 725", "object", {55, 56})
             ui.RunUntilIdle()
             assert.are_same({-56, -55}, ShownNotes())
-            assert.is_true(ManualNotes.IsGroupShown("item 725"))
+            assert.is_true(ManualNotes.IsGroupShown("item 725", "object", {55, 56}))
 
             ManualNotes.HideGroup("item 725", "object", {55, 56})
             ui.RunUntilIdle()
             assert.are_same({}, ShownNotes())
-            assert.is_false(ManualNotes.IsGroupShown("item 725"))
+            assert.is_false(ManualNotes.IsGroupShown("item 725", "object", {55, 56}))
         end)
 
         it("should be told apart from other groups", function()
             ManualNotes.ShowGroup("item 725", "npc", {98})
 
-            assert.is_false(ManualNotes.IsGroupShown("item 726"))
+            assert.is_false(ManualNotes.IsGroupShown("item 726", "npc", {98}))
+        end)
+
+        it("should be shown while it is still being added", function()
+            ui.clockStep = 0.003
+            ManualNotes.ShowGroup("item 725", "npc", CreateIds(50))
+
+            assert.is_true(ManualNotes.IsGroupShown("item 725", "npc", CreateIds(50)))
+            ui.RunFrame()
+            assert.is_true(ManualNotes.IsGroupShown("item 725", "npc", CreateIds(50)))
+        end)
+
+        -- Then it can be shown again with one click
+        it("should not be shown once its notes were removed another way, like by Shift-click", function()
+            ManualNotes.ShowGroup("item 725", "object", {55, 56})
+            ui.RunUntilIdle()
+
+            ManualNotes.Hide("object", 55)
+            assert.is_true(ManualNotes.IsGroupShown("item 725", "object", {55, 56}))
+            ManualNotes.Hide("object", 56)
+            assert.is_false(ManualNotes.IsGroupShown("item 725", "object", {55, 56}))
+        end)
+
+        it("should not be shown once another group with the same notes was hidden", function()
+            ManualNotes.ShowGroup("item 725", "npc", {98})
+            ManualNotes.ShowGroup("item 726", "npc", {98})
+            ui.RunUntilIdle()
+
+            ManualNotes.HideGroup("item 725", "npc", {98})
+            ui.RunUntilIdle()
+
+            assert.is_false(ManualNotes.IsGroupShown("item 726", "npc", {98}))
         end)
 
         it("should not stop another group from being shown", function()
@@ -191,7 +222,7 @@ describe("ManualNotes", function()
             ManualNotes.HideAll()
 
             assert.are_same({}, ShownNotes())
-            assert.is_false(ManualNotes.IsGroupShown("item 725"))
+            assert.is_false(ManualNotes.IsGroupShown("item 725", "object", {55, 56}))
         end)
 
         it("should stop what is still being added", function()

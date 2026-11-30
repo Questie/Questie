@@ -300,9 +300,9 @@ local function _GetItemRows(itemId, onChanged)
         table.insert(rows, {type = "text", text = hasSources and l10n(source.countText, #ids) or l10n(source.noneText)})
         if #ids > 0 then
             local group = "item " .. itemId .. " " .. source.field
-            local isShown = ManualNotes.IsGroupShown(group)
-            table.insert(rows, _GetNoteButton(isShown, function()
-                if isShown then
+            table.insert(rows, _GetNoteButton(ManualNotes.IsGroupShown(group, source.kind, ids), function()
+                -- Its notes can be gone since the button was shown
+                if ManualNotes.IsGroupShown(group, source.kind, ids) then
                     ManualNotes.HideGroup(group, source.kind, ids)
                 else
                     ManualNotes.ShowGroup(group, source.kind, ids)

@@ -15,11 +15,11 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 ---@alias ManualNoteKind "npc"|"object"
 
----Which groups are on the map, or are being added. See ManualNotes.ShowGroup.
+---Which groups were shown, and not hidden since. Their notes can be gone otherwise, see ManualNotes.IsGroupShown.
 ---@type table<string, boolean>
 local shownGroups = {}
 
----What adds or removes the notes of a group
+---What adds or removes the notes of a group, until it is done
 ---@type table<string, Ticker>
 local groupTimers = {}
 
@@ -71,6 +71,7 @@ local function _ChangeGroup(group, change, kind, ids)
             change(kind, id)
             JourneyThread.YieldIfNeeded()
         end
+        groupTimers[group] = nil
     end)
 end
 
@@ -91,10 +92,24 @@ function ManualNotes.HideGroup(group, kind, ids)
     _ChangeGroup(group, ManualNotes.Hide, kind, ids)
 end
 
+---Whether the group is on the map, or is being added. Its notes are gone when they were removed another way, like by
+---Shift-click, or when another group had the same ones and was hidden.
 ---@param group string
+---@param kind ManualNoteKind
+---@param ids number[] Of the group
 ---@return boolean
-function ManualNotes.IsGroupShown(group)
-    return shownGroups[group] == true
+function ManualNotes.IsGroupShown(group, kind, ids)
+    if not shownGroups[group] then
+        return false
+    elseif groupTimers[group] then
+        return true
+    end
+    for _, id in ipairs(ids) do
+        if ManualNotes.IsShown(kind, id) then
+            return true
+        end
+    end
+    return false
 end
 
 function ManualNotes.HideAll()
