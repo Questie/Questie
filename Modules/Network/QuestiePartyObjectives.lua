@@ -630,45 +630,50 @@ end
 -- Process a queue of questIds in chunks, one chunk per frame, to avoid a single large hitch.
 ---@param queue number[]
 ---@param index number
-_ProcessQueue = function(queue, index)
+---@param reconcileOnly boolean? @Release obsolete icons before scheduling additions in a multi-quest pass
+_ProcessQueue = function(queue, index, reconcileOnly)
     local stop = math.min(index + CHUNK_SIZE - 1, #queue)
     for i = index, stop do
         local questId = queue[i]
-        local neededIndices, knownIndices, drawSpecials, waitForLocalUnload = _CollectIndices(questId)
-        if not waitForLocalUnload then
-            local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
-            local entry = drawnByQuest[questId]
-            -- Most updates only change progress counts, which leaves the icons as they are
-            local keepIcons = signature and entry and
-                ((entry.signature == signature and _HasAllIcons(entry))
-                    or _TrimFinishedObjectives(entry, neededIndices, knownIndices, drawSpecials, signature))
-            if not keepIcons then
-                _ClearQuest(questId)
-                if signature then
-                    local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature)
-                    if not ok then
-                        -- Left incomplete, so a later update must draw the quest again
-                        local failed = drawnByQuest[questId]
-                        if failed then
-                            failed.signature = nil
+        if not reconcileOnly or drawnByQuest[questId] then
+            local neededIndices, knownIndices, drawSpecials, waitForLocalUnload = _CollectIndices(questId)
+            if not waitForLocalUnload then
+                local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
+                local entry = drawnByQuest[questId]
+                -- Most updates only change progress counts, which leaves the icons as they are
+                local keepIcons = signature and entry and
+                    ((entry.signature == signature and _HasAllIcons(entry))
+                        or _TrimFinishedObjectives(entry, neededIndices, knownIndices, drawSpecials, signature))
+                if not keepIcons then
+                    _ClearQuest(questId)
+                    if signature and not reconcileOnly then
+                        local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature)
+                        if not ok then
+                            -- Left incomplete, so a later update must draw the quest again
+                            local failed = drawnByQuest[questId]
+                            if failed then
+                                failed.signature = nil
+                            end
+                            error(err, 0)
                         end
-                        error(err, 0)
                     end
-                end
-            else
-                -- The icons stay, so open tooltips would keep the progress they were built with
-                MapIconTooltip.RefreshQuest(questId)
-                if GamepadMapHover.RefreshQuest then
-                    GamepadMapHover.RefreshQuest(questId)
+                elseif not reconcileOnly then
+                    -- The icons stay, so open tooltips would keep the progress they were built with
+                    MapIconTooltip.RefreshQuest(questId)
+                    if GamepadMapHover.RefreshQuest then
+                        GamepadMapHover.RefreshQuest(questId)
+                    end
                 end
             end
         end
     end
 
-    if stop < #queue then
+    if stop < #queue or reconcileOnly then
+        local nextIndex = stop < #queue and stop + 1 or 1
+        local nextReconcileOnly = reconcileOnly and stop < #queue
         C_Timer.After(0, function()
             local ok = xpcall(function()
-                _ProcessQueue(queue, stop + 1)
+                _ProcessQueue(queue, nextIndex, nextReconcileOnly)
             end, CallErrorHandler)
             if not ok then
                 processing = false
@@ -725,7 +730,8 @@ _ProcessScheduled = function()
         return
     end
     processing = true
-    _ProcessQueue(queue, 1)
+    -- Refund removals and finished tasks across the whole queue before additions can exhaust the budget.
+    _ProcessQueue(queue, 1, #queue > 1 and next(drawnByQuest) ~= nil)
 end
 
 -- Debounce: coalesce bursts of incoming packets into a single processing pass.

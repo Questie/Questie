@@ -437,15 +437,36 @@ describe("QuestieQuest", function()
             quest.IsComplete = function() return 1 end
             local failure
             QuestieLoader:ImportModule("ThreadLib").Thread = spy.new(function(_, _, _, _, onError) failure = onError end)
+            partyObjectives.ScheduleUpdate = spy.new(function()
+                assert.is_nil(quest.finisherUnloadPending)
+            end)
 
             QuestieQuest:UpdateQuest(93927)
             failure()
             assert.is_nil(quest.finisherUnloadPending)
+            assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, 93927)
             QuestieQuest:UpdateQuest(93927)
 
             assert.spy(QuestieLoader:ImportModule("ThreadLib").Thread).was.called(2)
         end)
 
+        it("does not wake party reconciliation from a superseded completion failure", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            quest.IsComplete = function() return 1 end
+            local failure
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_, _, _, _, onError) failure = onError end
+            partyObjectives.ScheduleUpdate = spy.new(function() end)
+            QuestieQuest:UpdateQuest(93927)
+            local pending = {}
+            quest.finisherUnloadPending = pending
+
+            failure()
+
+            assert.are.equal(pending, quest.finisherUnloadPending)
+            assert.is_true(quest.WasComplete)
+            assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+        end)
         it("does not unload a reaccepted quest's pins from an older queued completion", function()
             QuestieQuest.PopulateQuestLogInfo = function() end
             QuestieQuest.RegisterObjectiveTooltips = function() end

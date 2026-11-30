@@ -522,6 +522,7 @@ local function _UpdateFinisher(quest, wasComplete)
         if quest.finisherUnloadPending == pending then
             quest.finisherUnloadPending = nil
             quest.WasComplete = nil
+            QuestiePartyObjectives:ScheduleUpdate(quest.Id)
         end
     end)
 end
