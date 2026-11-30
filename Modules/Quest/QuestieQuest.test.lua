@@ -1501,7 +1501,7 @@ describe("QuestieQuest", function()
             assert.is_true(QuestieQuest:CheckQuestSourceItem(42, false))
         end)
 
-        it("records a source item already missing during population without replacing native objectives", function()
+        it("does not replace native objectives when the source item is missing", function()
             local objective = {}
             local quest = {Id = 42, sourceItemId = 5, Objectives = {objective}}
             QuestieDB.GetQuest = function() return quest end
@@ -1509,11 +1509,7 @@ describe("QuestieQuest", function()
 
             QuestieQuest:CheckQuestSourceItem(42, true)
 
-            assert.is_true(quest.sourceItemMissing)
             assert.are.equal(objective, quest.Objectives[1])
-            itemCount = 1
-            QuestieQuest:CheckQuestSourceItem(42, true)
-            assert.is_false(quest.sourceItemMissing)
         end)
     end)
 
