@@ -503,20 +503,24 @@ describe("JourneyOverviewPage", function()
         }, Details())
     end)
 
-    it("should show no levels for what isn't a zone, also when its quests have them, like Crafting in Forever", function()
-        QuestieLoader:ImportModule("JourneyZoneLevels").Get = function() return {low = 40, high = 50} end
-        Count("Alchemy", {available = 2})
-        Open()
+    -- Each group that isn't one of places
+    for _, entry in ipairs({{"PROFESSIONS", "Professions", "Alchemy"}, {"CLASS", "Mage", "Mage"}, {"EVENTS", "Events", "Seasonal"}}) do
+        local groupKey, groupName, name = entry[1], entry[2], entry[3]
+        it("should show no levels for " .. name .. ", also when its quests have them, like Crafting in Forever", function()
+            QuestieLoader:ImportModule("JourneyZoneLevels").Get = function() return {low = 40, high = 50} end
+            Count(name, {available = 2})
+            Open()
 
-        Select(keys.PROFESSIONS)
+            Select(keys[groupKey])
 
-        local alchemy = Zone("Alchemy")
-        assert.is_nil(alchemy.color)
-        assert.is_nil(alchemy.levels)
-        GameTooltip:SetOwner(UIParent)
-        alchemy.showTooltip()
-        assert.are_same({"Professions", {"Available Quests", "2"}}, GameTooltip.lines)
-    end)
+            local row = Zone(name)
+            assert.is_nil(row.color)
+            assert.is_nil(row.levels)
+            GameTooltip:SetOwner(UIParent)
+            row.showTooltip()
+            assert.are_same({groupName, {"Available Quests", "2"}}, GameTooltip.lines)
+        end)
+    end
 
     describe("good for your level", function()
         ---@return table<string, string[]> zones By section

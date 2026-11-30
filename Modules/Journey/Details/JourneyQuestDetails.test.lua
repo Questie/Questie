@@ -395,7 +395,7 @@ describe("JourneyQuestDetails", function()
             assert.are_same({"Quest 92517", "Quest 93036"}, Section(GetRows(), "Chain"))
         end)
 
-        it("should list every prerequisite the player's faction can finish, when only one of them is required", function()
+        it("should list every prerequisite the quest's faction can finish, when only one of them is required", function()
             questFields[92517] = {requiredRaces = QuestieDB.raceKeys.ALL_HORDE}
             questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
             questFields[10] = {}
