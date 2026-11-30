@@ -464,6 +464,15 @@ local function _GetFooter(quest, setTomTomTarget)
     return {type = "footer", buttons = buttons, state = tostring(isHidden) .. tostring(setTomTomTarget ~= nil)}
 end
 
+---Turned off: the rows show some objectives wrong and leave others out, see what is missing below.
+---The quest's objective text above them still says what the quest wants.
+---
+---To be done before turning them on again, the map is how they should look:
+--- - Use the objective's own `Icon`, like talk or interact. Every NPC gets the slay icon now.
+--- - Show every NPC of a killcredit objective, from its `IdList`. Only the `RootId` is shown now.
+--- - Show the objectives that have no row: reputation, spell, and Questie's own `SpecialObjectives`.
+local SHOWS_OBJECTIVES = false
+
 ---@param rows JourneyDetails.Row[]
 ---@param quest Quest
 ---@param category JourneyQuestCategory?
@@ -644,11 +653,13 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     table.insert(rows, {type = "gap", height = 4})
 
     table.insert(rows, {type = "text", text = strtrim(QuestieJourneyUtils.CreateObjectiveText(quest.Description))})
-    local objectives = {}
-    _AddObjectives(objectives, quest, category, onChanged or JourneyWindow.Refresh)
-    if #objectives > 0 then
-        table.insert(rows, {type = "gap", height = 4})
-        for _, row in ipairs(objectives) do table.insert(rows, row) end
+    if SHOWS_OBJECTIVES then
+        local objectives = {}
+        _AddObjectives(objectives, quest, category, onChanged or JourneyWindow.Refresh)
+        if #objectives > 0 then
+            table.insert(rows, {type = "gap", height = 4})
+            for _, row in ipairs(objectives) do table.insert(rows, row) end
+        end
     end
 
     local who = {}

@@ -599,6 +599,7 @@ describe("JourneyQuestDetails", function()
         assert.are.equal("Daily, Dungeon, PvP", GetRows()[1].tag)
     end)
 
+    -- Pending while the objectives are turned off, see SHOWS_OBJECTIVES
     describe("the objectives", function()
         before_each(function()
             QuestieDB.QueryNPCSingle = function(id, field) return id == 197 and field == "name" and "Marshal McBride" or nil end
@@ -609,7 +610,7 @@ describe("JourneyQuestDetails", function()
 
         local OBJECTIVES = {{Type = "monster", Id = 197}, {Type = "item", Id = 725}, {Type = "object", Id = 404}}
 
-        it("should lead to what is to be killed or collected, and leave out what isn't in the database", function()
+        pending("should lead to what is to be killed or collected, and leave out what isn't in the database", function()
             local rows = GetRows({ObjectiveData = OBJECTIVES})
 
             Find(rows, "Marshal McBride").onClick()
@@ -617,7 +618,7 @@ describe("JourneyQuestDetails", function()
             assert.are_same({{"npc", 197}, {"item", 725}}, opened)
         end)
 
-        it("should show how far the player is while the quest is in the log", function()
+        pending("should show how far the player is while the quest is in the log", function()
             categories[93036] = {category = "log"}
 
             local rows = GetRows({ObjectiveData = OBJECTIVES, Objectives = {{Collected = 3, Needed = 8}, {Collected = 0, Needed = 1}}})
