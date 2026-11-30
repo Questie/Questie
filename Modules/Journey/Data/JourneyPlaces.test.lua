@@ -45,6 +45,7 @@ describe("JourneyPlaces", function()
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
+        dofile("Modules/Libs/utf8.lua")
         dofile("Modules/Journey/QuestieJourney.lua")
         QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
         local keys = QuestieJourney.questCategoryKeys
@@ -225,6 +226,14 @@ describe("JourneyPlaces", function()
 
             assert.are_same({}, Names(zones)) -- Not Stormwind City
             assert.are_same({"Stormwind"}, Names(factions))
+        end)
+
+        it("should find names in any case also in other alphabets, like in Russian and German", function()
+            QuestieJourney.factionsByExpansion.classic[169] = "Штормград"
+            QuestieJourney.factionsByExpansion.classic[729] = "Ödland"
+
+            assert.are_same({"Штормград"}, Names(select(2, JourneyPlaces.Search("шТОРМ"))))
+            assert.are_same({"Ödland"}, Names(select(2, JourneyPlaces.Search("öd"))))
         end)
 
         it("should take the text as it is, not as a pattern", function()

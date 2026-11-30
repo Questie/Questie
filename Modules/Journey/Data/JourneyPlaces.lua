@@ -14,6 +14,8 @@ local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type utf8
+local utf8 = QuestieLoader:ImportModule("utf8")
 
 ---What a list of quests is about: a zone or a faction with its ID, like "zone:40", or all quests.
 ---@alias JourneySource string
@@ -246,13 +248,13 @@ end
 -------------------------
 
 ---@param places JourneyPlace[]
----@param query string In lower case
+---@param query string In lower case, of utf8.lower
 ---@param isExact boolean? Whether only the whole name counts
 ---@return JourneyPlace[] matches Those that start with it come first
 local function _Filter(places, query, isExact)
     local starting, containing = {}, {}
     for _, place in ipairs(places) do
-        local name = place.name:lower()
+        local name = utf8.lower(place.name)
         local position
         if isExact then
             position = name == query and 1 or nil
@@ -280,7 +282,8 @@ function JourneyPlaces.Search(query, isExact)
             table.insert(allZones, zone)
         end
     end
-    query = query:lower()
+    -- Also the letters of other alphabets, like in "Штормград", which string.lower leaves as they are
+    query = utf8.lower(query)
     return _Filter(allZones, query, isExact), _Filter(JourneyPlaces.GetFactions(), query, isExact)
 end
 

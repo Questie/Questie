@@ -28,6 +28,7 @@ describe("JourneyResultsPage", function()
         QuestieJourney.factionsByExpansion = {classic = {
             [STORMWIND] = "Stormwind", [DARNASSUS] = "Darnassus", [ARGENT_DAWN] = "Argent Dawn", [STEAMWHEEDLE_CARTEL] = "Steamwheedle Cartel",
         }}
+        dofile("Modules/Libs/utf8.lua")
         dofile("Modules/Journey/Data/JourneyPlaces.lua")
 
         -- What the databases have, which QuestieSearch finds and is tested with
