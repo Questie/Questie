@@ -551,14 +551,18 @@ local function _Search(page, search, delay)
             _SelectShown(page, search)
         end)
     end
-    if query == "" then
+    local isLongEnough = utf8.strlen(query) >= (MIN_SEARCH_LENGTHS[l10n:GetUILocale()] or MIN_SEARCH_LENGTH)
+    if query ~= "" and (not delay or isLongEnough) then
+        if delay then
+            search.timer = C_Timer.NewTimer(delay, Start)
+        else
+            Start()
+        end
+    else
+        -- What was found for a longer text doesn't match this one
         search.query = ""
         JourneyTree.Clear(search.tree)
         search.emptyText:Hide()
-    elseif not delay then
-        Start()
-    elseif utf8.strlen(query) >= (MIN_SEARCH_LENGTHS[l10n:GetUILocale()] or MIN_SEARCH_LENGTH) then
-        search.timer = C_Timer.NewTimer(delay, Start)
     end
 end
 

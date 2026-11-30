@@ -743,6 +743,18 @@ describe("JourneyOverviewPage", function()
             assert.are_same({"quests", "quest 1", "quest 2"}, ResultTexts())
         end)
 
+        it("should show nothing when the text gets too short while typing, without searching", function()
+            found = {Results("quest", 2)}
+            box:SetText("wolf")
+            ui.RunUntilIdle()
+
+            box:SetText("wo")
+            ui.RunUntilIdle()
+
+            assert.are_same({}, ResultTexts())
+            assert.are_same({"wolf"}, searches)
+        end)
+
         it("should show nothing when the box is emptied, without searching", function()
             found = {Results("quest", 2)}
             box:SetText("wolf")
