@@ -86,6 +86,7 @@ describe("The Quests tab", function()
         end
 
         local JourneyPlaces = QuestieLoader:ImportModule("JourneyPlaces")
+        JourneyPlaces.ALL = "all"
         JourneyPlaces.Split = function(source)
             local kind, id = source:match("^(%a+):(%-?%d+)$")
             return kind or source, tonumber(id)
@@ -171,6 +172,7 @@ describe("The Quests tab", function()
             ["zone:" .. sorts.MAGE] = {name = "Mage", group = keys.CLASS},
             ["zone:" .. sorts.ALCHEMY] = {name = "Alchemy", group = keys.PROFESSIONS},
             ["faction:" .. STORMWIND] = {name = "Stormwind", quests = {[WOLVES] = "available"}},
+            all = {name = "All Quests", quests = {[WOLVES] = "available", [DEFIAS] = "available"}},
         }
     end)
 
@@ -516,6 +518,47 @@ describe("The Quests tab", function()
 
             assert.are_same({"Elwynn Forest"}, TabNames())
             assert.are_same({"Available Quests", "Wolves", "Kobolds", "Completed Quests"}, ListTexts())
+        end)
+
+        -- Like in an instance Questie has no ID of
+        it("should be the zone before when the client doesn't tell the zone", function()
+            Open()
+            playerZone = nil
+            JourneyWindow.Hide()
+
+            Open()
+
+            assert.are_same({"Elwynn Forest"}, TabNames())
+            assert.are_same({"Available Quests", "Wolves", "Kobolds", "Completed Quests"}, ListTexts())
+        end)
+
+        it("should be all quests when the client doesn't tell the zone the first time the window is opened", function()
+            playerZone = nil
+
+            Open()
+
+            assert.are_same({"All Quests"}, TabNames())
+            assert.are.equal("Current Zone", TabButton("All Quests").Label.text)
+            assert.are_same({"Available Quests", "Wolves", "Defias"}, ListTexts())
+        end)
+
+        it("should leave the zone to the tab it has of its own, which a link to it shows", function()
+            Open()
+            OpenSource("zone:" .. WESTFALL)
+            playerZone = WESTFALL
+            JourneyWindow.Hide()
+            Open()
+            TabButtons()[1]:Click()
+            ui.RunUntilIdle()
+
+            OpenSource("zone:" .. WESTFALL)
+
+            local selected = {}
+            for index, button in ipairs(TabButtons()) do
+                if button.Left.atlas == "Options_Tab_Active_Left" then table.insert(selected, index) end
+            end
+            assert.are_same({"Westfall", "Westfall"}, TabNames())
+            assert.are_same({2}, selected)
         end)
 
         it("should be shown when the zone is asked for", function()

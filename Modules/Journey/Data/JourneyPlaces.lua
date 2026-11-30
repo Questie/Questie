@@ -87,7 +87,7 @@ function JourneyPlaces.GetZoneName(zoneId)
     return zoneId > 0 and QuestieJourneyUtils:GetZoneName(zoneId) or ""
 end
 
----@return number zoneId Of a zone with quests of its own, not of a part of it
+---@return AreaId? zoneId Of a zone with quests of its own, not of a part of it. Nil where the client doesn't tell the zone.
 function JourneyPlaces.GetPlayerZone()
     local zoneId = QuestiePlayer:GetCurrentZoneId()
     -- The same parent zone the quests of a part of it are grouped under (ZoneDB.GetZonesWithQuests)

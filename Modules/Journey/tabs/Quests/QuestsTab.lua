@@ -250,13 +250,14 @@ _Close = function(tab)
 end
 
 ---@param source string
----@return JourneyQuestsTab?
+---@return JourneyQuestsTab? tab A tab of its own comes before the tab of the zone the player is in, which can show the same zone
 local function _FindTab(source)
     for _, tab in ipairs(tabs) do
-        if tab.source == source then
+        if tab ~= hereTab and tab.source == source then
             return tab
         end
     end
+    return hereTab.source == source and hereTab or nil
 end
 
 ---@param selection JourneyPage.Selection
@@ -307,7 +308,10 @@ end
 
 ---The player can have gone somewhere else since the window was open. A tab the zone already had stays, for when the player leaves it.
 local function _MoveHere()
-    local source = "zone:" .. JourneyPlaces.GetPlayerZone()
+    local zoneId = JourneyPlaces.GetPlayerZone()
+    -- The client doesn't tell the zone everywhere, like in an instance Questie has no ID of. The zone before stays then, or
+    -- all quests are shown the first time.
+    local source = zoneId and "zone:" .. zoneId or hereTab.source or JourneyPlaces.ALL
     if hereTab.source == source then
         return
     end
