@@ -130,7 +130,6 @@ describe("JourneyDetails", function()
             {type = "heading", text = "Wolves"},
             {type = "text", text = "Kill ten wolves."},
             {type = "link", text = "Wolf", onClick = function() end},
-            {type = "checkbox", text = "Complete", get = function() return true end},
             {type = "button", text = "Show", onClick = function() end},
             {type = "entity", text = "NPC ID: 299", npcId = 299},
             {type = "itemTooltip", itemId = 725},
@@ -163,13 +162,11 @@ describe("JourneyDetails", function()
     end)
 
     describe("that are updated", function()
-        local isHidden
-
         ---@return JourneyDetails.Row[]
         local function CreateRows()
             local rows = {
                 {type = "heading", text = "Wolves"},
-                {type = "checkbox", text = "Hide", get = function() return isHidden end, set = function() end},
+                {type = "title", text = "Objectives"},
                 {type = "text", text = "Complete: ", trailingIcon = "cross"},
                 {type = "gap", height = 10},
                 {type = "itemTooltip", itemId = 725},
@@ -179,7 +176,6 @@ describe("JourneyDetails", function()
         end
 
         before_each(function()
-            isHidden = false
             ui.visibleRows = 10
             JourneyDetails.SetRows(details, CreateRows())
             ui.rowsReleased = 0
@@ -193,14 +189,6 @@ describe("JourneyDetails", function()
 
             assert.are.equal(0, ui.rowsReleased)
             assert.are.equal(modelSets, Part(7).Model.modelSets)
-        end)
-
-        it("should show whether a checkbox is checked now", function()
-            isHidden = true
-
-            JourneyDetails.SetRows(details, CreateRows(), true)
-
-            assert.is_true(Part(2).control.widget:GetChecked())
         end)
 
         it("should be shown again when there is another row", function()
@@ -236,15 +224,6 @@ describe("JourneyDetails", function()
     end)
 
     describe("a row that is used for something else", function()
-        it("should show whether the other checkbox is checked", function()
-            JourneyDetails.SetRows(details, {{type = "checkbox", text = "Hide", get = function() return true end, set = function() end}})
-
-            JourneyDetails.SetRows(details, {{type = "checkbox", text = "Show", get = function() return false end, set = function() end}})
-
-            assert.are.equal("Show", Part(1).control.titleFrame.text)
-            assert.is_false(Part(1).control.widget:GetChecked())
-        end)
-
         it("should have enough space for a longer heading", function()
             details.scrollBox:SetWidth(500)
             JourneyDetails.SetRows(details, {{type = "heading", text = "Wolf"}})
@@ -420,35 +399,6 @@ describe("JourneyDetails", function()
             button.scripts.OnLeave(button)
             assert.is_false(GameTooltip:IsShown())
         end)
-    end)
-
-    describe("a checkbox", function()
-        it("should show and change what it stands for", function()
-            local isHidden = false
-            JourneyDetails.SetRows(details, {{
-                type = "checkbox", text = "Hide", get = function() return isHidden end, set = function() isHidden = not isHidden end,
-            }})
-            local checkbox = Part(1).control.widget
-            assert.are.equal("Hide", Part(1).control.titleFrame.text)
-            assert.is_false(checkbox:GetChecked())
-
-            checkbox:Click()
-
-            assert.is_true(isHidden)
-        end)
-
-        it("should explain itself in a tooltip", function()
-            JourneyDetails.SetRows(details, {{
-                type = "checkbox", text = "Hide", get = function() return true end,
-                showTooltip = function() GameTooltip:AddLine("Hides the quest") end,
-            }})
-
-            Part(1).control.scripts.OnEnter(Part(1).control)
-
-            assert.are_same({"Hides the quest"}, GameTooltip.lines)
-            assert.is_true(GameTooltip:IsShown())
-        end)
-
     end)
 
     it("should do what a button says", function()

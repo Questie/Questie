@@ -60,7 +60,7 @@ local STANDING_BAR_HEIGHT = 18
 local FOOTER_HEIGHT, FOOTER_BUTTON_HEIGHT, FOOTER_GAP, FOOTER_ICON_WIDTH, FOOTER_PADDING = 30, 22, 16, 20, 10
 
 ---@class JourneyDetails.Row
----@field type string One of those below, or of those that were added with AddRowType: "heading"|"title"|"text"|"link"|"checkbox"|"button"|"entity"|"itemTooltip"|"gap"|"page"|"caption"|"status"|"step"|"footer"|"standing"
+---@field type string One of those below, or of those that were added with AddRowType: "heading"|"title"|"text"|"link"|"button"|"entity"|"itemTooltip"|"gap"|"page"|"caption"|"status"|"step"|"footer"|"standing"
 ---@field text string? Finished text. It is never translated or formatted, because it can contain names and notes.
 ---@field title string? For the type entity, above the text
 ---@field tag string? For the types page and step, at its right edge while all of the text fits next to it
@@ -72,14 +72,12 @@ local FOOTER_HEIGHT, FOOTER_BUTTON_HEIGHT, FOOTER_GAP, FOOTER_ICON_WIDTH, FOOTER
 ---@field standing JourneyFactions.Standing? For the type standing
 ---@field gain number? For the type standing, reputation that would be added to it
 ---@field onClick fun()? For the types link, button and entity
----@field showTooltip fun()? For the types link, checkbox and entity. Fills the tooltip that was opened at the row.
+---@field showTooltip fun()? For the types link and entity. Fills the tooltip that was opened at the row.
 ---@field npcId NpcId? For the type entity, shows a portrait of the NPC
 ---@field badges JourneyIcon.Icon[]? For the type entity, up to two icons at the lower right corner of the picture, or instead of one
 ---@field trailingIcon JourneyIcon.Icon? For the type text, behind it
 ---@field icon number|string|nil For the type entity
 ---@field itemId ItemId? For the type itemTooltip
----@field get fun(): boolean For the type checkbox
----@field set fun()? For the type checkbox
 ---@field isFirstInBox boolean?
 ---@field isLastInBox boolean?
 ---@field isInBox boolean?
@@ -552,24 +550,6 @@ local ROW_TYPES = {
         end,
     },
 
-    checkbox = {
-        Create = function(part)
-            part.control = QuestieOptionsControls.Create(part, {
-                type = "checkbox",
-                title = " ",
-                get = function() return part.data and part.data.get() end,
-                set = function() part.data.set() end,
-            }, 300, 1)
-            part.control:SetPoint("TOPLEFT", part, "TOPLEFT", 0, 0)
-            _AddTooltip(part.control, part, "ANCHOR_LEFT")
-        end,
-        Update = function(part, data)
-            part.control.titleFrame:SetText(data.text)
-            QuestieOptionsControls.Refresh(part.control)
-        end,
-        GetHeight = function() return 30 end,
-    },
-
     button = {
         Create = function(part)
             part.control = QuestieOptionsControls.Create(part, {
@@ -1031,7 +1011,7 @@ function JourneyDetails.Create(parent, isWiderWithoutBar)
     return details
 end
 
--- All that can be different in details of the same thing, except for what a checkbox gets
+-- All that can be different in details of the same thing
 local SHOWN_FIELDS = {
     "type", "text", "title", "font", "height", "npcId", "icon", "trailingIcon", "itemId", "isInBox", "isFirstInBox", "isLastInBox", "tag",
     "isCurrent", "state",
@@ -1055,22 +1035,11 @@ local function _ShowTheSame(rows, otherRows)
 end
 
 ---@param details JourneyDetails.Instance
-local function _RefreshCheckboxes(details)
-    details.scrollBox:ForEachFrame(function(row)
-        local checkbox = row.parts.checkbox
-        if checkbox and checkbox:IsShown() then
-            QuestieOptionsControls.Refresh(checkbox.control)
-        end
-    end)
-end
-
----@param details JourneyDetails.Instance
 ---@param rows JourneyDetails.Row[]
 ---@param keepsScrollPosition boolean? For details of the same thing as before
 function JourneyDetails.SetRows(details, rows, keepsScrollPosition)
     if keepsScrollPosition and _ShowTheSame(details.rows, rows) then
         -- Showing them again would load portraits again, and lose a click that is being made right now
-        _RefreshCheckboxes(details)
         return
     end
     details.rows = rows
