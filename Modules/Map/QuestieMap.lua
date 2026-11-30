@@ -10,6 +10,7 @@ QuestieMap.utils = QuestieMap.utils or {}
 local QuestieFramePool = QuestieLoader:ImportModule("QuestieFramePool");
 ---@type QuestieDBMIntegration
 local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration");
+local _QuestieDBMIntegration = QuestieDBMIntegration.private
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib");
 ---@type QuestieDB
@@ -726,7 +727,7 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
     QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, uiMapId, x / 100, y / 100, true, floatOnEdge)
     QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, iconMap, uiMapId, x / 100, y / 100, showFlag)
     -- Party objectives are registered only after their complete draw fits the global budget.
-    if not (data.ObjectiveData and data.ObjectiveData.IsPartyObjective) then
+    if _QuestieDBMIntegration.hudEnabled and not (data.ObjectiveData and data.ObjectiveData.IsPartyObjective) then
         QuestieMap.RegisterHudQuestIcon(iconMap)
     end
 

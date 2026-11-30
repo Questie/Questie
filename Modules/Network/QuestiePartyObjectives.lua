@@ -11,6 +11,9 @@ local QuestieComms = QuestieLoader:ImportModule("QuestieComms")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type QuestieDBMIntegration
+local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
+local _QuestieDBMIntegration = QuestieDBMIntegration.private
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieLib
@@ -458,9 +461,11 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                     end
                 end
             end
-            for _, spawn in pairs(objective.AlreadySpawned) do
-                for _, icon in pairs(spawn.mapRefs) do
-                    QuestieMap.RegisterHudQuestIcon(icon)
+            if _QuestieDBMIntegration.hudEnabled then
+                for _, spawn in pairs(objective.AlreadySpawned) do
+                    for _, icon in pairs(spawn.mapRefs) do
+                        QuestieMap.RegisterHudQuestIcon(icon)
+                    end
                 end
             end
 

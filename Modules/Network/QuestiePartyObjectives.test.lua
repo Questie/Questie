@@ -9,6 +9,8 @@ describe("QuestiePartyObjectives", function()
     local QuestieQuest
     ---@type QuestieMap
     local QuestieMap
+    ---@type QuestieDBMIntegration
+    local QuestieDBMIntegration
     ---@type QuestieDB
     local QuestieDB
     ---@type QuestieLib
@@ -143,6 +145,8 @@ describe("QuestiePartyObjectives", function()
         QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
         QuestieMap = QuestieLoader:ImportModule("QuestieMap")
         QuestieMap.RegisterHudQuestIcon = spy.new(function() end)
+        QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
+        QuestieDBMIntegration.private.hudEnabled = true
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         dofile("Modules/Libs/QuestieLib.lua")
         QuestieLib = QuestieLoader:ImportModule("QuestieLib")
@@ -189,6 +193,24 @@ describe("QuestiePartyObjectives", function()
     end)
 
     describe("Update", function()
+        it("only registers accepted party icons while HUD integration is active", function()
+            givenPartyQuest(2)
+            QuestieDBMIntegration.private.hudEnabled = false
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieMap.RegisterHudQuestIcon).was.not_called()
+
+            QuestieDBMIntegration.private.hudEnabled = true
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieMap.RegisterHudQuestIcon).was.called(2)
+
+            QuestieDBMIntegration.private.hudEnabled = false
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieMap.RegisterHudQuestIcon).was.called(2)
+        end)
+
         it("should record what it drew so Clear can unload it", function()
             givenPartyQuest(3)
 
