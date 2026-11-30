@@ -476,7 +476,7 @@ end
 local SEARCH_DELAY_SECONDS = 0.15
 local MIN_SEARCH_LENGTH = 3
 local MIN_SEARCH_LENGTHS = {koKR = 2, zhCN = 2, zhTW = 2}
--- Kinds with more results than this start collapsed
+-- Kinds with more results than this start collapsed, unless what is shown is one of them
 local MAX_EXPANDED_RESULTS = 30
 local SEARCH_AREA_HEIGHT = 34
 
@@ -489,6 +489,18 @@ local SEARCH_AREA_HEIGHT = 34
 ---@field emptyText FontString
 ---@field query string What was searched for
 ---@field timer {Cancel: fun(self)}? Until the results are shown
+
+---@param selection JourneyPage.Selection? What is shown
+---@param group JourneyTreeNode Of results
+---@return boolean
+local function _IsShownIn(selection, group)
+    for _, node in ipairs(group.children) do
+        if selection and node.kind == selection.kind and node.value == selection.id then
+            return true
+        end
+    end
+    return false
+end
 
 ---@param page JourneyPage.Instance
 ---@param search JourneyOverviewPage.Search
@@ -542,7 +554,7 @@ local function _Search(page, search, delay)
             local expandedPaths, count = {}, 0
             for _, group in ipairs(groups) do
                 count = count + #group.children
-                expandedPaths[group.value] = #group.children <= MAX_EXPANDED_RESULTS or nil
+                expandedPaths[group.value] = (#group.children <= MAX_EXPANDED_RESULTS or _IsShownIn(page.selection, group)) or nil
             end
             search.query, search.tree.expandedPaths = query, expandedPaths
             JourneyTree.SetNodes(search.tree, groups)

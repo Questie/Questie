@@ -787,6 +787,19 @@ describe("JourneyOverviewPage", function()
             assert.are_same({"quests", "npcs", "npc 1", "npc 2"}, ResultTexts())
         end)
 
+        it("should keep the kind of what is shown expanded, also when a new search finds many of it", function()
+            found = {Results("quest", 5)}
+            box:SetText("wolf")
+            ui.RunUntilIdle()
+            ui.ClickRow(searchFrame, 1, "quest 3")
+
+            found = {Results("quest", 200)}
+            box:SetText("wolves")
+            ui.RunUntilIdle()
+
+            assert.are_same({"quest 3"}, ui.SelectedRowTexts(searchFrame, 1))
+        end)
+
         describe("what was found", function()
             local ELWYNN = "zone:" .. ID["Elwynn Forest"]
 
