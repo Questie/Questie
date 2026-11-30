@@ -326,7 +326,7 @@ local function _EndHover(layer)
 end
 
 -- Update
--- Each frame: collect the routes after changes, project them again when the view changed or the
+-- Each update: collect the routes after changes, project them again when the view changed or the
 -- player drifted, move the container under the player, then recheck the hover.
 
 ---Hides every view until the player has a position to draw around again.
@@ -458,7 +458,11 @@ function WaypointMinimap.New(minimap)
         renderer = WaypointRenderer.New(container, {mask, playerMask}),
         entries = {}, paths = {}, shown = {}, targets = {}, dirty = true, stale = true}, Layer)
     -- A failure stops drawing until the next change rather than repeating every frame.
-    root:SetScript("OnUpdate", function()
+    local elapsedSinceUpdate = 0
+    root:SetScript("OnUpdate", function(_, elapsed)
+        elapsedSinceUpdate = elapsedSinceUpdate + elapsed
+        if elapsedSinceUpdate < HBDPins.MINIMAP_UPDATE_INTERVAL and not layer.dirty then return end
+        elapsedSinceUpdate = 0
         local updated, err = pcall(layer.Update, layer)
         if not updated then
             Questie.Error("Waypoint minimap drawing failed:", err)

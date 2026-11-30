@@ -12,6 +12,8 @@ local TaintWatch = QuestieLoader:ImportModule("TaintWatch") -- Questie modificat
 local MinimapRadiusAPI = C_Minimap and C_Minimap.GetViewRadius
 
 pins.updateFrame          = CreateFrame("Frame")
+-- Questie modification: minimap pins and patrol paths share a 20 Hz position polling limit.
+pins.MINIMAP_UPDATE_INTERVAL = 0.05
 
 -- storage for minimap pins
 pins.minimapPins          = {}
@@ -546,8 +548,12 @@ local function UpdateWorldMap()
 end
 
 local last_update = 0
+local last_position_update = 0
 local function OnUpdateHandler(frame, elapsed)
     last_update = last_update + elapsed
+    last_position_update = last_position_update + elapsed
+    if last_position_update < pins.MINIMAP_UPDATE_INTERVAL and not queueFullUpdate then return end
+    last_position_update = 0
 
     -- skip updates while the minimap is hidden
     if pins.Minimap and not pins.Minimap:IsVisible() then return end
