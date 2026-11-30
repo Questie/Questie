@@ -107,6 +107,7 @@ describe("WaypointMinimap", function()
         _G.GetMinimapShape = nil
         QuestieLoader:ImportModule("HBD").GetPlayerWorldPosition = function() return player[1], player[2], player[3] end
         QuestieLoader:ImportModule("HBDPins").GetMinimapView = function() return radius, rotating end
+        QuestieLoader:ImportModule("HBDPins").MINIMAP_UPDATE_INTERVAL = 0.05
         QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
         QuestieWaypoints.paths = {}
         QuestieWaypoints.MinimapAlpha = function(path) return path.minimapAlpha end
@@ -130,6 +131,35 @@ describe("WaypointMinimap", function()
 
     after_each(function()
         for name, value in pairs(saved) do _G[name] = value end
+    end)
+
+    it("limits routine position and minimap view requests to 20 per second", function()
+        Path({{x = 950, y = 1000}, {x = 960, y = 1000}})
+        local layer = Layer()
+        layer:Update()
+        local position = spy.on(QuestieLoader:ImportModule("HBD"), "GetPlayerWorldPosition")
+        local view = spy.on(QuestieLoader:ImportModule("HBDPins"), "GetMinimapView")
+
+        for _ = 1, 100 do
+            layer.root.scripts.OnUpdate(layer.root, 0.01)
+        end
+
+        assert.spy(position).was.called(20)
+        assert.spy(view).was.called(20)
+    end)
+
+    it("removes vanished paths on the next frame without waiting for the polling interval", function()
+        local path = Path({{x = 950, y = 1000}, {x = 960, y = 1000}})
+        local layer = Layer()
+        layer:Update()
+        local view = layer.entries[path.route].view
+
+        QuestieWaypoints.paths[path] = nil
+        layer.dirty = true
+        layer.root.scripts.OnUpdate(layer.root, 0.01)
+
+        assert.is_false(view:IsShown())
+        assert.is_false(layer.root:IsShown())
     end)
 
     it("lines up with HereBeDragons' minimap icons while walking on a rotating minimap", function()
@@ -416,7 +446,7 @@ describe("WaypointMinimap", function()
             end
             CursorAt(onLine, 2)
 
-            layer.root.scripts.OnUpdate()
+            layer.root.scripts.OnUpdate(layer.root, 0.05)
             Questie.Error = originalError
 
             assert.is_false(layer.root.shown)

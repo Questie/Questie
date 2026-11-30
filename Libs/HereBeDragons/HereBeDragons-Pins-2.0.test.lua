@@ -11,9 +11,9 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         return {
             SetParent = function() end,
             ClearAllPoints = function() end,
-            SetPoint = function() end,
-            Show = function() end,
-            Hide = function() end,
+            SetPoint = function(self, ...) self.point = {...} end,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
         }
     end
 
@@ -56,7 +56,8 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             end
         end
 
-        local frame = {SetScript = function() end, UnregisterAllEvents = function() end, RegisterEvent = function() end}
+        local frame = {scripts = {}, UnregisterAllEvents = function() end, RegisterEvent = function() end}
+        function frame:SetScript(name, callback) self.scripts[name] = callback end
         QuestieLoader:ImportModule("HBD").RegisterCallback = function() end
         _G.CreateFrame = function() return frame end
         _G.CreateFromMixins = function(mixin)
@@ -71,7 +72,13 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         _G.CreateUnsecuredRegionPoolInstance = nil
         _G.CreateFramePool = function() return {} end
         _G.C_Minimap = nil
-        _G.Minimap = {GetZoom = function() return 0 end}
+        _G.Minimap = {
+            GetZoom = function() return 0 end,
+            IsVisible = function() return true end,
+            GetScale = function() return 1 end,
+            GetWidth = function() return 140 end,
+            GetHeight = function() return 140 end,
+        }
         _G.GetCVar = function() return "0" end
         _G.WorldMapFrame = {
             GetCanvas = function() return {} end,
@@ -87,6 +94,71 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         for _, name in ipairs(globalNames) do
             _G[name] = savedGlobals[name]
         end
+    end)
+
+    it("should limit routine minimap position requests to 20 per second", function()
+        local hbd = QuestieLoader:ImportModule("HBD")
+        hbd.GetPlayerWorldPosition = spy.new(function() return nil end)
+        hbd.GetPlayerZone = function() return nil end
+
+        for _ = 1, 100 do
+            pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
+        end
+
+        assert.spy(hbd.GetPlayerWorldPosition).was.called(20)
+    end)
+
+    it("should bypass the polling limit when a new minimap pin needs drawing", function()
+        local hbd = QuestieLoader:ImportModule("HBD")
+        hbd.GetPlayerWorldPosition = spy.new(function() return nil end)
+        hbd.GetPlayerZone = function() return nil end
+        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
+        assert.spy(hbd.GetPlayerWorldPosition).was.not_called()
+
+        pins:AddMinimapIconWorld({}, CreateIcon(), 0, 100, 100)
+        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
+
+        assert.spy(hbd.GetPlayerWorldPosition).was.called(1)
+    end)
+
+    it("should reposition an active minimap pin within one polling interval when the player moves", function()
+        local playerX = 0
+        local hbd = QuestieLoader:ImportModule("HBD")
+        hbd.GetPlayerWorldPosition = function() return playerX, 0, 0 end
+        hbd.GetPlayerZone = function() return 1 end
+        local icon = CreateIcon()
+        pins:AddMinimapIconWorld({}, icon, 0, 100, 0)
+        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
+        assert.is_true(icon.shown)
+        local oldPoint = icon.point
+
+        playerX = 10
+        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
+        assert.are.equal(oldPoint, icon.point)
+        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.04)
+
+        local radius = pins:GetMinimapView()
+        assert.are.near(-90 / radius * 70, icon.point[4], 1e-9)
+        assert.is_true(icon.shown)
+    end)
+
+    it("should still discover previously out-of-range minimap pins on the periodic full scan", function()
+        local playerX = 0
+        local hbd = QuestieLoader:ImportModule("HBD")
+        hbd.GetPlayerWorldPosition = function() return playerX, 0, 0 end
+        hbd.GetPlayerZone = function() return 1 end
+        local icon = CreateIcon()
+        pins:AddMinimapIconWorld({}, icon, 0, 1000, 0)
+        pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.01)
+        assert.is_nil(pins.activeMinimapPins[icon])
+
+        playerX = 900
+        for _ = 1, 21 do
+            pins.updateFrame.scripts.OnUpdate(pins.updateFrame, 0.05)
+        end
+
+        assert.is_true(icon.shown)
+        assert.are.equal(pins.minimapPins[icon], pins.activeMinimapPins[icon])
     end)
 
     -- Another addon that copied this file kept Questie's template name, so both shared one pool and
