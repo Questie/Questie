@@ -114,6 +114,8 @@ describe("JourneyQuestDetails", function()
             return quest.category, quest.reason, quest.stateName
         end
         JourneyQuestCategories.GetIcon = function(_, category) return category and "icon of " .. category or nil end
+        -- Which of the quests the chain goes through is tested with JourneyQuestCategories
+        JourneyQuestCategories.ChoosePrerequisite = function(questIds) return questIds[1] end
         JourneyQuestCategories.GetKindIcon = function() return "available" end
         JourneyQuestCategories.GetStartIcon = function() return "available" end
         JourneyQuestCategories.GetCompleteIcon = function() return "complete" end
@@ -413,20 +415,11 @@ describe("JourneyQuestDetails", function()
             assert.are_same({"Quest 94568"}, Section(GetRows(), "Requires one of these quests to be finished"))
         end)
 
-        it("should lead the chain through the quest of which one is required that the player completed", function()
+        it("should lead the chain through the quest of which one is required that is chosen", function()
             questFields[93036].preQuestSingle = {92517, 94568}
-            Questie.db.char.complete[94568] = true
+            QuestieLoader:ImportModule("JourneyQuestCategories").ChoosePrerequisite = function(questIds) return questIds[2] end
 
             assert.are_same({"Quest 94568", "Quest 93036"}, Section(GetRows(), "Chain"))
-        end)
-
-        -- Like one for another race, or one that is no longer available
-        it("should lead the chain through a quest of which one is required that the player can still do", function()
-            questFields[93036].preQuestSingle = {92517, 94568, 10}
-            categories[92517] = {category = "unobtainable"}
-            categories[94568] = {}
-
-            assert.are_same({"Quest 10", "Quest 93036"}, Section(GetRows(), "Chain"))
         end)
 
         it("should list every prerequisite the quest's faction can finish, when only one of them is required", function()

@@ -115,6 +115,38 @@ describe("JourneyPrerequisites", function()
         end)
     end)
 
+    describe("GetOneOf", function()
+        local QUEST, NOT_IN_DATABASE = 1, 404404
+        local preQuestSingle
+
+        before_each(function()
+            preQuestSingle = {}
+            local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+            QuestieDB.QuestPointers = {[QUEST] = true, [79366] = true, [96135] = true}
+            QuestieDB.QueryQuestSingle = function(questId, field)
+                return field == "preQuestSingle" and preQuestSingle[questId] or field == "requiredRaces" and requiredRaces[questId] or nil
+            end
+        end)
+
+        it("should leave out the quests that aren't in the database", function()
+            preQuestSingle[QUEST] = {NOT_IN_DATABASE, 79366}
+
+            assert.are_same({79366}, JourneyPrerequisites.GetOneOf(QUEST))
+        end)
+
+        -- The race masks would leave out every one, which they are wrong for then
+        it("should still show the other faction's quest when the only other one isn't in the database", function()
+            requiredRaces = {[QUEST] = HORDE, [96135] = ALLIANCE}
+            preQuestSingle[QUEST] = {NOT_IN_DATABASE, 96135}
+
+            assert.are_same({96135}, JourneyPrerequisites.GetOneOf(QUEST))
+        end)
+
+        it("should have none for a quest that requires none", function()
+            assert.are_same({}, JourneyPrerequisites.GetOneOf(QUEST))
+        end)
+    end)
+
     describe("GetForFaction", function()
         -- Breadcrumbs are optional, so unlike prerequisites none have to be left
         it("should leave out every quest only the other faction has access to, even when none are left", function()

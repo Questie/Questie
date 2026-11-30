@@ -69,4 +69,19 @@ function JourneyPrerequisites.GetShown(requiredRaces, preQuestSingle)
     return next(shown) and shown or preQuestSingle
 end
 
+---The quests of which a quest requires one to be finished, without those only the other faction has access to, and without
+---those that aren't in the database, which couldn't be shown or opened. Those are left out first, so that GetShown still
+---shows the others when it would leave out every one of them.
+---@param questId QuestId
+---@return QuestId[]
+function JourneyPrerequisites.GetOneOf(questId)
+    local inDatabase = {}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
+        if QuestieDB.QuestPointers[id] then
+            table.insert(inDatabase, id)
+        end
+    end
+    return JourneyPrerequisites.GetShown(QuestieDB.QueryQuestSingle(questId, "requiredRaces"), inDatabase)
+end
+
 return JourneyPrerequisites

@@ -73,26 +73,13 @@ local function _GetStateName(state)
     return state and stateNames[state]
 end
 
----The quest that has to be finished before this one.
----@param questId QuestId
----@return QuestId?
-function JourneyQuestCategories.GetMissingQuest(questId)
-    local group = QuestieDB.QueryQuestSingle(questId, "preQuestGroup")
-    for _, id in pairs(group or {}) do
-        -- QuestieDB counts a quest as done too when one of its exclusive quests was done instead
-        if not QuestieDB:IsPreQuestGroupFulfilled({id}) then
-            return math.abs(id)
-        end
-    end
-    local single = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
-    return JourneyPrerequisites.GetShown(QuestieDB.QueryQuestSingle(questId, "requiredRaces"), single or {})[1]
-end
-
+---Get without the reason. The reason of a quest can name a quest before it, whose category is needed to choose it, so
+---choosing with Get would go through the whole chain for every quest, and on forever where a chain goes in circles.
 ---@param questId QuestId
 ---@return JourneyQuestCategory? category Nil for a quest that isn't listed at all
----@return string? reason
+---@return string? text What QuestieDB says about it
 ---@return string? stateName
-function JourneyQuestCategories.Get(questId)
+local function _GetCategory(questId)
     local text, _, state = QuestieDB.IsDoableVerbose(questId, false, true, true)
     local name = _GetStateName(state)
     local category = CATEGORY_BY_STATE[name]
@@ -119,7 +106,47 @@ function JourneyQuestCategories.Get(questId)
     if category == "available" and QuestieDB.IsRepeatable(questId) then
         category = "repeatable"
     end
+    return category, text, name
+end
 
+---Of the quests of which one has to be finished, the one that leads to the quest: the one the player completed, or else one
+---the player can still do, or else the first one. The list and the chain of the details go by it, so they name the same.
+---@param questIds QuestId[] Like those of JourneyPrerequisites.GetOneOf
+---@return QuestId?
+function JourneyQuestCategories.ChoosePrerequisite(questIds)
+    local doable
+    for _, id in ipairs(questIds) do
+        if Questie.db.char.complete[id] then
+            return id
+        end
+        if not doable then
+            local category = _GetCategory(id)
+            doable = category and category ~= "unobtainable" and id or nil
+        end
+    end
+    return doable or questIds[1]
+end
+
+---The quest that has to be finished before this one.
+---@param questId QuestId
+---@return QuestId?
+function JourneyQuestCategories.GetMissingQuest(questId)
+    local group = QuestieDB.QueryQuestSingle(questId, "preQuestGroup")
+    for _, id in pairs(group or {}) do
+        -- QuestieDB counts a quest as done too when one of its exclusive quests was done instead
+        if not QuestieDB:IsPreQuestGroupFulfilled({id}) then
+            return math.abs(id)
+        end
+    end
+    return JourneyQuestCategories.ChoosePrerequisite(JourneyPrerequisites.GetOneOf(questId))
+end
+
+---@param questId QuestId
+---@return JourneyQuestCategory? category Nil for a quest that isn't listed at all
+---@return string? reason
+---@return string? stateName
+function JourneyQuestCategories.Get(questId)
+    local category, text, name = _GetCategory(questId)
     local reason
     if category == "later" or category == "unobtainable" then
         local prefix = l10n("Unavailable") .. l10n(": ")

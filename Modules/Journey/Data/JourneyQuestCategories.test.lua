@@ -258,6 +258,24 @@ describe("JourneyQuestCategories", function()
                 assert.are.equal("after A Sacrifice in Vain", select(2, JourneyQuestCategories.Get(FOLLOW_UP)))
             end)
 
+            -- Like the chain of the details, which goes through it
+            it("should name a quest of which one has to be done that the player can still do", function()
+                SetQuest(ORDINARY_QUEST, {name = "Ordinary Quest", preQuestSingle = {WOLVES, KOBOLDS}})
+                QuestieDB.Initialize()
+                SetStates({[ORDINARY_QUEST] = "NO_PREQUESTSINGLE", [WOLVES] = "EXCLUSIVE_COMPLETED", [KOBOLDS] = "AVAILABLE"})
+
+                assert.are.equal("after Kobolds", select(2, JourneyQuestCategories.Get(ORDINARY_QUEST)))
+            end)
+
+            it("should not go on forever through quests that require each other", function()
+                SetQuest(WOLVES, {name = "Wolves", preQuestSingle = {KOBOLDS}})
+                SetQuest(KOBOLDS, {name = "Kobolds", preQuestSingle = {WOLVES}})
+                QuestieDB.Initialize()
+                SetStates({[WOLVES] = "NO_PREQUESTSINGLE", [KOBOLDS] = "NO_PREQUESTSINGLE"})
+
+                assert.are.equal("after Kobolds", select(2, JourneyQuestCategories.Get(WOLVES)))
+            end)
+
             it("should name the first quest of a group that isn't done yet", function()
                 SetQuest(ORDINARY_QUEST, {preQuestGroup = {WOLVES, KOBOLDS}})
                 QuestieDB.Initialize()
@@ -364,6 +382,34 @@ describe("JourneyQuestCategories", function()
 
             Questie.db.char.complete[FOLLOW_UP] = true
             assert.are.equal("available", (JourneyQuestCategories.Get(A_SACRIFICE_IN_VAIN)))
+        end)
+    end)
+
+    describe("ChoosePrerequisite", function()
+        before_each(function()
+            SetStates({[WOLVES] = "AVAILABLE", [KOBOLDS] = "AVAILABLE", [ORDINARY_QUEST] = "AVAILABLE"})
+        end)
+
+        it("should choose the one the player completed", function()
+            Questie.db.char.complete[KOBOLDS] = true
+
+            assert.are.equal(KOBOLDS, JourneyQuestCategories.ChoosePrerequisite({WOLVES, KOBOLDS}))
+        end)
+
+        it("should choose one the player can still do, not one for another race or that can't be done any more", function()
+            SetStates({[WOLVES] = "WRONG_RACE", [KOBOLDS] = "EXCLUSIVE_COMPLETED", [ORDINARY_QUEST] = "LEVEL_TOO_LOW"})
+
+            assert.are.equal(ORDINARY_QUEST, JourneyQuestCategories.ChoosePrerequisite({WOLVES, KOBOLDS, ORDINARY_QUEST}))
+        end)
+
+        it("should choose the first one when the player can't do any", function()
+            SetStates({[WOLVES] = "EXCLUSIVE_COMPLETED", [KOBOLDS] = "EXCLUSIVE_COMPLETED"})
+
+            assert.are.equal(WOLVES, JourneyQuestCategories.ChoosePrerequisite({WOLVES, KOBOLDS}))
+        end)
+
+        it("should choose none of none", function()
+            assert.is_nil(JourneyQuestCategories.ChoosePrerequisite({}))
         end)
     end)
 
