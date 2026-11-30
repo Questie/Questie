@@ -57,11 +57,14 @@ local details
 ---@type JourneyEntry?
 local selectedEntry
 
----What is listed. The journey is another one after an import, and otherwise entries are only added and deleted.
+---What is listed. The journey is another one after an import, and otherwise entries are only added at the end and deleted.
+---A deletion and an addition while the tab isn't refreshed leave the count as it was, but not the last entry.
 ---@type JourneyEntry[]?
 local listedJourney
 ---@type number?
 local listedCount
+---@type JourneyEntry?
+local listedLast
 local listedFilter
 
 -------------------------
@@ -184,7 +187,7 @@ local function _List()
     local nodes = _GetNodes()
     -- Also the first entries of an empty journey, which are added to the same table
     local isNew = listedJourney ~= journey or listedFilter ~= filter or listedCount == 0
-    listedJourney, listedCount, listedFilter = journey, #journey, filter
+    listedJourney, listedCount, listedLast, listedFilter = journey, #journey, journey[#journey], filter
     if isNew and nodes[1] then
         JourneyTree.Expand(tree, nodes[1].value, nodes[1].children[1].value)
         if nodes[1].children[2] then
@@ -265,7 +268,7 @@ end
 
 function _QuestieJourney.myJourney.Refresh()
     local journey = Questie.db.char.journey
-    if journey ~= listedJourney or #journey ~= listedCount or filter ~= listedFilter then
+    if journey ~= listedJourney or #journey ~= listedCount or journey[#journey] ~= listedLast or filter ~= listedFilter then
         _List()
     end
     _ShowDetails(true)

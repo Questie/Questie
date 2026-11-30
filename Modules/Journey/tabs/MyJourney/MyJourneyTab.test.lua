@@ -235,6 +235,17 @@ describe("My Journey", function()
         assert.are.equal("Level 4", ListTexts()[3])
     end)
 
+    -- Like a note that is deleted from its confirmation, after the window closed for a fight
+    it("should list an entry that was deleted and one that was added since it was shown", function()
+        Open()
+        table.remove(journey, 5)
+        table.insert(journey, {Event = "Level", NewLevel = 4, Timestamp = FEBRUARY + 180})
+
+        myJourney.Refresh()
+
+        assert.are_same({"February 2026", "Monday, February 2", "Level 4", "Level 3", "Quest 7"}, {unpack(ListTexts(), 1, 5)})
+    end)
+
     it("should only list the entries again when there are others, because there can be thousands", function()
         Open()
         local listed = 0
