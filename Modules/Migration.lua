@@ -349,6 +349,11 @@ local migrationFunctions = {
             profile.objectiveProgressSoundChoiceName = "ObjectiveProgress"
         end
     end,
+    [57] = function()
+        -- Hide untracked quests no longer hides completed turn-in pins. Players who want those pins
+        -- hidden again can turn this off.
+        Questie.db.profile.showUntrackedTurnInIcons = true
+    end,
 }
 
 function Migration:Migrate()

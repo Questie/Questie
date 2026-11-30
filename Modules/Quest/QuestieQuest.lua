@@ -413,6 +413,26 @@ function QuestieQuest:ShouldShowQuestNotes(questId)
     return QuestieQuest:IsQuestTracked(questId)
 end
 
+---Whether a quest is ready to turn in, as UpdateQuest draws its finisher: the game flags it complete, or all its
+---objectives are done while the flag is still 0. A failed quest is not, even with a stale completion flag.
+---@param quest Quest
+---@return boolean
+function QuestieQuest.IsReadyToTurnIn(quest)
+    local complete = quest:IsComplete()
+    return complete == 1 or (complete == 0 and quest.isComplete == true)
+end
+
+---Whether a completed quest keeps its turn-in pin and tooltip while untracked quests are hidden.
+---@param questId QuestId
+---@return boolean
+function QuestieQuest.KeepsUntrackedTurnIn(questId)
+    if not Questie.db.profile.showUntrackedTurnInIcons then
+        return false
+    end
+    local quest = QuestieDB.GetQuest(questId)
+    return quest ~= nil and QuestieQuest.IsReadyToTurnIn(quest)
+end
+
 ---@param questId QuestId
 function QuestieQuest:HideQuest(questId)
     Questie.db.char.hidden[questId] = true
@@ -444,6 +464,30 @@ local function _HasUnfinishedNativeObjective(objectives)
         end
     end
     return false
+end
+
+---Whether all of a quest's objectives are finished while the game still flags it 0, so UpdateQuest simulates its
+---completion. Sequenced quests can finish a visible stage before the next objectives appear. Only mapped objectives
+---are counted, so a client row the database does not map must be finished too.
+---@param quest Quest
+---@return boolean allFinished
+---@return number numCompleteObjectives
+local function _AreAllObjectivesFinished(quest)
+    local numCompleteObjectives = 0
+    if (not quest.Objectives) or #quest.Objectives == 0 then
+        return false, numCompleteObjectives
+    end
+
+    for i = 1, #quest.Objectives do
+        if quest.Objectives[i] and quest.Objectives[i].Completed == true then
+            numCompleteObjectives = numCompleteObjectives + 1
+        end
+    end
+
+    local questLogEntry = QuestLogCache.TryGetQuest(quest.Id) -- DO NOT MODIFY THE RETURNED TABLE
+    local allFinished = numCompleteObjectives == #quest.Objectives and not QuestieCompat.IsQuestSequenced(quest.Id)
+        and not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives)
+    return allFinished, numCompleteObjectives
 end
 
 ---Draws a logged quest for its current state: its finisher once complete, as available again once failed, else its
@@ -496,24 +540,18 @@ function QuestieQuest:UpdateQuest(questId)
             -- quests I've found that does this are quests involving an item(s). Checks all objective(s) and if they
             -- are all complete, simulate a "Complete Quest" so the quest finisher appears on the map.
             if quest.Objectives and #quest.Objectives > 0 then
-                local numCompleteObjectives = 0
-                local questLogEntry = QuestLogCache.TryGetQuest(questId) -- DO NOT MODIFY THE RETURNED TABLE
+                local allObjectivesFinished, numCompleteObjectives = _AreAllObjectivesFinished(quest)
 
-                for i = 1, #quest.Objectives do
-                    if quest.Objectives[i] and quest.Objectives[i].Completed and quest.Objectives[i].Completed == true then
-                        numCompleteObjectives = numCompleteObjectives + 1
-                    end
-                end
-
-                -- Sequenced quests can finish a visible stage before the next objectives appear. Only mapped
-                -- objectives are counted, so a client row the database does not map must be finished too.
-                if numCompleteObjectives == #quest.Objectives and not QuestieCompat.IsQuestSequenced(questId)
-                    and not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives) then
+                if allObjectivesFinished then
                     Questie.Debug(Questie.DEBUG_DEVELOP,
                         "[QuestieQuest:UpdateQuest] All Quest Objective(s) are Complete! Manually setting quest to Complete!")
 
                     quest.WasComplete = true
                     quest.isComplete = true
+                    -- An untracked quest had its tooltips removed. Its finisher stays visible, so restore them as above.
+                    if QuestieQuest.KeepsUntrackedTurnIn(questId) then
+                        QuestieQuest.RegisterObjectiveTooltips(quest)
+                    end
                     -- Sent before the unload, as for a complete quest above
                     Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
 
@@ -588,7 +626,15 @@ function QuestieQuest:AddToQuestLog(quest)
         end
     end
 
-    if QuestieQuest:ShouldShowQuestNotes(questId) then
+    -- At login the game can still flag a quest 0 after all its objectives finish. Derive its completion as
+    -- UpdateQuest does, so the selectors below treat it as ready to turn in.
+    if complete == 0 and _AreAllObjectivesFinished(quest) then
+        quest.isComplete = true
+    end
+
+    -- An untracked quest ready to turn in keeps its finisher and tooltips. Its objective icons stay hidden,
+    -- see _QuestieFrame.ShouldBeHidden.
+    if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest.KeepsUntrackedTurnIn(questId) then
         QuestieQuest:PopulateObjectiveNotes(quest)
     else
         QuestieTooltips:RemoveQuest(questId)
