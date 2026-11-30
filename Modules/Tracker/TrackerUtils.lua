@@ -423,13 +423,17 @@ end
 ---@param quest table The table provided by QuestieDB.GetQuest(questId)
 function TrackerUtils:FlashFinisher(quest)
     _StopFlash()
-    _HideManualIconsForFlash()
+    -- Focus already sets the other quests' visibility and fade; do not hide them during its highlight.
+    local keepOtherIcons = Questie.db.char.TrackerFocus == quest.Id
+    if not keepOtherIcons then
+        _HideManualIconsForFlash()
+    end
     local toFlash = {}
-    -- Only the flashed quest's patrol paths show during the flash.
+    -- Non-focused flashes also hide other quests' patrol paths.
     local flashedData = {}
     -- ugly code
     for questId, framelist in pairs(QuestieMap.questIdFrames) do
-        if questId ~= quest.Id then
+        if questId ~= quest.Id and (not keepOtherIcons) then
             for _, frameName in pairs(framelist) do
                 local icon = _G[frameName]
                 if not icon.miniMapIcon then
@@ -440,7 +444,7 @@ function TrackerUtils:FlashFinisher(quest)
                     end
                 end
             end
-        else
+        elseif questId == quest.Id then
             for _, frameName in pairs(framelist) do
                 local icon = _G[frameName]
                 if not icon.miniMapIcon then
@@ -453,7 +457,9 @@ function TrackerUtils:FlashFinisher(quest)
             end
         end
     end
-    QuestieWaypoints.SetSolo(flashedData)
+    if not keepOtherIcons then
+        QuestieWaypoints.SetSolo(flashedData)
+    end
 
     local flashW = 1
     local flashB = true

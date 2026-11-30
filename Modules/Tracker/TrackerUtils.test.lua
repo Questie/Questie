@@ -121,6 +121,8 @@ describe("TrackerUtils", function()
         after_each(function()
             _G.C_Timer = originalCTimer
             _G.QuestieFlashTestIcon = nil
+            _G.QuestieFlashTestOtherIcon = nil
+            _G.QuestieFlashTestTownsfolk = nil
             QuestieMap.questIdFrames = originalQuestIdFrames
             QuestieMap.manualFrames = originalManualFrames
             QuestieWaypoints.SetSolo = originalSetSolo
@@ -132,9 +134,15 @@ describe("TrackerUtils", function()
             townsfolkIcon.IsShown = function(self) return self:IsVisible() end
             _G.QuestieFlashTestTownsfolk = townsfolkIcon
             QuestieMap.manualFrames = {Vendor = {[1] = {"QuestieFlashTestTownsfolk"}}}
+            local otherIcon = CreateFrame("Button")
+            otherIcon:Show()
+            otherIcon.IsShown = function(self) return self:IsVisible() end
+            _G.QuestieFlashTestOtherIcon = otherIcon
+            QuestieMap.questIdFrames[55] = {"QuestieFlashTestOtherIcon"}
 
             TrackerUtils:FlashFinisher({Id = 54})
             local hiddenDuringFlash = not townsfolkIcon:IsVisible()
+            assert.is_false(otherIcon:IsVisible())
             local afters = {}
             _G.C_Timer.After = function(_, callback) table.insert(afters, callback) end
             for _ = 1, 50 do
@@ -149,6 +157,45 @@ describe("TrackerUtils", function()
             _G.QuestieFlashTestTownsfolk = nil
 
             assert.is_true(hiddenDuringFlash)
+            assert.is_true(townsfolkIcon:IsVisible())
+            assert.is_true(otherIcon:IsVisible())
+        end)
+
+        it("should highlight the focused quest without hiding other pins or patrol paths", function()
+            Questie.db.char.TrackerFocus = 54
+            local otherIcon, townsfolkIcon = CreateFrame("Button"), CreateFrame("Button")
+            otherIcon:Show()
+            otherIcon.faded = true
+            townsfolkIcon:Show()
+            otherIcon.IsShown = function(self) return self:IsVisible() end
+            townsfolkIcon.IsShown = function(self) return self:IsVisible() end
+            _G.QuestieFlashTestOtherIcon, _G.QuestieFlashTestTownsfolk = otherIcon, townsfolkIcon
+            QuestieMap.questIdFrames[55] = {"QuestieFlashTestOtherIcon"}
+            QuestieMap.manualFrames = {Vendor = {[1] = {"QuestieFlashTestTownsfolk"}}}
+            local afters = {}
+            _G.C_Timer.After = function(_, callback) table.insert(afters, callback) end
+
+            TrackerUtils:FlashFinisher({Id = 54})
+            assert.is_true(otherIcon:IsVisible())
+            assert.is_true(otherIcon.faded)
+            assert.is_true(townsfolkIcon:IsVisible())
+            assert.spy(QuestieWaypoints.SetSolo).was.not_called()
+            tickers[1].callback()
+            assert.is_true(icon:GetWidth() > 16)
+
+            for _ = 1, 50 do
+                if #afters > 0 then
+                    break
+                end
+                tickers[1].callback()
+            end
+            assert.is_true(#afters > 0)
+            for _, callback in ipairs(afters) do
+                callback()
+            end
+            assert.are.equal(16, icon:GetWidth())
+            assert.is_true(otherIcon:IsVisible())
+            assert.is_true(otherIcon.faded)
             assert.is_true(townsfolkIcon:IsVisible())
         end)
 
