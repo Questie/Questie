@@ -191,6 +191,25 @@ describe("JourneyDetails", function()
             assert.are.equal(modelSets, Part(7).Model.modelSets)
         end)
 
+        it("should do what the new rows say, though they look the same", function()
+            local clicked = {}
+            local rows = CreateRows()
+            table.insert(rows, {type = "link", text = "Membership Benefits", onClick = function() table.insert(clicked, 9884) end})
+            table.insert(rows, {type = "footer", buttons = {{text = "Open", onClick = function() table.insert(clicked, "old") end}}})
+            JourneyDetails.SetRows(details, rows)
+            rows = CreateRows()
+            table.insert(rows, {type = "link", text = "Membership Benefits", onClick = function() table.insert(clicked, 9885) end})
+            table.insert(rows, {type = "footer", buttons = {{text = "Open", onClick = function() table.insert(clicked, "new") end}}})
+            ui.rowsReleased = 0
+
+            JourneyDetails.SetRows(details, rows, true)
+            Part(8).children[1]:Click()
+            details.footer.buttons[1]:Click()
+
+            assert.are.equal(0, ui.rowsReleased)
+            assert.are_same({9885, "new"}, clicked)
+        end)
+
         it("should be shown again when there is another row", function()
             local rows = CreateRows()
             table.insert(rows, {type = "text", text = "Doable: yes"})
@@ -211,6 +230,7 @@ describe("JourneyDetails", function()
             ["a picture"] = {row = 7, field = "icon", value = 2},
             ["a type"] = {row = 6, field = "type", value = "text"},
             ["a box"] = {row = 7, field = "isLastInBox", value = false},
+            ["whether it can be clicked"] = {row = 7, field = "onClick", value = function() end},
         }) do
             it("should be shown again when " .. name .. " changed", function()
                 local rows = CreateRows()

@@ -78,6 +78,8 @@ local FOOTER_HEIGHT, FOOTER_BUTTON_HEIGHT, FOOTER_GAP, FOOTER_ICON_WIDTH, FOOTER
 ---@field trailingIcon JourneyIcon.Icon? For the type text, behind it
 ---@field icon number|string|nil For the type entity
 ---@field itemId ItemId? For the type itemTooltip
+---@field state string? What else the row shows, like whether its action is on. A row is only shown again when something
+---it shows changed, and the fields above don't tell all of it.
 ---@field isFirstInBox boolean?
 ---@field isLastInBox boolean?
 ---@field isInBox boolean?
@@ -1016,6 +1018,8 @@ local SHOWN_FIELDS = {
     "type", "text", "title", "font", "height", "npcId", "icon", "trailingIcon", "itemId", "isInBox", "isFirstInBox", "isLastInBox", "tag",
     "isCurrent", "state",
 }
+-- Whether a row can be clicked decides what it shows, like a button. What it does then is taken over, see _TakeOver.
+local SHOWN_ABILITIES = {"action", "onShowMap", "onClick"}
 
 ---@param rows JourneyDetails.Row[]
 ---@param otherRows JourneyDetails.Row[]
@@ -1025,8 +1029,14 @@ local function _ShowTheSame(rows, otherRows)
         return false
     end
     for index, row in ipairs(rows) do
+        local otherRow = otherRows[index]
         for _, field in ipairs(SHOWN_FIELDS) do
-            if row[field] ~= otherRows[index][field] then
+            if row[field] ~= otherRow[field] then
+                return false
+            end
+        end
+        for _, field in ipairs(SHOWN_ABILITIES) do
+            if (row[field] == nil) ~= (otherRow[field] == nil) then
                 return false
             end
         end
@@ -1034,12 +1044,30 @@ local function _ShowTheSame(rows, otherRows)
     return true
 end
 
+---What a row does can still differ when it looks the same, like a link to the next quest of a series with the same name.
+---The shown rows become the new ones, so that their frames, which are bound to them, do it.
+---@param shownRows JourneyDetails.Row[]
+---@param rows JourneyDetails.Row[] That look the same
+local function _TakeOver(shownRows, rows)
+    for index, shownRow in ipairs(shownRows) do
+        local row = rows[index]
+        if row ~= shownRow then
+            for key in pairs(shownRow) do shownRow[key] = nil end
+            for key, value in pairs(row) do shownRow[key] = value end
+        end
+    end
+end
+
 ---@param details JourneyDetails.Instance
----@param rows JourneyDetails.Row[]
+---@param rows JourneyDetails.Row[] New tables each time: when they look like those shown, those take over their fields
 ---@param keepsScrollPosition boolean? For details of the same thing as before
 function JourneyDetails.SetRows(details, rows, keepsScrollPosition)
     if keepsScrollPosition and _ShowTheSame(details.rows, rows) then
         -- Showing them again would load portraits again, and lose a click that is being made right now
+        _TakeOver(details.rows, rows)
+        for _, row in ipairs(details.rows) do
+            if row.type == "footer" then _ShowFooter(details.footer, row) end
+        end
         return
     end
     details.rows = rows

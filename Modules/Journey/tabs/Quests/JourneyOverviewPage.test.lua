@@ -295,11 +295,15 @@ describe("JourneyOverviewPage", function()
 
     ---@param name string
     ---@return JourneyOverviewRows.Zone
-    local function Zone(name)
+    local function ZoneRow(name)
         for _, row in ipairs(ShownRows(detailsArea)) do
-            if row.zone and row.zone.name == name then return row.zone end
+            if row.zone and row.zone.name == name then return row end
         end
         error("There is no zone " .. name)
+    end
+
+    local function Zone(name)
+        return ZoneRow(name).zone
     end
 
     ---@return string[] texts Of the tiles that look selected
@@ -472,12 +476,12 @@ describe("JourneyOverviewPage", function()
             Count("Duskwood", {available = 1, later = 1})
             JourneyPage.Refresh(page)
             ui.RunUntilIdle()
-            local zone = Zone("Duskwood")
+            local row = ZoneRow("Duskwood")
 
             Count("Duskwood", {available = 2})
             JourneyPage.Refresh(page)
             ui.RunUntilIdle()
-            assert.are.equal(zone, Zone("Duskwood"))
+            assert.are.equal(row, ZoneRow("Duskwood"))
             GameTooltip:SetOwner(UIParent)
             Zone("Duskwood").showTooltip()
 
