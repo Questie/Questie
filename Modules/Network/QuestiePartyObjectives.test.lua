@@ -974,7 +974,7 @@ describe("QuestiePartyObjectives", function()
             assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
         end)
 
-        it("should retry a quest that the icon budget refused", function()
+        it("should automatically retry a budget-refused quest after another quest's targeted removal", function()
             local otherQuest = QUEST_ID + 1
             givenPartyQuests({[QUEST_ID] = MAX_PARTY_ICONS, [otherQuest] = 2})
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
@@ -985,10 +985,185 @@ describe("QuestiePartyObjectives", function()
             QuestieComms.remoteQuestLogs[QUEST_ID] = nil
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
             runPendingThreads()
-            QuestiePartyObjectives:ScheduleUpdate(otherQuest)
-            runPendingThreads()
 
             assert.is_equal(2, #drawnObjectives)
+            assert.is_equal(otherQuest, drawnObjectives[2].questId)
+        end)
+
+        it("should automatically retry a quest whose asynchronous draw exceeded the remaining budget", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 2})
+            Questie.db.profile.partyIconLimit = 3
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(3, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[3].questId)
+            QuestieFramePool.UnloadFrame = spy.new(function() end)
+            QuestiePartyObjectives:Clear()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+        end)
+
+        it("should retry a blocked quest after a targeted finished-task refund without redrawing the intact task", function()
+            givenPartyQuests({[QUEST_ID] = 1, [43] = 1})
+            Questie.db.profile.partyIconLimit = 2
+            givenSecondObjective()
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            local retained = drawnObjectives[2].AlreadySpawned[1].mapRefs[1]
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+
+            QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1].finished = true
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(3, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[3].questId)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(2)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called_with(QuestieFramePool, retained)
+        end)
+
+        it("should not retry a blocked quest against a holder's temporary redraw refund", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            Questie.db.profile.partyIconLimit = 2
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+
+            givenFinishedObjective(QUEST_ID)
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(QUEST_ID, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
+            QuestieFramePool.UnloadFrame = spy.new(function() end)
+            QuestiePartyObjectives:Clear()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+        end)
+
+        it("should retry blocked quests after a replacement draw finishes with fewer icons", function()
+            local spec = {[QUEST_ID] = 2, [43] = 1}
+            givenPartyQuests(spec)
+            Questie.db.profile.partyIconLimit = 2
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+
+            spec[QUEST_ID] = 1
+            givenFinishedObjective(QUEST_ID)
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            runPendingThreads()
+
+            assert.are.equal(3, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[3].questId)
+            assert.are.equal(0, #pendingThreads)
+        end)
+
+        it("should not lend a later quest's temporary redraw budget to an earlier blocked quest", function()
+            givenPartyQuests({[1] = 1, [2] = 2})
+            Questie.db.profile.partyIconLimit = 2
+            QuestiePartyObjectives:ScheduleUpdate(2)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(1)
+            runPendingThreads()
+            givenFinishedObjective(2)
+
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(2, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
+            QuestieFramePool.UnloadFrame = spy.new(function() end)
+            QuestiePartyObjectives:Clear()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+        end)
+
+        it("should retry blocked quests if a replacement is removed before its asynchronous draw finishes", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            Questie.db.profile.partyIconLimit = 2
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+            local load = QuestieLib.ContinueOnQuestObjectivesLoad
+            local onLoaded
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, onSuccess, onFailure)
+                if questId == QUEST_ID then
+                    onLoaded = onSuccess
+                else
+                    load(questId, onSuccess, onFailure)
+                end
+            end
+            givenFinishedObjective(QUEST_ID)
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            assert.is_not_nil(onLoaded)
+
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            onLoaded({})
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
+        end)
+
+        it("should forget budget refusals when all party icons are cleared", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            Questie.db.profile.partyIconLimit = 2
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+            QuestiePartyObjectives:Clear()
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(0, #pendingThreads)
+        end)
+
+        it("should process a budget retry even when the refunding quest's redraw raises an error", function()
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 1})
+            Questie.db.profile.partyIconLimit = 2
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            runPendingThreads()
+            local load = QuestieLib.ContinueOnQuestObjectivesLoad
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, ...)
+                if questId == QUEST_ID then
+                    error("broken load")
+                end
+                load(questId, ...)
+            end
+            givenFinishedObjective(QUEST_ID)
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
         end)
 
         it("should redraw a quest whose draw was cut short by the icon budget", function()
