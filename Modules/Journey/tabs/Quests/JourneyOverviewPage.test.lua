@@ -487,6 +487,21 @@ describe("JourneyOverviewPage", function()
         }, Details())
     end)
 
+    it("should show no levels for what isn't a zone, also when its quests have them, like Crafting in Forever", function()
+        QuestieLoader:ImportModule("JourneyZoneLevels").Get = function() return {low = 40, high = 50} end
+        Count("Alchemy", {available = 2})
+        Open()
+
+        Select(keys.PROFESSIONS)
+
+        local alchemy = Zone("Alchemy")
+        assert.is_nil(alchemy.color)
+        assert.is_nil(alchemy.levels)
+        GameTooltip:SetOwner(UIParent)
+        alchemy.showTooltip()
+        assert.are_same({"Professions", {"Available Quests", "2"}}, GameTooltip.lines)
+    end)
+
     describe("good for your level", function()
         ---@return table<string, string[]> zones By section
         ---@return string[] sections In their order

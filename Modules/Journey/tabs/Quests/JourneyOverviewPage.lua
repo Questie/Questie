@@ -291,7 +291,8 @@ end
 ---@return JourneyDetails.Row
 local function _GetZoneRow(page, zone, index)
     local summary = _GetSummary(zone) or JourneySummary.EMPTY
-    local levels = JourneyZoneLevels.Get(zone.id)
+    -- Only places have levels. Forever lists its area Crafting with the professions, whose quests are high level.
+    local levels = _IsWorld(zone.groupId) and JourneyZoneLevels.Get(zone.id) or nil
     return JourneyOverviewRows.GetZone({
         name = zone.name,
         color = levels and JourneyZoneLevels.GetColor(levels),
