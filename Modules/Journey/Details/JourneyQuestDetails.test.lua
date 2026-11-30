@@ -394,6 +394,17 @@ describe("JourneyQuestDetails", function()
             assert.are_same({"Quest 92517", "Quest 93036"}, Section(GetRows(), "Chain"))
         end)
 
+        it("should list every prerequisite the player's faction can finish, when only one of them is required", function()
+            questFields[92517] = {requiredRaces = QuestieDB.raceKeys.ALL_HORDE}
+            questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
+            questFields[10] = {}
+            questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
+            questFields[93036].preQuestSingle = {92517, 94568, 10}
+
+            -- The chain goes through only one of them
+            assert.are_same({"Quest 92517", "Quest 10"}, Section(GetRows(), "Requires one of these quests to be finished"))
+        end)
+
         it("should lead to each grouped prerequisite, of which some have a negative ID", function()
             local rows = GetRows({preQuestGroup = {-92517, 94568}})
 
@@ -436,6 +447,7 @@ describe("JourneyQuestDetails", function()
                 end
             end
             assert.is_nil(Section(rows, "Chain"))
+            assert.is_nil(Section(rows, "Requires one of these quests to be finished"))
             assert.is_nil(Section(rows, "Requires all of these quests to be finished"))
         end)
     end)

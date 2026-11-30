@@ -243,16 +243,21 @@ local function _GetNextInChain(quest)
     return questIds
 end
 
+---@param questId QuestId
+---@return QuestId[] questIds Of which the quest requires one to be finished, without those only the other faction can do
+local function _GetPrerequisites(questId)
+    return JourneyPrerequisites.GetShown(
+        QuestieDB.QueryQuestSingle(questId, "requiredRaces"), QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {})
+end
+
 ---@param quest Quest
 ---@return QuestId[] questIds Those before the quest that lead to it, first one first
 local function _GetPreviousInChain(quest)
     local questIds, visited = {}, {[quest.Id] = true}
     local questId = quest.Id
     while #questIds < 30 do
-        local shown = JourneyPrerequisites.GetShown(
-            QuestieDB.QueryQuestSingle(questId, "requiredRaces"), QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {})
         local previousId
-        for _, id in ipairs(shown) do
+        for _, id in ipairs(_GetPrerequisites(questId)) do
             if not previousId or Questie.db.char.complete[id] then
                 previousId = id
             end
@@ -648,11 +653,18 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
     _AddSection(rows, "Where", who)
 
-    local needed = {}
-    for _, id in pairs(quest.preQuestGroup or {}) do
-        if QuestieDB.QuestPointers[math.abs(id)] then table.insert(needed, _GetStep(math.abs(id))) end
+    -- Also in the chain, but there it isn't said that the quest needs them
+    local anyNeeded = {}
+    for _, id in ipairs(_GetPrerequisites(quest.Id)) do
+        if QuestieDB.QuestPointers[id] then table.insert(anyNeeded, _GetStep(id)) end
     end
-    _AddSection(rows, "Requires all of these quests to be finished", needed)
+    _AddSection(rows, "Requires one of these quests to be finished", anyNeeded)
+
+    local allNeeded = {}
+    for _, id in pairs(quest.preQuestGroup or {}) do
+        if QuestieDB.QuestPointers[math.abs(id)] then table.insert(allNeeded, _GetStep(math.abs(id))) end
+    end
+    _AddSection(rows, "Requires all of these quests to be finished", allNeeded)
 
     if #previous + #following > 0 then
         local chain = {}
