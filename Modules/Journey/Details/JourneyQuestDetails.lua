@@ -348,6 +348,19 @@ local function _GetRole(person)
 end
 
 ---@param rows JourneyDetails.Row[]
+---@param caption string Is translated here
+---@param questIds QuestId[]
+local function _AddOthers(rows, caption, questIds)
+    if #questIds == 0 then
+        return
+    end
+    table.insert(rows, {type = "text", text = Questie:Colorize(l10n(caption), "gray"), font = "GameFontHighlightSmall"})
+    for _, questId in ipairs(questIds) do
+        table.insert(rows, _GetStep(questId))
+    end
+end
+
+---@param rows JourneyDetails.Row[]
 ---@param person JourneyPerson
 ---@param quest Quest
 local function _AddPerson(rows, person, quest)
@@ -365,19 +378,21 @@ local function _AddPerson(rows, person, quest)
     table.insert(rows, JourneyLinks.Link(row, person.kind, person.entity.id))
 
     -- Others worth a visit at the same place
-    local others = {}
+    local available, inLog = {}, {}
     for _, questId in pairs(person.entity.questStarts or {}) do
         local category = questId ~= quest.Id and QuestieDB.QuestPointers[questId] and JourneyQuestCategories.Get(questId)
         if category == "available" or category == "repeatable" then
-            table.insert(others, questId)
+            table.insert(available, questId)
         end
     end
-    if #others > 0 then
-        table.insert(rows, {type = "text", text = Questie:Colorize(l10n("Also available there"), "gray"), font = "GameFontHighlightSmall"})
-        for _, questId in ipairs(others) do
-            table.insert(rows, _GetStep(questId))
+    for _, questId in pairs(person.entity.questEnds or {}) do
+        if questId ~= quest.Id and QuestieDB.QuestPointers[questId] and JourneyQuestCategories.Get(questId) == "log" then
+            table.insert(inLog, questId)
         end
     end
+    _AddOthers(rows, "Also available there", available)
+    -- Without progress: whether a quest is done can't always be told from its objectives
+    _AddOthers(rows, "Also turned in there", inLog)
 end
 
 ---@param quest Quest

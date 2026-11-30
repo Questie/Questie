@@ -466,6 +466,24 @@ describe("JourneyQuestDetails", function()
         }, Section(rows, "Where"))
     end)
 
+    it("should show the other quests in the log that end at the same place", function()
+        categories[93036] = {category = "log"}
+        categories[8] = {category = "log"}
+        categories[9] = {category = "available"}
+        local GetNPC = QuestieDB.GetNPC
+        QuestieDB.GetNPC = function(self, id)
+            local npc = GetNPC(self, id)
+            if id == 240 then npc.questEnds = {93036, 8, 9} end
+            return npc
+        end
+
+        assert.are_same({
+            "Marshal Dughan, Ends this quest\nElwynn Forest  42.1, 65.9",
+            "Also turned in there",
+            "Quest 8",
+        }, Section(GetRows({Finisher = {NPC = {240}}}), "Where"))
+    end)
+
     it("should show objects and items that start the quest, and objects that end it", function()
         local rows = GetRows({Starts = {GameObject = {55}, Item = {725}}, Finisher = {GameObject = {55}}})
 

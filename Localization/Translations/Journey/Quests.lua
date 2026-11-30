@@ -135,6 +135,18 @@ local questsLocales = {
         ["zhCN"] = "该处也可接取", -- AI 🤖
         ["zhTW"] = "該處也可接取", -- AI 🤖
     },
+    ["Also turned in there"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Dort ebenfalls abzugeben", -- AI 🤖
+        ["esES"] = "También se entrega allí", -- AI 🤖
+        ["esMX"] = "También se entrega ahí", -- AI 🤖
+        ["frFR"] = "Également à rendre là-bas", -- AI 🤖
+        ["koKR"] = "그곳에서 함께 완료할 수 있음", -- AI 🤖
+        ["ptBR"] = "Também entregue lá", -- AI 🤖
+        ["ruRU"] = "Там же сдаётся", -- AI 🤖
+        ["zhCN"] = "该处也可交付", -- AI 🤖
+        ["zhTW"] = "該處也可交付", -- AI 🤖
+    },
     ["Show on map again"] = {
         ["enUS"] = true,
         ["deDE"] = "Wieder auf der Karte zeigen", -- AI 🤖
