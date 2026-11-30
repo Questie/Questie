@@ -103,6 +103,14 @@ function JourneyQuestCategories.Get(questId)
                 return "unobtainable", nil, name
             end
         end
+        -- QuestieDB doesn't check the pre-quests of a child quest whose parent is active. The map does (AvailableQuests).
+        local single = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
+        local group = QuestieDB.QueryQuestSingle(questId, "preQuestGroup")
+        if single and not QuestieDB:IsPreQuestSingleFulfilled(single) then
+            name, category = "NO_PREQUESTSINGLE", "later"
+        elseif not single and group and not QuestieDB:IsPreQuestGroupFulfilled(group) then
+            name, category = "NO_PREQUESTGROUP", "later"
+        end
     elseif name == "EXCEED_REPUTATION" and QuestieDB.questsOnlyAvailableUntilReputationValue[questId] then
         category = "unobtainable"
     elseif name == "PARENT_INACTIVE" and Questie.db.char.complete[QuestieDB.QueryQuestSingle(questId, "parentQuest")] then

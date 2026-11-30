@@ -353,6 +353,18 @@ describe("JourneyQuestCategories", function()
         it("should be available when no exclusive quest blocks them", function()
             assert.are_same({available = {A_SACRIFICE_IN_VAIN}}, (Collect(A_SACRIFICE_IN_VAIN)))
         end)
+
+        it("should miss a requirement until their pre-quest is done, like on the map", function()
+            SetQuest(A_SACRIFICE_IN_VAIN, {name = "A Sacrifice in Vain", preQuestSingle = {FOLLOW_UP}})
+            SetQuest(FOLLOW_UP, {name = "Follow Up"})
+            QuestieDB.Initialize()
+
+            local category, reason = JourneyQuestCategories.Get(A_SACRIFICE_IN_VAIN)
+            assert.are_same({"later", "after Follow Up"}, {category, reason})
+
+            Questie.db.char.complete[FOLLOW_UP] = true
+            assert.are.equal("available", (JourneyQuestCategories.Get(A_SACRIFICE_IN_VAIN)))
+        end)
     end)
 
     describe("Collect", function()
