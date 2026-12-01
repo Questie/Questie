@@ -7,7 +7,7 @@ describe("TrackerLazyMode", function()
     ---@type TrackerCollapse
     local TrackerCollapse
     local QuestRelevance, ZoneAdjacency, QuestiePlayer, TrackerQuestFrame, QuestieTracker, ZoneDB
-    local originals, originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalGetTime
+    local originals, originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalGetServerTime
 
     local ELWYNN, WESTFALL, DUSKWOOD = 12, 40, 10
     -- A sub-area of Elwynn Forest that has a name of its own.
@@ -52,15 +52,15 @@ describe("TrackerLazyMode", function()
             questFrame = TrackerQuestFrame.questFrame, QueueUpdate = QuestieTracker.QueueUpdate,
         }
         originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost = Questie.db, _G.UnitOnTaxi, _G.UnitIsDeadOrGhost
-        originalGetTime = _G.GetTime
+        originalGetServerTime = _G.GetServerTime
 
         Questie.db = {
             profile = {trackerZoneSort = "lazy"},
-            char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}},
+            char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}, trackerLazyZones = {}},
         }
         playerZoneId, isOnTaxi, isDead, now = ELWYNN, false, false, 0
         tiers, scores, questDetails = {}, {}, {}
-        _G.GetTime = function() return now end
+        _G.GetServerTime = function() return now end
         _G.UnitOnTaxi = function() return isOnTaxi end
         _G.UnitIsDeadOrGhost = function() return isDead end
         evaluatedZoneId, evaluatedRecent = nil, nil
@@ -83,7 +83,7 @@ describe("TrackerLazyMode", function()
 
     after_each(function()
         QuestRelevance.Rate, ZoneAdjacency.BuildPlayerContinent = originals.Rate, originals.BuildPlayerContinent
-        _G.GetTime = originalGetTime
+        _G.GetServerTime = originalGetServerTime
         ZoneDB.GetParentZoneId = originals.GetParentZoneId
         QuestiePlayer.GetCurrentZoneId, ZoneDB.GetZoneName = originals.GetCurrentZoneId, originals.GetZoneName
         TrackerQuestFrame.questFrame, QuestieTracker.QueueUpdate = originals.questFrame, originals.QueueUpdate
@@ -701,6 +701,79 @@ describe("TrackerLazyMode", function()
             TrackerLazyMode.Evaluate(questDetails)
 
             assert.is_nil(evaluatedRecent)
+        end)
+
+        describe("over a reload", function()
+            local function _Reload()
+                -- A reload starts the module afresh; only the saved variables stay
+                dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+            end
+
+            it("are kept, with the zone the player is in", function()
+                now = 100
+                _EnterZone(WESTFALL)
+                now = 300
+                _EnterZone(DUSKWOOD)
+
+                _Reload()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({WESTFALL, ELWYNN}, evaluatedRecent)
+                assert.are.equal(DUSKWOOD, evaluatedZoneId)
+            end)
+
+            it("keep counting the stay in the zone the player is in", function()
+                now = 100
+                _EnterZone(WESTFALL)
+                now = 160
+                _Reload()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                now = 200
+                _EnterZone(DUSKWOOD)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({WESTFALL, ELWYNN}, evaluatedRecent)
+            end)
+
+            it("are kept after a long stay in one zone while the tracker was in use", function()
+                now = 100
+                _EnterZone(WESTFALL)
+                now = 300
+                _EnterZone(DUSKWOOD)
+                now = 300 + 60 * 60
+                TrackerLazyMode.Evaluate(questDetails)
+
+                _Reload()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({WESTFALL, ELWYNN}, evaluatedRecent)
+            end)
+
+            it("are forgotten after a break of more than half an hour", function()
+                now = 100
+                _EnterZone(WESTFALL)
+                now = 300
+                _EnterZone(DUSKWOOD)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                now = 300 + 31 * 60
+                _Reload()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+            end)
+
+            it("keep the zone the player was in before a reload during a flight", function()
+                now = 100
+                _EnterZone(WESTFALL)
+                isOnTaxi, playerZoneId = true, DUSKWOOD
+
+                _Reload()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.equal(WESTFALL, evaluatedZoneId)
+            end)
         end)
     end)
     describe("without folding (lazyScoreOpen)", function()
