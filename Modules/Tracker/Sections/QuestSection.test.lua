@@ -147,21 +147,21 @@ describe("QuestSection", function()
 
     describe("in the lazy mode", function()
         local TrackerLazyMode
-        local originalIsActive, originalIsQuestCollapsed, originalIsGroupCollapsed
+        local originalFolds, originalIsQuestCollapsed, originalIsGroupCollapsed
         local foldedQuests, headerOnlyGroups
 
         before_each(function()
             TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
-            originalIsActive = TrackerLazyMode.IsActive
+            originalFolds = TrackerLazyMode.Folds
             originalIsQuestCollapsed, originalIsGroupCollapsed = TrackerLazyMode.IsQuestCollapsed, TrackerLazyMode.IsGroupCollapsed
             foldedQuests, headerOnlyGroups = {}, {}
-            TrackerLazyMode.IsActive = function() return true end
+            TrackerLazyMode.Folds = function() return true end
             TrackerLazyMode.IsQuestCollapsed = function(questId) return foldedQuests[questId] == true end
             TrackerLazyMode.IsGroupCollapsed = function(groupName) return headerOnlyGroups[groupName] == true end
         end)
 
         after_each(function()
-            TrackerLazyMode.IsActive = originalIsActive
+            TrackerLazyMode.Folds = originalFolds
             TrackerLazyMode.IsQuestCollapsed, TrackerLazyMode.IsGroupCollapsed = originalIsQuestCollapsed, originalIsGroupCollapsed
         end)
 

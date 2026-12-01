@@ -17,7 +17,7 @@ function TrackerCollapse.IsQuestCollapsed(questId)
     if Questie.db.char.collapsedQuests[questId] == true then
         return true
     end
-    return TrackerLazyMode.IsActive() and TrackerLazyMode.IsQuestCollapsed(questId)
+    return TrackerLazyMode.Folds() and TrackerLazyMode.IsQuestCollapsed(questId)
 end
 
 ---Achievements share the saved table of the quests, but the lazy mode never folds them away.
@@ -33,7 +33,7 @@ function TrackerCollapse.IsGroupCollapsed(groupName)
     if Questie.db.char.collapsedZones[groupName] == true then
         return true
     end
-    return TrackerLazyMode.IsActive() and TrackerLazyMode.IsGroupCollapsed(groupName)
+    return TrackerLazyMode.Folds() and TrackerLazyMode.IsGroupCollapsed(groupName)
 end
 
 ---Collapses a quest for good, until the player expands it again. For collapses that are not a click of the player.
@@ -65,7 +65,7 @@ function TrackerCollapse.SetQuestCollapsed(questId, collapse)
 
     -- The lazy mode keeps the clicks that only differ from what it shows by itself, and forgets them in time.
     local savePermanently = collapse
-    if TrackerLazyMode.IsActive() then
+    if TrackerLazyMode.Folds() then
         savePermanently = TrackerLazyMode.SetQuestCollapsed(questId, collapse)
     end
     Questie.db.char.collapsedQuests[questId] = savePermanently or nil
@@ -94,7 +94,7 @@ end
 function TrackerCollapse.ToggleGroup(groupName)
     local collapse = not TrackerCollapse.IsGroupCollapsed(groupName)
     local savePermanently = collapse
-    if TrackerLazyMode.IsActive() then
+    if TrackerLazyMode.Folds() then
         savePermanently = TrackerLazyMode.SetGroupCollapsed(groupName, collapse)
     end
 
