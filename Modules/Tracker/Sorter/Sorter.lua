@@ -22,6 +22,9 @@ local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@field tier QuestTier? How near the quest's remaining work is. Only set for zone sorts with `usesRelevance`.
 ---@field isCollapsed boolean? Whether the quest shows only its title. Only set for zone sorts with `usesRelevance`.
 ---@field isBehindBar boolean? Listed behind the bar of its group. Only set for zone sorts with `usesRelevance`.
+---@field score number? How much the quest pulls its group up. Only set for zone sorts with `usesRelevance`.
+---@field hereScore number? Its specific work in the player's zone. Only set for zone sorts with `usesRelevance`.
+---@field justLeftScore number? The same for the zone the player just left. Only set for zone sorts with `usesRelevance`.
 
 ---The sorts chosen in the tracker options.
 ---@return QuestSortDefinition? questSort Nil when this version does not know the saved quest sort.
