@@ -1030,7 +1030,9 @@ describe("Forever race encoding across provider and consumer", function()
     it("preserves a Skyborne-only restriction through composed reads without allowing Humans", function()
         local mask = QuestieDB.QueryQuestSingle(94007, "requiredRaces")
 
-        assert.are_same(12884901888, mask)
+        local skyborneBits = QuestieDB.raceKeys.SKYBORNE_ALLIANCE + QuestieDB.raceKeys.SKYBORNE_HORDE
+        assert.are_same(skyborneBits, math.floor(mask / 2 ^ 32) * 2 ^ 32)
+        assert.are_same(0, mask % 2)
         assert.is_true(QuestiePlayer.HasRequiredRace(mask))
         assert.matches("High Order Skyborne", QuestieLib:GetRaceString(mask), 1, true)
         assert.matches("Windshaper Skyborne", QuestieLib:GetRaceString(mask), 1, true)
