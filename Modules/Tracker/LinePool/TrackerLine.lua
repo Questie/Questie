@@ -18,6 +18,8 @@ local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 ---@type TrackerFadeTicker
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
 ---@type TrackerMenu
 local TrackerMenu = QuestieLoader:ImportModule("TrackerMenu")
 ---@type VoiceOverPlayButton
@@ -178,6 +180,9 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         TrackerFadeTicker.Unfade()
         TrackerQuestTooltip.Show(self)
         TrackerQuestLogButton.Attach(self)
+        if self.mode == "bar" then
+            TrackerBar.SetHovered(self, true)
+        end
     end)
 
     line:SetScript("OnLeave", function(self)
@@ -187,6 +192,9 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         OnLeave(self)
         TrackerFadeTicker.Fade()
         TrackerQuestTooltip.Hide(self)
+        if self.mode == "bar" then
+            TrackerBar.SetHovered(self, false)
+        end
     end)
 
     line:SetScript("OnHide", TrackerQuestTooltip.Hide)
