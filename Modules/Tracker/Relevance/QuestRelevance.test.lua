@@ -416,6 +416,31 @@ describe("QuestRelevance", function()
             assert.are.same({{WETLANDS, ARATHI}}, QuestRelevance.GetPlaces(quest))
         end)
 
+        it("places an item from more than three zones in all of them when asked, next to the other objectives", function()
+            items[2251] = _ItemFromZones({WETLANDS, ARATHI, LOCH_MODAN, DUSKWOOD})
+            npcZoneIds[1] = DUSKWOOD
+            local quest = _Quest({zoneOrSort = DUSKWOOD}, {{Type = "monster", Id = 1}, {Type = "item", Id = 2251}})
+
+            assert.are.same({{DUSKWOOD}, {DUSKWOOD, WETLANDS, LOCH_MODAN, ARATHI}}, QuestRelevance.GetPlaces(quest, true))
+            assert.are.same({}, QuestRelevance.GetPlaces(quest))
+        end)
+
+        it("places the item of a spell objective from more than three zones when asked", function()
+            items[5] = _ItemFromZones({WETLANDS, ARATHI, LOCH_MODAN, DUSKWOOD})
+            local quest = _Quest({}, {{Type = "spell", Id = 123, ItemSourceId = 5}})
+
+            assert.are.same({{DUSKWOOD, WETLANDS, LOCH_MODAN, ARATHI}}, QuestRelevance.GetPlaces(quest, true))
+        end)
+
+        it("places a required item from more than three zones when asked", function()
+            npcZoneIds[1] = WETLANDS
+            items[77] = _ItemFromZones({WETLANDS, ARATHI, LOCH_MODAN, DUSKWOOD})
+            local quest = _Quest({SpecialObjectives = {[77] = {Type = "item", Id = 77}}}, {{Type = "monster", Id = 1}})
+
+            assert.are.same({{WETLANDS}, {DUSKWOOD, WETLANDS, LOCH_MODAN, ARATHI}}, QuestRelevance.GetPlaces(quest, true))
+            assert.are.same({{WETLANDS}}, QuestRelevance.GetPlaces(quest))
+        end)
+
         it("adds the header zone as a place for what the database cannot place", function()
             npcZoneIds[1] = ARATHI
             local quest = _Quest({zoneOrSort = DUSKWOOD}, {{Type = "monster", Id = 1}, {Type = "monster", Id = 404}})
@@ -425,57 +450,87 @@ describe("QuestRelevance", function()
     end)
 
     describe("Rate", function()
-        local function _Rate(quest, zone, recent)
-            return {QuestRelevance.Rate(quest, zone, recent)}
+        local function _Rate(quest, zone, recent, placesWidespreadItems)
+            return {QuestRelevance.Rate(quest, zone, recent, placesWidespreadItems)}
         end
 
         it("scores a quest by its best place: how near, divided by how many zones it can be done in", function()
             npcZoneIds[1] = ARATHI
             items[9] = _ItemFromZones({WETLANDS, DUSKWOOD, STORMWIND})
-            -- Next door in one zone (0.5) beats here, but in one of three zones (1/3).
+            -- Next door in one zone (0.5) beats here, but in one of three zones (1/3). The 1/3 is the specific work here.
             local quest = _Quest({}, {{Type = "monster", Id = 1}, {Type = "item", Id = 9}})
 
-            assert.are.same({"current", 0.5}, _Rate(quest, WETLANDS))
+            assert.are.same({"current", 0.5, 1 / 3, 0}, _Rate(quest, WETLANDS))
+        end)
+
+        it("takes the best place, not the sum of its places", function()
+            npcZoneIds[1], npcZoneIds[2] = WETLANDS, WETLANDS
+            local quest = _Quest({}, {{Type = "monster", Id = 1}, {Type = "monster", Id = 2}})
+
+            assert.are.same({"current", 1, 1, 0}, _Rate(quest, WETLANDS))
         end)
 
         it("scores work in the player's zone 1 and next door a half", function()
             npcZoneIds[1] = WETLANDS
 
-            assert.are.same({"current", 1}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), WETLANDS))
-            assert.are.same({"neighbour", 0.5}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), ARATHI))
+            assert.are.same({"current", 1, 1, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), WETLANDS))
+            assert.are.same({"neighbour", 0.5, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), ARATHI))
         end)
 
         it("counts work in the zones the player was in before as recent, the last one a half, the one before a quarter", function()
             npcZoneIds[1], npcZoneIds[2], npcZoneIds[3] = DUSKWOOD, STORMWIND, ARATHI
             local recent = {DUSKWOOD, STORMWIND, ARATHI}
 
-            assert.are.same({"recent", 0.5}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), LOCH_MODAN, recent))
-            assert.are.same({"recent", 0.25}, _Rate(_Quest({}, {{Type = "monster", Id = 2}}), LOCH_MODAN, recent))
+            assert.are.same({"recent", 0.5, 0, 1}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), LOCH_MODAN, recent))
+            assert.are.same({"recent", 0.25, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 2}}), LOCH_MODAN, recent))
             -- Only the last two zones count.
-            assert.are.same({"far", 0}, _Rate(_Quest({}, {{Type = "monster", Id = 3}}), LOCH_MODAN, recent))
+            assert.are.same({"far", 0, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 3}}), LOCH_MODAN, recent))
         end)
 
         it("prefers next door to recent for the tier", function()
             npcZoneIds[1], npcZoneIds[2] = ARATHI, DUSKWOOD
             local quest = _Quest({}, {{Type = "monster", Id = 1}, {Type = "monster", Id = 2}})
 
-            assert.are.same({"neighbour", 0.5}, _Rate(quest, WETLANDS, {DUSKWOOD}))
+            assert.are.same({"neighbour", 0.5, 0, 1}, _Rate(quest, WETLANDS, {DUSKWOOD}))
         end)
 
         it("has no recent work without the recent zones", function()
             npcZoneIds[1] = DUSKWOOD
 
-            assert.are.same({"far", 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), LOCH_MODAN))
+            assert.are.same({"far", 0, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), LOCH_MODAN))
         end)
 
         it("counts nothing outside the dungeon the player is in, also not recent zones", function()
             npcZoneIds[1] = DUN_MOROGH
 
-            assert.are.same({"far", 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), GNOMEREGAN, {DUN_MOROGH}))
+            assert.are.same({"far", 0, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), GNOMEREGAN, {DUN_MOROGH}))
         end)
 
         it("scores nothing for a quest without a location", function()
-            assert.are.same({"noLocation", 0}, _Rate(_Quest({}, {{Type = "reputation", Id = 1}}), WETLANDS))
+            assert.are.same({"noLocation", 0, 0, 0}, _Rate(_Quest({}, {{Type = "reputation", Id = 1}}), WETLANDS))
+        end)
+
+        it("counts work that can be done here and almost anywhere as here when placed, but not as specific work here", function()
+            -- Dusky Crab Cakes in Wetlands: Gooey Spider Legs drop in four zones of this test, one of them Wetlands.
+            items[2251] = _ItemFromZones({WETLANDS, ARATHI, LOCH_MODAN, DUSKWOOD})
+            local quest = _Quest({zoneOrSort = DUSKWOOD}, {{Type = "item", Id = 2251}})
+
+            assert.are.same({"current", 0.25, 0, 0}, _Rate(quest, WETLANDS, nil, true))
+            assert.are.same({"noLocation", 0, 0, 0}, _Rate(quest, WETLANDS))
+        end)
+
+        it("counts specific work in the zone the player just left, also when that zone borders theirs", function()
+            npcZoneIds[1] = ARATHI
+
+            assert.are.same({"neighbour", 0.5, 0, 1}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), WETLANDS, {ARATHI}))
+        end)
+
+        it("does not count work in the zone the player just left that can be done almost anywhere", function()
+            items[2251] = _ItemFromZones({WETLANDS, ARATHI, LOCH_MODAN, DUSKWOOD})
+            local quest = _Quest({}, {{Type = "item", Id = 2251}})
+
+            -- Wetlands borders Dun Morogh and Loch Modan was the last zone, both ½, over four zones.
+            assert.are.same({"neighbour", 0.125, 0, 0}, _Rate(quest, DUN_MOROGH, {LOCH_MODAN}, true))
         end)
     end)
 end)
