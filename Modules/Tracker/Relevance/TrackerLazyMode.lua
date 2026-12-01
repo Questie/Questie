@@ -6,7 +6,8 @@
 -- The player's zone is taken over at zone borders, on landing and on resurrection, never while walking, so the
 -- list stays still inside a zone. What the mode decides is recomputed with every tracker update and never saved.
 -- Only what the player clicks is kept, and in this version only until the UI is reloaded. Where the player has been
--- is saved per character, so a reload or a relog does not forget the zones they came from.
+-- is saved per character, so a reload or a relog does not forget the zones they came from. A trip (a flight, or a
+-- loading screen that moves the player: hearthstone, teleport, portal, summon, boat, zeppelin) forgets them.
 ---@class TrackerLazyMode
 local TrackerLazyMode = QuestieLoader:CreateModule("TrackerLazyMode")
 
@@ -28,6 +29,8 @@ local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type QuestieCombatQueue
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+---@type HBD
+local HBD = QuestieLoader:ImportModule("HBD")
 
 -- Quests in a zone that borders the player's show only their title. Set to true to show their objectives as well.
 local NEIGHBOUR_QUESTS_OPEN = false
@@ -66,6 +69,9 @@ local VARIANTS = {
 local MIN_STAY_SECONDS = 90
 -- After a longer break the zones of the time before are no help: the player has lost that thread as well.
 local FORGET_ZONES_AFTER_SECONDS = 30 * 60
+-- A loading screen that moves the player less than this leaves them where they were: no trip. A hearthstone close
+-- to its inn shows no loading screen at all, and is no trip either.
+local MIN_TRIP_YARDS = 300
 -- How many earlier zones are remembered.
 local MAX_RECENT_ZONES = 4
 -- Temporary while testing: collapsing the group of the player's zone lasts until they leave, instead of for good.
@@ -111,6 +117,11 @@ local recentZoneIds = {}
 local zoneTakenAt = 0
 -- The saved zones are read once, at the first look at the player's zone after loading.
 local hasRestoredZones = false
+-- A flight is under way, or a loading screen moved the player: the next zone taken over is where they arrive.
+local isOnTrip = false
+-- Where the player stood when a loading screen started, to tell a trip from a loading screen that moves no one.
+---@type {x: number?, y: number?, instance: number?, isInInstance: boolean}?
+local loadingScreenStart
 -- A zone change was held back by a flight or by death, or the zone could not be read. The next evaluation tries
 -- again, in case the event that should follow does not come or comes too early.
 local isZoneCheckPending = false
@@ -163,13 +174,18 @@ end
 ---Takes over the zone the player is in.
 ---A flight crosses zones the player has no business in, and a corpse run should keep the quests of the place of
 ---death open, so neither changes the zone. After a reload during a flight, the zone is the one saved before it.
----@return boolean changed
+---Arriving from a trip forgets the zones the player was in before, also when they arrive in the same zone.
+---@return boolean changed The zone, or after a trip the zones the player was in before.
 local function _TakePlayerZone()
     if not hasRestoredZones then
         _RestoreZones()
     end
 
-    if UnitOnTaxi("player") or UnitIsDeadOrGhost("player") then
+    if UnitOnTaxi("player") then
+        isOnTrip = true
+        isZoneCheckPending = true
+        return false
+    elseif UnitIsDeadOrGhost("player") then
         isZoneCheckPending = true
         return false
     end
@@ -185,12 +201,18 @@ local function _TakePlayerZone()
 
     -- A sub-area with a name of its own, like Blackrock Mountain, belongs to its zone.
     zoneId = ZoneDB:GetParentZoneId(zoneId) or zoneId
-    if zoneId == playerZoneId then
+    local arrivesFromTrip = isOnTrip
+    isOnTrip = false
+    if zoneId == playerZoneId and (not arrivesFromTrip) then
         return false
     end
 
-    -- The zone left becomes a recent one, unless the player only passed through.
-    if playerZoneId and GetServerTime() - zoneTakenAt >= MIN_STAY_SECONDS then
+    if arrivesFromTrip then
+        -- A trip is a change of place: the zones before it are no help where the player arrives
+        -- (LAZY_TRACKER.md, "Should a flight cut the zones you came from?").
+        recentZoneIds = {}
+    elseif playerZoneId and GetServerTime() - zoneTakenAt >= MIN_STAY_SECONDS then
+        -- The zone left becomes a recent one, unless the player only passed through.
         for index = #recentZoneIds, 1, -1 do
             if recentZoneIds[index] == playerZoneId or recentZoneIds[index] == zoneId then
                 table.remove(recentZoneIds, index)
@@ -199,8 +221,14 @@ local function _TakePlayerZone()
         table.insert(recentZoneIds, 1, playerZoneId)
         recentZoneIds[MAX_RECENT_ZONES + 1] = nil
     end
+    -- Also after a trip into the same zone, so that a zone change the client reports a moment after the arrival does
+    -- not make the zone before the trip a recent one: that stay is too short.
     zoneTakenAt = GetServerTime()
 
+    if zoneId == playerZoneId then
+        _SaveZones()
+        return true
+    end
     previousZoneId, playerZoneId = playerZoneId, zoneId
     _SaveZones()
     for _, questState in pairs(questStates) do
@@ -251,6 +279,38 @@ function TrackerLazyMode.UpdatePlayerZone()
         questFrame.ScrollFrame:SetVerticalScroll(0)
     end
     _RequestTrackerUpdate()
+end
+
+---Call when a loading screen starts. Remembers where the player stood, unless they are dead or a ghost: releasing
+---the spirit to a graveyard shows a loading screen too, and is no trip.
+function TrackerLazyMode.OnLoadingScreenStarted()
+    if UnitIsDeadOrGhost("player") then
+        loadingScreenStart = nil
+        return
+    end
+    local x, y, instance = HBD:GetPlayerWorldPosition()
+    loadingScreenStart = {x = x, y = y, instance = instance, isInInstance = (IsInInstance())}
+end
+
+---Call when a loading screen ends. When it moved the player, by a hearthstone, teleport, portal, summon, boat or
+---zeppelin, the zones the player was in before are forgotten. Not when it led into or out of a dungeon, or left the
+---player where they stood. Logging in and reloading start no trip: the UI that would see the start is not running.
+function TrackerLazyMode.OnLoadingScreenEnded()
+    local start = loadingScreenStart
+    loadingScreenStart = nil
+    if (not start) or start.isInInstance or IsInInstance() then
+        return
+    end
+
+    local x, y, instance = HBD:GetPlayerWorldPosition()
+    if not (start.x and x) then
+        return
+    end
+    if instance == start.instance and (x - start.x) ^ 2 + (y - start.y) ^ 2 < MIN_TRIP_YARDS ^ 2 then
+        return
+    end
+    isOnTrip = true
+    TrackerLazyMode.UpdatePlayerZone()
 end
 
 ---Works out what the mode shows for every quest and group. Runs with every tracker update, before sorting and drawing.

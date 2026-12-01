@@ -832,7 +832,7 @@ describe("QuestEventHandler", function()
 
     describe("quest cache recovery integration", function()
         local OTHER_QUEST_ID = 456
-        local savedGlobals, savedRegistration, callbacks, timers, now, questObjectives, unavailable, Sounds
+        local savedGlobals, savedRegistration, callbacks, timers, now, questObjectives, unavailable, Sounds, savedLazyMode
         local globalNames = {"HaveQuestData", "GetQuestLogTitle", "C_QuestLog", "ERR_QUEST_ACCEPTED_S", "ERR_QUEST_COMPLETE_S",
             "QUEST_ITEMS_NEEDED", "QUEST_MONSTERS_KILLED"}
 
@@ -942,6 +942,10 @@ describe("QuestEventHandler", function()
             QuestieLoader:ImportModule("QuestgiverFrame").RecheckGossip = function() end
             QuestieLoader:ImportModule("TrackerRecipes").IsSupported = function() return false end
             QuestieLoader:ImportModule("PetFood").IsNeeded = function() return false end
+            local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
+            savedLazyMode = {TrackerLazyMode.OnLoadingScreenStarted, TrackerLazyMode.OnLoadingScreenEnded}
+            TrackerLazyMode.OnLoadingScreenStarted = function() end
+            TrackerLazyMode.OnLoadingScreenEnded = function() end
             dofile("Modules/EventHandler/EventHandler.lua")
             QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
         end)
@@ -949,6 +953,8 @@ describe("QuestEventHandler", function()
         after_each(function()
             for _, name in ipairs(globalNames) do _G[name] = savedGlobals[name] end
             Questie.RegisterEvent, Questie.RegisterBucketEvent = unpack(savedRegistration)
+            local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
+            TrackerLazyMode.OnLoadingScreenStarted, TrackerLazyMode.OnLoadingScreenEnded = unpack(savedLazyMode)
         end)
 
         it("publishes banked item decreases while another quest still needs recovery", function()

@@ -751,6 +751,155 @@ describe("TrackerLazyMode", function()
             assert.is_nil(evaluatedRecent)
         end)
 
+        describe("after a trip", function()
+            local HBD, originalGetPlayerWorldPosition, originalIsInInstance
+            local worldX, worldY, inInstance
+
+            ---A loading screen that ends with the player at the given place.
+            local function _LoadingScreen(x, y, zoneId)
+                TrackerLazyMode.OnLoadingScreenStarted()
+                worldX, worldY, playerZoneId = x, y, zoneId
+                TrackerLazyMode.OnLoadingScreenEnded()
+            end
+
+            before_each(function()
+                HBD = QuestieLoader:ImportModule("HBD")
+                originalGetPlayerWorldPosition, originalIsInInstance = HBD.GetPlayerWorldPosition, _G.IsInInstance
+                worldX, worldY, inInstance = 0, 0, false
+                HBD.GetPlayerWorldPosition = function() return worldX, worldY, 0 end
+                _G.IsInInstance = function() return inInstance end
+                -- In Westfall now, after a stay in Elwynn Forest
+                now = 100
+                _EnterZone(WESTFALL)
+                now = 300
+            end)
+
+            after_each(function()
+                HBD.GetPlayerWorldPosition, _G.IsInInstance = originalGetPlayerWorldPosition, originalIsInInstance
+            end)
+
+            it("forget the zones before a flight when the player lands", function()
+                isOnTaxi = true
+                _EnterZone(DUSKWOOD)
+                isOnTaxi = false
+                TrackerLazyMode.UpdatePlayerZone()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+                assert.are.equal(DUSKWOOD, evaluatedZoneId)
+            end)
+
+            it("forget them also after a flight that crosses no zone border", function()
+                -- Taking off: the player loses control on the taxi
+                isOnTaxi = true
+                TrackerLazyMode.UpdatePlayerZone()
+                isOnTaxi = false
+                TrackerLazyMode.UpdatePlayerZone()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+                assert.are.equal(WESTFALL, evaluatedZoneId)
+            end)
+
+            it("forget them after a loading screen that moves the player, as a hearthstone does", function()
+                _LoadingScreen(2000, 0, DUSKWOOD)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+                assert.are.equal(DUSKWOOD, evaluatedZoneId)
+            end)
+
+            it("forget them also after a trip within the zone, and save that", function()
+                _LoadingScreen(1000, 0, WESTFALL)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+                assert.are.same({}, Questie.db.char.trackerLazyZones.recentZoneIds)
+            end)
+
+            it("do not bring back the zone before the trip when the client reports the new zone a moment late", function()
+                _LoadingScreen(5000, 0, WESTFALL)
+                now = 310
+                _EnterZone(DUSKWOOD)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+            end)
+
+            it("count again from the zone of arrival: a trip forgets once", function()
+                _LoadingScreen(2000, 0, DUSKWOOD)
+                now = 500
+                _EnterZone(ELWYNN)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({DUSKWOOD}, evaluatedRecent)
+            end)
+
+            it("forget them after a loading screen to another continent, however near the coordinates", function()
+                TrackerLazyMode.OnLoadingScreenStarted()
+                HBD.GetPlayerWorldPosition = function() return 0, 50, 1 end
+                playerZoneId = DUSKWOOD
+                TrackerLazyMode.OnLoadingScreenEnded()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+            end)
+
+            it("measure how far the player moved in both directions", function()
+                _LoadingScreen(0, 2000, DUSKWOOD)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({}, evaluatedRecent)
+            end)
+
+            it("are kept when the position cannot be read after the loading screen", function()
+                TrackerLazyMode.OnLoadingScreenStarted()
+                HBD.GetPlayerWorldPosition = function() return nil, nil, nil end
+                TrackerLazyMode.OnLoadingScreenEnded()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({ELWYNN}, evaluatedRecent)
+            end)
+
+            it("are kept after a loading screen that leaves the player where they stood", function()
+                _LoadingScreen(100, 0, WESTFALL)
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({ELWYNN}, evaluatedRecent)
+            end)
+
+            it("are kept when the player releases the spirit to a graveyard", function()
+                isDead = true
+                _LoadingScreen(2000, 0, DUSKWOOD)
+                isDead = false
+                TrackerLazyMode.UpdatePlayerZone()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({WESTFALL, ELWYNN}, evaluatedRecent)
+            end)
+
+            it("are kept when the loading screen leads into or out of a dungeon", function()
+                TrackerLazyMode.OnLoadingScreenStarted()
+                worldX, inInstance = 2000, true
+                TrackerLazyMode.OnLoadingScreenEnded()
+                TrackerLazyMode.OnLoadingScreenStarted()
+                worldX, inInstance = 0, false
+                TrackerLazyMode.OnLoadingScreenEnded()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({ELWYNN}, evaluatedRecent)
+            end)
+
+            it("are kept when only the end of a loading screen is seen, as after a reload", function()
+                worldX, playerZoneId = 2000, DUSKWOOD
+                TrackerLazyMode.OnLoadingScreenEnded()
+                TrackerLazyMode.UpdatePlayerZone()
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.same({WESTFALL, ELWYNN}, evaluatedRecent)
+            end)
+        end)
+
         describe("over a reload", function()
             local function _Reload()
                 -- A reload starts the module afresh; only the saved variables stay
