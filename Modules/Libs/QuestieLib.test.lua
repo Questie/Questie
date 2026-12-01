@@ -100,6 +100,20 @@ describe("QuestieLib", function()
             assert.are.same({0.251, 0.753, 0.251}, {QuestieLib:GetDifficultyColorPercent(2)})
         end)
 
+        it("gives each title color as numbers matching the color the title is printed in", function()
+            nativeDifficulty = 0
+
+            -- Event, PvP, repeatable and plain quests
+            for _, flags in ipairs({{true, true, true}, {true, false, true}, {true, false, false}, {false, false, false}}) do
+                local color = QuestieLib:GetQuestColor(2, flags[1], flags[2], flags[3], QUEST_ID)
+                local printed = QuestieLib:PrintDifficultyColor(2, "Quest", flags[1], flags[2], flags[3], QUEST_ID)
+                local r, g, b = printed:match("^|cFF(%x%x)(%x%x)(%x%x)")
+                assert.is_near(tonumber(r, 16) / 255, color.r, 0.002)
+                assert.is_near(tonumber(g, 16) / 255, color.g, 0.002)
+                assert.is_near(tonumber(b, 16) / 255, color.b, 0.002)
+            end
+        end)
+
         it("keeps event, PvP and repeatable colors ahead of native difficulty", function()
             nativeDifficulty = 0
 
