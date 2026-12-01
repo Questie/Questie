@@ -884,6 +884,7 @@ describe("TrackerLazyMode", function()
             _AddQuest(3, "Westfall", "neighbour")
             _AddQuest(4, "Westfall", "recent")
             _AddQuest(5, "Duskwood", "far")
+            _AddQuest(6, "Duskwood", "neighbour")
 
             TrackerLazyMode.Evaluate(questDetails)
 
@@ -895,7 +896,50 @@ describe("TrackerLazyMode", function()
             assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
         end)
 
+        it("shows every quest of a group with only far quests, also when a hidden quest of it is near", function()
+            _AddQuest(5, "Duskwood", "far")
+            _AddQuest(6, "Duskwood", "far")
+            _AddQuest(7, "Duskwood", "neighbour").isShown = false
+
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_false(questDetails[5].isBehindBar)
+            assert.is_false(questDetails[6].isBehindBar)
+        end)
+
+        it("does not let a far quest kept open give a group with only far quests a bar", function()
+            _AddQuest(5, "Duskwood", "far")
+            _AddQuest(6, "Duskwood", "far")
+            TrackerLazyMode.Evaluate(questDetails)
+
+            questDetails[5].quest.Objectives[1].Collected = 1
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_false(questDetails[5].isBehindBar)
+            assert.is_false(questDetails[6].isBehindBar)
+        end)
+
+        it("keeps the bar in the group of the player's zone, which is listed first, also when all its quests are far", function()
+            _AddQuest(1, "Elwynn Forest", "far")
+            _AddQuest(2, "Elwynn Forest", "far")
+
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_true(questDetails[1].isBehindBar)
+            assert.is_true(questDetails[2].isBehindBar)
+        end)
+
+        it("leaves quests the tracker does not show out of the bars, also one alone in its group", function()
+            _AddQuest(1, "Westfall", "neighbour")
+            _AddQuest(5, "Duskwood", "far").isShown = false
+
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_false(questDetails[1].isBehindBar)
+        end)
+
         it("keeps far quests in front of the bar while they are timed, focused, just accepted or progressed", function()
+            _AddQuest(9, "Duskwood", "neighbour")
             _AddQuest(4, "Duskwood", "far").quest.trackTimedQuest = true
             _AddQuest(5, "Duskwood", "far")
             _AddQuest(7, "Duskwood", "far")
@@ -914,6 +958,7 @@ describe("TrackerLazyMode", function()
         end)
 
         it("is the only lazy mode with a bar", function()
+            _AddQuest(4, "Duskwood", "current")
             _AddQuest(5, "Duskwood", "far")
 
             for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore", "lazyScoreOpen"}) do
@@ -922,9 +967,13 @@ describe("TrackerLazyMode", function()
 
                 assert.is_false(questDetails[5].isBehindBar, zoneSort)
             end
+            Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+            TrackerLazyMode.Evaluate(questDetails)
+            assert.is_true(questDetails[5].isBehindBar)
         end)
 
         it("keeps a bar the player opened until they enter another zone", function()
+            _AddQuest(4, "Duskwood", "neighbour")
             _AddQuest(5, "Duskwood", "far")
             TrackerLazyMode.Evaluate(questDetails)
 

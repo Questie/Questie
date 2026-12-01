@@ -1,6 +1,7 @@
 -- The tracker's lazy mode: the zone the player is in comes first and shows its quests in full, quests further away
 -- show only their title, and groups with nothing nearby show only their header. Nothing is untracked. One variant
--- moves the quests far away behind a bar at the end of their group instead, which counts them until it is opened.
+-- moves the quests far away behind a bar at the end of their group instead, which counts them until it is opened,
+-- in groups that also have a quest above the bar.
 --
 -- The player's zone is taken over at zone borders, on landing and on resurrection, never while walking, so the
 -- list stays still inside a zone. What the mode decides is recomputed with every tracker update and never saved.
@@ -41,14 +42,16 @@ local NEIGHBOUR_QUESTS_OPEN = false
 -- next groups fit on screen, and folding left the tracker half empty in a zone with little to do
 -- (LAZY_TRACKER.md, "Do we need collapsing with good sorting?");
 -- "lazyScoreBar" orders like "lazyScore" and puts the quests far away behind a bar, so one quest next door can lift
--- its group without the rest of the group coming along (LAZY_TRACKER.md, "Quests behind a bar").
+-- its group without the rest of the group coming along (LAZY_TRACKER.md, "Quests behind a bar"). A group with only
+-- far quests sits low and pushes nothing down, so it shows them all.
 ---@class LazyVariant
 ---@field folds boolean Quests and groups away from the player show only their title or header.
 ---@field nearOnly boolean?
 ---@field score boolean? Groups with specific work here first, then in the zone just left, then by score; items
 ---from many zones are placed.
 ---@field recentZones boolean?
----@field hidesFarBehindBar boolean? Quests far away are listed behind a bar that counts them, instead of folding.
+---@field hidesFarBehindBar boolean? Quests far away are listed behind a bar that counts them, instead of folding,
+---in groups that also have a quest above the bar.
 
 ---@type table<string, LazyVariant>
 local VARIANTS = {
@@ -85,6 +88,7 @@ local SAVE_OWN_GROUP_COLLAPSE = false
 ---@field score number Sum of the shown quests' scores (QuestRelevance.Rate).
 ---@field hereScore number Sum of the shown quests' specific work in the player's zone (QuestRelevance.Rate).
 ---@field justLeftScore number The same for the zone the player stayed in last.
+---@field hasQuestNotFar boolean A shown quest has work that is not far, so a bar can separate the far ones from it.
 ---@field isHeaderOnlyByMode boolean What the mode shows without a click of the player.
 ---@field isCollapsedByPlayer boolean? A click that differs from the mode; forgotten when the tier changes.
 
@@ -313,7 +317,7 @@ function TrackerLazyMode.Evaluate(questDetails)
             if not groupState then
                 groupState = {
                     tier = "near", isCategory = true, currentCount = 0, neighbourCount = 0, score = 0, hereScore = 0, justLeftScore = 0,
-                    isHeaderOnlyByMode = true,
+                    isHeaderOnlyByMode = true, hasQuestNotFar = false,
                 }
                 newGroupStates[details.zoneName] = groupState
             end
@@ -326,6 +330,9 @@ function TrackerLazyMode.Evaluate(questDetails)
             groupState.score = groupState.score + details.score
             groupState.hereScore = groupState.hereScore + details.hereScore
             groupState.justLeftScore = groupState.justLeftScore + details.justLeftScore
+            if details.tier ~= "far" then
+                groupState.hasQuestNotFar = true
+            end
             -- Only far quests that the mode all shows as a title leave nothing to list under the header.
             -- What the player clicked does not count, so a click on a quest cannot move or fold its group.
             if details.tier ~= "far" or (not questStates[questId].isCollapsedByMode) then
@@ -337,7 +344,17 @@ function TrackerLazyMode.Evaluate(questDetails)
         end
     end
 
+    -- A bar separates what matters here from the rest of its group. A group with only far quests has nothing to
+    -- separate, is listed low and pushes nothing down, so it shows them all. A far quest kept open does not count:
+    -- progress on one must not hide the others. The group of the player's zone keeps its bar, as it is listed first.
     local ownGroupName = _GetGroupName(playerZoneId)
+    for _, details in pairs(questDetails) do
+        if details.isBehindBar and details.isShown and details.zoneName ~= ownGroupName
+            and (not newGroupStates[details.zoneName].hasQuestNotFar) then
+            details.isBehindBar = false
+        end
+    end
+
     for groupName, groupState in pairs(newGroupStates) do
         if groupName == ownGroupName then
             groupState.tier = "own"
