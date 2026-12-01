@@ -133,6 +133,7 @@ local lazySort = {
 sorts.lazy = lazySort
 sorts.lazyNearOnly = lazySort
 sorts.lazyScore = lazySort
+sorts.lazyScoreOpen = lazySort
 
 ---Everything a sort sets applies to both directions; only the order function differs.
 ---@param sort ZoneSortEntry

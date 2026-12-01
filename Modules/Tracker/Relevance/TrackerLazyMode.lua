@@ -31,12 +31,22 @@ local NEIGHBOUR_QUESTS_OPEN = false
 
 -- The lazy zone sorts, all offered side by side while we test them (LAZY_TRACKER.md, "Tracker lab"):
 -- "lazy" as first built; "lazyNearOnly" lists a group among the near ones only for work here or next door;
--- "lazyScore" orders groups by one score, with the zones the player was in before counting as nearby.
----@type table<string, {nearOnly: boolean?, score: boolean?, recentZones: boolean?}>
+-- "lazyScore" orders groups by one score, with the zones the player was in before counting as nearby;
+-- "lazyScoreOpen" orders like "lazyScore" and folds nothing away. With a good order the quests of your zone and the
+-- next groups fit on screen, and folding left the tracker half empty in a zone with little to do
+-- (LAZY_TRACKER.md, "Do we need collapsing with good sorting?").
+---@class LazyVariant
+---@field folds boolean Quests and groups away from the player show only their title or header.
+---@field nearOnly boolean?
+---@field score boolean?
+---@field recentZones boolean?
+
+---@type table<string, LazyVariant>
 local VARIANTS = {
-    lazy = {},
-    lazyNearOnly = {nearOnly = true},
-    lazyScore = {score = true, recentZones = true},
+    lazy = {folds = true},
+    lazyNearOnly = {folds = true, nearOnly = true},
+    lazyScore = {folds = true, score = true, recentZones = true},
+    lazyScoreOpen = {folds = false, score = true, recentZones = true},
 }
 
 -- A stay shorter than this does not make a zone one the player was in: walking through, or a loading screen.
@@ -157,7 +167,15 @@ function TrackerLazyMode.IsActive()
     return VARIANTS[Questie.db.profile.trackerZoneSort] ~= nil
 end
 
----@return {nearOnly: boolean?, score: boolean?, recentZones: boolean?}
+---Whether lazy mode decides what is collapsed. When it does not, collapsing works as without lazy mode: only the
+---player's clicks, saved for good.
+---@return boolean
+function TrackerLazyMode.Folds()
+    local variant = VARIANTS[Questie.db.profile.trackerZoneSort]
+    return variant ~= nil and variant.folds
+end
+
+---@return LazyVariant
 local function _Variant()
     return VARIANTS[Questie.db.profile.trackerZoneSort] or VARIANTS.lazy
 end

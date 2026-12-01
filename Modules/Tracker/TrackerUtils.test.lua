@@ -2001,6 +2001,20 @@ describe("TrackerUtils", function()
                 assert.is_true(details[3].isCollapsed)
                 assert.is_false(details[2].isCollapsed)
             end)
+
+            it("keeps every quest open and in level order in the mode that folds nothing", function()
+                Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
+                trackerQuests = {
+                    [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
+                    [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
+                    [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
+                }
+
+                local sortedIds, details = TrackerUtils:GetSortedQuestIds()
+
+                assert.are.same({6, 3, 2}, sortedIds)
+                assert.is_false(details[3].isCollapsed)
+            end)
         end)
 
         describe("quest proximity", function()

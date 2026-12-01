@@ -617,7 +617,7 @@ describe("TrackerLazyMode", function()
         end
 
         it("are all lazy modes", function()
-            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore"}) do
+            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore", "lazyScoreOpen"}) do
                 Questie.db.profile.trackerZoneSort = zoneSort
                 assert.is_true(TrackerLazyMode.IsActive())
             end
@@ -704,6 +704,54 @@ describe("TrackerLazyMode", function()
             TrackerLazyMode.Evaluate(questDetails)
 
             assert.is_nil(evaluatedRecent)
+        end)
+    end)
+    describe("without folding (lazyScoreOpen)", function()
+        before_each(function()
+            Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
+        end)
+
+        it("collapses no quest and no group, however far away", function()
+            _AddQuest(1, "Elwynn Forest", "current")
+            _AddQuest(4, "Duskwood", "far")
+
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
+            assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
+            assert.is_false(questDetails[4].isCollapsed)
+        end)
+
+        it("still orders the groups like the score mode", function()
+            _AddQuest(1, "Alpha", "far")
+            _AddQuest(2, "Mike", "neighbour")
+            _AddQuest(3, "Elwynn Forest", "current")
+            scores[2] = 0.5
+            TrackerLazyMode.Evaluate(questDetails)
+            local groups = {{name = "Alpha", questIds = {}}, {name = "Mike", questIds = {}}, {name = "Elwynn Forest", questIds = {}}}
+
+            TrackerLazyMode.OrderGroups(groups)
+
+            assert.are.same({"Elwynn Forest", "Mike", "Alpha"}, {groups[1].name, groups[2].name, groups[3].name})
+        end)
+
+        it("saves a click on a far quest for good, as without lazy mode", function()
+            _AddQuest(4, "Duskwood", "far")
+            TrackerLazyMode.Evaluate(questDetails)
+
+            TrackerCollapse.ToggleQuest(4, "Duskwood")
+
+            assert.is_true(Questie.db.char.collapsedQuests[4])
+            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
+        end)
+
+        it("saves a click on a group header for good, as without lazy mode", function()
+            _AddQuest(4, "Duskwood", "far")
+            TrackerLazyMode.Evaluate(questDetails)
+
+            TrackerCollapse.ToggleGroup("Duskwood")
+
+            assert.is_true(Questie.db.char.collapsedZones["Duskwood"])
         end)
     end)
 end)
