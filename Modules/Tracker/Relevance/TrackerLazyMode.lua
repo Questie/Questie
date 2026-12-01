@@ -4,7 +4,8 @@
 --
 -- The player's zone is taken over at zone borders, on landing and on resurrection, never while walking, so the
 -- list stays still inside a zone. What the mode decides is recomputed with every tracker update and never saved.
--- Only what the player clicks is kept, and in this version only until the UI is reloaded.
+-- Only what the player clicks is kept, and in this version only until the UI is reloaded. Where the player has been
+-- is saved per character, so a reload or a relog does not forget the zones they came from.
 ---@class TrackerLazyMode
 local TrackerLazyMode = QuestieLoader:CreateModule("TrackerLazyMode")
 
@@ -56,6 +57,8 @@ local VARIANTS = {
 
 -- A stay shorter than this does not make a zone one the player was in: walking through, or a loading screen.
 local MIN_STAY_SECONDS = 90
+-- After a longer break the zones of the time before are no help: the player has lost that thread as well.
+local FORGET_ZONES_AFTER_SECONDS = 30 * 60
 -- How many earlier zones are remembered.
 local MAX_RECENT_ZONES = 4
 -- Temporary while testing: collapsing the group of the player's zone lasts until they leave, instead of for good.
@@ -79,6 +82,14 @@ local SAVE_OWN_GROUP_COLLAPSE = false
 ---@field isHeaderOnlyByMode boolean What the mode shows without a click of the player.
 ---@field isCollapsedByPlayer boolean? A click that differs from the mode; forgotten when the tier changes.
 
+-- Where the player has been, as saved for the character in Questie.db.char.trackerLazyZones.
+---@class LazyZoneMemory
+---@field zoneId AreaId? The zone the mode took over last.
+---@field previousZoneId AreaId?
+---@field takenAt number? When the player entered that zone, in GetServerTime() seconds.
+---@field recentZoneIds AreaId[]? The zones the player stayed in before it, most recent first.
+---@field seenAt number? When the mode last ran, in GetServerTime() seconds, to forget it all after a longer break.
+
 ---@type AreaId?
 local playerZoneId
 ---@type AreaId?
@@ -86,8 +97,10 @@ local previousZoneId
 -- The zones the player stayed in before the current one, most recent first.
 ---@type AreaId[]
 local recentZoneIds = {}
--- When the current zone was taken over, in GetTime() seconds.
+-- When the current zone was taken over, in GetServerTime() seconds, which go on over a reload and a relog.
 local zoneTakenAt = 0
+-- The saved zones are read once, at the first look at the player's zone after loading.
+local hasRestoredZones = false
 -- A zone change was held back by a flight or by death, or the zone could not be read. The next evaluation tries
 -- again, in case the event that should follow does not come or comes too early.
 local isZoneCheckPending = false
@@ -116,11 +129,36 @@ local function _GetGroupName(zoneId)
     return zoneId and TrackerUtils:GetZoneNameByID(zoneId)
 end
 
+---Continues where the player was before the UI was loaded, unless that was a longer break ago.
+local function _RestoreZones()
+    hasRestoredZones = true
+    ---@type LazyZoneMemory
+    local memory = Questie.db.char.trackerLazyZones
+    if (not memory.zoneId) or GetServerTime() - (memory.seenAt or 0) > FORGET_ZONES_AFTER_SECONDS then
+        return
+    end
+
+    playerZoneId, previousZoneId, zoneTakenAt = memory.zoneId, memory.previousZoneId, memory.takenAt
+    recentZoneIds = {unpack(memory.recentZoneIds)}
+end
+
+local function _SaveZones()
+    ---@type LazyZoneMemory
+    local memory = Questie.db.char.trackerLazyZones
+    memory.zoneId, memory.previousZoneId, memory.takenAt = playerZoneId, previousZoneId, zoneTakenAt
+    memory.recentZoneIds = {unpack(recentZoneIds)}
+    memory.seenAt = GetServerTime()
+end
+
 ---Takes over the zone the player is in.
 ---A flight crosses zones the player has no business in, and a corpse run should keep the quests of the place of
----death open, so neither changes the zone.
+---death open, so neither changes the zone. After a reload during a flight, the zone is the one saved before it.
 ---@return boolean changed
 local function _TakePlayerZone()
+    if not hasRestoredZones then
+        _RestoreZones()
+    end
+
     if UnitOnTaxi("player") or UnitIsDeadOrGhost("player") then
         isZoneCheckPending = true
         return false
@@ -142,7 +180,7 @@ local function _TakePlayerZone()
     end
 
     -- The zone left becomes a recent one, unless the player only passed through.
-    if playerZoneId and GetTime() - zoneTakenAt >= MIN_STAY_SECONDS then
+    if playerZoneId and GetServerTime() - zoneTakenAt >= MIN_STAY_SECONDS then
         for index = #recentZoneIds, 1, -1 do
             if recentZoneIds[index] == playerZoneId or recentZoneIds[index] == zoneId then
                 table.remove(recentZoneIds, index)
@@ -151,9 +189,10 @@ local function _TakePlayerZone()
         table.insert(recentZoneIds, 1, playerZoneId)
         recentZoneIds[MAX_RECENT_ZONES + 1] = nil
     end
-    zoneTakenAt = GetTime()
+    zoneTakenAt = GetServerTime()
 
     previousZoneId, playerZoneId = playerZoneId, zoneId
+    _SaveZones()
     for _, questState in pairs(questStates) do
         questState.isAcceptedInZone = nil
     end
@@ -211,6 +250,7 @@ function TrackerLazyMode.Evaluate(questDetails)
     if (not playerZoneId) or isZoneCheckPending then
         _TakePlayerZone()
     end
+    Questie.db.char.trackerLazyZones.seenAt = GetServerTime()
     -- Until the borders are built no quest is called far; the update afterwards folds them away.
     if playerZoneId ~= bordersRequestedForZoneId then
         bordersRequestedForZoneId = playerZoneId

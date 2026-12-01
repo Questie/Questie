@@ -47,6 +47,7 @@ describe("TrackerUtils", function()
         Questie.db.char = {
             collapsedQuests = {},
             collapsedZones = {},
+            trackerLazyZones = {},
         }
         CreateFrame.resetMockedFrames()
         local compat = QuestieLoader:ImportModule("QuestieCompat")

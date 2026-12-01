@@ -265,6 +265,7 @@ function QuestieOptionsDefaults:Load()
             collapsedZones = {},
             minAllQuestsInZone = {},
             collapsedQuests = {},
+            trackerLazyZones = {},
         },
         global = {
             questieLocale = "enUS",
