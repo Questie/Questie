@@ -198,7 +198,7 @@ local kalimdorLocales = {
     },
     ["The Barrens"] = {
         ["enUS"] = true,
-        ["deDE"] = "Brachland",
+        ["deDE"] = Questie.IsForever and "Das Brachland" or "Brachland",
         ["esES"] = "Los Baldíos",
         ["esMX"] = "Los Baldíos",
         ["frFR"] = "Les Tarides",
