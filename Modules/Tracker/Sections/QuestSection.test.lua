@@ -103,6 +103,13 @@ describe("QuestSection", function()
         TrackerData = QuestieLoader:ImportModule("TrackerData")
         TrackerData.GetColoredQuestName = function(quest) return "Quest " .. quest.Id end
         TrackerData.GetObjectiveText = function(objective) return objective.Description end
+        TrackerData.GetQuestColor = function(quest) return "color of " .. quest.Id end
+
+        -- What the bar of a group is drawn with: the colors of the quests behind it, and whether they are shown
+        QuestieLoader:ImportModule("TrackerBar").Draw = function(_, questColors, isOpen)
+            texts[#texts + 1] = "bar" .. (isOpen and " open" or "") .. ": " .. table.concat(questColors, ", ")
+            return 0
+        end
 
         TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
         TrackerQuestTimers.UpdateAndGetRemainingTime = function() end
@@ -540,7 +547,7 @@ describe("QuestSection", function()
     describe("with quests behind a bar", function()
         local objectives = {{Description = "Wolf slain: 1/5", Completed = false}}
 
-        it("should draw a bar that counts the quests behind it, but not those quests", function()
+        it("should draw a bar in the colors of the quests behind it, in their order, but not those quests", function()
             QuestSection.Draw(_Groups({
                 {quest = _Quest(1, 0, objectives), zoneName = "Thousand Needles"},
                 {quest = _Quest(2, 0, objectives), zoneName = "Thousand Needles", isBehindBar = true},
@@ -549,8 +556,8 @@ describe("QuestSection", function()
             }))
 
             assert.are_same({
-                "|cFFC0C0C0Thousand Needles|r", "Quest 1", "Wolf slain: 1/5", "|cFF808080--- 2 quests elsewhere ---|r",
-                "|cFFC0C0C0Duskwood|r", "|cFF808080--- 1 quest elsewhere ---|r",
+                "|cFFC0C0C0Thousand Needles|r", "Quest 1", "Wolf slain: 1/5", "bar: color of 2, color of 3",
+                "|cFFC0C0C0Duskwood|r", "bar: color of 4",
             }, texts)
         end)
 
@@ -564,9 +571,9 @@ describe("QuestSection", function()
             }))
 
             assert.are_same({
-                "|cFFC0C0C0Thousand Needles|r", "Quest 1", "|cFF808080--- 1 quest elsewhere ---|r",
+                "|cFFC0C0C0Thousand Needles|r", "Quest 1", "bar open: color of 2",
                 "Quest 2", "Wolf slain: 1/5",
-                "|cFFC0C0C0Duskwood|r", "|cFF808080--- 1 quest elsewhere ---|r",
+                "|cFFC0C0C0Duskwood|r", "bar: color of 3",
             }, texts)
         end)
 

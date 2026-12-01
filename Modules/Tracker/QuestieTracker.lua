@@ -1067,6 +1067,10 @@ function QuestieTracker:UpdateFormatting()
 
             TrackerLayout.TrackLineWidth(line.label:GetUnboundedStringWidth() + questMarginLeft)
         end)
+        -- The bar of a group reaches as far as the quest titles, with its dots in the middle.
+        TrackerLinePool.ForEachBarLine(function(line)
+            line:SetWidth(trackerBaseFrame:GetWidth() - trackerMarginRight)
+        end)
         QuestieTracker:UpdateHeight()
         TrackerQuestFrame:Update()
     end

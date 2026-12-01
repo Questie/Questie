@@ -291,6 +291,61 @@ describe("TrackerLinePool", function()
         end)
     end)
 
+    describe("bar lines", function()
+        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog, originalTrackerEnabled
+
+        before_each(function()
+            lines = {}
+            local TrackerLine = QuestieLoader:ImportModule("TrackerLine")
+            local TrackerItemButton = QuestieLoader:ImportModule("TrackerItemButton")
+            originalTrackerLineNew, originalItemButtonNew, originalQuestLog = TrackerLine.New, TrackerItemButton.New, _G.C_QuestLog
+            originalTrackerEnabled = Questie.db.profile.trackerEnabled
+            TrackerLine.New = function()
+                local line = {label = {}, HookScript = function() end}
+                lines[#lines + 1] = line
+                return line
+            end
+            TrackerItemButton.New = function() return {Hide = function() end} end
+            _G.C_QuestLog = {GetMaxNumQuestsCanAccept = function() return 1 end}
+            Questie.db.profile.trackerEnabled = true
+
+            dofile("Modules/Tracker/LinePool/TrackerLinePool.lua")
+            TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+            local co = coroutine.create(TrackerLinePool.Initialize)
+            while coroutine.status(co) ~= "dead" do
+                assert(coroutine.resume(co, {}))
+            end
+        end)
+
+        after_each(function()
+            QuestieLoader:ImportModule("TrackerLine").New = originalTrackerLineNew
+            QuestieLoader:ImportModule("TrackerItemButton").New = originalItemButtonNew
+            _G.C_QuestLog = originalQuestLog
+            Questie.db.profile.trackerEnabled = originalTrackerEnabled
+        end)
+
+        it("should hide what a former bar drew when the pool is reset for a new layout", function()
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local originalHide = bar.Hide
+            local hidden = {}
+            bar.Hide = function(line) hidden[line] = true end
+
+            TrackerLinePool.ResetLinesForChange()
+
+            assert.is_true(hidden[lines[2]])
+            bar.Hide = originalHide
+        end)
+
+        it("should call back for the bar lines only", function()
+            lines[1].mode, lines[2].mode, lines[3].mode = "bar", "quest", "bar"
+            local seen = {}
+
+            TrackerLinePool.ForEachBarLine(function(line) seen[line] = true end)
+
+            assert.are.same({[lines[1]] = true, [lines[3]] = true}, seen)
+        end)
+    end)
+
     it("dismisses a hover before resetting the line pool", function()
         local enabled = Questie.db.profile.trackerEnabled
         Questie.db.profile.trackerEnabled = true
