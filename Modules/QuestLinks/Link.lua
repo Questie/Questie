@@ -354,7 +354,7 @@ _GetQuestStarter = function(quest)
             starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
         end
 
-        return starterName, l10n(starterZoneName)
+        return starterName, starterZoneName
     end
 
     return nil, nil
@@ -385,7 +385,7 @@ _GetQuestFinisher = function(quest)
         finisherZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
     end
 
-    return finisherName, l10n(finisherZoneName)
+    return finisherName, finisherZoneName
 end
 
 ---@param tooltip Frame
