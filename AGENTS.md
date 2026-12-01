@@ -61,6 +61,12 @@ Commits are automatically categorized in the changelog based on their prefix. Us
 
 Example: `[fix] Fix journey keybind not working`
 
+Every prefixed subject since the last release becomes a changelog line, and pull requests are merged with all their
+commits. So only the commit players should read about gets a prefix, usually one per feature or fix, in words that
+describe what they get. The other commits of a branch, such as steps, refactors, tests and variants tried along the way,
+use conventional style, which the changelog leaves out: `feat(tracker): add a lazy zone sort`, `refactor(map): ...`,
+`test(tooltips): ...`.
+
 ## Project Structure
 
 ```
