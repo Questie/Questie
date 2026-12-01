@@ -1,0 +1,62 @@
+# Tracker bar textures
+
+`Icons/tracker/` holds what the bar of a lazy tracker group draws (`TrackerBar`): the line with a dot for each quest
+that is held behind the bar because it's far away. They're made from two of Blizzard's textures. Only the Forever client
+has the header background, so with these every client draws the same bar.
+
+- `bar-line.png` and `bar-shadow.png`: the bar's header background, from `UI-QuestTracker-Secondary-Objective-Header`.
+- `bar-dot.png`: the dot, from the party dot `WhiteCircle-RaidBlips`. Blizzard's maps tint it in a party member's class
+  color; the bar tints it in the color of the quest's title.
+
+Here next to them:
+
+- `header-original.png` and `dot-original.png`: Blizzard's textures, cut out of the game's files by `extract.py`.
+- `extract.py`: cuts a texture out of its file extracted from the game.
+- `build.py`: builds the three textures in `Icons/tracker/` from the originals.
+
+## The textures
+
+- `bar-line.png`, 256 × 4: the header background's line, upside down, so it runs above the dots: row by row black, dark
+  brown, gold, dark edge.
+- `bar-shadow.png`, 256 × 32: the shadow below the line, squeezed into the rest of the bar.
+- `bar-dot.png`, 19 × 18: a white dot with a black ring, as it is in the game.
+
+The addon snaps all three fully to the pixel grid (texel snapping bias 1) and sizes the line's rows and the dots in whole
+screen pixels. The tracker's lines are in a scroll frame, where the default bias leaves a thin line or a small dot between
+two rows of pixels smeared across both.
+
+## Getting the originals again
+
+1. On Forever, `/dump C_Texture.GetAtlasInfo("UI-QuestTracker-Secondary-Objective-Header")` and
+   `/dump C_Texture.GetAtlasInfo("WhiteCircle-RaidBlips")` give each texture's `file`, its `rawSize` and its texture
+   coordinates in that file, which `ATLASES` in `extract.py` holds as pixels:
+
+   | Texture | File | File size | Pixels |
+   |---|---|---|---|
+   | Header background | 8268353 | 1024 × 512 | 1 to 601 across, 323 to 383 down |
+   | Party dot | 1523129 | 64 × 32 | 1 to 20 across, 1 to 19 down |
+
+2. Extract both files with `CASCConsole` from [CASCExplorer](https://github.com/WoW-Tools/CASCExplorer). Its listfile
+   doesn't name the header background's file, so run it in a folder holding a `listfile.csv` that names both, which it
+   reads from the folder it runs in, and give it the same file as the list to extract:
+
+   ```
+   8268353;interface/questieextract/header.blp
+   1523129;interface/questieextract/dot.blp
+   ```
+
+   ```
+   CASCConsole.exe -m Listfile -e listfile.csv -d out -l enUS -p wowf -s "<World of Warcraft folder>"
+   ```
+
+   `wowf` is Forever's product in the installation's `.build.info`. The textures were made from 1.60.1.71139.
+3. Cut them out:
+
+   ```
+   uv run --no-project --with pillow --with numpy python Icons/originals/tracker/extract.py header out/interface/questieextract/header.blp
+   uv run --no-project --with pillow --with numpy python Icons/originals/tracker/extract.py dot out/interface/questieextract/dot.blp
+   ```
+
+   The header background's file is an uncompressed BLP (encoding 3), which Pillow can't read, so `extract.py` reads its
+   pixels itself. The dot's file is compressed, which Pillow reads.
+4. `uv run --no-project --with pillow --with numpy python Icons/originals/tracker/build.py`
