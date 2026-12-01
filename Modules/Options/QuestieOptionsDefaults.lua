@@ -93,6 +93,7 @@ function QuestieOptionsDefaults:Load()
             autoTrackQuests = true,
             trackerShowCompleteQuests = true,
             trackerShowQuestLevel = true,
+            trackerShowOnlyCurrentZoneQuests = false,
             collapseCompletedQuests = false,
             trackerShowQuestFocusButtons = true,
             trackerShowPlayButtons = true,

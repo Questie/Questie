@@ -101,6 +101,30 @@ local trackerOptionsLocales = {
         ["zhCN"] = "启用时，任务标题的任务等级将显示在Questie追踪窗口",
         ["zhTW"] = "啟用時，任務清單中的任務標題將會顯示任務等級",
     },
+    ["Only Show Quests In Current Zone"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Nur Quests im aktuellen Gebiet anzeigen",
+        ["esES"] = "Mostrar solo misiones de la zona actual", -- AI 🤖
+        ["esMX"] = "Mostrar solo misiones de la zona actual", -- AI 🤖
+        ["frFR"] = "Afficher uniquement les quêtes de la zone actuelle", -- AI 🤖
+        ["koKR"] = "현재 지역의 퀘스트만 표시", -- AI 🤖
+        ["ptBR"] = "Mostrar apenas missões da zona atual", -- AI 🤖
+        ["ruRU"] = "Только задания текущей зоны", -- AI 🤖
+        ["zhCN"] = "只显示当前区域的任务", -- AI 🤖
+        ["zhTW"] = "只顯示目前區域的任務", -- AI 🤖
+    },
+    ["If checked, the Questie Tracker only shows Quests of the zone you are in. Quests of other zones are hidden from the Tracker but still show on the map."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wenn diese Option aktiviert ist, zeigt der Questie-Tracker nur Quests des Gebiets an, in dem du dich befindest. Quests anderer Gebiete werden im Tracker ausgeblendet, aber weiterhin auf der Karte angezeigt.",
+        ["esES"] = "Si está seleccionado, el rastreador de Questie solo muestra las misiones de la zona en la que estás. Las misiones de otras zonas se ocultan del rastreador, pero siguen apareciendo en el mapa.", -- AI 🤖
+        ["esMX"] = "Si está seleccionado, el rastreador de Questie solo muestra las misiones de la zona en la que estás. Las misiones de otras zonas se ocultan del rastreador, pero siguen apareciendo en el mapa.", -- AI 🤖
+        ["frFR"] = "Si cette option est cochée, le suivi de Questie n'affiche que les quêtes de la zone où vous vous trouvez. Les quêtes des autres zones sont masquées dans le suivi, mais restent affichées sur la carte.", -- AI 🤖
+        ["koKR"] = "이 옵션을 선택하면 Questie 추적기에 현재 있는 지역의 퀘스트만 표시됩니다. 다른 지역의 퀘스트는 추적기에서 숨겨지지만 지도에는 계속 표시됩니다.", -- AI 🤖
+        ["ptBR"] = "Se marcado, o rastreador de Questie mostra apenas as missões da zona em que você está. As missões de outras zonas ficam ocultas no rastreador, mas continuam aparecendo no mapa.", -- AI 🤖
+        ["ruRU"] = "Когда включено, трекер Questie показывает только задания зоны, в которой вы находитесь. Задания других зон скрываются из трекера, но по-прежнему отображаются на карте.", -- AI 🤖
+        ["zhCN"] = "启用时，Questie追踪器只显示你所在区域的任务。其他区域的任务会从追踪器中隐藏，但仍会显示在地图上。", -- AI 🤖
+        ["zhTW"] = "啟用時，Questie 追蹤器只顯示你所在區域的任務。其他區域的任務會從追蹤器中隱藏，但仍會顯示在地圖上。", -- AI 🤖
+    },
     ---------------------------------------------------------
     ["Auto Minimize Completed Quests"] = {
         ["enUS"] = true,

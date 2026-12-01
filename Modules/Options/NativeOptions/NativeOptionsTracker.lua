@@ -176,6 +176,19 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                             QuestieTracker:Update()
                         end,
                     },
+                    showOnlyCurrentZoneQuests = {
+                        type = "checkbox",
+                        order = 3.5,
+                        title = "Only Show Quests In Current Zone",
+                        tooltip = "If checked, the Questie Tracker only shows Quests of the zone you are in. Quests of other zones are hidden from the Tracker but still show on the map.",
+                        width = "half",
+                        enabled = function() return Questie.db.profile.trackerEnabled end,
+                        get = function() return Questie.db.profile.trackerShowOnlyCurrentZoneQuests end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerShowOnlyCurrentZoneQuests = value
+                            QuestieTracker:Update()
+                        end,
+                    },
                     listAchievementsFirst = {
                         type = "checkbox",
                         order = 4,

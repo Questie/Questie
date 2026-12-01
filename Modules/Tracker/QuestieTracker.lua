@@ -688,6 +688,13 @@ function QuestieTracker.HandleZoneChanged()
             end
         end
     end
+
+    if Questie.db.profile.trackerShowOnlyCurrentZoneQuests then
+        -- The shown quests depend on the zone. Update() skips while in combat, the queue runs it after combat.
+        QuestieCombatQueue:Queue(function()
+            QuestieTracker:Update()
+        end)
+    end
 end
 
 -- Called when the "Minimize In Instances" setting is toggled by the user, so an already
