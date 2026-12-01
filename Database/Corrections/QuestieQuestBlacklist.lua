@@ -42,7 +42,7 @@ function QuestieQuestBlacklist:Load()
         [11402] = true, -- GM Island quest
         [11189] = true, -- Removed
         [13417] = true, -- Duplicate of 12973
-        [936] = Expansions.Current == Expansions.Era or Expansions.Current >= Expansions.Cata,
+        [936] = Expansions.Current >= Expansions.Cata,
         [2000] = true, -- Not in the game - #4487
         -- Welcome! quests (Collectors Edition)
         [5101] = true,
