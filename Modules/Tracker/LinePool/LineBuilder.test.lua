@@ -80,25 +80,48 @@ describe("LineBuilder", function()
     end)
 
     describe("AddBar", function()
+        local QUEST_COLORS = {{r = 1, g = 1, b = 0}, {r = 0.25, g = 0.75, b = 0.25}}
+        local TrackerBar
+
+        before_each(function()
+            TrackerBar = QuestieLoader:ImportModule("TrackerBar")
+            -- What the bar draws is 25 units wide
+            TrackerBar.Draw = spy.new(function() return 25 end)
+        end)
+
         it("should return nil when the line pool is exhausted", function()
             TrackerLinePool.GetNextLine = function() return nil end
 
-            assert.is_nil(LineBuilder.AddBar({key = "Duskwood", text = "3 quests elsewhere"}))
+            assert.is_nil(LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, isOpen = false}))
+            assert.spy(TrackerBar.Draw).was.not_called()
         end)
 
-        it("should draw a faded line at the quest titles that toggles the bar of its group", function()
+        it("should make the line the bar of the group and draw it in the colors of the quests behind it", function()
             -- A line from the pool still holds what it showed before
             nextLine.Quest, nextLine.Objective = {Id = 1}, {}
 
-            local line = LineBuilder.AddBar({key = "Duskwood", text = "3 quests elsewhere"})
+            local line = LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, isOpen = false})
 
-            assert.spy(line.label.SetText).was.called_with(line.label, "|cFF808080--- 3 quests elsewhere ---|r")
-            assert.spy(line.label.SetPoint).was.called_with(match._, "TOPLEFT", match._, "TOPLEFT", 20, 0)
             assert.spy(line.SetMode).was.called_with(match._, "bar")
             assert.spy(line.SetOnClick).was.called_with(match._, "bar")
             assert.are.equal("Duskwood", line.barGroupName)
             assert.is_nil(line.Quest)
             assert.is_nil(line.Objective)
+            -- From where the quest titles start
+            assert.spy(TrackerBar.Draw).was.called_with(match.is_ref(line), match.is_ref(QUEST_COLORS), false, 20)
+        end)
+
+        it("should tell the bar when the quests behind it are shown", function()
+            local line = LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, isOpen = true})
+
+            assert.spy(TrackerBar.Draw).was.called_with(match.is_ref(line), match.is_ref(QUEST_COLORS), true, 20)
+        end)
+
+        it("should leave room for some line on both sides of what the bar shows", function()
+            LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, isOpen = false})
+
+            -- Quest margin 20, what the bar shows 25 wide, 30 on each side
+            assert.are.same({105}, trackedWidths)
         end)
     end)
 

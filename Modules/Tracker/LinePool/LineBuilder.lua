@@ -9,6 +9,8 @@ local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 ---@type TrackerCollapse
 local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
 
 ---@class HeaderLineOptions
 ---@field key string The group's name in TrackerCollapse, e.g. "Elwynn Forest", "Achievements" or "Recipes"
@@ -103,9 +105,13 @@ end
 
 ---@class BarLineOptions
 ---@field key string The name of the group in TrackerCollapse
----@field text string The shown text, e.g. "5 quests elsewhere"
+---@field questColors {r: number, g: number, b: number}[] The colors of the quests behind the bar, in their order.
+---@field isOpen boolean The quests behind the bar are shown.
 
----Adds the faded line that counts the quests behind the bar of a group. A click shows or hides them.
+-- The bar reaches at least this far on both sides of what it shows.
+local BAR_MIN_SIDE_WIDTH = 30
+
+---Adds the bar of a group: a line with a dot for each quest behind it (TrackerBar). A click shows or hides the quests.
 ---@param options BarLineOptions
 ---@return TrackerLineFrame|nil
 function LineBuilder.AddBar(options)
@@ -114,7 +120,7 @@ function LineBuilder.AddBar(options)
         return nil
     end
 
-    local marginLeft = TrackerLayout.GetMargins().quest
+    local margins = TrackerLayout.GetMargins()
 
     line:SetMode("bar")
     line:SetOnClick("bar")
@@ -123,17 +129,18 @@ function LineBuilder.AddBar(options)
     line.expandQuest:Hide()
     line.criteriaMark:Hide()
     line.playButton:Hide()
-
-    line.label:ClearAllPoints()
-    line.label:SetPoint("TOPLEFT", line, "TOPLEFT", marginLeft, 0)
-    line.label:SetText("|cFF808080--- " .. options.text .. " ---|r")
-    TrackerLayout.UpdateLineWidth(line, marginLeft)
-
-    line:Show()
-    line.label:Show()
     line.Quest = nil
     line.Objective = nil
     line.Recipe = nil
+
+    local contentWidth = TrackerBar.Draw(line, options.questColors, options.isOpen, margins.quest)
+    local minimumWidth = margins.quest + contentWidth + 2 * BAR_MIN_SIDE_WIDTH
+    TrackerLayout.UpdateWidth(minimumWidth + margins.right)
+    line:SetWidth(TrackerLayout.GetBaseFrameWidth() - margins.right)
+    TrackerLayout.TrackLineWidth(minimumWidth)
+
+    line:Show()
+    line.label:Show()
     LineBuilder.FinishEntry(line)
 
     return line
