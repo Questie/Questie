@@ -16,9 +16,9 @@ describe("TrackerLazyMode", function()
     local CLASS_CATEGORY = -81
 
     local playerZoneId, isOnTaxi, isDead, now
-    local tiers, scores, questDetails
-    -- The zone and the recent zones the mode last asked QuestRelevance about.
-    local evaluatedZoneId, evaluatedRecent
+    local tiers, scores, hereScores, justLeftScores, questDetails
+    -- The zone and the recent zones the mode last asked QuestRelevance about, and whether it placed widespread items.
+    local evaluatedZoneId, evaluatedRecent, evaluatedPlacesWidespreadItems
 
     ---Adds a tracked quest that the tracker draws.
     ---@param tier QuestTier What QuestRelevance says about the quest; change `tiers[questId]` to move it.
@@ -61,14 +61,14 @@ describe("TrackerLazyMode", function()
             char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}, trackerLazyZones = {}},
         }
         playerZoneId, isOnTaxi, isDead, now = ELWYNN, false, false, 0
-        tiers, scores, questDetails = {}, {}, {}
+        tiers, scores, hereScores, justLeftScores, questDetails = {}, {}, {}, {}, {}
         _G.GetServerTime = function() return now end
         _G.UnitOnTaxi = function() return isOnTaxi end
         _G.UnitIsDeadOrGhost = function() return isDead end
-        evaluatedZoneId, evaluatedRecent = nil, nil
-        QuestRelevance.Rate = function(quest, zoneId, recent)
-            evaluatedZoneId, evaluatedRecent = zoneId, recent
-            return tiers[quest.Id], scores[quest.Id] or 0
+        evaluatedZoneId, evaluatedRecent, evaluatedPlacesWidespreadItems = nil, nil, nil
+        QuestRelevance.Rate = function(quest, zoneId, recent, placesWidespreadItems)
+            evaluatedZoneId, evaluatedRecent, evaluatedPlacesWidespreadItems = zoneId, recent, placesWidespreadItems
+            return tiers[quest.Id], scores[quest.Id] or 0, hereScores[quest.Id] or 0, justLeftScores[quest.Id] or 0
         end
         ZoneDB.GetParentZoneId = function(_, areaId) return areaId == NORTHSHIRE and ELWYNN or nil end
         ZoneAdjacency.BuildPlayerContinent = spy.new(function() end)
@@ -617,7 +617,7 @@ describe("TrackerLazyMode", function()
         end
 
         it("are all lazy modes", function()
-            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore", "lazyScoreOpen"}) do
+            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore", "lazyScoreOpen", "lazyScoreBar"}) do
                 Questie.db.profile.trackerZoneSort = zoneSort
                 assert.is_true(TrackerLazyMode.IsActive())
             end
@@ -647,6 +647,51 @@ describe("TrackerLazyMode", function()
             scores[1], scores[2], scores[3], scores[4], scores[5] = 0.5, 0.5, 0.9, 1, 1 / 3
 
             assert.are.same({"Mike", "Zulu", "Alpha", "Bravo"}, _Order("lazyScore"))
+        end)
+
+        it("list groups with specific work in the player's zone first with the score variant, whatever is nearby", function()
+            -- Hillsbrad: two quests to turn in right here, against seven from the zone the player came from.
+            _AddQuest(1, "Stormwind City", "current")
+            _AddQuest(2, "Stormwind City", "current")
+            _AddQuest(3, "Stormwind City", "neighbour")
+            for questId = 4, 10 do
+                _AddQuest(questId, "Wetlands", "recent")
+                scores[questId] = 0.5
+            end
+            -- Spider legs drop here, but also in five other zones: work here, yet nothing specific.
+            _AddQuest(11, "Duskwood", "current")
+            _AddQuest(12, "Badlands", "far")
+            scores[1], scores[2], scores[3], scores[11] = 1, 1, 0.5, 1 / 6
+            hereScores[1], hereScores[2] = 1, 1
+
+            assert.are.same({"Stormwind City", "Wetlands", "Duskwood", "Badlands"}, _Order("lazyScore"))
+        end)
+
+        it("list groups with specific work in the zone just left next with the score variant, after work here", function()
+            -- Alterac Mountains after Hillsbrad: two turn-ins in Southshore, against six quests from two zones back.
+            _AddQuest(1, "Stormwind City", "neighbour")
+            _AddQuest(2, "Stormwind City", "neighbour")
+            for questId = 3, 8 do
+                _AddQuest(questId, "Wetlands", "recent")
+                scores[questId] = 0.25
+            end
+            _AddQuest(9, "Alterac Mountains", "current")
+            scores[1], scores[2], scores[9] = 0.5, 0.5, 1
+            justLeftScores[1], justLeftScores[2] = 1, 1
+            hereScores[9] = 1
+
+            assert.are.same({"Alterac Mountains", "Stormwind City", "Wetlands"}, _Order("lazyScore"))
+        end)
+
+        it("place items from many zones only in the score variants", function()
+            _AddQuest(1, "Duskwood", "far")
+
+            for zoneSort, places in pairs({lazy = false, lazyNearOnly = false, lazyScore = true, lazyScoreOpen = true, lazyScoreBar = true}) do
+                Questie.db.profile.trackerZoneSort = zoneSort
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.are.equal(places, evaluatedPlacesWidespreadItems == true, zoneSort)
+            end
         end)
 
         it("fold a quest in a zone the player was in before like one next door", function()

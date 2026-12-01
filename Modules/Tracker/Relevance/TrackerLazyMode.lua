@@ -33,7 +33,10 @@ local NEIGHBOUR_QUESTS_OPEN = false
 
 -- The lazy zone sorts, all offered side by side while we test them (LAZY_TRACKER.md, "Tracker lab"):
 -- "lazy" as first built; "lazyNearOnly" lists a group among the near ones only for work here or next door;
--- "lazyScore" orders groups by one score, with the zones the player was in before counting as nearby;
+-- "lazyScore" lists groups with specific work in the player's zone first, by that work, then groups with specific
+-- work in the zone the player just left, and the others by one score, with the zones the player was in before
+-- counting as nearby. An item from many zones places its quest in all of them, weighed down by their number,
+-- instead of leaving it without a location (LAZY_TRACKER.md, "Work here first, and no 'anywhere' cutoff");
 -- "lazyScoreOpen" orders like "lazyScore" and folds nothing away. With a good order the quests of your zone and the
 -- next groups fit on screen, and folding left the tracker half empty in a zone with little to do
 -- (LAZY_TRACKER.md, "Do we need collapsing with good sorting?");
@@ -42,7 +45,8 @@ local NEIGHBOUR_QUESTS_OPEN = false
 ---@class LazyVariant
 ---@field folds boolean Quests and groups away from the player show only their title or header.
 ---@field nearOnly boolean?
----@field score boolean?
+---@field score boolean? Groups with specific work here first, then in the zone just left, then by score; items
+---from many zones are placed.
 ---@field recentZones boolean?
 ---@field hidesFarBehindBar boolean? Quests far away are listed behind a bar that counts them, instead of folding.
 
@@ -79,6 +83,8 @@ local SAVE_OWN_GROUP_COLLAPSE = false
 ---@field currentCount number Shown quests with work in the player's zone.
 ---@field neighbourCount number Shown quests with work in a bordering zone, or in a zone the player was in before.
 ---@field score number Sum of the shown quests' scores (QuestRelevance.Rate).
+---@field hereScore number Sum of the shown quests' specific work in the player's zone (QuestRelevance.Rate).
+---@field justLeftScore number The same for the zone the player stayed in last.
 ---@field isHeaderOnlyByMode boolean What the mode shows without a click of the player.
 ---@field isCollapsedByPlayer boolean? A click that differs from the mode; forgotten when the tier changes.
 
@@ -262,7 +268,8 @@ function TrackerLazyMode.Evaluate(questDetails)
     -- Quests: tier, the reasons to show a quest open regardless of it, and clicks that outlived their tier
     for questId, details in pairs(questDetails) do
         local quest = details.quest
-        local tier, score = QuestRelevance.Rate(quest, playerZoneId, variant.recentZones and recentZoneIds or nil)
+        local tier, score, hereScore, justLeftScore = QuestRelevance.Rate(quest, playerZoneId, variant.recentZones and recentZoneIds or nil,
+            variant.score == true)
         local progress = _GetProgress(quest)
 
         local questState = questStates[questId]
@@ -285,6 +292,8 @@ function TrackerLazyMode.Evaluate(questDetails)
 
         details.tier = tier
         details.score = score
+        details.hereScore = hereScore
+        details.justLeftScore = justLeftScore
         details.isCollapsed = TrackerCollapse.IsQuestCollapsed(questId)
         details.isBehindBar = variant.hidesFarBehindBar == true and tier == "far" and (not isShownOpenAnyway)
     end
@@ -302,7 +311,10 @@ function TrackerLazyMode.Evaluate(questDetails)
         if details.isShown then
             local groupState = newGroupStates[details.zoneName]
             if not groupState then
-                groupState = {tier = "near", isCategory = true, currentCount = 0, neighbourCount = 0, score = 0, isHeaderOnlyByMode = true}
+                groupState = {
+                    tier = "near", isCategory = true, currentCount = 0, neighbourCount = 0, score = 0, hereScore = 0, justLeftScore = 0,
+                    isHeaderOnlyByMode = true,
+                }
                 newGroupStates[details.zoneName] = groupState
             end
 
@@ -312,6 +324,8 @@ function TrackerLazyMode.Evaluate(questDetails)
                 groupState.neighbourCount = groupState.neighbourCount + 1
             end
             groupState.score = groupState.score + details.score
+            groupState.hereScore = groupState.hereScore + details.hereScore
+            groupState.justLeftScore = groupState.justLeftScore + details.justLeftScore
             -- Only far quests that the mode all shows as a title leave nothing to list under the header.
             -- What the player clicked does not count, so a click on a quest cannot move or fold its group.
             if details.tier ~= "far" or (not questStates[questId].isCollapsedByMode) then
@@ -426,7 +440,8 @@ end
 
 ---Where a group is listed:
 ---1. the group of the player's zone,
----2. groups with work nearby, the ones with the most work in the player's zone first (or the highest score),
+---2. groups with work nearby, the ones with the most work in the player's zone first (with a score: the most
+---   specific work there, then in the zone just left, then the highest score),
 ---3. categories without work in the player's zone, which are never treated as far,
 ---4. zones and dungeons without work nearby, ending with those that show only their header.
 ---Which groups count as having work nearby depends on the variant: "lazy" takes any group with something open,
@@ -472,6 +487,14 @@ function TrackerLazyMode.OrderGroups(groups)
         end
 
         if sectionA == 2 and variant.score then
+            -- Work the player can do where they stand beats any amount next door or in the zones they came from, and
+            -- work in the zone they just left beats the rest: that group stays near the top after a zone change.
+            if stateA.hereScore ~= stateB.hereScore then
+                return stateA.hereScore > stateB.hereScore
+            end
+            if stateA.justLeftScore ~= stateB.justLeftScore then
+                return stateA.justLeftScore > stateB.justLeftScore
+            end
             if stateA.score ~= stateB.score then
                 return stateA.score > stateB.score
             end

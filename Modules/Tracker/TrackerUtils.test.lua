@@ -1997,7 +1997,7 @@ describe("TrackerUtils", function()
                 dofile("Modules/Tracker/TrackerQuestTimers.lua")
 
                 tiers = {}
-                QuestRelevance.Rate = function(quest) return tiers[quest.Id], 0 end
+                QuestRelevance.Rate = function(quest) return tiers[quest.Id], 0, 0, 0 end
                 QuestiePlayer.GetCurrentZoneId = function() return ZoneIDs.ELWYNN_FOREST end
                 ZoneAdjacency.BuildPlayerContinent = function() end
                 _G.UnitOnTaxi = function() return false end
