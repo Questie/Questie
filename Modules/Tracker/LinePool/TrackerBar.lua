@@ -12,7 +12,7 @@ local LINE_ROWS = 4
 -- The header background reaches this far above and below what the bar shows.
 local HEADER_MARGIN = 2
 -- A dot and the gap between two, in UI units like the rest of the tracker.
-local DOT_SIZE = 6
+local DOT_SIZE = 7
 local DOT_GAP = 3
 -- More quests than this are this many dots and a number after them for the rest, e.g. "+4".
 local MAX_DOTS = 8
