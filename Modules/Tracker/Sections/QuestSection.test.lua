@@ -561,7 +561,7 @@ describe("QuestSection", function()
             }, texts)
         end)
 
-        it("should draw the quests behind an open bar after the bar", function()
+        it("should draw the quests behind an open bar above it, so the bar still ends the group", function()
             QuestieLoader:ImportModule("TrackerLazyMode").SetBarOpen("Thousand Needles", true)
 
             QuestSection.Draw(_Groups({
@@ -571,8 +571,8 @@ describe("QuestSection", function()
             }))
 
             assert.are_same({
-                "|cFFC0C0C0Thousand Needles|r", "Quest 1", "bar open: color of 2",
-                "Quest 2", "Wolf slain: 1/5",
+                "|cFFC0C0C0Thousand Needles|r", "Quest 1",
+                "Quest 2", "Wolf slain: 1/5", "bar open: color of 2",
                 "|cFFC0C0C0Duskwood|r", "bar: color of 3",
             }, texts)
         end)
