@@ -142,31 +142,31 @@ describe("TrackerBar", function()
             assert.are.equal("", line.label.text)
         end)
 
-        it("should draw dots of 6 units with gaps of 3 in the middle of the room the quest titles take", function()
+        it("should draw dots of 7 units with gaps of 3 in the middle of the room the quest titles take", function()
             local line = _Line()
 
             local contentWidth = TrackerBar.Draw(line, {YELLOW, GREEN, GREY}, false, 20)
 
-            -- 3 dots and 2 gaps are 24 units, centered 10 units right of the line's middle; the label 10 high
-            assert.are.equal(24, contentWidth)
-            for i, left in ipairs({-2, 7, 16}) do
-                assert.spy(line.bar.dots[i].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOP", left, -2)
-                assert.spy(line.bar.dots[i].SetSize).was.called_with(match._, 6, 6)
+            -- 3 dots and 2 gaps are 27 units, centered 10 units right of the line's middle; the label 10 high
+            assert.are.equal(27, contentWidth)
+            for i, left in ipairs({-3.5, 6.5, 16.5}) do
+                assert.spy(line.bar.dots[i].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOP", left, -1.5)
+                assert.spy(line.bar.dots[i].SetSize).was.called_with(match._, 7, 7)
             end
         end)
 
-        it("should make a dot and a gap whole pixels on a screen where 6 and 3 units are not", function()
+        it("should make a dot and a gap whole pixels on a screen where 7 and 3 units are not", function()
             local line = _Line()
-            -- 1.25 screen pixels per UI unit: a dot of 7.5 pixels and a gap of 3.75
+            -- 1.25 screen pixels per UI unit: a dot of 8.75 pixels and a gap of 3.75
             _G.GetPhysicalScreenSize = function() return 1707, 960 end
 
             TrackerBar.Draw(line, {YELLOW, GREEN}, false, 20)
 
-            -- 8 pixels are 6.4 units, and 4 are 3.2
+            -- 9 pixels are 7.2 units, and 4 are 3.2
             local dotSize = _LastCall(line.bar.dots[1].SetSize)
-            assert.is_near(6.4, dotSize[1], 1e-9)
+            assert.is_near(7.2, dotSize[1], 1e-9)
             local firstLeft, secondLeft = _LastCall(line.bar.dots[1].SetPoint)[4], _LastCall(line.bar.dots[2].SetPoint)[4]
-            assert.is_near(9.6, secondLeft - firstLeft, 1e-9)
+            assert.is_near(10.4, secondLeft - firstLeft, 1e-9)
         end)
 
         it("should draw at most 8 dots, with the number of the other quests after them", function()
@@ -176,9 +176,9 @@ describe("TrackerBar", function()
 
             assert.are.equal(8, #_ShownDots(line))
             assert.are.equal("|cFFD9D9D9+2|r", line.label.text)
-            -- 8 dots and 7 gaps are 69 units, then 4 to the number, which is 10 wide
-            assert.are.equal(83, contentWidth)
-            assert.spy(line.label.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOP", 10 - 83 / 2 + 69 + 4, 0)
+            -- 8 dots and 7 gaps are 77 units, then 4 to the number, which is 10 wide
+            assert.are.equal(91, contentWidth)
+            assert.spy(line.label.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOP", 10 - 91 / 2 + 77 + 4, 0)
         end)
 
         it("should draw a minus in the middle instead of the dots while the quests are shown", function()
