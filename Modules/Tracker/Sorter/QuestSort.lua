@@ -105,8 +105,12 @@ local function _PrepareSteadyRanks(questDetails)
     local map = C_Map.GetBestMapForUnit("player")
     local moved = (not steadyX) or (not x) or instance ~= steadyInstance or map ~= steadyMap
         or (x - steadyX) ^ 2 + (y - steadyY) ^ 2 >= STEADY_RESORT_YARDS ^ 2
+    -- A flight passes quests the player cannot stop for, and the tracker is read on the way, so the order holds
+    -- until landing, when the player has moved far enough anyway. Without an order yet, as after a reload during
+    -- a flight, it sorts once.
+    local holdsOrder = UnitOnTaxi("player") and next(steadyRanks) ~= nil
 
-    if moved then
+    if moved and (not holdsOrder) then
         local questIds = {}
         for questId in pairs(questDetails) do
             questIds[#questIds + 1] = questId

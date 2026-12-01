@@ -131,8 +131,8 @@ describe("QuestSort", function()
     end)
     describe("proximitySteady", function()
         local HBD
-        local originalGetPlayerWorldPosition, originalCMap
-        local playerX, playerY, playerMap
+        local originalGetPlayerWorldPosition, originalCMap, originalUnitOnTaxi
+        local playerX, playerY, playerMap, isOnTaxi
         local details
 
         ---The order the steady sort gives the quests now: prepare, then sort.
@@ -160,17 +160,18 @@ describe("QuestSort", function()
 
         before_each(function()
             HBD = QuestieLoader:ImportModule("HBD")
-            originalGetPlayerWorldPosition, originalCMap = HBD.GetPlayerWorldPosition, _G.C_Map
-            playerX, playerY, playerMap = 0, 0, 1437
+            originalGetPlayerWorldPosition, originalCMap, originalUnitOnTaxi = HBD.GetPlayerWorldPosition, _G.C_Map, _G.UnitOnTaxi
+            playerX, playerY, playerMap, isOnTaxi = 0, 0, 1437, false
             HBD.GetPlayerWorldPosition = function() return playerX, playerY, 0 end
             _G.C_Map = {GetBestMapForUnit = function() return playerMap end}
+            _G.UnitOnTaxi = function() return isOnTaxi end
             details = {}
             dofile("Modules/Tracker/Sorter/QuestSort.lua")
             QuestSort = QuestieLoader:ImportModule("QuestSort")
         end)
 
         after_each(function()
-            HBD.GetPlayerWorldPosition, _G.C_Map = originalGetPlayerWorldPosition, originalCMap
+            HBD.GetPlayerWorldPosition, _G.C_Map, _G.UnitOnTaxi = originalGetPlayerWorldPosition, originalCMap, originalUnitOnTaxi
         end)
 
         it("lists the nearest quest first when it first sorts", function()
@@ -208,6 +209,33 @@ describe("QuestSort", function()
             _At({[1] = 50, [2] = 250})
 
             assert.are.same({1, 2}, _Steady(false))
+        end)
+
+        it("keeps its order during a flight, however far it goes and across maps, and sorts again after landing", function()
+            _At({[1] = 300, [2] = 100, [3] = 200})
+            _Steady(false)
+
+            isOnTaxi = true
+            playerX, playerMap = 2000, 1417
+            _At({[1] = 50, [2] = 900, [3] = 400})
+
+            assert.are.same({2, 3, 1}, _Steady(false))
+
+            isOnTaxi = false
+
+            assert.are.same({1, 3, 2}, _Steady(false))
+        end)
+
+        it("sorts once during a flight when it has no order yet, as after a reload, and then keeps that order", function()
+            isOnTaxi = true
+            _At({[1] = 300, [2] = 100, [3] = 200})
+
+            assert.are.same({2, 3, 1}, _Steady(false))
+
+            playerX = 2000
+            _At({[1] = 50, [2] = 900, [3] = 400})
+
+            assert.are.same({2, 3, 1}, _Steady(false))
         end)
 
         it("puts a new quest in by its distance without moving the others", function()
