@@ -121,13 +121,18 @@ local sorts = {
 local function _OrderLazily(groups)
     TrackerLazyMode.OrderGroups(groups)
 end
-sorts.lazy = {
+---@type ZoneSortEntry
+local lazySort = {
     usesRelevance = true,
     listsOpenQuestsFirst = true,
 
     forward = _OrderLazily,
     reversed = _OrderLazily,
 }
+-- The lazy variants share the order function; TrackerLazyMode reads which one is chosen.
+sorts.lazy = lazySort
+sorts.lazyNearOnly = lazySort
+sorts.lazyScore = lazySort
 
 ---Everything a sort sets applies to both directions; only the order function differs.
 ---@param sort ZoneSortEntry

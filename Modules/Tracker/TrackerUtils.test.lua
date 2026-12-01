@@ -1953,7 +1953,7 @@ describe("TrackerUtils", function()
                 QuestRelevance = QuestieLoader:ImportModule("QuestRelevance")
                 QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
                 ZoneAdjacency = QuestieLoader:ImportModule("ZoneAdjacency")
-                originalGetTier, originalGetCurrentZoneId = QuestRelevance.GetTier, QuestiePlayer.GetCurrentZoneId
+                originalGetTier, originalGetCurrentZoneId = QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId
                 originalBuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent
                 ZoneDB = QuestieLoader:ImportModule("ZoneDB")
                 originalGetParentZoneId = ZoneDB.GetParentZoneId
@@ -1965,7 +1965,7 @@ describe("TrackerUtils", function()
                 dofile("Modules/Tracker/TrackerQuestTimers.lua")
 
                 tiers = {}
-                QuestRelevance.GetTier = function(quest) return tiers[quest.Id] end
+                QuestRelevance.Rate = function(quest) return tiers[quest.Id], 0 end
                 QuestiePlayer.GetCurrentZoneId = function() return ZoneIDs.ELWYNN_FOREST end
                 ZoneAdjacency.BuildPlayerContinent = function() end
                 _G.UnitOnTaxi = function() return false end
@@ -1977,7 +1977,7 @@ describe("TrackerUtils", function()
             end)
 
             after_each(function()
-                QuestRelevance.GetTier, QuestiePlayer.GetCurrentZoneId = originalGetTier, originalGetCurrentZoneId
+                QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId = originalGetTier, originalGetCurrentZoneId
                 ZoneAdjacency.BuildPlayerContinent = originalBuildPlayerContinent
                 ZoneDB.GetParentZoneId = originalGetParentZoneId
                 _G.UnitOnTaxi, _G.UnitIsDeadOrGhost = originalUnitOnTaxi, originalUnitIsDeadOrGhost

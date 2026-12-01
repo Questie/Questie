@@ -7,7 +7,7 @@ describe("TrackerLazyMode", function()
     ---@type TrackerCollapse
     local TrackerCollapse
     local QuestRelevance, ZoneAdjacency, QuestiePlayer, TrackerUtils, TrackerQuestFrame, QuestieTracker, QuestieCombatQueue, ZoneDB
-    local originals, originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost
+    local originals, originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalGetTime
 
     local ELWYNN, WESTFALL, DUSKWOOD = 12, 40, 10
     -- A sub-area of Elwynn Forest that has a name of its own.
@@ -15,10 +15,10 @@ describe("TrackerLazyMode", function()
     local zoneNames = {[ELWYNN] = "Elwynn Forest", [WESTFALL] = "Westfall", [DUSKWOOD] = "Duskwood"}
     local CLASS_CATEGORY = -81
 
-    local playerZoneId, isOnTaxi, isDead
-    local tiers, questDetails
-    -- The zone the mode last asked QuestRelevance about.
-    local evaluatedZoneId
+    local playerZoneId, isOnTaxi, isDead, now
+    local tiers, scores, questDetails
+    -- The zone and the recent zones the mode last asked QuestRelevance about.
+    local evaluatedZoneId, evaluatedRecent
 
     ---Adds a tracked quest that the tracker draws.
     ---@param tier QuestTier What QuestRelevance says about the quest; change `tiers[questId]` to move it.
@@ -49,24 +49,26 @@ describe("TrackerLazyMode", function()
         ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         originals = {
             GetParentZoneId = ZoneDB.GetParentZoneId,
-            GetTier = QuestRelevance.GetTier, BuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent,
+            Rate = QuestRelevance.Rate, BuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent,
             GetCurrentZoneId = QuestiePlayer.GetCurrentZoneId, GetZoneNameByID = TrackerUtils.GetZoneNameByID,
             questFrame = TrackerQuestFrame.questFrame, Update = QuestieTracker.Update, Queue = QuestieCombatQueue.Queue,
         }
         originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost = Questie.db, _G.UnitOnTaxi, _G.UnitIsDeadOrGhost
+        originalGetTime = _G.GetTime
 
         Questie.db = {
             profile = {trackerZoneSort = "lazy"},
             char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}},
         }
-        playerZoneId, isOnTaxi, isDead = ELWYNN, false, false
-        tiers, questDetails = {}, {}
+        playerZoneId, isOnTaxi, isDead, now = ELWYNN, false, false, 0
+        tiers, scores, questDetails = {}, {}, {}
+        _G.GetTime = function() return now end
         _G.UnitOnTaxi = function() return isOnTaxi end
         _G.UnitIsDeadOrGhost = function() return isDead end
-        evaluatedZoneId = nil
-        QuestRelevance.GetTier = function(quest, zoneId)
-            evaluatedZoneId = zoneId
-            return tiers[quest.Id]
+        evaluatedZoneId, evaluatedRecent = nil, nil
+        QuestRelevance.Rate = function(quest, zoneId, recent)
+            evaluatedZoneId, evaluatedRecent = zoneId, recent
+            return tiers[quest.Id], scores[quest.Id] or 0
         end
         ZoneDB.GetParentZoneId = function(_, areaId) return areaId == NORTHSHIRE and ELWYNN or nil end
         ZoneAdjacency.BuildPlayerContinent = spy.new(function() end)
@@ -83,7 +85,8 @@ describe("TrackerLazyMode", function()
     end)
 
     after_each(function()
-        QuestRelevance.GetTier, ZoneAdjacency.BuildPlayerContinent = originals.GetTier, originals.BuildPlayerContinent
+        QuestRelevance.Rate, ZoneAdjacency.BuildPlayerContinent = originals.Rate, originals.BuildPlayerContinent
+        _G.GetTime = originalGetTime
         ZoneDB.GetParentZoneId = originals.GetParentZoneId
         QuestiePlayer.GetCurrentZoneId, TrackerUtils.GetZoneNameByID = originals.GetCurrentZoneId, originals.GetZoneNameByID
         TrackerQuestFrame.questFrame, QuestieTracker.Update, QuestieCombatQueue.Queue = originals.questFrame, originals.Update, originals.Queue
@@ -353,13 +356,20 @@ describe("TrackerLazyMode", function()
             assert.is_true(TrackerCollapse.IsGroupCollapsed("Duskwood"))
         end)
 
-        it("collapse the group of the player's zone for good", function()
+        it("collapse the group of the player's zone until it changes tier, without saving anything", function()
             _AddQuest(1, "Elwynn Forest", "current")
             TrackerLazyMode.Evaluate(questDetails)
 
             TrackerCollapse.ToggleGroup("Elwynn Forest")
+            TrackerLazyMode.Evaluate(questDetails)
 
-            assert.is_true(Questie.db.char.collapsedZones["Elwynn Forest"])
+            assert.is_true(TrackerCollapse.IsGroupCollapsed("Elwynn Forest"))
+            assert.is_nil(Questie.db.char.collapsedZones["Elwynn Forest"])
+
+            _EnterZone(WESTFALL)
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_false(TrackerCollapse.IsGroupCollapsed("Elwynn Forest"))
         end)
 
         it("collapse another group with quests nearby until its tier changes, without saving anything", function()
@@ -585,6 +595,115 @@ describe("TrackerLazyMode", function()
 
             assert.are.same({"Warrior", "Loch Modan"}, _OrderedNames())
             assert.is_false(TrackerCollapse.IsGroupCollapsed("Loch Modan"))
+        end)
+    end)
+    describe("variants", function()
+        local function _Order(zoneSort)
+            Questie.db.profile.trackerZoneSort = zoneSort
+            TrackerLazyMode.Evaluate(questDetails)
+            local groups, seen = {}, {}
+            for _, details in pairs(questDetails) do
+                if not seen[details.zoneName] then
+                    seen[details.zoneName] = true
+                    groups[#groups + 1] = {name = details.zoneName, questIds = {}}
+                end
+            end
+            TrackerLazyMode.OrderGroups(groups)
+            local names = {}
+            for index, group in ipairs(groups) do
+                names[index] = group.name
+            end
+            return names
+        end
+
+        it("are all lazy modes", function()
+            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore"}) do
+                Questie.db.profile.trackerZoneSort = zoneSort
+                assert.is_true(TrackerLazyMode.IsActive())
+            end
+            Questie.db.profile.trackerZoneSort = "alphabetical"
+            assert.is_false(TrackerLazyMode.IsActive())
+        end)
+
+        it("list a group pulled up only by a quest without a location among the near ones as built, after the categories with near only", function()
+            _AddQuest(1, "Zulu", "neighbour")
+            _AddQuest(2, "Alpha", "noLocation")
+            _AddQuest(3, "Warrior", "noLocation", CLASS_CATEGORY)
+            _AddQuest(4, "Bravo", "far")
+
+            assert.are.same({"Zulu", "Alpha", "Warrior", "Bravo"}, _Order("lazy"))
+            assert.are.same({"Zulu", "Warrior", "Alpha", "Bravo"}, _Order("lazyNearOnly"))
+        end)
+
+        it("order groups by their summed score with the score variant, whatever the counts", function()
+            -- Two quests next door pull Zulu up by 1; one quest in the player's zone pulls Alpha up by 1 too,
+            -- and a third of a quest more (an item from three zones) puts Mike first.
+            _AddQuest(1, "Zulu", "neighbour")
+            _AddQuest(2, "Zulu", "neighbour")
+            _AddQuest(3, "Alpha", "current")
+            _AddQuest(4, "Mike", "current")
+            _AddQuest(5, "Mike", "far")
+            _AddQuest(6, "Bravo", "far")
+            scores[1], scores[2], scores[3], scores[4], scores[5] = 0.5, 0.5, 0.9, 1, 1 / 3
+
+            assert.are.same({"Mike", "Zulu", "Alpha", "Bravo"}, _Order("lazyScore"))
+        end)
+
+        it("fold a quest in a zone the player was in before like one next door", function()
+            _AddQuest(1, "Westfall", "recent")
+            Questie.db.profile.trackerZoneSort = "lazyScore"
+
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_true(TrackerCollapse.IsQuestCollapsed(1))
+            assert.is_false(TrackerCollapse.IsGroupCollapsed("Westfall"))
+        end)
+    end)
+
+    describe("recent zones", function()
+        before_each(function()
+            Questie.db.profile.trackerZoneSort = "lazyScore"
+            _AddQuest(1, "Elwynn Forest", "current")
+            TrackerLazyMode.Evaluate(questDetails)
+        end)
+
+        it("hold the zones the player stayed in before, most recent first", function()
+            now = 100
+            _EnterZone(WESTFALL)
+            now = 300
+            _EnterZone(DUSKWOOD)
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.are.same({WESTFALL, ELWYNN}, evaluatedRecent)
+        end)
+
+        it("leave out a zone the player only passed through", function()
+            now = 100
+            _EnterZone(WESTFALL)
+            now = 130
+            _EnterZone(DUSKWOOD)
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.are.same({ELWYNN}, evaluatedRecent)
+        end)
+
+        it("drop the zone the player is in again", function()
+            now = 100
+            _EnterZone(WESTFALL)
+            now = 300
+            _EnterZone(ELWYNN)
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.are.same({WESTFALL}, evaluatedRecent)
+        end)
+
+        it("are not used by the other lazy modes", function()
+            Questie.db.profile.trackerZoneSort = "lazy"
+            now = 100
+            _EnterZone(WESTFALL)
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_nil(evaluatedRecent)
         end)
     end)
 end)

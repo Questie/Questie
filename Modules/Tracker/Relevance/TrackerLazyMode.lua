@@ -29,6 +29,23 @@ local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 -- Quests in a zone that borders the player's show only their title. Set to true to show their objectives as well.
 local NEIGHBOUR_QUESTS_OPEN = false
 
+-- The lazy zone sorts, all offered side by side while we test them (LAZY_TRACKER.md, "Tracker lab"):
+-- "lazy" as first built; "lazyNearOnly" lists a group among the near ones only for work here or next door;
+-- "lazyScore" orders groups by one score, with the zones the player was in before counting as nearby.
+---@type table<string, {nearOnly: boolean?, score: boolean?, recentZones: boolean?}>
+local VARIANTS = {
+    lazy = {},
+    lazyNearOnly = {nearOnly = true},
+    lazyScore = {score = true, recentZones = true},
+}
+
+-- A stay shorter than this does not make a zone one the player was in: walking through, or a loading screen.
+local MIN_STAY_SECONDS = 90
+-- How many earlier zones are remembered.
+local MAX_RECENT_ZONES = 4
+-- Temporary while testing: collapsing the group of the player's zone lasts until they leave, instead of for good.
+local SAVE_OWN_GROUP_COLLAPSE = false
+
 ---@class LazyQuestState
 ---@field tier QuestTier
 ---@field progress number Sum of what the objectives have collected, to notice progress between two updates.
@@ -42,7 +59,8 @@ local NEIGHBOUR_QUESTS_OPEN = false
 ---@field tier "own"|"near"|"far" "own" is the group of the player's zone, "far" a group the mode shows as header only.
 ---@field isCategory boolean No quest of the group is listed under a zone, as for a class or a profession.
 ---@field currentCount number Shown quests with work in the player's zone.
----@field neighbourCount number Shown quests with work in a bordering zone.
+---@field neighbourCount number Shown quests with work in a bordering zone, or in a zone the player was in before.
+---@field score number Sum of the shown quests' scores (QuestRelevance.Rate).
 ---@field isHeaderOnlyByMode boolean What the mode shows without a click of the player.
 ---@field isCollapsedByPlayer boolean? A click that differs from the mode; forgotten when the tier changes.
 
@@ -50,6 +68,11 @@ local NEIGHBOUR_QUESTS_OPEN = false
 local playerZoneId
 ---@type AreaId?
 local previousZoneId
+-- The zones the player stayed in before the current one, most recent first.
+---@type AreaId[]
+local recentZoneIds = {}
+-- When the current zone was taken over, in GetTime() seconds.
+local zoneTakenAt = 0
 -- A zone change was held back by a flight or by death, or the zone could not be read. The next evaluation tries
 -- again, in case the event that should follow does not come or comes too early.
 local isZoneCheckPending = false
@@ -100,6 +123,18 @@ local function _TakePlayerZone()
         return false
     end
 
+    -- The zone left becomes a recent one, unless the player only passed through.
+    if playerZoneId and GetTime() - zoneTakenAt >= MIN_STAY_SECONDS then
+        for index = #recentZoneIds, 1, -1 do
+            if recentZoneIds[index] == playerZoneId or recentZoneIds[index] == zoneId then
+                table.remove(recentZoneIds, index)
+            end
+        end
+        table.insert(recentZoneIds, 1, playerZoneId)
+        recentZoneIds[MAX_RECENT_ZONES + 1] = nil
+    end
+    zoneTakenAt = GetTime()
+
     previousZoneId, playerZoneId = playerZoneId, zoneId
     for _, questState in pairs(questStates) do
         questState.isAcceptedInZone = nil
@@ -119,7 +154,12 @@ end
 
 ---@return boolean
 function TrackerLazyMode.IsActive()
-    return Questie.db.profile.trackerZoneSort == "lazy"
+    return VARIANTS[Questie.db.profile.trackerZoneSort] ~= nil
+end
+
+---@return {nearOnly: boolean?, score: boolean?, recentZones: boolean?}
+local function _Variant()
+    return VARIANTS[Questie.db.profile.trackerZoneSort] or VARIANTS.lazy
 end
 
 ---Call when the player may have entered another zone: at a zone border, after a flight and on resurrection.
@@ -150,10 +190,12 @@ function TrackerLazyMode.Evaluate(questDetails)
         ZoneAdjacency.BuildPlayerContinent(_RequestTrackerUpdate)
     end
 
+    local variant = _Variant()
+
     -- Quests: tier, the reasons to show a quest open regardless of it, and clicks that outlived their tier
     for questId, details in pairs(questDetails) do
         local quest = details.quest
-        local tier = QuestRelevance.GetTier(quest, playerZoneId)
+        local tier, score = QuestRelevance.Rate(quest, playerZoneId, variant.recentZones and recentZoneIds or nil)
         local progress = _GetProgress(quest)
 
         local questState = questStates[questId]
@@ -169,12 +211,13 @@ function TrackerLazyMode.Evaluate(questDetails)
         questState.tier = tier
         questState.progress = progress
 
-        local isFoldedByTier = tier == "far" or (tier == "neighbour" and (not NEIGHBOUR_QUESTS_OPEN))
+        local isFoldedByTier = tier == "far" or ((tier == "neighbour" or tier == "recent") and (not NEIGHBOUR_QUESTS_OPEN))
         local isShownOpenAnyway = quest.trackTimedQuest or Questie.db.char.TrackerFocus == questId
             or questState.isAcceptedInZone or questState.hasProgressed
         questState.isCollapsedByMode = isFoldedByTier and (not isShownOpenAnyway)
 
         details.tier = tier
+        details.score = score
         details.isCollapsed = TrackerCollapse.IsQuestCollapsed(questId)
     end
     for questId in pairs(questStates) do
@@ -191,15 +234,16 @@ function TrackerLazyMode.Evaluate(questDetails)
         if details.isShown then
             local groupState = newGroupStates[details.zoneName]
             if not groupState then
-                groupState = {tier = "near", isCategory = true, currentCount = 0, neighbourCount = 0, isHeaderOnlyByMode = true}
+                groupState = {tier = "near", isCategory = true, currentCount = 0, neighbourCount = 0, score = 0, isHeaderOnlyByMode = true}
                 newGroupStates[details.zoneName] = groupState
             end
 
             if details.tier == "current" then
                 groupState.currentCount = groupState.currentCount + 1
-            elseif details.tier == "neighbour" then
+            elseif details.tier == "neighbour" or details.tier == "recent" then
                 groupState.neighbourCount = groupState.neighbourCount + 1
             end
+            groupState.score = groupState.score + details.score
             -- Only far quests that the mode all shows as a title leave nothing to list under the header.
             -- What the player clicked does not count, so a click on a quest cannot move or fold its group.
             if details.tier ~= "far" or (not questStates[questId].isCollapsedByMode) then
@@ -287,7 +331,7 @@ function TrackerLazyMode.SetGroupCollapsed(groupName, collapse)
         return collapse
     end
 
-    if collapse and groupState.tier == "own" then
+    if collapse and groupState.tier == "own" and SAVE_OWN_GROUP_COLLAPSE then
         groupState.isCollapsedByPlayer = nil
         return true
     end
@@ -302,9 +346,11 @@ end
 
 ---Where a group is listed:
 ---1. the group of the player's zone,
----2. groups with something to show, the ones with the most work in the player's zone first,
+---2. groups with work nearby, the ones with the most work in the player's zone first (or the highest score),
 ---3. categories without work in the player's zone, which are never treated as far,
----4. zones and dungeons that show only their header.
+---4. zones and dungeons without work nearby, ending with those that show only their header.
+---Which groups count as having work nearby depends on the variant: "lazy" takes any group with something open,
+---"lazyNearOnly" only work here or next door, "lazyScore" any score.
 ---@param groupState LazyGroupState? Nil for a group without a shown quest, which is not drawn.
 ---@return number section
 local function _GetSection(groupState)
@@ -312,18 +358,31 @@ local function _GetSection(groupState)
         return 5
     elseif groupState.tier == "own" then
         return 1
-    elseif groupState.isCategory and groupState.currentCount == 0 then
+    end
+
+    local variant = _Variant()
+    if variant.score then
+        if groupState.score > 0 then
+            return 2
+        end
+        return groupState.isCategory and 3 or 4
+    end
+
+    if groupState.isCategory and groupState.currentCount == 0 then
         return 3
     elseif groupState.isHeaderOnlyByMode then
+        return 4
+    elseif variant.nearOnly and groupState.currentCount + groupState.neighbourCount == 0 then
         return 4
     end
     return 2
 end
 
----Orders the groups for the "lazy" zone sort. Clicks of the player do not move a group.
+---Orders the groups for the lazy zone sorts. Clicks of the player do not move a group.
 ---@param groups QuestGroup[]
 function TrackerLazyMode.OrderGroups(groups)
     local previousGroupName = _GetGroupName(previousZoneId)
+    local variant = _Variant()
 
     table.sort(groups, function(a, b)
         local stateA, stateB = groupStates[a.name], groupStates[b.name]
@@ -332,7 +391,11 @@ function TrackerLazyMode.OrderGroups(groups)
             return sectionA < sectionB
         end
 
-        if sectionA == 2 then
+        if sectionA == 2 and variant.score then
+            if stateA.score ~= stateB.score then
+                return stateA.score > stateB.score
+            end
+        elseif sectionA == 2 then
             if stateA.currentCount ~= stateB.currentCount then
                 return stateA.currentCount > stateB.currentCount
             end
@@ -343,7 +406,8 @@ function TrackerLazyMode.OrderGroups(groups)
             if stateA.neighbourCount ~= stateB.neighbourCount then
                 return stateA.neighbourCount > stateB.neighbourCount
             end
-        elseif sectionA == 3 and stateA.isHeaderOnlyByMode ~= stateB.isHeaderOnlyByMode then
+        elseif (sectionA == 3 or (sectionA == 4 and (variant.nearOnly or variant.score)))
+            and stateA.isHeaderOnlyByMode ~= stateB.isHeaderOnlyByMode then
             return stateB.isHeaderOnlyByMode
         end
         return a.name < b.name

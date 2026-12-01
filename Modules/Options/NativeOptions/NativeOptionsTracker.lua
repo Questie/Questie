@@ -392,7 +392,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 tooltip = "How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header.",
                                 width = "full",
                                 options = _GetZoneSortOptions,
-                                sortOrder = {"none", "alphabetical", "proximity", "lazy"},
+                                sortOrder = {"none", "alphabetical", "proximity", "lazy", "lazyNearOnly", "lazyScore"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerZoneSort end,
                                 set = function(key)
@@ -1177,6 +1177,8 @@ _GetZoneSortOptions = function()
         ["alphabetical"] = l10n("By Name"),
         ["proximity"] = l10n("By Proximity"),
         ["lazy"] = l10n("Lazy"),
+        ["lazyNearOnly"] = l10n("Lazy (Near Only)"),
+        ["lazyScore"] = l10n("Lazy (Score)"),
     }
 end
 

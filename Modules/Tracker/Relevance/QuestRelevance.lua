@@ -13,9 +13,19 @@ local ZoneAdjacency = QuestieLoader:ImportModule("ZoneAdjacency")
 
 ---How near the remaining work of a quest is.
 ---"current": some of it is in the player's zone. "neighbour": some of it is in a bordering zone.
+---"recent": some of it is in a zone the player was in a short while ago (only when the caller passes those zones).
 ---"far": all of it is further away, in a dungeon the player is not in, or on another continent.
 ---"noLocation": nothing says where the work is, it can be done almost anywhere, or its distance cannot be judged yet.
----@alias QuestTier "current"|"neighbour"|"far"|"noLocation"
+---@alias QuestTier "current"|"neighbour"|"recent"|"far"|"noLocation"
+
+---One part of a quest's work, such as one objective: it can be done in any of these zones.
+---@alias QuestPlace AreaId[]
+
+-- How much a quest pulls its group up, by where its work is: in the player's zone, next door, or in the zones the
+-- player was in before (most recent first). Measured with the tracker lab on recorded play (LAZY_TRACKER.md).
+local SCORE_HERE = 1
+local SCORE_NEIGHBOUR = 0.5
+local SCORE_RECENT = {0.5, 0.25}
 
 ---What the database says about where one objective is worked on.
 ---"located": at least one zone is known. "unknown": no zone is known. "anywhere": too many zones to point anywhere.
@@ -123,13 +133,28 @@ local function _AddObjectiveZones(zoneIds, objective)
     return added and "located" or "unknown"
 end
 
----Adds zones from the objectives only Questie lists. They are hints on top of the quest's own objectives:
----they can add a zone, but an unknown or widely available one does not make the quest unknown.
+---Adds a place to the list when it holds a zone.
+---@param places QuestPlace[]
 ---@param zoneIds table<AreaId, true>
+local function _AddPlace(places, zoneIds)
+    local place = {}
+    for zoneId in pairs(zoneIds) do
+        place[#place + 1] = zoneId
+    end
+    if #place > 0 then
+        table.sort(place)
+        places[#places + 1] = place
+    end
+end
+
+---Adds places from the objectives only Questie lists. They are hints on top of the quest's own objectives:
+---they can add a place, but an unknown or widely available one does not make the quest unknown.
+---@param places QuestPlace[]
 ---@param quest TrackerQuest
-local function _AddSpecialObjectiveZones(zoneIds, quest)
+local function _AddSpecialObjectivePlaces(places, quest)
     for _, specialObjective in pairs(quest.SpecialObjectives or {}) do
         if not specialObjective.Completed then
+            local zoneIds = {}
             if specialObjective.Type == "item" then
                 -- A required item gets a spawn list once its map icons are drawn. Its sources do not depend on that.
                 _AddItemZones(zoneIds, specialObjective.Id)
@@ -143,55 +168,60 @@ local function _AddSpecialObjectiveZones(zoneIds, quest)
             else
                 _AddObjectiveZones(zoneIds, specialObjective)
             end
+            _AddPlace(places, zoneIds)
         end
     end
 end
 
----Adds the zones of the unfinished objectives.
----@param zoneIds table<AreaId, true>
+---Adds one place per unfinished objective.
+---@param places QuestPlace[]
 ---@param quest TrackerQuest
 ---@return ObjectiveLocation location "unknown" when at least one unfinished objective has no known zone,
 ---"anywhere" when one of them can be worked on almost anywhere.
-local function _AddUnfinishedObjectiveZones(zoneIds, quest)
+local function _AddUnfinishedObjectivePlaces(places, quest)
     local databaseObjectives = quest.enrichment and quest.enrichment.ObjectiveData or {}
     local location = "located"
     for _, objective in ipairs(quest.Objectives) do
         if not objective.Completed then
             -- The database knows the real targets: a native "monster" objective can be a kill credit for several NPCs.
             -- An objective added by the tracker has no native index and carries its own type and ID.
+            local zoneIds = {}
             local objectiveLocation = _AddObjectiveZones(zoneIds, databaseObjectives[objective.NativeIndex] or objective)
             if objectiveLocation == "anywhere" then
                 return "anywhere"
             elseif objectiveLocation == "unknown" then
                 location = "unknown"
             end
+            _AddPlace(places, zoneIds)
         end
     end
 
-    _AddSpecialObjectiveZones(zoneIds, quest)
+    _AddSpecialObjectivePlaces(places, quest)
     return location
 end
 
----Adds the zones of everyone the quest can be turned in to.
----@param zoneIds table<AreaId, true>
+---Adds the place of everyone the quest can be turned in to.
+---@param places QuestPlace[]
 ---@param quest TrackerQuest
-local function _AddFinisherZones(zoneIds, quest)
+local function _AddFinisherPlace(places, quest)
     local finisher = quest.Finisher or {}
+    local zoneIds = {}
     for _, npcId in pairs(finisher.NPC or {}) do
         _AddNpcZone(zoneIds, npcId)
     end
     for _, objectId in pairs(finisher.GameObject or {}) do
         _AddObjectZone(zoneIds, objectId)
     end
+    _AddPlace(places, zoneIds)
 end
 
----The zones in which the quest's remaining work is.
+---Where the quest's remaining work is, one place per part of it.
 ---An unfinished quest is where the targets of its unfinished objectives are, a finished one where it is turned in.
 ---The zone of the quest log header stands in for whatever the database cannot place. The quest starter is never
 ---used: it says where the quest was picked up, not where the work is.
 ---@param quest TrackerQuest
----@return AreaId[] zoneIds Lowest ID first. Empty when nothing says where the work is or it can be done almost anywhere.
-function QuestRelevance.GetZoneIds(quest)
+---@return QuestPlace[] places Empty when nothing says where the work is or it can be done almost anywhere.
+function QuestRelevance.GetPlaces(quest)
     local complete = quest:IsComplete()
     -- While objectives load, the quest looks like one without objectives and would point at its finisher.
     -- A failed quest has to be abandoned, which is done from anywhere.
@@ -199,24 +229,41 @@ function QuestRelevance.GetZoneIds(quest)
         return {}
     end
 
-    ---@type table<AreaId, true>
-    local zoneIds = {}
+    ---@type QuestPlace[]
+    local places = {}
     local isPlaced
     if complete == 1 or quest.isComplete or #quest.Objectives == 0 then
-        _AddFinisherZones(zoneIds, quest)
-        isPlaced = next(zoneIds) ~= nil
+        _AddFinisherPlace(places, quest)
+        isPlaced = #places > 0
     else
-        local location = _AddUnfinishedObjectiveZones(zoneIds, quest)
+        local location = _AddUnfinishedObjectivePlaces(places, quest)
         if location == "anywhere" then
             return {}
         end
-        isPlaced = location == "located" and next(zoneIds) ~= nil
+        isPlaced = location == "located" and #places > 0
     end
 
     -- Positive header IDs are zones, negative ones are categories like a class or a profession. With a part of the
     -- work unplaced and no header zone, the known zones alone would call the quest far while that part is nearby.
-    if (not isPlaced) and (not _AddZone(zoneIds, quest.zoneOrSort)) then
-        return {}
+    if not isPlaced then
+        local headerZone = {}
+        if not _AddZone(headerZone, quest.zoneOrSort) then
+            return {}
+        end
+        _AddPlace(places, headerZone)
+    end
+    return places
+end
+
+---The zones in which the quest's remaining work is.
+---@param quest TrackerQuest
+---@return AreaId[] zoneIds Lowest ID first. Empty when nothing says where the work is or it can be done almost anywhere.
+function QuestRelevance.GetZoneIds(quest)
+    local zoneIds = {}
+    for _, place in ipairs(QuestRelevance.GetPlaces(quest)) do
+        for _, zoneId in ipairs(place) do
+            zoneIds[zoneId] = true
+        end
     end
 
     local sortedZoneIds = {}
@@ -227,35 +274,68 @@ function QuestRelevance.GetZoneIds(quest)
     return sortedZoneIds
 end
 
+---How near a quest's work is, and how much it pulls its group up.
+---The score is the quest's best place: how near it is, times how specific it is, so an item that drops in three zones
+---pulls a third as much as a target in one.
+---@param quest TrackerQuest
+---@param playerZoneId AreaId? The zone or dungeon the player is in.
+---@param recentZoneIds AreaId[]? The zones the player was in before, most recent first. Without them no quest is "recent".
+---@return QuestTier tier The best tier across the quest's places.
+---@return number score 0 when no place is here, next door or recent.
+function QuestRelevance.Rate(quest, playerZoneId, recentZoneIds)
+    local places = QuestRelevance.GetPlaces(quest)
+    -- Without the player's zone nothing can be called far either.
+    if #places == 0 or (not playerZoneId) then
+        return "noLocation", 0
+    end
+    playerZoneId = ZoneDB:GetParentZoneId(playerZoneId) or playerZoneId
+    recentZoneIds = recentZoneIds or {}
+
+    -- A dungeon borders nothing. Any other zone needs its borders built before a quest outside it can be called far.
+    local inDungeon = ZoneDB.IsDungeonZone(playerZoneId)
+    local knowsBorders = inDungeon or ZoneAdjacency.KnowsNeighboursOf(playerZoneId)
+
+    local isCurrent, isNeighbour, isRecent = false, false, false
+    local score = 0
+    for _, place in ipairs(places) do
+        local nearness = 0
+        for _, zoneId in ipairs(place) do
+            if zoneId == playerZoneId then
+                isCurrent = true
+                nearness = math.max(nearness, SCORE_HERE)
+            elseif (not inDungeon) and ZoneAdjacency.AreNeighbours(zoneId, playerZoneId) then
+                isNeighbour = true
+                nearness = math.max(nearness, SCORE_NEIGHBOUR)
+            elseif not inDungeon then
+                for index, recentZoneId in ipairs(recentZoneIds) do
+                    if recentZoneId == zoneId and SCORE_RECENT[index] then
+                        isRecent = true
+                        nearness = math.max(nearness, SCORE_RECENT[index])
+                        break
+                    end
+                end
+            end
+        end
+        score = math.max(score, nearness / #place)
+    end
+
+    if isCurrent then
+        return "current", score
+    elseif not knowsBorders then
+        return "noLocation", score
+    elseif isNeighbour then
+        return "neighbour", score
+    elseif isRecent then
+        return "recent", score
+    end
+    return "far", score
+end
+
 ---The best tier across the zones in which the quest's remaining work is.
 ---@param quest TrackerQuest
 ---@param playerZoneId AreaId? The zone or dungeon the player is in.
+---@param recentZoneIds AreaId[]? The zones the player was in before, most recent first.
 ---@return QuestTier
-function QuestRelevance.GetTier(quest, playerZoneId)
-    local zoneIds = QuestRelevance.GetZoneIds(quest)
-    -- Without the player's zone nothing can be called far either.
-    if #zoneIds == 0 or (not playerZoneId) then
-        return "noLocation"
-    end
-
-    playerZoneId = ZoneDB:GetParentZoneId(playerZoneId) or playerZoneId
-    for _, zoneId in ipairs(zoneIds) do
-        if zoneId == playerZoneId then
-            return "current"
-        end
-    end
-
-    -- A dungeon borders nothing. Any other zone needs its borders built before a quest outside it can be called far.
-    if ZoneDB.IsDungeonZone(playerZoneId) then
-        return "far"
-    elseif not ZoneAdjacency.KnowsNeighboursOf(playerZoneId) then
-        return "noLocation"
-    end
-
-    for _, zoneId in ipairs(zoneIds) do
-        if ZoneAdjacency.AreNeighbours(zoneId, playerZoneId) then
-            return "neighbour"
-        end
-    end
-    return "far"
+function QuestRelevance.GetTier(quest, playerZoneId, recentZoneIds)
+    return (QuestRelevance.Rate(quest, playerZoneId, recentZoneIds))
 end

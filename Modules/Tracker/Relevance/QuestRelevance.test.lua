@@ -400,4 +400,82 @@ describe("QuestRelevance", function()
             assert.are.equal("noLocation", QuestRelevance.GetTier(_QuestIn(WETLANDS), nil))
         end)
     end)
+    describe("GetPlaces", function()
+        it("has one place per unfinished objective, with the zones any of its targets is in", function()
+            npcZoneIds[1], npcZoneIds[2], npcZoneIds[3] = WETLANDS, ARATHI, LOCH_MODAN
+            items[9] = _ItemFromZones({DUSKWOOD, STORMWIND})
+            local quest = _Quest({}, {{Type = "killcredit", IdList = {1, 2}}, {Type = "monster", Id = 3}, {Type = "item", Id = 9}})
+
+            assert.are.same({{WETLANDS, ARATHI}, {LOCH_MODAN}, {DUSKWOOD, STORMWIND}}, QuestRelevance.GetPlaces(quest))
+        end)
+
+        it("has the finisher's zones as the one place of a finished quest", function()
+            npcZoneIds[1], npcZoneIds[2] = ARATHI, WETLANDS
+            local quest = _Quest({complete = 1, Finisher = {NPC = {1, 2}}}, {{Type = "monster", Id = 404}})
+
+            assert.are.same({{WETLANDS, ARATHI}}, QuestRelevance.GetPlaces(quest))
+        end)
+
+        it("adds the header zone as a place for what the database cannot place", function()
+            npcZoneIds[1] = ARATHI
+            local quest = _Quest({zoneOrSort = DUSKWOOD}, {{Type = "monster", Id = 1}, {Type = "monster", Id = 404}})
+
+            assert.are.same({{ARATHI}, {DUSKWOOD}}, QuestRelevance.GetPlaces(quest))
+        end)
+    end)
+
+    describe("Rate", function()
+        local function _Rate(quest, zone, recent)
+            return {QuestRelevance.Rate(quest, zone, recent)}
+        end
+
+        it("scores a quest by its best place: how near, divided by how many zones it can be done in", function()
+            npcZoneIds[1] = ARATHI
+            items[9] = _ItemFromZones({WETLANDS, DUSKWOOD, STORMWIND})
+            -- Next door in one zone (0.5) beats here, but in one of three zones (1/3).
+            local quest = _Quest({}, {{Type = "monster", Id = 1}, {Type = "item", Id = 9}})
+
+            assert.are.same({"current", 0.5}, _Rate(quest, WETLANDS))
+        end)
+
+        it("scores work in the player's zone 1 and next door a half", function()
+            npcZoneIds[1] = WETLANDS
+
+            assert.are.same({"current", 1}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), WETLANDS))
+            assert.are.same({"neighbour", 0.5}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), ARATHI))
+        end)
+
+        it("counts work in the zones the player was in before as recent, the last one a half, the one before a quarter", function()
+            npcZoneIds[1], npcZoneIds[2], npcZoneIds[3] = DUSKWOOD, STORMWIND, ARATHI
+            local recent = {DUSKWOOD, STORMWIND, ARATHI}
+
+            assert.are.same({"recent", 0.5}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), LOCH_MODAN, recent))
+            assert.are.same({"recent", 0.25}, _Rate(_Quest({}, {{Type = "monster", Id = 2}}), LOCH_MODAN, recent))
+            -- Only the last two zones count.
+            assert.are.same({"far", 0}, _Rate(_Quest({}, {{Type = "monster", Id = 3}}), LOCH_MODAN, recent))
+        end)
+
+        it("prefers next door to recent for the tier", function()
+            npcZoneIds[1], npcZoneIds[2] = ARATHI, DUSKWOOD
+            local quest = _Quest({}, {{Type = "monster", Id = 1}, {Type = "monster", Id = 2}})
+
+            assert.are.same({"neighbour", 0.5}, _Rate(quest, WETLANDS, {DUSKWOOD}))
+        end)
+
+        it("has no recent work without the recent zones", function()
+            npcZoneIds[1] = DUSKWOOD
+
+            assert.are.same({"far", 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), LOCH_MODAN))
+        end)
+
+        it("counts nothing outside the dungeon the player is in, also not recent zones", function()
+            npcZoneIds[1] = DUN_MOROGH
+
+            assert.are.same({"far", 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), GNOMEREGAN, {DUN_MOROGH}))
+        end)
+
+        it("scores nothing for a quest without a location", function()
+            assert.are.same({"noLocation", 0}, _Rate(_Quest({}, {{Type = "reputation", Id = 1}}), WETLANDS))
+        end)
+    end)
 end)
