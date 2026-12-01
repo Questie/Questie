@@ -141,6 +141,14 @@ function EventHandler:RegisterLateEvents()
     Questie:RegisterEvent("PLAYER_CONTROL_GAINED", function()
         TrackerLazyMode.UpdatePlayerZone()
     end)
+    -- A flight is a trip for the lazy mode, also one that crosses no zone border, so it needs the take-off.
+    -- Blizzard's own handler of this event tells a flight from a stun by UnitOnTaxi("player"), so the flag is set
+    -- by then: checked in Blizzard_UIParent/{Vanilla,TBC,Wrath,Cata,Mists}/UIParent.lua on classic_era 1.15.9,
+    -- classic_anniversary 2.5.6, classic_titan 3.80.2, classic 5.5.4, and Blizzard_Game/Shared/EventImplementation.lua
+    -- on forever 1.60.1.
+    Questie:RegisterEvent("PLAYER_CONTROL_LOST", function()
+        TrackerLazyMode.UpdatePlayerZone()
+    end)
 
     -- Events to update a players professions and reputations
     -- Skill chat can be secret; batch refreshes without retaining the chat arguments.
@@ -241,6 +249,11 @@ function EventHandler:RegisterLateEvents()
     end)
     Questie:RegisterEvent("LOADING_SCREEN_ENABLED", function()
         QuestLogCache.OnLoadingScreenEnabled()
+        TrackerLazyMode.OnLoadingScreenStarted()
+    end)
+    -- A loading screen that moved the player is a trip, after which the lazy mode forgets the zones before it.
+    Questie:RegisterEvent("LOADING_SCREEN_DISABLED", function()
+        TrackerLazyMode.OnLoadingScreenEnded()
     end)
 
     Questie:RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
