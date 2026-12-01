@@ -1118,6 +1118,18 @@ local trackerOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
+    ["Lazy (Score, No Collapse)"] = {
+        ["enUS"] = true,
+        ["deDE"] = false,
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = false,
+        ["zhTW"] = false,
+    },
     ["Lazy"] = {
         ["enUS"] = true,
         ["deDE"] = false,
