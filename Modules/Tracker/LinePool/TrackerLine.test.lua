@@ -365,6 +365,55 @@ describe("TrackerLine untrack click", function()
         end)
     end)
 
+    describe("bar click", function()
+        local collapse, originalToggleBar, originalQueueUpdate
+
+        before_each(function()
+            collapse = QuestieLoader:ImportModule("TrackerCollapse")
+            originalToggleBar, originalQueueUpdate = collapse.ToggleBar, tracker.QueueUpdate
+            collapse.ToggleBar = spy.new(function() end)
+            tracker.QueueUpdate = spy.new(function() end)
+        end)
+
+        after_each(function()
+            collapse.ToggleBar, tracker.QueueUpdate = originalToggleBar, originalQueueUpdate
+        end)
+
+        local function _BarLine(groupName)
+            local line = TrackerLine.New(1, {}, nil, function() end, function() end, function() end)
+            line.mode = "bar"
+            line.barGroupName = groupName
+            line:SetOnClick("bar")
+            return line
+        end
+
+        it("should show or hide the quests behind the bar of its group and redraw the tracker", function()
+            local line = _BarLine("Duskwood")
+
+            line.scripts.OnClick(line, "LeftButton")
+
+            assert.spy(collapse.ToggleBar).was.called_with("Duskwood")
+            assert.spy(tracker.QueueUpdate).was.called_with()
+        end)
+
+        it("should do nothing on a right click", function()
+            local line = _BarLine("Duskwood")
+
+            line.scripts.OnClick(line, "RightButton")
+
+            assert.spy(collapse.ToggleBar).was.not_called()
+        end)
+
+        it("should do nothing on a former bar line that became a header, which keeps the click handler", function()
+            local line = _BarLine("Duskwood")
+            line.mode = "zone"
+
+            line.scripts.OnClick(line, "LeftButton")
+
+            assert.spy(collapse.ToggleBar).was.not_called()
+        end)
+    end)
+
     describe("recipe click", function()
         local recipes
 

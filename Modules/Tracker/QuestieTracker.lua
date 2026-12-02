@@ -1015,16 +1015,16 @@ function QuestieTracker:Update(onlyIfChanged)
         end
 
         -- Challenge Mode and scenarios show no quests, so only sort them here
-        local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
+        local questGroups, questDetails = TrackerUtils.GetShownQuestGroups()
 
         -- Populate Achievements first then Quests
         local showAchievements = Expansions.Current >= Expansions.Wotlk
-        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails))
+        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(questGroups, questDetails))
         if Questie.db.profile.listAchievementsFirst and showAchievements then
             AchievementSection.Draw()
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
         else
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
             if showAchievements then
                 AchievementSection.Draw()
             end
