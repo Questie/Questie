@@ -76,33 +76,42 @@ describe("Sorter", function()
             }, groups)
         end)
 
-        it("lists the quests that show their objectives before the collapsed ones for a zone sort that asks for it", function()
-            questDetails[3].isCollapsed, questDetails[1].isCollapsed = true, false
-            questDetails[5] = _Details(5, "Zulu", 30)
-            questDetails[5].isCollapsed = true
-            local openQuestsFirst = {order = ZoneSort.Get("alphabetical", false).order, listsOpenQuestsFirst = true}
-
-            local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), openQuestsFirst)
-
-            assert.are.same({
-                {name = "Alpha", questIds = {4, 2}, questIdsBehindBar = {}},
-                {name = "Zulu", questIds = {1, 3, 5}, questIdsBehindBar = {}},
-            }, groups)
-        end)
-
-        it("lists the quests behind the bar apart from the others, each side in the order of the quest sort", function()
+        it("keeps every quest in front of the bar for a zone sort that doesn't arrange its groups", function()
             questDetails[1].isBehindBar = true
-            questDetails[2].isBehindBar, questDetails[4].isBehindBar = true, true
-            questDetails[5] = _Details(5, "Zulu", 30)
-            questDetails[5].isBehindBar = true
-            questDetails[6] = _Details(6, "Zulu", 20)
 
             local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), ZoneSort.Get("alphabetical", false))
 
-            assert.are.same({
-                {name = "Alpha", questIds = {}, questIdsBehindBar = {4, 2}},
-                {name = "Zulu", questIds = {3, 6}, questIdsBehindBar = {1, 5}},
-            }, groups)
+            assert.are.same({3, 1}, groups[2].questIds)
+            assert.are.same({}, groups[2].questIdsBehindBar)
+        end)
+
+        it("lets a zone sort arrange the quests of its groups itself, once they are ordered and the quest sort prepared", function()
+            local questSort = {
+                compare = QuestSort.Get("level", false).compare,
+                prepare = function(all)
+                    for _, details in pairs(all) do
+                        details.isPrepared = true
+                    end
+                end,
+            }
+            local arranged
+            local zoneSort = {
+                order = ZoneSort.Get("alphabetical", false).order,
+                arrangeQuests = function(groups, details, handedQuestSort)
+                    arranged = {
+                        groupNames = {groups[1].name, groups[2].name},
+                        isPrepared = details[1].isPrepared,
+                        questSort = handedQuestSort,
+                    }
+                    -- What the zone sort arranges is what Sort returns
+                    groups[2].questIds, groups[2].questIdsBehindBar = {1}, {3}
+                end,
+            }
+
+            local groups = Sorter.Sort(questDetails, questSort, zoneSort)
+
+            assert.are.same({groupNames = {"Alpha", "Zulu"}, isPrepared = true, questSort = questSort}, arranged)
+            assert.are.same({name = "Zulu", questIds = {1}, questIdsBehindBar = {3}}, groups[2])
         end)
 
         it("lets the quest sort prepare once, with every quest it sorts", function()
