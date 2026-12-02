@@ -1106,6 +1106,18 @@ local trackerOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
+    ["By Proximity (Steady)"] = {
+        ["enUS"] = true,
+        ["deDE"] = false,
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = false,
+        ["zhTW"] = false,
+    },
     ["Lazy"] = {
         ["enUS"] = true,
         ["deDE"] = false,

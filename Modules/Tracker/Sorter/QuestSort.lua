@@ -20,6 +20,8 @@ local QuestSort = QuestieLoader:CreateModule("QuestSort")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestAcceptOrder
 local QuestAcceptOrder = QuestieLoader:ImportModule("QuestAcceptOrder")
+---@type HBD
+local HBD = QuestieLoader:ImportModule("HBD")
 
 ---@alias QuestCompare fun(a: QuestSortDetails, b: QuestSortDetails): boolean Whether quest a is listed above quest b.
 
@@ -30,6 +32,12 @@ local QuestAcceptOrder = QuestieLoader:ImportModule("QuestAcceptOrder")
 ---when the quest sort or the zone sort asks for the player's position.
 ---@field prepare fun(questDetails: table<QuestId, QuestSortDetails>)? Adds what the sort reads beyond the quest itself.
 ---Runs once per tracker update, before the groups are sorted.
+
+-- "By Proximity (Steady)" sorts again only after the player moved this far, in yards, from where it last sorted.
+-- Plain proximity re-sorts every few seconds and flips two quests when the player walks along the line between them.
+-- Measured on recorded play (LAZY_TRACKER.md, "Order inside your zone"): at 200 yards it re-sorts about every 2.4
+-- minutes of moving, never right after quest progress, and lists the quest being worked on first 73% of the time.
+local STEADY_RESORT_YARDS = 200
 
 ---Quest type, then quest ID: the order of quests that share a level.
 ---@param a QuestSortDetails
@@ -81,6 +89,67 @@ local function _AddAcceptOrder(questDetails)
     for questId, details in pairs(questDetails) do
         details.acceptOrder = acceptOrder[questId] or 0
     end
+end
+
+-- The order "By Proximity (Steady)" keeps between two sorts: a rank per quest, and where and on which map it sorted.
+---@type table<QuestId, number>
+local steadyRanks = {}
+local steadyX, steadyY, steadyInstance, steadyMap
+
+---Sorts by proximity when the player has moved far enough or changed map since the last time, and otherwise
+---keeps the ranks. A quest that is new since then goes in before the first ranked quest that is farther away,
+---without moving the others.
+---@param questDetails table<QuestId, QuestSortDetails>
+local function _PrepareSteadyRanks(questDetails)
+    local x, y, instance = HBD:GetPlayerWorldPosition()
+    local map = C_Map.GetBestMapForUnit("player")
+    local moved = (not steadyX) or (not x) or instance ~= steadyInstance or map ~= steadyMap
+        or (x - steadyX) ^ 2 + (y - steadyY) ^ 2 >= STEADY_RESORT_YARDS ^ 2
+
+    if moved then
+        local questIds = {}
+        for questId in pairs(questDetails) do
+            questIds[#questIds + 1] = questId
+        end
+        table.sort(questIds, function(a, b)
+            return _CompareByProximity(questDetails[a], questDetails[b])
+        end)
+        steadyRanks = {}
+        for rank, questId in ipairs(questIds) do
+            steadyRanks[questId] = rank
+        end
+        steadyX, steadyY, steadyInstance, steadyMap = x, y, instance, map
+        return
+    end
+
+    local lastRank = 0
+    for _, rank in pairs(steadyRanks) do
+        lastRank = math.max(lastRank, rank)
+    end
+    for questId, details in pairs(questDetails) do
+        if not steadyRanks[questId] then
+            local rank = lastRank + 1
+            for otherId, otherRank in pairs(steadyRanks) do
+                local other = questDetails[otherId]
+                if other and otherRank % 1 == 0 and _CompareByProximity(details, other) then
+                    rank = math.min(rank, otherRank - 0.5)
+                end
+            end
+            steadyRanks[questId] = rank
+        end
+    end
+end
+
+---By the kept ranks; quests that share one by proximity.
+---@param a QuestSortDetails
+---@param b QuestSortDetails
+---@return boolean
+local function _CompareBySteadyRank(a, b)
+    local rankA, rankB = steadyRanks[a.quest.Id], steadyRanks[b.quest.Id]
+    if rankA and rankB and rankA ~= rankB then
+        return rankA < rankB
+    end
+    return _CompareByProximity(a, b)
 end
 
 ---A sort in both directions. Every field besides `forward` and `reversed` is set once for the sort and reaches both
@@ -152,6 +221,16 @@ local sorts = {
         -- The exact mirror of forward: quests without a known location come first.
         reversed = function(a, b)
             return _CompareByProximity(b, a)
+        end,
+    },
+
+    proximitySteady = {
+        usesPlayerPosition = true,
+        prepare = _PrepareSteadyRanks,
+
+        forward = _CompareBySteadyRank,
+        reversed = function(a, b)
+            return _CompareBySteadyRank(b, a)
         end,
     },
 }
