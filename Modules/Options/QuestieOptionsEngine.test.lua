@@ -1052,6 +1052,9 @@ describe("QuestieOptionsEngine", function()
             trackerUtils.IsSpokenLoaded = function() return false end
             trackerUtils.IsTomTomAvailable = function() return false end
             QuestieLoader:ImportModule("QuestiePopup").Dialogs = {}
+            -- The tracker tab offers to reverse only the sorts that can be
+            dofile("Modules/Tracker/Sorter/QuestSort.lua")
+            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
             dofile("Modules/Expansions.lua")
 
             for _, tabFile in ipairs(TAB_FILES) do

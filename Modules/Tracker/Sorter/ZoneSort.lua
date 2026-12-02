@@ -8,7 +8,8 @@
 --
 -- To add a zone sort:
 -- 1. Add an entry to `sorts` below with a `forward` and a `reversed` order function. Break ties by group name, so equal
---    groups keep their places between tracker updates.
+--    groups keep their places between tracker updates. A sort with only one order gives the same function for both;
+--    the options then offer no "Reverse" for it.
 -- 2. Add its label to `_GetZoneSortOptions` and its name to the zone sort `sortOrder` in NativeOptionsTracker.lua,
 --    and translate the label in Localization/Translations/Options/Tracker.lua.
 -- 3. Test both directions in ZoneSort.test.lua and update the expected dropdown in NativeOptionsTracker.test.lua.
@@ -139,6 +140,14 @@ function ZoneSort.Get(sortName, reversed)
     end
 
     return reversed and definition.reversed or definition.forward
+end
+
+---Whether the sort has a reversed order of its own. The options only offer to reverse such a sort.
+---@param sortName string Value of the trackerZoneSort setting.
+---@return boolean
+function ZoneSort.IsReversible(sortName)
+    local sort = sorts[sortName]
+    return sort ~= nil and sort.forward ~= sort.reversed
 end
 
 ---@return string[] sortNames Every value the trackerZoneSort setting can take besides "none", in no particular order.

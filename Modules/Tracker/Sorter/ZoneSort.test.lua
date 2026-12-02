@@ -43,6 +43,13 @@ describe("ZoneSort", function()
         assert.is_nil(ZoneSort.Get("somethingNewer", false))
     end)
 
+    it("offers to reverse the sorts that have a reversed order, and not \"none\" or a name it does not know", function()
+        assert.is_true(ZoneSort.IsReversible("alphabetical"))
+        assert.is_true(ZoneSort.IsReversible("proximity"))
+        assert.is_false(ZoneSort.IsReversible("none"))
+        assert.is_false(ZoneSort.IsReversible("somethingNewer"))
+    end)
+
     it("orders groups by name", function()
         assert.are.same({"Alpha", "Bravo", "Echo", "Mike", "Zulu"}, _OrderedNames("alphabetical", false))
     end)
