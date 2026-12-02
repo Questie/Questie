@@ -22,7 +22,7 @@ local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 
 ---The zone "Only Show Quests In Current Zone" limits the tracker to.
 ---@return AreaId? @nil when the setting is off or the current zone is unknown, then every zone is shown
-local function _GetShownZoneId()
+function QuestSection.GetShownZoneId()
     if not Questie.db.profile.trackerShowOnlyCurrentZoneQuests then
         return nil
     end
@@ -123,12 +123,15 @@ local function _IsQuestInZone(quest, complete, zoneId)
     return (not headerZoneId) or headerZoneId == zoneId
 end
 
+---Whether the tracker shows the quest: it is tracked, it is not a complete quest the options hide, and it belongs to
+---the current zone when "Only Show Quests In Current Zone" is on. TrackerUtils sorts only these quests.
+---A running timer keeps a complete quest shown, so `quest.trackTimedQuest` has to be current for a complete quest.
 ---@param questId QuestId
 ---@param quest TrackerQuest
 ---@param complete number
----@param shownZoneId AreaId? @When set, only quests of this zone are shown
+---@param shownZoneId AreaId? @From GetShownZoneId. When set, only quests of this zone are shown
 ---@return boolean
-local function _IsQuestShown(questId, quest, complete, shownZoneId)
+function QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
     local timedQuest = quest.trackTimedQuest
     return ((complete ~= 1 and (not quest.isComplete)) or Questie.db.profile.trackerShowCompleteQuests or timedQuest)
         and ((Questie.db.profile.autoTrackQuests and (not Questie.db.char.AutoUntrackedQuests[questId]))
@@ -141,11 +144,11 @@ end
 ---@param questDetails table<QuestId, {quest: TrackerQuest, zoneName: string}>
 ---@return boolean
 function QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails)
-    local shownZoneId = _GetShownZoneId()
+    local shownZoneId = QuestSection.GetShownZoneId()
     for _, questId in ipairs(sortedQuestIds) do
         local quest = questDetails[questId].quest
         local complete = quest:IsComplete()
-        if _IsQuestShown(questId, quest, complete, shownZoneId)
+        if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
             and (not Questie.db.char.collapsedZones[questDetails[questId].zoneName])
             and (not Questie.db.char.collapsedQuests[questId]) then
             local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
@@ -172,7 +175,7 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
     local zoneCheck
 
     local secondaryButton = false
-    local shownZoneId = _GetShownZoneId()
+    local shownZoneId = QuestSection.GetShownZoneId()
 
     for _, questId in ipairs(sortedQuestIds) do
         if (not questId) then
@@ -190,7 +193,7 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
         TrackerQuestTimers:UpdateAndGetRemainingTime(quest, nil, true)
         local timedQuest = quest.trackTimedQuest
 
-        if _IsQuestShown(questId, quest, complete, shownZoneId) then
+        if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId) then
             -- Add Quest Zones
             if zoneCheck ~= zoneName then
                 firstQuestInZone = true

@@ -1,4 +1,17 @@
 -- The orders available for the quests inside one tracker group.
+--
+-- A quest sort only sees the quests the tracker shows. The player's position is shared with the zone sorts, so a sort
+-- asks for it with `usesPlayerPosition`; anything else it needs, it adds in its own `prepare`. A saved name this version
+-- does not know leaves the quests unordered, so a new sort needs no migration.
+--
+-- To add a quest sort:
+-- 1. Add an entry to `sorts` below with a `forward` and a `reversed` comparison. Reversing a sort rarely reverses its
+--    tie-breaks too, so `reversed` is seldom the exact mirror of `forward`. Each comparison must return false for
+--    equal quests and end in a tie-break that tells any two quests apart, as `_CompareByLevel` does by quest ID:
+--    Lua's table.sort can fail with "invalid order function" otherwise.
+-- 2. Add its label to `_GetQuestSortOptions` and its name to the quest sort `sortOrder` in NativeOptionsTracker.lua,
+--    and translate the label in Localization/Translations/Options/Tracker.lua.
+-- 3. Test both directions in QuestSort.test.lua and update the expected dropdown in NativeOptionsTracker.test.lua.
 ---@class QuestSort
 local QuestSort = QuestieLoader:CreateModule("QuestSort")
 
@@ -7,9 +20,13 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestAcceptOrder
 local QuestAcceptOrder = QuestieLoader:ImportModule("QuestAcceptOrder")
 
+---@alias QuestCompare fun(a: QuestSortDetails, b: QuestSortDetails): boolean Whether quest a is listed above quest b.
+
+---One quest sort in one direction, as the tracker uses it.
 ---@class QuestSortDefinition
----@field compare fun(a: QuestSortDetails, b: QuestSortDetails): boolean Whether quest a is listed above quest b.
----@field usesPlayerPosition boolean? The sort reads `distance` and `isOnPlayerContinent`, which are only set for these sorts.
+---@field compare QuestCompare
+---@field usesPlayerPosition boolean? The sort reads `distance` and `isOnPlayerContinent`. TrackerUtils sets them only
+---when the quest sort or the zone sort asks for the player's position.
 ---@field prepare fun(questDetails: table<QuestId, QuestSortDetails>)? Adds what the sort reads beyond the quest itself.
 ---Runs once per tracker update, before the groups are sorted.
 
@@ -26,7 +43,7 @@ local function _CompareByTypeAndId(a, b)
     return typePriorityA < typePriorityB
 end
 
----Lowest level first. The other sorts fall back to this order for quests they rank equal.
+---Lowest level first. Most sorts fall back to this order for quests they rank equal.
 ---@param a QuestSortDetails
 ---@param b QuestSortDetails
 ---@return boolean
@@ -65,90 +82,119 @@ local function _AddAcceptOrder(questDetails)
     end
 end
 
--- Each sort in both directions, by the value of the trackerQuestSort setting.
----@type table<string, {forward: QuestSortDefinition, reversed: QuestSortDefinition}>
+---A sort in both directions. Every field besides `forward` and `reversed` is set once for the sort and reaches both
+---directions; a new one also belongs on QuestSortDefinition.
+---@class QuestSortEntry
+---@field forward QuestCompare
+---@field reversed QuestCompare
+---@field usesPlayerPosition boolean?
+---@field prepare fun(questDetails: table<QuestId, QuestSortDetails>)?
+
+-- By the value of the trackerQuestSort setting.
+---@type table<string, QuestSortEntry>
 local sorts = {
     level = {
-        forward = {compare = _CompareByLevel},
+        forward = _CompareByLevel,
 
         -- Only the level is reversed: quests that share a level keep the order by type and ID.
-        reversed = {
-            compare = function(a, b)
-                if a.quest.level == b.quest.level then
-                    return _CompareByTypeAndId(a, b)
-                end
-                return a.quest.level > b.quest.level
-            end,
-        },
+        reversed = function(a, b)
+            if a.quest.level == b.quest.level then
+                return _CompareByTypeAndId(a, b)
+            end
+            return a.quest.level > b.quest.level
+        end,
     },
 
     complete = {
         -- Most complete first.
-        forward = {
-            compare = function(a, b)
-                if a.questCompletePercent == b.questCompletePercent then
-                    return _CompareByLevel(a, b)
-                end
-                return a.questCompletePercent > b.questCompletePercent
-            end,
-        },
+        forward = function(a, b)
+            if a.questCompletePercent == b.questCompletePercent then
+                return _CompareByLevel(a, b)
+            end
+            return a.questCompletePercent > b.questCompletePercent
+        end,
 
         -- Least complete first. Equally complete quests are still listed lowest level first.
-        reversed = {
-            compare = function(a, b)
-                if a.questCompletePercent == b.questCompletePercent then
-                    return _CompareByLevel(a, b)
-                end
-                return a.questCompletePercent < b.questCompletePercent
-            end,
-        },
+        reversed = function(a, b)
+            if a.questCompletePercent == b.questCompletePercent then
+                return _CompareByLevel(a, b)
+            end
+            return a.questCompletePercent < b.questCompletePercent
+        end,
     },
 
     latest = {
+        prepare = _AddAcceptOrder,
+
         -- Most recently accepted first. Quests the journey has no accept for count as the oldest.
-        forward = {
-            compare = function(a, b)
-                if a.acceptOrder == b.acceptOrder then
-                    return _CompareByLevel(a, b)
-                end
-                return a.acceptOrder > b.acceptOrder
-            end,
-            prepare = _AddAcceptOrder,
-        },
+        forward = function(a, b)
+            if a.acceptOrder == b.acceptOrder then
+                return _CompareByLevel(a, b)
+            end
+            return a.acceptOrder > b.acceptOrder
+        end,
 
         -- Earliest accepted first. Quests with the same accept order are still listed lowest level first.
-        reversed = {
-            compare = function(a, b)
-                if a.acceptOrder == b.acceptOrder then
-                    return _CompareByLevel(a, b)
-                end
-                return a.acceptOrder < b.acceptOrder
-            end,
-            prepare = _AddAcceptOrder,
-        },
+        reversed = function(a, b)
+            if a.acceptOrder == b.acceptOrder then
+                return _CompareByLevel(a, b)
+            end
+            return a.acceptOrder < b.acceptOrder
+        end,
     },
 
     proximity = {
-        forward = {compare = _CompareByProximity, usesPlayerPosition = true},
+        usesPlayerPosition = true,
+
+        forward = _CompareByProximity,
 
         -- The exact mirror of forward: quests without a known location come first.
-        reversed = {
-            compare = function(a, b)
-                return _CompareByProximity(b, a)
-            end,
-            usesPlayerPosition = true,
-        },
+        reversed = function(a, b)
+            return _CompareByProximity(b, a)
+        end,
     },
 }
+
+---Everything a sort sets applies to both directions; only the comparison differs.
+---@param sort QuestSortEntry
+---@param compare QuestCompare
+---@return QuestSortDefinition
+local function _Definition(sort, compare)
+    local definition = {}
+    for key, value in pairs(sort) do
+        if key ~= "forward" and key ~= "reversed" then
+            definition[key] = value
+        end
+    end
+    -- The direction decides the order, whatever else the sort sets
+    definition.compare = compare
+    return definition
+end
+
+-- The definitions Get hands out, built once so a tracker update does not create tables.
+---@type table<string, {forward: QuestSortDefinition, reversed: QuestSortDefinition}>
+local definitions = {}
+for sortName, sort in pairs(sorts) do
+    definitions[sortName] = {forward = _Definition(sort, sort.forward), reversed = _Definition(sort, sort.reversed)}
+end
 
 ---@param sortName string Value of the trackerQuestSort setting.
 ---@param reversed boolean? Value of the trackerQuestSortReversed setting.
 ---@return QuestSortDefinition? questSort Nil when this version does not know the name, for example one saved by a newer Questie.
 function QuestSort.Get(sortName, reversed)
-    local sort = sorts[sortName]
-    if not sort then
+    local definition = definitions[sortName]
+    if not definition then
         return nil
     end
 
-    return reversed and sort.reversed or sort.forward
+    return reversed and definition.reversed or definition.forward
+end
+
+---@return string[] sortNames Every value the trackerQuestSort setting can take, in no particular order.
+function QuestSort.GetNames()
+    local sortNames = {}
+    for sortName in pairs(sorts) do
+        sortNames[#sortNames + 1] = sortName
+    end
+    return sortNames
 end

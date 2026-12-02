@@ -1602,6 +1602,12 @@ describe("TrackerUtils", function()
         before_each(function()
             trackerQuests = {}
             QuestieLib.GetQuestTypeSuffix = function() return "" end
+            -- Only the quests the tracker shows are sorted and listed, by the rule QuestSection draws with
+            Questie.db.profile.autoTrackQuests = true
+            Questie.db.char.AutoUntrackedQuests = {}
+            dofile("Modules/Tracker/Sections/QuestSection.lua")
+            -- Without a running quest timer; the zone proximity tests load the real timers
+            QuestieLoader:ImportModule("TrackerQuestTimers").UpdateAndGetRemainingTime = function() end
 
             dofile("Modules/Tracker/QuestAcceptOrder.lua")
 
@@ -1681,8 +1687,8 @@ describe("TrackerUtils", function()
         end)
 
         describe("zone proximity", function()
-            local DistanceUtils, ZoneDB
-            local originalDistanceQuery, originalMapLookup, originalIsInInstance
+            local DistanceUtils, ZoneDB, QuestiePlayer
+            local originalDistanceQuery, originalMapLookup, originalAreaByName, originalCurrentZone, originalIsInInstance
             local originalQuestLog, originalSecondsToTime, questTimers
 
             local function _NewQuest(id, zoneName, distance, complete)
@@ -1699,8 +1705,10 @@ describe("TrackerUtils", function()
             before_each(function()
                 DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
                 ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+                QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
                 originalDistanceQuery = DistanceUtils.GetNearestSpawnForQuest
                 originalMapLookup = ZoneDB.GetUiMapIdByAreaId
+                originalAreaByName, originalCurrentZone = ZoneDB.GetAreaIdByName, QuestiePlayer.GetCurrentZoneId
                 originalIsInInstance = _G.IsInInstance
                 originalQuestLog, originalSecondsToTime = _G.C_QuestLog, _G.SecondsToTime
                 questTimers = {}
@@ -1710,7 +1718,6 @@ describe("TrackerUtils", function()
 
                 Questie.db.profile.trackerZoneSort = "proximity"
                 Questie.db.profile.trackerQuestSort = "proximity"
-                QuestieTracker.IsTrackedByQuestie = function() return true end
                 _G.IsInInstance = function() return true end
                 _G.C_Map.GetBestMapForUnit = function() return 1 end
                 _G.C_Map.GetMapInfo = function() return {name = "Kalimdor", mapType = 2} end
@@ -1733,6 +1740,7 @@ describe("TrackerUtils", function()
             after_each(function()
                 DistanceUtils.GetNearestSpawnForQuest = originalDistanceQuery
                 ZoneDB.GetUiMapIdByAreaId = originalMapLookup
+                ZoneDB.GetAreaIdByName, QuestiePlayer.GetCurrentZoneId = originalAreaByName, originalCurrentZone
                 _G.IsInInstance = originalIsInInstance
                 _G.C_QuestLog, _G.SecondsToTime = originalQuestLog, originalSecondsToTime
             end)
@@ -1789,32 +1797,45 @@ describe("TrackerUtils", function()
                 assert.are.same({2, 1}, sortedIds)
             end)
 
-            it("excludes untracked quests from a group's nearest distance", function()
+            it("leaves untracked quests out without letting them move their group", function()
                 trackerQuests[5] = _NewQuest(5, "Alpha", 1)
-                QuestieTracker.IsTrackedByQuestie = function(questId) return questId ~= 5 end
+                Questie.db.char.AutoUntrackedQuests[5] = true
 
                 local sortedIds = TrackerUtils:GetSortedQuestIds()
 
-                assert.are.same({3, 1, 5, 2, 4}, sortedIds)
+                assert.are.same({3, 1, 2, 4}, sortedIds)
             end)
 
-            it("excludes hidden completed quests from a group's nearest distance", function()
+            it("leaves hidden completed quests out without letting them move their group", function()
                 Questie.db.profile.trackerShowCompleteQuests = false
                 trackerQuests[5] = _NewQuest(5, "Alpha", 1, 1)
 
                 local sortedIds = TrackerUtils:GetSortedQuestIds()
 
-                assert.are.same({3, 1, 5, 2, 4}, sortedIds)
+                assert.are.same({3, 1, 2, 4}, sortedIds)
             end)
 
-            it("excludes hidden quests marked complete by native quest data", function()
+            it("leaves hidden quests marked complete by native quest data out", function()
                 Questie.db.profile.trackerShowCompleteQuests = false
                 trackerQuests[5] = _NewQuest(5, "Alpha", 1)
                 trackerQuests[5].isComplete = true
 
                 local sortedIds = TrackerUtils:GetSortedQuestIds()
 
-                assert.are.same({3, 1, 5, 2, 4}, sortedIds)
+                assert.are.same({3, 1, 2, 4}, sortedIds)
+            end)
+
+            it("leaves quests of another zone out when only the current zone is shown", function()
+                Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+                QuestiePlayer.GetCurrentZoneId = function() return 12 end
+                -- The other quests have no zone or location, so they are shown in every zone
+                ZoneDB.GetAreaIdByName = function() return nil end
+                trackerQuests[5] = _NewQuest(5, "Alpha", 1)
+                trackerQuests[5].zoneOrSort = 40
+
+                local sortedIds = TrackerUtils:GetSortedQuestIds()
+
+                assert.are.same({3, 1, 2, 4}, sortedIds)
             end)
 
             it("includes visible completed quests when ranking their group", function()
@@ -1838,7 +1859,7 @@ describe("TrackerUtils", function()
                 assert.are.same({5, 2, 4, 3, 1}, sortedIds)
             end)
 
-            it("clears an expired timer before ranking a hidden completed quest", function()
+            it("clears an expired timer before leaving a hidden completed quest out", function()
                 Questie.db.profile.trackerShowCompleteQuests = false
                 trackerQuests[5] = _NewQuest(5, "Alpha", 1, 1)
                 trackerQuests[5].trackTimedQuest = true
@@ -1846,7 +1867,7 @@ describe("TrackerUtils", function()
                 local sortedIds = TrackerUtils:GetSortedQuestIds()
 
                 assert.is_false(trackerQuests[5].trackTimedQuest)
-                assert.are.same({3, 1, 5, 2, 4}, sortedIds)
+                assert.are.same({3, 1, 2, 4}, sortedIds)
             end)
 
             it("uses fresh quest distances on each tracker sort", function()

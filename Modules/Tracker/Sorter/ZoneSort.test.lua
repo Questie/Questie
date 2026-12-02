@@ -24,18 +24,17 @@ describe("ZoneSort", function()
         groups = {
             {name = "Zulu", questIds = {1, 3}},
             {name = "Alpha", questIds = {2}},
-            {name = "Mike", questIds = {4, 5}},
-            {name = "Echo", questIds = {6}},
-            {name = "Bravo", questIds = {7}},
+            {name = "Mike", questIds = {4}},
+            {name = "Echo", questIds = {5}},
+            {name = "Bravo", questIds = {6}},
         }
         questDetails = {
-            [1] = {isShown = true, distance = 30},
-            [2] = {isShown = true, distance = 100},
-            [3] = {isShown = true, distance = 10},
-            [4] = {isShown = true, distance = 50},
-            [5] = {isShown = false, distance = 1},
-            [6] = {isShown = true},
-            [7] = {isShown = true},
+            [1] = {distance = 30},
+            [2] = {distance = 100},
+            [3] = {distance = 10},
+            [4] = {distance = 50},
+            [5] = {},
+            [6] = {},
         }
     end)
 
@@ -52,7 +51,7 @@ describe("ZoneSort", function()
         assert.are.same({"Zulu", "Mike", "Echo", "Bravo", "Alpha"}, _OrderedNames("alphabetical", true))
     end)
 
-    it("orders groups by their nearest shown quest, with unknown locations last by name", function()
+    it("orders groups by their nearest quest, with unknown locations last by name", function()
         assert.are.same({"Zulu", "Mike", "Alpha", "Bravo", "Echo"}, _OrderedNames("proximity", false))
     end)
 

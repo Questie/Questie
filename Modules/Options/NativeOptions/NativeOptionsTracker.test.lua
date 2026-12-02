@@ -183,6 +183,28 @@ describe("native tracker options", function()
             end
         end)
 
+        it("should offer every sort the tracker knows", function()
+            dofile("Modules/Tracker/Sorter/QuestSort.lua")
+            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
+            local items = _SortItems()
+
+            local function _Offers(item, sortName)
+                for _, offeredName in ipairs(item.sortOrder) do
+                    if offeredName == sortName then
+                        return true
+                    end
+                end
+                return false
+            end
+
+            for _, sortName in ipairs(QuestieLoader:ImportModule("ZoneSort").GetNames()) do
+                assert.is_true(_Offers(items.zoneSort, sortName), "zone sort " .. sortName .. " is missing from the dropdown")
+            end
+            for _, sortName in ipairs(QuestieLoader:ImportModule("QuestSort").GetNames()) do
+                assert.is_true(_Offers(items.questSort, sortName), "quest sort " .. sortName .. " is missing from the dropdown")
+            end
+        end)
+
         it("should select an offered sort by default", function()
             dofile("Modules/Options/QuestieOptionsDefaults.lua")
             local defaults = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile

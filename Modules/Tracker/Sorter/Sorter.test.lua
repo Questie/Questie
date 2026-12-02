@@ -44,9 +44,9 @@ describe("Sorter", function()
             }, groups)
         end)
 
-        it("combines a zone sort and a quest sort that no setting pairs", function()
-            questDetails[1].distance, questDetails[1].isShown = 5, true
-            questDetails[2].distance, questDetails[2].isShown = 50, true
+        it("orders the groups and the quests of each group independently", function()
+            questDetails[1].distance = 5
+            questDetails[2].distance = 50
 
             local groups = Sorter.Sort(questDetails, QuestSort.Get("level", true), ZoneSort.Get("proximity", false))
 
@@ -76,7 +76,7 @@ describe("Sorter", function()
             }, groups)
         end)
 
-        it("lists quests that share a group name under one group without a zone sort", function()
+        it("keeps quests that share a group name in one group when there is no zone sort to order", function()
             for _, details in pairs(questDetails) do
                 details.zoneName = "Quests"
             end

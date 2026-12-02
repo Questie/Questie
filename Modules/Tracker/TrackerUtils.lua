@@ -22,6 +22,8 @@ local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerQuestTimers
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
+---@type QuestSection
+local QuestSection = QuestieLoader:ImportModule("QuestSection")
 ---@type TrackerRecipes
 local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
 ---@type TrackerMapEligibility
@@ -741,17 +743,18 @@ local function _AddProximityDetails(questDetails)
     end
 end
 
----Sets `isShown` for the zone sorts that only count the quests the tracker draws.
+---Sets `isShown` on every quest by the rule QuestSection draws with.
 ---@param questDetails table<QuestId, QuestSortDetails>
 local function _AddShownState(questDetails)
+    local shownZoneId = QuestSection.GetShownZoneId()
     for questId, details in pairs(questDetails) do
         local quest = details.quest
-        -- A running timer keeps a complete quest shown, so trackTimedQuest has to be current first.
-        TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
         local complete = quest:IsComplete()
-        details.isShown = QuestieTracker.IsTrackedByQuestie(questId)
-            and ((complete ~= 1 and not quest.isComplete) or Questie.db.profile.trackerShowCompleteQuests or quest.trackTimedQuest)
-            and true or false
+        -- Only a complete quest the options would hide depends on its timer, so only that one asks the quest log
+        if (complete == 1 or quest.isComplete) and (not Questie.db.profile.trackerShowCompleteQuests) then
+            TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
+        end
+        details.isShown = QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
     end
 end
 
@@ -794,8 +797,8 @@ local function _StartMovementTicker()
     end)
 end
 
----@return QuestId[] sortedQuestIds Every tracker quest, group by group, in the order chosen in the tracker options.
----@return table<QuestId, QuestSortDetails> questDetails Display records, completion fractions and grouping labels.
+---@return QuestId[] sortedQuestIds The quests the tracker shows, group by group, in the order chosen in the tracker options.
+---@return table<QuestId, QuestSortDetails> questDetails Every tracker quest: display records, completion fractions and grouping labels.
 function TrackerUtils:GetSortedQuestIds()
     ---@type table<QuestId, QuestSortDetails>
     local questDetails = {}
@@ -825,14 +828,21 @@ function TrackerUtils:GetSortedQuestIds()
         end
     end
 
+    -- The sorts only see the quests the tracker shows, so a hidden quest cannot move a header or take a place
+    _AddShownState(questDetails)
+    ---@type table<QuestId, QuestSortDetails>
+    local shownQuestDetails = {}
+    for questId, details in pairs(questDetails) do
+        if details.isShown then
+            shownQuestDetails[questId] = details
+        end
+    end
+
     -- Add what the chosen sorts need beyond the quest itself
     local questSort, zoneSort = Sorter.GetSorts()
     local usesPlayerPosition = (questSort ~= nil and questSort.usesPlayerPosition) or (zoneSort ~= nil and zoneSort.usesPlayerPosition)
     if usesPlayerPosition then
-        _AddProximityDetails(questDetails)
-    end
-    if zoneSort and zoneSort.usesShownState then
-        _AddShownState(questDetails)
+        _AddProximityDetails(shownQuestDetails)
     end
 
     -- Follow the player only while a sort depends on their position
@@ -850,7 +860,7 @@ function TrackerUtils:GetSortedQuestIds()
     -- QuestSection draws a header whenever the group name changes, so it takes the groups as one list.
     ---@type QuestId[]
     local sortedQuestIds = {}
-    for _, group in ipairs(Sorter.Sort(questDetails, questSort, zoneSort)) do
+    for _, group in ipairs(Sorter.Sort(shownQuestDetails, questSort, zoneSort)) do
         for _, questId in ipairs(group.questIds) do
             sortedQuestIds[#sortedQuestIds + 1] = questId
         end

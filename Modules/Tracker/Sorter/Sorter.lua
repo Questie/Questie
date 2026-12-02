@@ -16,7 +16,7 @@ local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@field distance number? World distance to the nearest unfinished objective, or to the finisher of a complete quest.
 ---Nil when no location is known. Only set for sorts with `usesPlayerPosition`.
 ---@field isOnPlayerContinent boolean? Only set for sorts with `usesPlayerPosition`.
----@field isShown boolean? Whether the tracker draws the quest. Only set for zone sorts with `usesShownState`.
+---@field isShown boolean Whether the tracker shows the quest, by QuestSection.IsQuestShown. Only shown quests reach the sorts.
 ---@field acceptOrder number? Journey position of the quest's latest accept; 0 when the journey has none.
 ---Only set by the quest sorts by when a quest was accepted.
 
@@ -29,9 +29,10 @@ function Sorter.GetSorts()
         ZoneSort.Get(profile.trackerZoneSort, profile.trackerZoneSortReversed)
 end
 
----@param questDetails table<QuestId, QuestSortDetails>
+---@param questDetails table<QuestId, QuestSortDetails> The quests the tracker shows.
 ---@param questSort QuestSortDefinition? Nil leaves the quests of each group in no particular order.
----@param zoneSort ZoneSortDefinition? Nil leaves the groups in no particular order.
+---@param zoneSort ZoneSortDefinition? Nil leaves the groups in no particular order. TrackerUtils then lists all quests under
+---one group, so there is nothing to order.
 ---@return QuestGroup[] groups In tracker order, each with its quests in tracker order.
 function Sorter.Sort(questDetails, questSort, zoneSort)
     -- Collect the quests of each group

@@ -13,9 +13,17 @@ describe("QuestSort", function()
         return details
     end
 
-    ---@return QuestId[] questIds In the order the named quest sort lists the given quests.
+    ---@return QuestId[] questIds In the order the named quest sort lists the given quests, prepared as Sorter does.
     local function _SortedIds(sortName, reversed, detailsList)
-        table.sort(detailsList, QuestSort.Get(sortName, reversed).compare)
+        local questSort = QuestSort.Get(sortName, reversed)
+        if questSort.prepare then
+            local questDetails = {}
+            for _, details in ipairs(detailsList) do
+                questDetails[details.quest.Id] = details
+            end
+            questSort.prepare(questDetails)
+        end
+        table.sort(detailsList, questSort.compare)
 
         local questIds = {}
         for index, details in ipairs(detailsList) do
@@ -79,18 +87,10 @@ describe("QuestSort", function()
     end)
 
     describe("latest", function()
-        ---@return QuestId[] questIds In the order the latest sort lists the quests, after it prepared their details.
         local function _SortedByLatest(reversed)
             -- Quests 3 and 4 were accepted before the journey recorded them
             acceptOrder = {[1] = 7, [2] = 2, [5] = 4}
-            local detailsList = {_Details(1, 10), _Details(2, 10), _Details(3, 20), _Details(4, 5), _Details(5, 10)}
-            local questDetails = {}
-            for _, details in ipairs(detailsList) do
-                questDetails[details.quest.Id] = details
-            end
-
-            QuestSort.Get("latest", reversed).prepare(questDetails)
-            return _SortedIds("latest", reversed, detailsList)
+            return _SortedIds("latest", reversed, {_Details(1, 10), _Details(2, 10), _Details(3, 20), _Details(4, 5), _Details(5, 10)})
         end
 
         it("lists the most recently accepted quests first, with quests the journey has no accept for last by level", function()
