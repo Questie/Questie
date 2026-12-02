@@ -17,6 +17,8 @@ local utf8 = QuestieLoader:ImportModule("utf8")
 
 local HORIZONTAL_GAP = 10
 local VERTICAL_GAP = 10
+-- A container's title is drawn above it
+local CONTAINER_TITLE_HEIGHT = 24
 
 local NAMED_WIDTHS = {
     half = 0.5,
@@ -89,6 +91,12 @@ local function _GetSearchableText(item)
     return searchableText
 end
 
+---@param item table Item definition as the tab file wrote it
+---@return boolean
+local function _IsShownNow(item)
+    return item.shown == nil or item.shown() == true
+end
+
 ---@param item table
 ---@param terms string[]
 ---@return boolean
@@ -111,7 +119,7 @@ end
 ---@return boolean matches
 ---@return boolean directMatch
 local function _MatchesItem(item, terms)
-    if item.visible == false then
+    if item.visible == false or (not _IsShownNow(item)) then
         return false, false
     end
 
@@ -152,6 +160,7 @@ local function _NormalizeItem(rawItem)
         width = rawItem.width or 0.5,                              -- screen width this control occupies where 1 = 100%; also accepts the names in NAMED_WIDTHS
         newline = rawItem.newline or false,                        -- if true, force this element to be at the start of a new line
         visible = rawItem.visible == nil or rawItem.visible,       -- whether this control is shown; only checked when the tab is defined, mainly to filter options by client expansion level
+        shown = rawItem.shown,                                     -- function returning whether this control is shown now, for one that depends on another setting; checked whenever the settings change
         enabled = rawItem.enabled == nil or rawItem.enabled,       -- whether this control is enabled or disabled; this is re-evaluated upon any settings change
         min = rawItem.min or 0,                                    -- the minimum value for a slider (left)
         max = rawItem.max or 10,                                   -- the maximum value for a slider (right)
@@ -181,14 +190,15 @@ local function _NormalizeItem(rawItem)
     end
 
     item.width = NAMED_WIDTHS[item.width] or item.width
-    if item.type == "container" or item.type == "divider" then
+    -- A container fills its row unless it asks for less; two of half width share a row
+    if item.type == "divider" or (item.type == "container" and rawItem.width == nil) then
         item.width = 1.0
     end
 
     return item
 end
 
----Centers controls shorter than the tallest one of their row.
+---Centers controls shorter than the tallest one of their row. Containers are not in the list: they stay at the top.
 ---@param rowControls QuestieOptionsControl[]
 ---@param rowHeight number
 ---@param rowY number
@@ -254,7 +264,7 @@ function QuestieOptionsLayout.Build(parentFrame, rawItems, maxWidth, level, onCo
 
             if item.type == "container" and item.items then
                 entry.contents = QuestieOptionsLayout.Build(
-                    control.contentArea, item.items, maxWidth, level + 1, onControlCreated
+                    control.contentArea, item.items, _GetControlWidth(item, maxWidth), level + 1, onControlCreated
                 )
             end
         end
@@ -263,7 +273,28 @@ function QuestieOptionsLayout.Build(parentFrame, rawItems, maxWidth, level, onCo
     return area
 end
 
----Places the controls matching a search, and hides the others. Creates nothing, so it can run for every search.
+---Whether each control with a `shown` condition is shown now, as text. When it differs from the text of the last Place,
+---the controls need placing again.
+---@param area QuestieOptionsArea
+---@return string shownState Empty when no control has a condition
+function QuestieOptionsLayout.GetShownState(area)
+    local states = {}
+    local function _Collect(currentArea)
+        for _, entry in ipairs(currentArea.entries) do
+            if entry.rawItem.shown then
+                states[#states + 1] = _IsShownNow(entry.rawItem) and "1" or "0"
+            end
+            if entry.contents then
+                _Collect(entry.contents)
+            end
+        end
+    end
+    _Collect(area)
+    return table.concat(states)
+end
+
+---Places the controls matching a search and shown now, and hides the others. Creates nothing, so it can run for every
+---search and every change of a setting that shows or hides another.
 ---@param area QuestieOptionsArea
 ---@param searchQuery string? Without one, every control is placed
 ---@param forceInclude boolean? Place every control, because the title of what they are in matches the search
@@ -279,6 +310,9 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
     local searchTerms = _GetSearchTerms(searchQuery)
 
     local function ShouldInclude(rawItem)
+        if not _IsShownNow(rawItem) then
+            return false, false
+        end
         if #searchTerms == 0 or forceInclude then
             return true, forceInclude
         end
@@ -301,11 +335,11 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
 
             local needsNewRow = cursorX + controlWidth > maxWidth
                 or item.type == "divider"
-                or item.type == "container"
                 or item.newline == true
                 or (isFullWidth and cursorX > 0)
 
-            if needsNewRow and #rowControls > 0 then
+            -- Containers aren't in rowControls, so whether the row has begun shows in the cursor
+            if needsNewRow and cursorX > 0 then
                 _AlignRowVertically(rowControls, rowHeight, cursorY)
                 wipe(rowControls)
                 cursorY = cursorY - rowHeight - VERTICAL_GAP
@@ -313,16 +347,16 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
                 rowHeight = 0
             end
 
-            -- Don't overlap the title of a container, which is drawn above it
-            if item.type == "container" and item.title then
-                cursorY = cursorY - 24
-            end
+            -- A container's title is drawn above it, inside of the container's own slot of the row
+            local titleHeight = (item.type == "container" and item.title) and CONTAINER_TITLE_HEIGHT or 0
 
             -- Only the canvas itself is indented, containers are already inside of it
             local x = area.level == 1 and cursorX + QuestieOptionsControls.ROOT_INDENT or cursorX
 
-            control:SetPoint("TOPLEFT", area.parentFrame, "TOPLEFT", x, cursorY)
-            table.insert(rowControls, control)
+            control:SetPoint("TOPLEFT", area.parentFrame, "TOPLEFT", x, cursorY - titleHeight)
+            if item.type ~= "container" then
+                table.insert(rowControls, control)
+            end
 
             if entry.contents then
                 local contentHeight, contentCount = QuestieOptionsLayout.Place(
@@ -332,8 +366,8 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
                 control:SetHeight(contentHeight + VERTICAL_GAP)
             end
 
-            if control:GetHeight() > rowHeight then
-                rowHeight = control:GetHeight()
+            if control:GetHeight() + titleHeight > rowHeight then
+                rowHeight = control:GetHeight() + titleHeight
             end
 
             -- Full-width controls finish their row right away

@@ -563,6 +563,43 @@ describe("QuestieOptionsEngine", function()
         end)
     end)
 
+    describe("controls shown by another setting", function()
+        before_each(function()
+            local revealed = CreateCheckbox(2, "revealed")
+            revealed.shown = function() return settings.revealing == true end
+            QuestieOptionsEngine.tabs = {
+                general = {Initialize = function()
+                    return {title = "General", order = 0, items = {revealing = CreateCheckbox(1, "revealing"), revealed = revealed}}
+                end},
+            }
+            Initialize()
+        end)
+
+        it("should show a control once the setting it depends on changes, without scrolling to the top", function()
+            local window = OpenWindow()
+            local scrollBox = ui.FindByTemplate(window, "WowScrollBox")[1]
+            local scrollsBefore = scrollBox.scrollsToBegin or 0
+            assert.is_nil(VisibleOptionsIn(window).revealed)
+
+            local revealing = CheckboxesIn(window)[1]
+            revealing:SetChecked(true)
+            revealing:Click()
+
+            assert.is_true(VisibleOptionsIn(window).revealed)
+            assert.are.equal(scrollsBefore, scrollBox.scrollsToBegin or 0)
+        end)
+
+        it("should not place the controls again for a change that shows or hides nothing", function()
+            local window = OpenWindow()
+            local scrollChild = ui.FindByTemplate(window, "ResizeLayoutFrame")[1]
+            local layoutsBefore = scrollChild.layouts
+
+            QuestieOptionsEngine:RefreshStates()
+
+            assert.are.equal(layoutsBefore, scrollChild.layouts)
+        end)
+    end)
+
     describe("RefreshStates", function()
         before_each(function()
             Initialize()

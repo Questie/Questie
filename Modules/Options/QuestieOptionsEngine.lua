@@ -54,7 +54,8 @@ local coYield = coroutine.yield
 --   "dropdown"      Lets you pick a single value from a preset list.
 --   "fontDropdown"  Nearly identical to a dropdown, except it assumes the values are fonts, and renders each entry with that font.
 --   "divider"       Simple horizontal divider. Title optional.
---   "container"     Container to group and nest other controls together.
+--   "container"     Container to group and nest other controls together. Fills its row, unless it gives a width;
+--                   two containers of half width share a row.
 --   "text"          Simple text label.
 --   "button"        A button. The 'btnLabel' field is what appears on the button; 'title' is only used for the tooltip.
 --   "soundButton"   A button, but instead of using a label field, it's square and shows a play symbol.
@@ -130,6 +131,7 @@ local function _DiscardFailedBuild(canvas)
     end
     canvas.controls = {}
     canvas.UpdateLayout = nil
+    canvas.UpdateShownControls = nil
     canvas.isBuildStarted = false
 end
 
@@ -311,17 +313,20 @@ _BuildCanvas = function(canvas)
     -- Laying out a finished tab is a lot of work at once, so it gets a frame of its own
     _YieldForFrameOfItsOwn()
 
-    local placedSearchText
+    local placedSearchText, placedShownState
 
-    ---Places the controls matching the current search, unless they already are.
+    ---Places the controls matching the current search and shown now, unless they already are.
     ---@return boolean isSearchChanged
     local function PlaceControls()
         -- Only Questie's own window can be searched
         local searchText = isPopup and QuestieOptionsEngine.searchText or ""
-        if searchText == placedSearchText then
+        local shownState = QuestieOptionsLayout.GetShownState(area)
+        if searchText == placedSearchText and shownState == placedShownState then
             return false
         end
+        local isSearchChanged = searchText ~= placedSearchText
         placedSearchText = searchText
+        placedShownState = shownState
 
         local tabTitleMatches = QuestieOptionsLayout.MatchesSearch({
             title = canvas.tab.data.title,
@@ -332,7 +337,7 @@ _BuildCanvas = function(canvas)
         if noResults then
             noResults:SetShown(searchText ~= "" and visibleCount == 0)
         end
-        return true
+        return isSearchChanged
     end
 
     -- Showing the scroll child makes Blizzard lay it out, which needs every control to have its position
@@ -350,6 +355,14 @@ _BuildCanvas = function(canvas)
         end
     end
     canvas.UpdateLayout()
+
+    -- A setting can show or hide other controls. Placing them again is only needed then, and not on every refresh,
+    -- which runs for each step of a dragged slider.
+    canvas.UpdateShownControls = function()
+        if QuestieOptionsLayout.GetShownState(area) ~= placedShownState then
+            canvas.UpdateLayout()
+        end
+    end
 end
 
 -------------------------
@@ -447,6 +460,10 @@ function QuestieOptionsEngine:RefreshStates()
     for _, canvas in ipairs(canvases) do
         if canvas:IsVisible() then
             _RefreshCanvas(canvas)
+            -- While the build is still running this is not set yet, and the build places what is shown when it finishes
+            if canvas.UpdateShownControls then
+                canvas.UpdateShownControls()
+            end
         end
     end
 end
