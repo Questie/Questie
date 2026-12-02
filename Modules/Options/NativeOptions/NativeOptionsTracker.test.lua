@@ -43,6 +43,9 @@ describe("native tracker options", function()
         isSpokenLoadedStub = stub(trackerUtils, "IsSpokenLoaded", function() return false end)
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")
+        -- The sort panes ask the sorts which of their settings to show, also when a test lays them out
+        dofile("Modules/Tracker/Sorter/QuestSort.lua")
+        dofile("Modules/Tracker/Sorter/ZoneSort.lua")
     end)
 
     after_each(function()
@@ -175,8 +178,6 @@ describe("native tracker options", function()
         end
 
         it("should offer only sorts the tracker knows, plus no zone sort, and show each of them", function()
-            dofile("Modules/Tracker/Sorter/QuestSort.lua")
-            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
             local QuestSort = QuestieLoader:ImportModule("QuestSort")
             local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
             local items = _SortItems()
@@ -201,8 +202,6 @@ describe("native tracker options", function()
         end)
 
         it("should offer every sort the tracker knows", function()
-            dofile("Modules/Tracker/Sorter/QuestSort.lua")
-            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
             local items = _SortItems()
 
             local function _Offers(item, sortName)
@@ -256,8 +255,6 @@ describe("native tracker options", function()
         end)
 
         it("should only offer to reverse a sort that has a reversed order", function()
-            dofile("Modules/Tracker/Sorter/QuestSort.lua")
-            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
             Questie.db.profile.trackerZoneSort = "none"
             Questie.db.profile.trackerQuestSort = "level"
             local items = _SortItems()
