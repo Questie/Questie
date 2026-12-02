@@ -523,7 +523,7 @@ describe("TrackerData", function()
         local spawn = DistanceUtils.GetNearestSpawnForQuest(displayQuest)
 
         assert.are.same({10, 20}, spawn)
-        assert.spy(DistanceUtils.GetNearestObjective).was.called_with(original.spawnList)
+        assert.spy(DistanceUtils.GetNearestObjective).was.called_with(original.spawnList, nil)
     end)
 
     it("keeps native wording and progress when the indexed database objective has different wording", function()

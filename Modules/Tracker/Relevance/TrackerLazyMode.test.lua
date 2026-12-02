@@ -7,6 +7,7 @@ describe("TrackerLazyMode", function()
     ---@type TrackerCollapse
     local TrackerCollapse
     local QuestRelevance, ZoneAdjacency, QuestiePlayer, TrackerUtils, TrackerQuestFrame, QuestieTracker, QuestieCombatQueue, ZoneDB
+    local HBD, DistanceUtils
     local originals, originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalGetServerTime
 
     local ELWYNN, WESTFALL, DUSKWOOD = 12, 40, 10
@@ -16,6 +17,11 @@ describe("TrackerLazyMode", function()
     local CLASS_CATEGORY = -81
 
     local playerZoneId, isOnTaxi, isDead, now
+    -- Where the player stands in world coordinates, and the nearest target of each quest. Targets lie in a zone of
+    -- the Eastern Kingdoms (continent 0) or of Kalimdor (1); distances are measured along x.
+    local worldPosition, targets
+    local EASTERN_KINGDOMS_ZONE, KALIMDOR_ZONE = 1001, 1002
+    local continentByZoneId = {[EASTERN_KINGDOMS_ZONE] = 0, [KALIMDOR_ZONE] = 1}
     local tiers, scores, hereScores, justLeftScores, questDetails
     -- The zone and the recent zones the mode last asked QuestRelevance about, and whether it placed widespread items.
     local evaluatedZoneId, evaluatedRecent, evaluatedPlacesWidespreadItems
@@ -47,8 +53,12 @@ describe("TrackerLazyMode", function()
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
         QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
         ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+        HBD = QuestieLoader:ImportModule("HBD")
+        DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
         originals = {
-            GetParentZoneId = ZoneDB.GetParentZoneId,
+            GetParentZoneId = ZoneDB.GetParentZoneId, GetUiMapIdByAreaId = ZoneDB.GetUiMapIdByAreaId,
+            GetPlayerWorldPosition = HBD.GetPlayerWorldPosition, GetWorldCoordinatesFromZone = HBD.GetWorldCoordinatesFromZone,
+            GetNearestSpawnForQuest = DistanceUtils.GetNearestSpawnForQuest,
             Rate = QuestRelevance.Rate, BuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent,
             GetCurrentZoneId = QuestiePlayer.GetCurrentZoneId, GetZoneNameByID = TrackerUtils.GetZoneNameByID,
             questFrame = TrackerQuestFrame.questFrame, Update = QuestieTracker.Update, Queue = QuestieCombatQueue.Queue,
@@ -77,6 +87,22 @@ describe("TrackerLazyMode", function()
         TrackerQuestFrame.questFrame = {ScrollFrame = {SetVerticalScroll = spy.new(function() end)}}
         QuestieTracker.Update = spy.new(function() end)
         QuestieCombatQueue.Queue = function(_, callback) callback() end
+        worldPosition, targets = {x = 0, y = 0, instance = 0}, {}
+        HBD.GetPlayerWorldPosition = function() return worldPosition.x, worldPosition.y, worldPosition.instance end
+        -- Like DistanceUtils: a target on another continent comes after all others, by a made-up distance.
+        DistanceUtils.GetNearestSpawnForQuest = function(quest, from)
+            local target = targets[quest.Id]
+            if not target then
+                return nil, nil, nil, 999999999
+            end
+            local yards = math.abs(target.x - from.x)
+            if target.continent ~= from.instance then
+                yards = 500000 + yards * 100
+            end
+            return {50, 50}, target.continent == 0 and EASTERN_KINGDOMS_ZONE or KALIMDOR_ZONE, "Target", yards
+        end
+        ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId end
+        HBD.GetWorldCoordinatesFromZone = function(_, _, _, uiMapId) return 0, 0, continentByZoneId[uiMapId] end
 
         dofile("Modules/Tracker/TrackerCollapse.lua")
         dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
@@ -87,7 +113,9 @@ describe("TrackerLazyMode", function()
     after_each(function()
         QuestRelevance.Rate, ZoneAdjacency.BuildPlayerContinent = originals.Rate, originals.BuildPlayerContinent
         _G.GetServerTime = originalGetServerTime
-        ZoneDB.GetParentZoneId = originals.GetParentZoneId
+        ZoneDB.GetParentZoneId, ZoneDB.GetUiMapIdByAreaId = originals.GetParentZoneId, originals.GetUiMapIdByAreaId
+        HBD.GetPlayerWorldPosition, HBD.GetWorldCoordinatesFromZone = originals.GetPlayerWorldPosition, originals.GetWorldCoordinatesFromZone
+        DistanceUtils.GetNearestSpawnForQuest = originals.GetNearestSpawnForQuest
         QuestiePlayer.GetCurrentZoneId, TrackerUtils.GetZoneNameByID = originals.GetCurrentZoneId, originals.GetZoneNameByID
         TrackerQuestFrame.questFrame, QuestieTracker.Update, QuestieCombatQueue.Queue = originals.questFrame, originals.Update, originals.Queue
         Questie.db, _G.UnitOnTaxi, _G.UnitIsDeadOrGhost = originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost
@@ -565,6 +593,103 @@ describe("TrackerLazyMode", function()
             _AddQuest(2, "Warrior", "current", CLASS_CATEGORY)
 
             assert.are.same({"Warrior", "Westfall"}, _OrderedNames())
+        end)
+
+        it("lists groups without work nearby by how far their nearest target is, those without a target last, by name", function()
+            for _, zoneSort in ipairs({"lazy", "lazyScoreBar"}) do
+                Questie.db.profile.trackerZoneSort = zoneSort
+                _EnterZone(WESTFALL)
+                _AddQuest(1, "Badlands", "far")
+                _AddQuest(2, "Stranglethorn Vale", "far")
+                _AddQuest(3, "Stranglethorn Vale", "far")
+                _AddQuest(4, "Zulu", "far")
+                _AddQuest(5, "Alpha", "far")
+                targets[1], targets[2], targets[3] = {x = 3000, continent = 0}, {x = 5000, continent = 0}, {x = -1000, continent = 0}
+
+                assert.are.same({"Stranglethorn Vale", "Badlands", "Alpha", "Zulu"}, _OrderedNames(), zoneSort)
+            end
+        end)
+
+        it("measures from where the player entered their zone, so moving inside it does not reorder", function()
+            _EnterZone(WESTFALL)
+            _AddQuest(1, "Badlands", "far")
+            _AddQuest(2, "Stranglethorn Vale", "far")
+            targets[1], targets[2] = {x = 2000, continent = 0}, {x = -1000, continent = 0}
+
+            worldPosition.x = 1900
+
+            assert.are.same({"Stranglethorn Vale", "Badlands"}, _OrderedNames())
+
+            _EnterZone(DUSKWOOD)
+
+            assert.are.same({"Badlands", "Stranglethorn Vale"}, _OrderedNames())
+        end)
+
+        it("lists groups with targets only on another continent after the others, by name", function()
+            _EnterZone(WESTFALL)
+            _AddQuest(1, "Dustwallow Marsh", "far")
+            _AddQuest(2, "Ashenvale", "far")
+            _AddQuest(3, "Badlands", "far")
+            -- On a continent of their own, Dustwallow Marsh would be nearer than Ashenvale.
+            targets[1], targets[2], targets[3] = {x = 500, continent = 1}, {x = 900, continent = 1}, {x = 5000, continent = 0}
+
+            assert.are.same({"Badlands", "Ashenvale", "Dustwallow Marsh"}, _OrderedNames())
+        end)
+
+        it("measures from where a trip within the zone arrived, as a hearthstone to an inn there", function()
+            local originalIsInInstance = _G.IsInInstance
+            _G.IsInInstance = function() return false end
+            _EnterZone(WESTFALL)
+            _AddQuest(1, "Badlands", "far")
+            _AddQuest(2, "Stranglethorn Vale", "far")
+            targets[1], targets[2] = {x = 2000, continent = 0}, {x = -1000, continent = 0}
+
+            TrackerLazyMode.OnLoadingScreenStarted()
+            worldPosition.x = 1900
+            TrackerLazyMode.OnLoadingScreenEnded()
+            local names = _OrderedNames()
+            _G.IsInInstance = originalIsInInstance
+
+            assert.are.same({"Badlands", "Stranglethorn Vale"}, names)
+        end)
+
+        it("lists far groups by name where the player's position cannot be read, as in a dungeon", function()
+            HBD.GetPlayerWorldPosition = function() return nil, nil, nil end
+            _EnterZone(WESTFALL)
+            _AddQuest(1, "Zulu", "far")
+            _AddQuest(2, "Alpha", "far")
+            targets[1], targets[2] = {x = 100, continent = 0}, {x = 9000, continent = 0}
+
+            assert.are.same({"Alpha", "Zulu"}, _OrderedNames())
+        end)
+
+        it("keeps where the player entered their zone over a reload", function()
+            _EnterZone(WESTFALL)
+            _AddQuest(1, "Badlands", "far")
+            _AddQuest(2, "Stranglethorn Vale", "far")
+            targets[1], targets[2] = {x = 2000, continent = 0}, {x = -1000, continent = 0}
+            worldPosition.x = 1900
+
+            dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+
+            assert.are.same({"Stranglethorn Vale", "Badlands"}, _OrderedNames())
+        end)
+
+        it("takes where the player stands as the entry point that zones saved by an older version lack, and keeps it", function()
+            -- Still in the zone the older version saved, so no zone change notes a position
+            playerZoneId = WESTFALL
+            Questie.db.char.trackerLazyZones = {zoneId = WESTFALL, takenAt = 0, recentZoneIds = {}, seenAt = now}
+            dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+            _AddQuest(1, "Badlands", "far")
+            _AddQuest(2, "Stranglethorn Vale", "far")
+            targets[1], targets[2] = {x = 2000, continent = 0}, {x = -1000, continent = 0}
+
+            assert.are.same({"Stranglethorn Vale", "Badlands"}, _OrderedNames())
+
+            worldPosition.x = 1900
+
+            assert.are.same({"Stranglethorn Vale", "Badlands"}, _OrderedNames())
+            assert.are.same({x = 0, y = 0, instance = 0}, Questie.db.char.trackerLazyZones.enteredAt)
         end)
 
         it("keeps a group in place when the player expands or collapses it", function()

@@ -8,6 +8,9 @@
 -- Only what the player clicks is kept, and in this version only until the UI is reloaded. Where the player has been
 -- is saved per character, so a reload or a relog does not forget the zones they came from. A trip (a flight, or a
 -- loading screen that moves the player: hearthstone, teleport, portal, summon, boat, zeppelin) forgets them.
+-- Groups with nothing nearby are listed by how far their nearest target is from where the player entered their zone,
+-- so they change places with the zone and with the quests, not while the player moves inside it
+-- (LAZY_TRACKER.md, "Far groups: by name, borders or yards").
 ---@class TrackerLazyMode
 local TrackerLazyMode = QuestieLoader:CreateModule("TrackerLazyMode")
 
@@ -31,6 +34,8 @@ local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type HBD
 local HBD = QuestieLoader:ImportModule("HBD")
+---@type DistanceUtils
+local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 
 -- Quests in a zone that borders the player's show only their title. Set to true to show their objectives as well.
 local NEIGHBOUR_QUESTS_OPEN = false
@@ -97,6 +102,7 @@ local SAVE_OWN_GROUP_COLLAPSE = false
 ---@field hasQuestNotFar boolean A shown quest has work that is not far, so a bar can separate the far ones from it.
 ---@field isHeaderOnlyByMode boolean What the mode shows without a click of the player.
 ---@field isCollapsedByPlayer boolean? A click that differs from the mode; forgotten when the tier changes.
+---@field quests TrackerQuest[] The shown quests, to measure how far the group is.
 
 -- Where the player has been, as saved for the character in Questie.db.char.trackerLazyZones.
 ---@class LazyZoneMemory
@@ -104,6 +110,7 @@ local SAVE_OWN_GROUP_COLLAPSE = false
 ---@field previousZoneId AreaId?
 ---@field takenAt number? When the player entered that zone, in GetServerTime() seconds.
 ---@field recentZoneIds AreaId[]? The zones the player stayed in before it, most recent first.
+---@field enteredAt WorldPosition? Where the player entered that zone.
 ---@field seenAt number? When the mode last ran, in GetServerTime() seconds, to forget it all after a longer break.
 
 ---@type AreaId?
@@ -115,6 +122,10 @@ local previousZoneId
 local recentZoneIds = {}
 -- When the current zone was taken over, in GetServerTime() seconds, which go on over a reload and a relog.
 local zoneTakenAt = 0
+-- Where the player entered the current zone: at its border, where a flight landed or a trip arrived. Nil while no
+-- position could be read, as in a dungeon; then the first one that can be read stands in for it (Evaluate).
+---@type WorldPosition?
+local enteredAt
 -- The saved zones are read once, at the first look at the player's zone after loading.
 local hasRestoredZones = false
 -- A flight is under way, or a loading screen moved the player: the next zone taken over is where they arrive.
@@ -150,6 +161,12 @@ local function _GetGroupName(zoneId)
     return zoneId and TrackerUtils:GetZoneNameByID(zoneId)
 end
 
+---@return WorldPosition? position Nil where it cannot be read, as in a dungeon.
+local function _GetPlayerPosition()
+    local x, y, instance = HBD:GetPlayerWorldPosition()
+    return x and {x = x, y = y, instance = instance} or nil
+end
+
 ---Continues where the player was before the UI was loaded, unless that was a longer break ago.
 local function _RestoreZones()
     hasRestoredZones = true
@@ -161,6 +178,7 @@ local function _RestoreZones()
 
     playerZoneId, previousZoneId, zoneTakenAt = memory.zoneId, memory.previousZoneId, memory.takenAt
     recentZoneIds = {unpack(memory.recentZoneIds)}
+    enteredAt = memory.enteredAt
 end
 
 local function _SaveZones()
@@ -168,6 +186,7 @@ local function _SaveZones()
     local memory = Questie.db.char.trackerLazyZones
     memory.zoneId, memory.previousZoneId, memory.takenAt = playerZoneId, previousZoneId, zoneTakenAt
     memory.recentZoneIds = {unpack(recentZoneIds)}
+    memory.enteredAt = enteredAt
     memory.seenAt = GetServerTime()
 end
 
@@ -224,6 +243,7 @@ local function _TakePlayerZone()
     -- Also after a trip into the same zone, so that a zone change the client reports a moment after the arrival does
     -- not make the zone before the trip a recent one: that stay is too short.
     zoneTakenAt = GetServerTime()
+    enteredAt = _GetPlayerPosition()
 
     if zoneId == playerZoneId then
         _SaveZones()
@@ -321,6 +341,14 @@ function TrackerLazyMode.Evaluate(questDetails)
         _TakePlayerZone()
     end
     Questie.db.char.trackerLazyZones.seenAt = GetServerTime()
+    -- Without a noted entry point, as in zones saved by an older version or entered where the position could not be
+    -- read, where the player stands now stands in for it until the next zone.
+    if playerZoneId and (not enteredAt) then
+        enteredAt = _GetPlayerPosition()
+        if enteredAt then
+            _SaveZones()
+        end
+    end
     -- Until the borders are built no quest is called far; the update afterwards folds them away.
     if playerZoneId ~= bordersRequestedForZoneId then
         bordersRequestedForZoneId = playerZoneId
@@ -377,10 +405,11 @@ function TrackerLazyMode.Evaluate(questDetails)
             if not groupState then
                 groupState = {
                     tier = "near", isCategory = true, currentCount = 0, neighbourCount = 0, score = 0, hereScore = 0, justLeftScore = 0,
-                    isHeaderOnlyByMode = true, hasQuestNotFar = false,
+                    isHeaderOnlyByMode = true, hasQuestNotFar = false, quests = {},
                 }
                 newGroupStates[details.zoneName] = groupState
             end
+            groupState.quests[#groupState.quests + 1] = details.quest
 
             if details.tier == "current" then
                 groupState.currentCount = groupState.currentCount + 1
@@ -520,7 +549,8 @@ end
 ---2. groups with work nearby, the ones with the most work in the player's zone first (with a score: the most
 ---   specific work there, then in the zone just left, then the highest score),
 ---3. categories without work in the player's zone, which are never treated as far,
----4. zones and dungeons without work nearby, ending with those that show only their header.
+---4. zones and dungeons without work nearby, ending with those that show only their header, each part by how far its
+---   nearest target is from where the player entered their zone.
 ---Which groups count as having work nearby depends on the variant: "lazy" takes any group with something open,
 ---"lazyNearOnly" only work here or next door, "lazyScore" any score.
 ---@param groupState LazyGroupState? Nil for a group without a shown quest, which is not drawn.
@@ -550,11 +580,40 @@ local function _GetSection(groupState)
     return 2
 end
 
+---Yards from where the player entered their zone to the nearest target of the group's quests: what they still need,
+---or whoever they are turned in to.
+---@param groupState LazyGroupState
+---@return number? yards Nil without a target on the player's continent.
+local function _GetYardsFromEntry(groupState)
+    local nearest
+    for _, quest in ipairs(groupState.quests) do
+        local spawn, zoneId, _, yards = DistanceUtils.GetNearestSpawnForQuest(quest, enteredAt)
+        -- DistanceUtils puts a target on another continent behind all others with a made-up distance.
+        local onContinent = spawn and select(3, HBD:GetWorldCoordinatesFromZone(spawn[1] / 100, spawn[2] / 100,
+            ZoneDB:GetUiMapIdByAreaId(zoneId))) == enteredAt.instance
+        if onContinent and ((not nearest) or yards < nearest) then
+            nearest = yards
+        end
+    end
+    return nearest
+end
+
 ---Orders the groups for the lazy zone sorts. Clicks of the player do not move a group.
 ---@param groups QuestGroup[]
 function TrackerLazyMode.OrderGroups(groups)
     local previousGroupName = _GetGroupName(previousZoneId)
     local variant = _Variant()
+    -- Measured for the groups without work nearby only: the others are ordered by their work.
+    ---@type table<string, number>
+    local yardsByGroupName = {}
+    if enteredAt then
+        for _, group in ipairs(groups) do
+            local groupState = groupStates[group.name]
+            if _GetSection(groupState) == 4 then
+                yardsByGroupName[group.name] = _GetYardsFromEntry(groupState)
+            end
+        end
+    end
 
     table.sort(groups, function(a, b)
         local stateA, stateB = groupStates[a.name], groupStates[b.name]
@@ -589,6 +648,16 @@ function TrackerLazyMode.OrderGroups(groups)
         elseif (sectionA == 3 or (sectionA == 4 and (variant.nearOnly or variant.score)))
             and stateA.isHeaderOnlyByMode ~= stateB.isHeaderOnlyByMode then
             return stateB.isHeaderOnlyByMode
+        end
+        local yardsA, yardsB = yardsByGroupName[a.name], yardsByGroupName[b.name]
+        if yardsA ~= yardsB then
+            -- Groups without a target on the player's continent last
+            if not yardsA then
+                return false
+            elseif not yardsB then
+                return true
+            end
+            return yardsA < yardsB
         end
         return a.name < b.name
     end)
