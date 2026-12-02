@@ -79,6 +79,29 @@ describe("LineBuilder", function()
         LineBuilder = QuestieLoader:ImportModule("LineBuilder")
     end)
 
+    describe("AddBar", function()
+        it("should return nil when the line pool is exhausted", function()
+            TrackerLinePool.GetNextLine = function() return nil end
+
+            assert.is_nil(LineBuilder.AddBar({key = "Duskwood", text = "3 quests elsewhere"}))
+        end)
+
+        it("should draw a faded line at the quest titles that toggles the bar of its group", function()
+            -- A line from the pool still holds what it showed before
+            nextLine.Quest, nextLine.Objective = {Id = 1}, {}
+
+            local line = LineBuilder.AddBar({key = "Duskwood", text = "3 quests elsewhere"})
+
+            assert.spy(line.label.SetText).was.called_with(line.label, "|cFF808080--- 3 quests elsewhere ---|r")
+            assert.spy(line.label.SetPoint).was.called_with(match._, "TOPLEFT", match._, "TOPLEFT", 20, 0)
+            assert.spy(line.SetMode).was.called_with(match._, "bar")
+            assert.spy(line.SetOnClick).was.called_with(match._, "bar")
+            assert.are.equal("Duskwood", line.barGroupName)
+            assert.is_nil(line.Quest)
+            assert.is_nil(line.Objective)
+        end)
+    end)
+
     describe("AddHeader", function()
         it("should return nil when the line pool is exhausted", function()
             TrackerLinePool.GetNextLine = function() return nil end

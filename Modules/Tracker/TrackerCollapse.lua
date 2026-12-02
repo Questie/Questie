@@ -1,5 +1,5 @@
--- Owns which tracker groups show only their header and which quests show only their title.
--- Everything that draws or toggles one of these states asks here, so a single rule decides it.
+-- Owns which tracker groups show only their header, which quests show only their title, and which groups show the
+-- quests behind their bar. Everything that draws or toggles one of these states asks here, so a single rule decides it.
 -- Achievements are saved by their achievement ID in the same table as quests, and the achievement and recipe
 -- groups by their header next to the zones.
 -- Code that only clears a saved state still writes the saved tables itself: accepting, removing or retracking a
@@ -99,4 +99,17 @@ function TrackerCollapse.ToggleGroup(groupName)
     end
 
     Questie.db.char.collapsedZones[groupName] = savePermanently or nil
+end
+
+---Only the lazy mode puts quests behind a bar, and it closes the bars when the player enters another zone.
+---@param groupName string
+---@return boolean open The quests behind the bar of the group are shown.
+function TrackerCollapse.IsBarOpen(groupName)
+    return TrackerLazyMode.IsBarOpen(groupName)
+end
+
+---Shows the quests behind the bar of a group, or hides them again.
+---@param groupName string
+function TrackerCollapse.ToggleBar(groupName)
+    TrackerLazyMode.SetBarOpen(groupName, not TrackerLazyMode.IsBarOpen(groupName))
 end
