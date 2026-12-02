@@ -2007,7 +2007,6 @@ describe("TrackerUtils", function()
                 ZoneAdjacency.BuildPlayerContinent = function() end
                 _G.UnitOnTaxi = function() return false end
                 _G.UnitIsDeadOrGhost = function() return false end
-                QuestieTracker.IsTrackedByQuestie = function() return true end
                 Questie.db.profile.trackerZoneSort = "lazy"
                 -- Module state of an earlier test must not carry over
                 dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")

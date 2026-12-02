@@ -312,6 +312,17 @@ describe("QuestSection", function()
         assert.are_same({}, texts)
     end)
 
+    it("should skip a complete quest the options hide once its timer has run out", function()
+        Questie.db.profile.trackerShowCompleteQuests = false
+        local quest = _Quest(1, 1)
+        quest.trackTimedQuest = true
+        TrackerQuestTimers.UpdateAndGetRemainingTime = function(_, timedQuest) timedQuest.trackTimedQuest = false end
+
+        QuestSection.Draw(_Groups({{quest = quest, zoneName = "Elwynn Forest"}}))
+
+        assert.are_same({}, texts)
+    end)
+
     it("should only draw the zone header when the zone is collapsed", function()
         Questie.db.char.collapsedZones = {["Elwynn Forest"] = true}
 
@@ -586,6 +597,18 @@ describe("QuestSection", function()
             }))
 
             assert.are_same({"|cFFC0C0C0Thousand Needles +|r"}, texts)
+        end)
+
+        it("should leave a quest that is no longer shown out of the bar", function()
+            Questie.db.char.AutoUntrackedQuests = {[3] = true}
+
+            QuestSection.Draw(_Groups({
+                {quest = _Quest(1, 0), zoneName = "Thousand Needles"},
+                {quest = _Quest(2, 0), zoneName = "Thousand Needles", isBehindBar = true},
+                {quest = _Quest(3, 0), zoneName = "Thousand Needles", isBehindBar = true},
+            }))
+
+            assert.are_same({"|cFFC0C0C0Thousand Needles|r", "Quest 1", "bar: color of 2"}, texts)
         end)
     end)
 

@@ -105,7 +105,7 @@ describe("Sorter", function()
             }, groups)
         end)
 
-        it("lets the quest sort prepare once, with every quest, before the groups are sorted", function()
+        it("lets the quest sort prepare once, with every quest it sorts", function()
             local prepared = {}
             local questSort = {
                 compare = QuestSort.Get("level", false).compare,
