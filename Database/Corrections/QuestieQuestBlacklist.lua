@@ -3176,8 +3176,8 @@ function QuestieQuestBlacklist:Load()
         [2501] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [2519] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [2520] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [2521] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [2522] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [2521] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata
+        [2522] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata
         [2581] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [2582] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [2583] = Expansions.Current >= Expansions.Cata, -- Removed with cata
