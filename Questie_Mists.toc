@@ -284,6 +284,9 @@ Modules\Tracker\QuestAcceptOrder.lua
 Modules\Tracker\Sorter\Sorter.lua
 Modules\Tracker\Sorter\QuestSort.lua
 Modules\Tracker\Sorter\ZoneSort.lua
+Modules\Tracker\Relevance\ZoneBorderCorrections.lua
+Modules\Tracker\Relevance\ZoneBorders\cataZoneBorders.lua
+Modules\Tracker\Relevance\ZoneBorders\mistsZoneBorders.lua
 Modules\Tracker\Relevance\ZoneAdjacency.lua
 Modules\Tracker\Relevance\QuestRelevance.lua
 Modules\Tracker\Relevance\TrackerLazyMode.lua
