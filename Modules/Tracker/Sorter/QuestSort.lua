@@ -1,8 +1,10 @@
 -- The orders available for the quests inside one tracker group.
 --
 -- A quest sort only sees the quests the tracker shows. The player's position is shared with the zone sorts, so a sort
--- asks for it with `usesPlayerPosition`; anything else it needs, it adds in its own `prepare`. A saved name this version
--- does not know leaves the quests unordered, so a new sort needs no migration.
+-- asks for it with `usesPlayerPosition`; anything else it needs, it adds in its own `prepare`. A lazy zone sort can split
+-- a group at its bar and, with `listsOpenQuestsFirst`, list its open quests first; the comparison then orders the
+-- quests within each of those parts. A saved name this version does not know leaves the quests unordered, so a new
+-- sort needs no migration.
 --
 -- To add a quest sort:
 -- 1. Add an entry to `sorts` below with a `forward` and a `reversed` comparison. Reversing a sort rarely reverses its
