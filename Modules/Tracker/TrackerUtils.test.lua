@@ -1870,6 +1870,16 @@ describe("TrackerUtils", function()
                 assert.are.same({3, 1, 2, 4}, sortedIds)
             end)
 
+            -- QuestSection.HasVisibleQuestItems reads trackTimedQuest before the tracker draws
+            it("clears an expired timer of a complete quest that is shown anyway", function()
+                trackerQuests[5] = _NewQuest(5, "Alpha", 1, 1)
+                trackerQuests[5].trackTimedQuest = true
+
+                TrackerUtils:GetSortedQuestIds()
+
+                assert.is_false(trackerQuests[5].trackTimedQuest)
+            end)
+
             it("uses fresh quest distances on each tracker sort", function()
                 local sortedIds = TrackerUtils:GetSortedQuestIds()
 
@@ -1996,6 +2006,18 @@ describe("TrackerUtils", function()
                 local sortedIds = TrackerUtils:GetSortedQuestIds()
 
                 assert.are.same({2, 3, 1}, sortedIds)
+            end)
+
+            it("places quests without a known location last also when the player's continent is unknown", function()
+                _G.C_Map.GetBestMapForUnit = function() return nil end
+                trackerQuests = {
+                    [1] = _NewQuest(1),
+                    [2] = _NewQuest(2, 500),
+                }
+
+                local sortedIds = TrackerUtils:GetSortedQuestIds()
+
+                assert.are.same({2, 1}, sortedIds)
             end)
 
             it("places quests without a known location last", function()

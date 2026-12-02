@@ -739,7 +739,9 @@ local function _AddProximityDetails(questDetails)
         local _, zoneId, _, distance = DistanceUtils.GetNearestSpawnForQuest(details.quest)
         -- Without a spawn there is no zone, and the distance is only DistanceUtils' "nothing found" value.
         details.distance = zoneId and distance or nil
-        details.isOnPlayerContinent = _GetContinent(ZoneDB:GetUiMapIdByAreaId(zoneId)) == playerContinent
+        -- An unknown continent matches nothing, also when the player's own continent is unknown
+        local questContinent = _GetContinent(ZoneDB:GetUiMapIdByAreaId(zoneId))
+        details.isOnPlayerContinent = questContinent ~= "UNKNOWN" and questContinent == playerContinent
     end
 end
 
@@ -750,8 +752,9 @@ local function _AddShownState(questDetails)
     for questId, details in pairs(questDetails) do
         local quest = details.quest
         local complete = quest:IsComplete()
-        -- Only a complete quest the options would hide depends on its timer, so only that one asks the quest log
-        if (complete == 1 or quest.isComplete) and (not Questie.db.profile.trackerShowCompleteQuests) then
+        -- A running timer keeps a complete quest shown and keeps a complete or failed quest from collapsing, which
+        -- QuestSection.HasVisibleQuestItems reads before the tracker draws. A quest in progress depends on neither.
+        if complete ~= 0 or quest.isComplete then
             TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
         end
         details.isShown = QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
