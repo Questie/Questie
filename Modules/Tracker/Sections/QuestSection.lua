@@ -143,39 +143,34 @@ end
 
 ---@param questId QuestId
 ---@param questDetails table<QuestId, QuestSortDetails>
----@param shownZoneId AreaId? From GetShownZoneId.
 ---@return boolean
-local function _ShowsQuestItems(questId, questDetails, shownZoneId)
+local function _ShowsQuestItems(questId, questDetails)
     if TrackerCollapse.IsQuestCollapsed(questId) then
         return false
     end
 
     local quest = questDetails[questId].quest
     local complete = quest:IsComplete()
-    if not QuestSection.IsQuestShown(questId, quest, complete, shownZoneId) then
-        return false
-    end
     local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
     local autoCollapsed = Questie.db.profile.collapseCompletedQuests and isMinimizable and (not quest.trackTimedQuest)
     return (not autoCollapsed) and #TrackerUtils.GetQuestItemIds(quest, complete) > 0
 end
 
 ---Collapsed quests, quests in collapsed groups and quests behind a closed bar hide their quest item buttons.
----@param groups QuestGroup[]
+---@param groups QuestGroup[] The quests the tracker shows, from TrackerUtils.GetShownQuestGroups in the same update.
 ---@param questDetails table<QuestId, QuestSortDetails>
 ---@return boolean
 function QuestSection.HasVisibleQuestItems(groups, questDetails)
-    local shownZoneId = QuestSection.GetShownZoneId()
     for _, group in ipairs(groups) do
         if not TrackerCollapse.IsGroupCollapsed(group.name) then
             for _, questId in ipairs(group.questIds) do
-                if _ShowsQuestItems(questId, questDetails, shownZoneId) then
+                if _ShowsQuestItems(questId, questDetails) then
                     return true
                 end
             end
             if TrackerCollapse.IsBarOpen(group.name) then
                 for _, questId in ipairs(group.questIdsBehindBar) do
-                    if _ShowsQuestItems(questId, questDetails, shownZoneId) then
+                    if _ShowsQuestItems(questId, questDetails) then
                         return true
                     end
                 end
@@ -202,7 +197,7 @@ local function _DrawQuest(quest, zoneName)
     local questId = quest.Id
     local complete = quest:IsComplete()
 
-    -- _GetShownQuestIds has updated the timer
+    TrackerQuestTimers:UpdateAndGetRemainingTime(quest, nil, true)
     local timedQuest = quest.trackTimedQuest
 
     -- Set Completion Text
@@ -370,37 +365,13 @@ local function _DrawQuest(quest, zoneName)
     return true
 end
 
----TrackerUtils only groups the quests it found shown. Drawing checks again, after updating the timers, and leaves out
----a quest the check now hides.
----@param questIds QuestId[]
----@param questDetails table<QuestId, QuestSortDetails>
----@param shownZoneId AreaId? From GetShownZoneId.
----@return QuestId[] shownQuestIds
-local function _GetShownQuestIds(questIds, questDetails, shownZoneId)
-    local shownQuestIds = {}
-    for _, questId in ipairs(questIds) do
-        local quest = questDetails[questId].quest
-        TrackerQuestTimers:UpdateAndGetRemainingTime(quest, nil, true)
-        if QuestSection.IsQuestShown(questId, quest, quest:IsComplete(), shownZoneId) then
-            shownQuestIds[#shownQuestIds + 1] = questId
-        end
-    end
-    return shownQuestIds
-end
-
 ---Draws the header of a group and, unless it is collapsed, its quests. A group with quests behind its bar ends with the
----bar, a line with a dot for each of them; they are drawn above it while the player has the bar open. A group without a
----shown quest draws nothing.
+---bar, a line with a dot for each of them; they are drawn above it while the player has the bar open.
 ---@param group QuestGroup
 ---@param questDetails table<QuestId, QuestSortDetails>
----@param shownZoneId AreaId? From GetShownZoneId.
 ---@return boolean drawn False when the line or item button pool ran out, so nothing more fits.
-local function _DrawGroup(group, questDetails, shownZoneId)
-    local questIds = _GetShownQuestIds(group.questIds, questDetails, shownZoneId)
-    local questIdsBehindBar = _GetShownQuestIds(group.questIdsBehindBar, questDetails, shownZoneId)
-    if #questIds == 0 and #questIdsBehindBar == 0 then
-        return true
-    end
+local function _DrawGroup(group, questDetails)
+    local questIds, questIdsBehindBar = group.questIds, group.questIdsBehindBar
 
     if not LineBuilder.AddHeader({key = group.name, text = group.name}) then
         return false
@@ -434,12 +405,13 @@ local function _DrawGroup(group, questDetails, shownZoneId)
     return LineBuilder.AddBar({key = group.name, questColors = questColors, isOpen = isBarOpen}) ~= nil
 end
 
+---Draws the groups as they are. TrackerUtils.GetShownQuestGroups decides which quests are shown, in the same update
+---and without anything in between that could change the answer, so drawing does not ask again.
 ---@param groups QuestGroup[] The quests the tracker shows, in tracker order.
 ---@param questDetails table<QuestId, QuestSortDetails>
 function QuestSection.Draw(groups, questDetails)
-    local shownZoneId = QuestSection.GetShownZoneId()
     for _, group in ipairs(groups) do
-        if not _DrawGroup(group, questDetails, shownZoneId) then
+        if not _DrawGroup(group, questDetails) then
             return
         end
     end
