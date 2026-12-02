@@ -1057,6 +1057,42 @@ local trackerOptionsLocales = {
         ["zhCN"] = "反向任务排序", -- AI 🤖
         ["zhTW"] = "反向任務排序", -- AI 🤖
     },
+    ["Distant Quest Sorting"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Sortierung entfernter Quests", -- AI 🤖
+        ["esES"] = "Ordenación de las misiones lejanas", -- AI 🤖
+        ["esMX"] = "Ordenación de las misiones lejanas", -- AI 🤖
+        ["frFR"] = "Méthode de tri des quêtes éloignées", -- AI 🤖
+        ["koKR"] = "먼 퀘스트 정렬", -- AI 🤖
+        ["ptBR"] = "Ordenação das missões distantes", -- AI 🤖
+        ["ruRU"] = "Сортировка дальних заданий", -- AI 🤖
+        ["zhCN"] = "远处任务排序", -- AI 🤖
+        ["zhTW"] = "遠處任務排序", -- AI 🤖
+    },
+    ["How the Quests shown as dots at the end of a zone are ordered."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wie die Quests sortiert werden, die am Ende einer Zone als Punkte angezeigt werden.", -- AI 🤖
+        ["esES"] = "La manera en que se ordenan las misiones que aparecen como puntos al final de una zona.", -- AI 🤖
+        ["esMX"] = "La manera en que se ordenan las misiones que aparecen como puntos al final de una zona.", -- AI 🤖
+        ["frFR"] = "Comment les quêtes affichées sous forme de points à la fin d'une zone sont triées.", -- AI 🤖
+        ["koKR"] = "지역 끝에 점으로 표시되는 퀘스트가 정렬되는 방식.", -- AI 🤖
+        ["ptBR"] = "Como as missões mostradas como pontos no fim de uma zona são ordenadas.", -- AI 🤖
+        ["ruRU"] = "Выбор типа сортировки заданий, показанных точками в конце зоны", -- AI 🤖
+        ["zhCN"] = "在区域末尾以圆点显示的任务的排序方式", -- AI 🤖
+        ["zhTW"] = "在區域末尾以圓點顯示的任務的排序方式", -- AI 🤖
+    },
+    ["Same as Quest Sorting"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wie die Questsortierung", -- AI 🤖
+        ["esES"] = "Igual que la ordenación de las misiones", -- AI 🤖
+        ["esMX"] = "Igual que la ordenación de las misiones", -- AI 🤖
+        ["frFR"] = "Identique au tri des quêtes", -- AI 🤖
+        ["koKR"] = "퀘스트 정렬과 동일", -- AI 🤖
+        ["ptBR"] = "Igual à ordenação das missões", -- AI 🤖
+        ["ruRU"] = "Как сортировка заданий", -- AI 🤖
+        ["zhCN"] = "与任务排序相同", -- AI 🤖
+        ["zhTW"] = "與任務排序相同", -- AI 🤖
+    },
     ["If checked, the Quests under a header are listed in the opposite order."] = {
         ["enUS"] = true,
         ["deDE"] = "Wenn dies aktiviert ist, werden die Quests unter einer Überschrift in umgekehrter Reihenfolge aufgelistet.", -- AI 🤖
