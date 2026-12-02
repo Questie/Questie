@@ -1944,6 +1944,7 @@ describe("TrackerUtils", function()
             local QuestRelevance, QuestiePlayer, ZoneAdjacency, ZoneDB
             local originalGetTier, originalGetCurrentZoneId, originalBuildPlayerContinent, originalGetParentZoneId
             local originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalQuestLog, originalSecondsToTime
+            local HBD, originalGetPlayerWorldPosition
             local tiers
 
             local function _NewQuest(id, zoneName, level, tier)
@@ -1960,6 +1961,10 @@ describe("TrackerUtils", function()
                 ZoneDB = QuestieLoader:ImportModule("ZoneDB")
                 originalGetParentZoneId = ZoneDB.GetParentZoneId
                 ZoneDB.GetParentZoneId = function() return nil end
+                -- The player's position is unknown, so far groups keep the order of their names.
+                HBD = QuestieLoader:ImportModule("HBD")
+                originalGetPlayerWorldPosition = HBD.GetPlayerWorldPosition
+                HBD.GetPlayerWorldPosition = function() return nil end
                 originalUnitOnTaxi, originalUnitIsDeadOrGhost = _G.UnitOnTaxi, _G.UnitIsDeadOrGhost
                 originalQuestLog, originalSecondsToTime = _G.C_QuestLog, _G.SecondsToTime
                 _G.C_QuestLog = {GetQuestTimers = function() return {} end}
@@ -1982,6 +1987,7 @@ describe("TrackerUtils", function()
                 QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId = originalGetTier, originalGetCurrentZoneId
                 ZoneAdjacency.BuildPlayerContinent = originalBuildPlayerContinent
                 ZoneDB.GetParentZoneId = originalGetParentZoneId
+                HBD.GetPlayerWorldPosition = originalGetPlayerWorldPosition
                 _G.UnitOnTaxi, _G.UnitIsDeadOrGhost = originalUnitOnTaxi, originalUnitIsDeadOrGhost
                 _G.C_QuestLog, _G.SecondsToTime = originalQuestLog, originalSecondsToTime
             end)
