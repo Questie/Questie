@@ -22,8 +22,6 @@ local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerCollapse
 local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
----@type TrackerLazyMode
-local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 ---@type TrackerQuestTimers
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 ---@type QuestSection
@@ -857,9 +855,10 @@ function TrackerUtils.GetShownQuestGroups()
     if usesPlayerPosition then
         _AddProximityDetails(shownQuestDetails)
     end
-    -- Every quest, also hidden ones: the lazy mode would take a quest that is tracked again for one just accepted.
-    if zoneSort and zoneSort.usesRelevance then
-        TrackerLazyMode.Evaluate(questDetails)
+    -- The zone sort evaluates every quest, also hidden ones: the lazy mode would otherwise take a quest that is tracked
+    -- again for one just accepted
+    if zoneSort and zoneSort.evaluateQuests then
+        zoneSort.evaluateQuests(questDetails)
     end
 
     -- Follow the player only while a sort depends on their position

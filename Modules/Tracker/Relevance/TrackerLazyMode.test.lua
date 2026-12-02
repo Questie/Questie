@@ -1261,4 +1261,57 @@ describe("TrackerLazyMode", function()
             assert.is_false(TrackerLazyMode.IsBarOpen("Duskwood"))
         end)
     end)
+
+    describe("arranging the quests of a group", function()
+        local QuestieLib, originalTypePriority, QuestSort
+
+        ---A quest of one group, as Evaluate leaves it.
+        local function _Arranged(questId, level, isBehindBar, isCollapsed)
+            return {quest = {Id = questId, level = level}, isBehindBar = isBehindBar, isCollapsed = isCollapsed or false}
+        end
+
+        before_each(function()
+            QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+            originalTypePriority = QuestieLib.GetQuestTypeSuffixPriority
+            QuestieLib.GetQuestTypeSuffixPriority = function() return 0 end
+            dofile("Modules/Tracker/Sorter/QuestSort.lua")
+            QuestSort = QuestieLoader:ImportModule("QuestSort")
+
+            -- In front of the bar 1 and 2, behind it 3, 4 and 5; levels and accept order disagree
+            questDetails = {
+                [1] = _Arranged(1, 10, false), [2] = _Arranged(2, 5, false),
+                [3] = _Arranged(3, 30, true), [4] = _Arranged(4, 20, true), [5] = _Arranged(5, 25, true),
+            }
+            for questId, acceptOrder in pairs({[1] = 1, [2] = 2, [3] = 5, [4] = 3, [5] = 4}) do
+                questDetails[questId].acceptOrder = acceptOrder
+            end
+        end)
+
+        after_each(function()
+            QuestieLib.GetQuestTypeSuffixPriority = originalTypePriority
+        end)
+
+        ---@return QuestGroup group The one group, arranged with the latest accepted quests first as the quest sort
+        local function _ArrangeByLatest()
+            local group = {name = "Duskwood", questIds = {1, 2, 3, 4, 5}, questIdsBehindBar = {}}
+            TrackerLazyMode.ArrangeQuests({group}, questDetails, QuestSort.Get("latest", false))
+            return group
+        end
+
+        it("splits the quests at the bar and orders both sides by the quest sort", function()
+            local group = _ArrangeByLatest()
+
+            assert.are.same({2, 1}, group.questIds)
+            assert.are.same({3, 5, 4}, group.questIdsBehindBar)
+        end)
+
+        it("lists the quests that show their objectives first, on both sides of the bar", function()
+            questDetails[2].isCollapsed, questDetails[3].isCollapsed = true, true
+
+            local group = _ArrangeByLatest()
+
+            assert.are.same({1, 2}, group.questIds)
+            assert.are.same({5, 4, 3}, group.questIdsBehindBar)
+        end)
+    end)
 end)

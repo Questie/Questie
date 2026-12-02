@@ -3,12 +3,15 @@
 -- A zone sort orders the groups but does not form them: whenever a zone sort is chosen, TrackerUtils.GetQuestGroupName
 -- groups the quests by zone or category, and without one all quests share one group. Groups only hold the quests the
 -- tracker shows. The player's position is shared with the quest sorts, so a sort asks for it with `usesPlayerPosition`;
--- anything else it needs, it can work out in its order function, which runs once per tracker update. A lazy mode sort
--- sets `usesRelevance`: TrackerLazyMode then rates every quest the tracker knows, shown or not, and sets `tier`, `score`,
--- `isCollapsed` and `isBehindBar` before the groups are ordered. Sorter puts the quests with `isBehindBar` in the
--- group's `questIdsBehindBar`. With `listsOpenQuestsFirst`, quests that show their objectives come first on their side
--- of the bar, whatever the quest sort. A saved name this version does not know lists all quests under one group, so a
--- new sort needs no migration.
+-- anything else it needs, it can work out in its order function, which runs once per tracker update.
+--
+-- A sort that needs more can give two functions. `evaluateQuests` runs before anything is sorted, with every quest the
+-- tracker knows, also hidden ones; unlike the `prepare` of a quest sort, which only sees the shown quests. `arrangeQuests`
+-- runs after the groups are ordered and arranges the quests inside them instead of the quest sort, which it is handed. The lazy mode uses both: TrackerLazyMode rates every quest, then puts the
+-- quests with nothing left to do near the player behind a bar at the end of their group.
+--
+-- Settings of a sort go in its pane in NativeOptionsTracker.lua, shown while the sort is chosen. A saved name this
+-- version does not know lists all quests under one group, so a new sort needs no migration.
 --
 -- To add a zone sort:
 -- 1. Add an entry to `sorts` below with a `forward` and a `reversed` order function. Break ties by group name, so equal
@@ -36,9 +39,10 @@ local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 ---@field order GroupOrder
 ---@field usesPlayerPosition boolean? The sort reads `distance`. TrackerUtils sets it only when the zone sort or the
 ---quest sort asks for the player's position.
----@field usesRelevance boolean? The sort is the lazy mode, which sets `tier`, `score`, `isCollapsed` and `isBehindBar`
----before the groups are ordered.
----@field listsOpenQuestsFirst boolean? Inside a group, quests that show their objectives come before the collapsed ones.
+---@field evaluateQuests fun(questDetails: table<QuestId, QuestSortDetails>)? Runs once per tracker update before
+---anything is sorted, with every quest the tracker knows, also hidden ones.
+---@field arrangeQuests fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>, questSort: QuestSortDefinition?)?
+---Arranges the quests inside the ordered groups instead of the quest sort, which it is handed already prepared.
 
 ---A group is as near as its nearest quest.
 ---@param groups QuestGroup[]
@@ -89,8 +93,8 @@ end
 ---@field forward GroupOrder
 ---@field reversed GroupOrder
 ---@field usesPlayerPosition boolean?
----@field usesRelevance boolean?
----@field listsOpenQuestsFirst boolean?
+---@field evaluateQuests fun(questDetails: table<QuestId, QuestSortDetails>)?
+---@field arrangeQuests fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>, questSort: QuestSortDefinition?)?
 
 -- By the value of the trackerZoneSort setting.
 ---@type table<string, ZoneSortEntry>
@@ -126,8 +130,13 @@ local function _OrderLazily(groups)
 end
 ---@type ZoneSortEntry
 local lazySort = {
-    usesRelevance = true,
-    listsOpenQuestsFirst = true,
+    -- TrackerLazyMode rates every quest and arranges the quests inside the groups, with the bar
+    evaluateQuests = function(questDetails)
+        TrackerLazyMode.Evaluate(questDetails)
+    end,
+    arrangeQuests = function(groups, questDetails, questSort)
+        TrackerLazyMode.ArrangeQuests(groups, questDetails, questSort)
+    end,
 
     forward = _OrderLazily,
     reversed = _OrderLazily,

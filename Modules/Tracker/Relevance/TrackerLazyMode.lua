@@ -662,3 +662,42 @@ function TrackerLazyMode.OrderGroups(groups)
         return a.name < b.name
     end)
 end
+
+---Arranges the quests inside each group for the lazy zone sorts, once the groups are ordered.
+---@param groups QuestGroup[] With every quest still in `questIds`.
+---@param questDetails table<QuestId, QuestSortDetails> After Evaluate, and after the quest sort prepared them.
+---@param questSort QuestSortDefinition? Orders the quests on both sides of the bar. Nil leaves them in no particular order.
+function TrackerLazyMode.ArrangeQuests(groups, questDetails, questSort)
+    -- On both sides, quests that show their objectives come first, so the open quests read as one list above the
+    -- collapsed ones
+    ---@param sort QuestSortDefinition?
+    ---@return (fun(questIdA: QuestId, questIdB: QuestId): boolean)? compareQuestIds Nil without a sort
+    local function _GetQuestIdComparison(sort)
+        if not sort then
+            return nil
+        end
+        return function(questIdA, questIdB)
+            local detailsA, detailsB = questDetails[questIdA], questDetails[questIdB]
+            if detailsA.isCollapsed ~= detailsB.isCollapsed then
+                return detailsB.isCollapsed
+            end
+            return sort.compare(detailsA, detailsB)
+        end
+    end
+    local compareQuestIds = _GetQuestIdComparison(questSort)
+
+    for _, group in ipairs(groups) do
+        -- Split at the bar, which Evaluate decided, so no order can move a quest across it
+        local questIds, questIdsBehindBar = {}, {}
+        for _, questId in ipairs(group.questIds) do
+            local side = questDetails[questId].isBehindBar and questIdsBehindBar or questIds
+            side[#side + 1] = questId
+        end
+        group.questIds, group.questIdsBehindBar = questIds, questIdsBehindBar
+
+        if compareQuestIds then
+            table.sort(group.questIds, compareQuestIds)
+            table.sort(group.questIdsBehindBar, compareQuestIds)
+        end
+    end
+end
