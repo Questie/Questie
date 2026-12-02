@@ -28,6 +28,7 @@ describe("TooltipHandler", function()
         _G.Questie.db.profile.debugEnabled = false
         _G.LibQuestieDB = {Object = {IdsByName = spy.new(function() return nil end)}}
 
+        _G.debugstack = function() return "stack line" end
         dofile("Localization/l10n.lua")
         l10n = QuestieLoader:ImportModule("l10n")
 

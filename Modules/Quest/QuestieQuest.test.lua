@@ -24,6 +24,7 @@ describe("QuestieQuest", function()
 
     before_each(function()
         Questie.db.char = {}
+        _G.debugstack = function() return "stack line" end
         ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         ZoneDB.GetDungeons = function() return {} end
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")

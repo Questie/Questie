@@ -89,6 +89,7 @@ function _l10n:translate(key, ...)
     if not translationEntry then
         if Questie.db.profile.debugEnabled then
             Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing completely!")
+            Questie.Debug(Questie.DEBUG_ELEVATED, debugstack())
         end
         return format(key, unpack(args))
     end
@@ -97,6 +98,7 @@ function _l10n:translate(key, ...)
     if not translationValue then
         if Questie.db.profile.debugEnabled then
             Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing the entry for language", locale, "!")
+            Questie.Debug(Questie.DEBUG_ELEVATED, debugstack())
         end
         return format(key, unpack(args))
     end
