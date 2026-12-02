@@ -141,7 +141,7 @@ end
 ---@return UiMapId
 function ZoneDB:GetUiMapIdByAreaId(areaId)
     local uiMapId = areaIdToUiMapId[areaId]
-    if (not uiMapId) then
+    if (not uiMapId) and Questie.db.profile.debugEnabled then
         Questie.Debug(Questie.DEBUG_CRITICAL, "No UiMapId found for AreaId: " .. tostring(areaId))
         Questie.Debug(Questie.DEBUG_CRITICAL, debugstack())
     end

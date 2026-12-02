@@ -737,7 +737,7 @@ local function _AddProximityDetails(questDetails)
 
     for _, details in pairs(questDetails) do
         local _, zoneId, _, distance = DistanceUtils.GetNearestSpawnForQuest(details.quest)
-        if not zoneId then
+        if not zoneId and Questie.db.profile.debugEnabled then
             Questie.Debug(Questie.DEBUG_CRITICAL, "No zone for quest, zoneName, zoneOrSort: ", details.quest.Id, details.quest.zoneName, details.quest.zoneOrSort)
             for i, j in pairs(details.quest.Objectives) do
                 Questie.Debug(Questie.DEBUG_CRITICAL, "Objective", i , "(complete: ", j.Completed ,"):", j.Type, j.Id, j.Description)
