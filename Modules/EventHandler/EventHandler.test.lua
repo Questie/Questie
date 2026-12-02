@@ -467,12 +467,15 @@ describe("EventHandler event dispatch", function()
             QuestieCombatQueue.Queue = spy.new(function(_, callback) callback() end)
             QuestieTracker.Update = spy.new(function() end)
             QuestieInit.Init = function() end
+            savedSystemCallbacks.ReputationChange = QuestEventHandler.ReputationChange
+            QuestEventHandler.ReputationChange = spy.new(function() end)
 
             QuestieLoader:ImportModule("EventHandler"):RegisterEarlyEvents()
             callbacks.PLAYER_LOGIN("PLAYER_LOGIN")
         end)
 
         after_each(function()
+            QuestEventHandler.ReputationChange = savedSystemCallbacks.ReputationChange
             _G.GetLocale = savedSystemGlobals.GetLocale
             _G.QuestieConfig = savedSystemGlobals.QuestieConfig
             _G.FACTION_STANDING_CHANGED = savedSystemGlobals.FACTION_STANDING_CHANGED
@@ -565,6 +568,32 @@ describe("EventHandler event dispatch", function()
             assert.spy(QuestieTracker.Update).was.called(1)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
             assert.spy(MinimapIcon.UpdateText).was.not_called()
+        end)
+
+        it("should mark the quest log for a scan on a standing change", function()
+            QuestieReputation.Update = spy.new(function() return true, false end)
+
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Friendly with Stormwind.")
+
+            assert.spy(QuestEventHandler.ReputationChange).was.called(1)
+        end)
+
+        it("should mark the quest log for a scan on a standing change when system text is secret", function()
+            QuestieReputation.Update = spy.new(function() return true, false end)
+
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", secretMessage)
+
+            assert.spy(QuestEventHandler.ReputationChange).was.called(1)
+        end)
+
+        it("should not mark the quest log for a scan for a new faction or no change", function()
+            QuestieReputation.Update = spy.new(function() return false, true end)
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Neutral with Stormwind.")
+
+            QuestieReputation.Update = spy.new(function() return false, false end)
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Friendly with Stormwind.")
+
+            assert.spy(QuestEventHandler.ReputationChange).was.not_called()
         end)
 
         it("preserves newly discovered factions when system text is secret", function()
