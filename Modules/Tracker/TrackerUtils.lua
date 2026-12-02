@@ -737,10 +737,16 @@ local function _AddProximityDetails(questDetails)
 
     for _, details in pairs(questDetails) do
         local _, zoneId, _, distance = DistanceUtils.GetNearestSpawnForQuest(details.quest)
+        if not zoneId then
+            Questie.Debug(Questie.DEBUG_CRITICAL, "No zone for quest, zoneName, zoneOrSort: ", details.quest.Id, details.quest.zoneName, details.quest.zoneOrSort)
+            for i, j in pairs(details.quest.Objectives) do
+                Questie.Debug(Questie.DEBUG_CRITICAL, "Objective", i , "(complete: ", j.Completed ,"):", j.Type, j.Id, j.Description)
+            end
+        end
         -- Without a spawn there is no zone, and the distance is only DistanceUtils' "nothing found" value.
         details.distance = zoneId and distance or nil
         -- An unknown continent matches nothing, also when the player's own continent is unknown
-        local questContinent = _GetContinent(ZoneDB:GetUiMapIdByAreaId(zoneId))
+        local questContinent = zoneId and _GetContinent(ZoneDB:GetUiMapIdByAreaId(zoneId))
         details.isOnPlayerContinent = questContinent ~= "UNKNOWN" and questContinent == playerContinent
     end
 end
