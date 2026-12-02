@@ -4,11 +4,14 @@ local QuestSort = QuestieLoader:CreateModule("QuestSort")
 
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+---@type QuestAcceptOrder
+local QuestAcceptOrder = QuestieLoader:ImportModule("QuestAcceptOrder")
 
 ---@class QuestSortDefinition
 ---@field compare fun(a: QuestSortDetails, b: QuestSortDetails): boolean Whether quest a is listed above quest b.
 ---@field usesPlayerPosition boolean? The sort reads `distance` and `isOnPlayerContinent`, which are only set for these sorts.
----@field usesAcceptOrder boolean? The sort reads `acceptOrder`, which is only set for these sorts.
+---@field prepare fun(questDetails: table<QuestId, QuestSortDetails>)? Adds what the sort reads beyond the quest itself.
+---Runs once per tracker update, before the groups are sorted.
 
 ---Quest type, then quest ID: the order of quests that share a level.
 ---@param a QuestSortDetails
@@ -51,6 +54,15 @@ local function _CompareByProximity(a, b)
         return true
     end
     return a.distance < b.distance
+end
+
+---Sets `acceptOrder` for the sorts by when a quest was accepted.
+---@param questDetails table<QuestId, QuestSortDetails>
+local function _AddAcceptOrder(questDetails)
+    local acceptOrder = QuestAcceptOrder.Get()
+    for questId, details in pairs(questDetails) do
+        details.acceptOrder = acceptOrder[questId] or 0
+    end
 end
 
 -- Each sort in both directions, by the value of the trackerQuestSort setting.
@@ -101,7 +113,7 @@ local sorts = {
                 end
                 return a.acceptOrder > b.acceptOrder
             end,
-            usesAcceptOrder = true,
+            prepare = _AddAcceptOrder,
         },
 
         -- Earliest accepted first. Quests with the same accept order are still listed lowest level first.
@@ -112,7 +124,7 @@ local sorts = {
                 end
                 return a.acceptOrder < b.acceptOrder
             end,
-            usesAcceptOrder = true,
+            prepare = _AddAcceptOrder,
         },
     },
 

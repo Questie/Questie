@@ -24,7 +24,13 @@ describe("QuestSort", function()
         return questIds
     end
 
+    local acceptOrder
+
     before_each(function()
+        acceptOrder = {}
+        QuestieLoader:ImportModule("QuestAcceptOrder").Get = function()
+            return acceptOrder
+        end
         typePriorities = {}
         QuestieLoader:ImportModule("QuestieLib").GetQuestTypeSuffixPriority = function(questId)
             return typePriorities[questId] or 0
@@ -69,6 +75,30 @@ describe("QuestSort", function()
 
         it("lists the least complete quests first when reversed, still lowest level first among equals", function()
             assert.are.same({4, 3, 2, 1}, _SortedIds("complete", true, _Quests()))
+        end)
+    end)
+
+    describe("latest", function()
+        ---@return QuestId[] questIds In the order the latest sort lists the quests, after it prepared their details.
+        local function _SortedByLatest(reversed)
+            -- Quests 3 and 4 were accepted before the journey recorded them
+            acceptOrder = {[1] = 7, [2] = 2, [5] = 4}
+            local detailsList = {_Details(1, 10), _Details(2, 10), _Details(3, 20), _Details(4, 5), _Details(5, 10)}
+            local questDetails = {}
+            for _, details in ipairs(detailsList) do
+                questDetails[details.quest.Id] = details
+            end
+
+            QuestSort.Get("latest", reversed).prepare(questDetails)
+            return _SortedIds("latest", reversed, detailsList)
+        end
+
+        it("lists the most recently accepted quests first, with quests the journey has no accept for last by level", function()
+            assert.are.same({1, 5, 2, 4, 3}, _SortedByLatest(false))
+        end)
+
+        it("lists the earliest accepted quests first when reversed, starting with those the journey has no accept for", function()
+            assert.are.same({4, 3, 2, 5, 1}, _SortedByLatest(true))
         end)
     end)
 

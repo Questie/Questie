@@ -18,7 +18,7 @@ local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@field isOnPlayerContinent boolean? Only set for sorts with `usesPlayerPosition`.
 ---@field isShown boolean? Whether the tracker draws the quest. Only set for zone sorts with `usesShownState`.
 ---@field acceptOrder number? Journey position of the quest's latest accept; 0 when the journey has none.
----Only set for sorts with `usesAcceptOrder`.
+---Only set by the quest sorts by when a quest was accepted.
 
 ---The sorts chosen in the tracker options.
 ---@return QuestSortDefinition? questSort Nil when this version does not know the saved quest sort.
@@ -54,6 +54,9 @@ function Sorter.Sort(questDetails, questSort, zoneSort)
     end
 
     if questSort then
+        if questSort.prepare then
+            questSort.prepare(questDetails)
+        end
         local function _CompareQuestIds(questIdA, questIdB)
             return questSort.compare(questDetails[questIdA], questDetails[questIdB])
         end

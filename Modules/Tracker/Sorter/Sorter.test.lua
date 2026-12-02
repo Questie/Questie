@@ -56,6 +56,26 @@ describe("Sorter", function()
             }, groups)
         end)
 
+        it("lets the quest sort prepare the details it compares before sorting", function()
+            local questSort = {
+                prepare = function(details)
+                    for questId, entry in pairs(details) do
+                        entry.rank = -questId
+                    end
+                end,
+                compare = function(a, b)
+                    return a.rank < b.rank
+                end,
+            }
+
+            local groups = Sorter.Sort(questDetails, questSort, ZoneSort.Get("alphabetical", false))
+
+            assert.are.same({
+                {name = "Alpha", questIds = {4, 2}},
+                {name = "Zulu", questIds = {3, 1}},
+            }, groups)
+        end)
+
         it("lists quests that share a group name under one group without a zone sort", function()
             for _, details in pairs(questDetails) do
                 details.zoneName = "Quests"

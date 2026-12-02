@@ -12,8 +12,6 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type Sorter
 local Sorter = QuestieLoader:ImportModule("Sorter")
----@type QuestAcceptOrder
-local QuestAcceptOrder = QuestieLoader:ImportModule("QuestAcceptOrder")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 ---@type TrackerLayout
@@ -757,15 +755,6 @@ local function _AddShownState(questDetails)
     end
 end
 
----Sets `acceptOrder` for the sorts by when a quest was accepted.
----@param questDetails table<QuestId, QuestSortDetails>
-local function _AddAcceptOrder(questDetails)
-    local acceptOrder = QuestAcceptOrder.Get()
-    for questId, details in pairs(questDetails) do
-        details.acceptOrder = acceptOrder[questId] or 0
-    end
-end
-
 ---Redraws the tracker every five seconds while the player is moving, so sorts that use the player's position stay current.
 local function _StartMovementTicker()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Started!")
@@ -844,9 +833,6 @@ function TrackerUtils:GetSortedQuestIds()
     end
     if zoneSort and zoneSort.usesShownState then
         _AddShownState(questDetails)
-    end
-    if questSort and questSort.usesAcceptOrder then
-        _AddAcceptOrder(questDetails)
     end
 
     -- Follow the player only while a sort depends on their position
