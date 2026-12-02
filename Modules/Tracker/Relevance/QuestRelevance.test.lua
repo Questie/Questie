@@ -363,6 +363,15 @@ describe("QuestRelevance", function()
             assert.are.equal("neighbour", QuestRelevance.GetTier(_QuestIn(WETLANDS), ARATHI))
         end)
 
+        it("is neighbour for work a portal leads to from the player's zone, but not for work where it starts", function()
+            ZoneAdjacency.AreNeighbours = function(fromZoneId, toZoneId)
+                return fromZoneId == WETLANDS and toZoneId == DUSKWOOD
+            end
+
+            assert.are.equal("neighbour", QuestRelevance.GetTier(_QuestIn(DUSKWOOD), WETLANDS))
+            assert.are.equal("far", QuestRelevance.GetTier(_QuestIn(WETLANDS), DUSKWOOD))
+        end)
+
         it("is far for work that is neither in the player's zone nor in a bordering one", function()
             assert.are.equal("far", QuestRelevance.GetTier(_QuestIn(DUSKWOOD), WETLANDS))
         end)
