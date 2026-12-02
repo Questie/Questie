@@ -631,7 +631,7 @@ function QuestieMap:DrawManualIcon(data, areaID, x, y, typ)
         if isUnexplored or (not Questie.db.profile.enableMapIcons) then
             icon:FakeHide()
         end
-        if isUnexplored or (not Questie.db.profile.enableMiniMapIcons) then
+        if isUnexplored or (not Questie.db.profile.enableMiniMapIcons) or Questie.db.profile.minimapQuestIconsOnly then
             iconMinimap:FakeHide()
         end
     end
