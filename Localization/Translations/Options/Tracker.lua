@@ -1603,6 +1603,30 @@ local trackerOptionsLocales = {
         ["zhCN"] = "区域、标题和目标的文字外框",
         ["zhTW"] = "區域、標題和目標的文字外框",
     },
+    ["Slug Outline"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Slug-Kontur", -- AI 🤖
+        ["esES"] = "Contorno Slug", -- AI 🤖
+        ["esMX"] = "Contorno Slug", -- AI 🤖
+        ["frFR"] = "Contour Slug", -- AI 🤖
+        ["koKR"] = "Slug 외곽선", -- AI 🤖
+        ["ptBR"] = "Contorno Slug", -- AI 🤖
+        ["ruRU"] = "Обводка Slug", -- AI 🤖
+        ["zhCN"] = "Slug 文字外框", -- AI 🤖
+        ["zhTW"] = "Slug 文字外框", -- AI 🤖
+    },
+    ["Slug Thick Outline"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Dicke Slug-Kontur", -- AI 🤖
+        ["esES"] = "Contorno grueso Slug", -- AI 🤖
+        ["esMX"] = "Contorno grueso Slug", -- AI 🤖
+        ["frFR"] = "Contour épais Slug", -- AI 🤖
+        ["koKR"] = "Slug 두꺼운 외곽선", -- AI 🤖
+        ["ptBR"] = "Contorno grosso Slug", -- AI 🤖
+        ["ruRU"] = "Толстая обводка Slug", -- AI 🤖
+        ["zhCN"] = "Slug 粗文字外框", -- AI 🤖
+        ["zhTW"] = "Slug 粗文字外框", -- AI 🤖
+    },
     ["The outline used for Quest Zones, Titles, and Objectives in the Questie Tracker."] = {
         ["enUS"] = true,
         ["deDE"] = "Die Konturen die für Zonen, Titel und Ziele im Questie-Tracker verwendet werden.",
