@@ -625,7 +625,7 @@ describe("QuestieTracker", function()
             QuestieLoader:ImportModule("TrackerFadeTicker").Initialize = function() end
             TrackerUtils.IsVoiceOverLoaded = function() return false end
             TrackerUtils.IsSpokenLoaded = function() return false end
-            TrackerUtils.GetSortedQuestIds = spy.new(function()
+            TrackerUtils.GetShownQuestGroups = spy.new(function()
                 assert.spy(TrackerData.Refresh).was.called(1)
                 return {}, {}
             end)
@@ -672,14 +672,14 @@ describe("QuestieTracker", function()
                 passedArguments = {...}
                 return true
             end
-            local sortedQuestIds, questDetails = {1}, {[1] = {}}
-            TrackerUtils.GetSortedQuestIds = function() return sortedQuestIds, questDetails end
+            local questGroups, questDetails = {{name = "Elwynn Forest", questIds = {1}, questIdsBehindBar = {}}}, {[1] = {}}
+            TrackerUtils.GetShownQuestGroups = function() return questGroups, questDetails end
             now = 1
 
             QuestieTracker:Update()
             QuestSection.HasVisibleQuestItems = originalPredicate
 
-            assert.are_same({sortedQuestIds, questDetails}, passedArguments)
+            assert.are_same({questGroups, questDetails}, passedArguments)
             assert.spy(QuestieLoader:ImportModule("TrackerLayout").SetItemColumnShown).was.called_with(true)
         end)
 
@@ -718,7 +718,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(false)
-            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
+            assert.spy(TrackerUtils.GetShownQuestGroups).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -731,7 +731,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(true)
-            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
+            assert.spy(TrackerUtils.GetShownQuestGroups).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -742,7 +742,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update() -- The throttled call does not rebuild the data again.
 
             assert.spy(TrackerData.Refresh).was.called(1)
-            assert.spy(TrackerUtils.GetSortedQuestIds).was.called(1)
+            assert.spy(TrackerUtils.GetShownQuestGroups).was.called(1)
         end)
 
         it("refreshes only the affected quest for combat-safe text updates", function()
@@ -770,7 +770,7 @@ describe("QuestieTracker", function()
             before_each(function()
                 layouts = 0
                 header.Update = function() end
-                TrackerUtils.GetSortedQuestIds = _CountLayouts
+                TrackerUtils.GetShownQuestGroups = _CountLayouts
                 now = 1
                 QuestieTracker:Update()
                 assert.are.equal(1, layouts)
@@ -828,11 +828,11 @@ describe("QuestieTracker", function()
             end)
 
             it("retries a layout that failed partway", function()
-                TrackerUtils.GetSortedQuestIds = function() error("layout failed") end
+                TrackerUtils.GetShownQuestGroups = function() error("layout failed") end
                 revision = 1
                 now = 2
                 assert.has_error(function() QuestieTracker:Update(true) end)
-                TrackerUtils.GetSortedQuestIds = _CountLayouts
+                TrackerUtils.GetShownQuestGroups = _CountLayouts
                 now = 3
                 QuestieTracker:Update(true)
 
@@ -875,7 +875,7 @@ describe("QuestieTracker", function()
             before_each(function()
                 layouts = 0
                 header.Update = function() end
-                TrackerUtils.GetSortedQuestIds = function()
+                TrackerUtils.GetShownQuestGroups = function()
                     layouts = layouts + 1
                     return {}, {}
                 end
@@ -1023,7 +1023,7 @@ describe("QuestieTracker", function()
                 assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
 
                 ready, now = true, 1
-                TrackerUtils.GetSortedQuestIds = function() return {}, {} end
+                TrackerUtils.GetShownQuestGroups = function() return {}, {} end
                 QuestieTracker:Update()
 
                 assert.is_nil(original.HideIcons)
@@ -1037,7 +1037,7 @@ describe("QuestieTracker", function()
                         SpecialObjectives = {}, IsComplete = function() return 0 end}
                 end)
                 TrackerData.ContainsQuest = function() return true end
-                TrackerUtils.GetSortedQuestIds = function() return {}, {} end
+                TrackerUtils.GetShownQuestGroups = function() return {}, {} end
                 header.Update = function() end
                 Questie.db.char.TrackerFocus = 11
                 local initialized, err = coroutine.resume(coroutine.create(QuestieTracker.Initialize))
@@ -1061,7 +1061,7 @@ describe("QuestieTracker", function()
                     return {Id = 11, Objectives = {}, SpecialObjectives = {}, IsComplete = function() return 0 end}
                 end)
                 TrackerData.ContainsQuest = function() return true end
-                TrackerUtils.GetSortedQuestIds = function() return {}, {} end
+                TrackerUtils.GetShownQuestGroups = function() return {}, {} end
                 TrackerUtils.UnFocus = spy.new(function() Questie.db.char.TrackerFocus = nil end)
                 Questie.db.char.TrackerFocus = 11
 

@@ -39,8 +39,8 @@ describe("Sorter", function()
             local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), ZoneSort.Get("alphabetical", false))
 
             assert.are.same({
-                {name = "Alpha", questIds = {4, 2}},
-                {name = "Zulu", questIds = {3, 1}},
+                {name = "Alpha", questIds = {4, 2}, questIdsBehindBar = {}},
+                {name = "Zulu", questIds = {3, 1}, questIdsBehindBar = {}},
             }, groups)
         end)
 
@@ -51,8 +51,8 @@ describe("Sorter", function()
             local groups = Sorter.Sort(questDetails, QuestSort.Get("level", true), ZoneSort.Get("proximity", false))
 
             assert.are.same({
-                {name = "Zulu", questIds = {1, 3}},
-                {name = "Alpha", questIds = {2, 4}},
+                {name = "Zulu", questIds = {1, 3}, questIdsBehindBar = {}},
+                {name = "Alpha", questIds = {2, 4}, questIdsBehindBar = {}},
             }, groups)
         end)
 
@@ -71,8 +71,8 @@ describe("Sorter", function()
             local groups = Sorter.Sort(questDetails, questSort, ZoneSort.Get("alphabetical", false))
 
             assert.are.same({
-                {name = "Alpha", questIds = {4, 2}},
-                {name = "Zulu", questIds = {3, 1}},
+                {name = "Alpha", questIds = {4, 2}, questIdsBehindBar = {}},
+                {name = "Zulu", questIds = {3, 1}, questIdsBehindBar = {}},
             }, groups)
         end)
 
@@ -85,8 +85,23 @@ describe("Sorter", function()
             local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), openQuestsFirst)
 
             assert.are.same({
-                {name = "Alpha", questIds = {4, 2}},
-                {name = "Zulu", questIds = {1, 3, 5}},
+                {name = "Alpha", questIds = {4, 2}, questIdsBehindBar = {}},
+                {name = "Zulu", questIds = {1, 3, 5}, questIdsBehindBar = {}},
+            }, groups)
+        end)
+
+        it("lists the quests behind the bar apart from the others, each side in the order of the quest sort", function()
+            questDetails[1].isBehindBar = true
+            questDetails[2].isBehindBar, questDetails[4].isBehindBar = true, true
+            questDetails[5] = _Details(5, "Zulu", 30)
+            questDetails[5].isBehindBar = true
+            questDetails[6] = _Details(6, "Zulu", 20)
+
+            local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), ZoneSort.Get("alphabetical", false))
+
+            assert.are.same({
+                {name = "Alpha", questIds = {}, questIdsBehindBar = {4, 2}},
+                {name = "Zulu", questIds = {3, 6}, questIdsBehindBar = {1, 5}},
             }, groups)
         end)
 
@@ -115,7 +130,7 @@ describe("Sorter", function()
 
             local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), nil)
 
-            assert.are.same({{name = "Quests", questIds = {4, 3, 2, 1}}}, groups)
+            assert.are.same({{name = "Quests", questIds = {4, 3, 2, 1}, questIdsBehindBar = {}}}, groups)
         end)
     end)
 end)
