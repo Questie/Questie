@@ -90,6 +90,24 @@ describe("Sorter", function()
             }, groups)
         end)
 
+        it("lets the quest sort prepare once, with every quest, before the groups are sorted", function()
+            local prepared = {}
+            local questSort = {
+                compare = QuestSort.Get("level", false).compare,
+                prepare = spy.new(function(all)
+                    for questId in pairs(all) do
+                        prepared[#prepared + 1] = questId
+                    end
+                end),
+            }
+
+            Sorter.Sort(questDetails, questSort, ZoneSort.Get("alphabetical", false))
+
+            assert.spy(questSort.prepare).was.called(1)
+            table.sort(prepared)
+            assert.are.same({1, 2, 3, 4}, prepared)
+        end)
+
         it("keeps quests that share a group name in one group when there is no zone sort to order", function()
             for _, details in pairs(questDetails) do
                 details.zoneName = "Quests"

@@ -430,7 +430,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 tooltip = "How the Quests under a header are ordered in the Questie Tracker.",
                                 width = "full",
                                 options = _GetQuestSortOptions,
-                                sortOrder = {"level", "complete", "latest", "proximity"},
+                                sortOrder = {"level", "complete", "latest", "proximity", "proximitySteady"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerQuestSort end,
                                 set = function(key)
@@ -1189,6 +1189,7 @@ _GetQuestSortOptions = function()
         ["complete"] = l10n("By %% Complete"),
         ["latest"] = l10n("By Latest"),
         ["proximity"] = l10n("By Proximity"),
+        ["proximitySteady"] = l10n("By Proximity (Steady)"),
     }
 end
 
