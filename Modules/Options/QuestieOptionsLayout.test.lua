@@ -474,6 +474,32 @@ describe("QuestieOptionsLayout", function()
             assert.are_not.equal(hiddenState, QuestieOptionsLayout.GetShownState(area))
         end)
 
+        -- Real tabs nest the depending control in containers, like the tracker's sort panes
+        it("should report a changed shown state for a control inside of containers", function()
+            local nested = Create({
+                outer = {
+                    type = "container", title = "outer", order = 1,
+                    items = {
+                        inner = {
+                            type = "container", title = "inner", order = 1, width = "half",
+                            items = {
+                                deep = {type = "spacer", title = "deep", order = 1, width = "full", shown = function() return isShown end},
+                            },
+                        },
+                    },
+                },
+            })
+            QuestieOptionsLayout.Place(nested)
+            local hiddenState = QuestieOptionsLayout.GetShownState(nested)
+            assert.is_false(created.deep:IsShown())
+
+            isShown = true
+            QuestieOptionsLayout.Place(nested)
+
+            assert.are_not.equal(hiddenState, QuestieOptionsLayout.GetShownState(nested))
+            assert.is_true(created.deep:IsShown())
+        end)
+
         it("should report no shown state when no control has a condition", function()
             assert.are.equal("", QuestieOptionsLayout.GetShownState(Create({
                 only = {type = "spacer", title = "only", order = 1, width = "full"},

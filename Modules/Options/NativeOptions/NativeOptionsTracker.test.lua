@@ -251,7 +251,8 @@ describe("native tracker options", function()
 
             local zonePoint, questPoint = panes.zone.points[#panes.zone.points], panes.quest.points[#panes.quest.points]
             assert.are.equal(zonePoint[5], questPoint[5])
-            assert.is_true(zonePoint[4] < questPoint[4])
+            -- The zone pane ends before the quest pane begins
+            assert.is_true(zonePoint[4] + panes.zone:GetWidth() < questPoint[4])
         end)
 
         it("should only offer to reverse a sort that has a reversed order", function()
