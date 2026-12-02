@@ -2068,6 +2068,40 @@ describe("TrackerUtils", function()
                 assert.are.same({{name = "Elwynn Forest", questIds = {2}, questIdsBehindBar = {3}}}, groups)
             end)
 
+            describe("with a quest sort other than by level", function()
+                before_each(function()
+                    Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+                    Questie.db.profile.trackerQuestSort = "latest"
+                    trackerQuests = {
+                        [2] = _NewQuest(2, "Elwynn Forest", 7, "current"),
+                        [4] = _NewQuest(4, "Elwynn Forest", 9, "current"),
+                        [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
+                        [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
+                        [7] = _NewQuest(7, "Elwynn Forest", 3, "far"),
+                    }
+                    -- Accepted in the order 6, 3, 2, 7, 4. On both sides of the bar, by latest gives another order than by
+                    -- level: in front 4, 2 against 2, 4, and behind it 7, 3, 6 against 6, 7, 3.
+                    Questie.db.char.journey = {}
+                    for _, questId in ipairs({6, 3, 2, 7, 4}) do
+                        table.insert(Questie.db.char.journey, {Event = "Quest", SubType = "Accept", Quest = questId})
+                    end
+                end)
+
+                it("orders the quests in front of the bar by the quest sort and the ones behind it by level", function()
+                    local groups = TrackerUtils.GetShownQuestGroups()
+
+                    assert.are.same({{name = "Elwynn Forest", questIds = {4, 2}, questIdsBehindBar = {6, 7, 3}}}, groups)
+                end)
+
+                it("orders the quests behind the bar by the quest sort too when the player chose so", function()
+                    Questie.db.profile.trackerLazyBehindBarOrder = "questSort"
+
+                    local groups = TrackerUtils.GetShownQuestGroups()
+
+                    assert.are.same({{name = "Elwynn Forest", questIds = {4, 2}, questIdsBehindBar = {7, 3, 6}}}, groups)
+                end)
+            end)
+
             it("keeps every quest open and in level order in the mode that folds nothing", function()
                 Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
                 trackerQuests = {

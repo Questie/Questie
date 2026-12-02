@@ -1298,20 +1298,28 @@ describe("TrackerLazyMode", function()
             return group
         end
 
-        it("splits the quests at the bar and orders both sides by the quest sort", function()
+        it("splits the quests at the bar, the ones in front by the quest sort and the ones behind by level", function()
             local group = _ArrangeByLatest()
 
             assert.are.same({2, 1}, group.questIds)
+            assert.are.same({4, 5, 3}, group.questIdsBehindBar)
+        end)
+
+        it("orders the quests behind the bar by the quest sort as well when the player chose so", function()
+            Questie.db.profile.trackerLazyBehindBarOrder = "questSort"
+
+            local group = _ArrangeByLatest()
+
             assert.are.same({3, 5, 4}, group.questIdsBehindBar)
         end)
 
         it("lists the quests that show their objectives first, on both sides of the bar", function()
-            questDetails[2].isCollapsed, questDetails[3].isCollapsed = true, true
+            questDetails[2].isCollapsed, questDetails[4].isCollapsed = true, true
 
             local group = _ArrangeByLatest()
 
             assert.are.same({1, 2}, group.questIds)
-            assert.are.same({5, 4, 3}, group.questIdsBehindBar)
+            assert.are.same({5, 3, 4}, group.questIdsBehindBar)
         end)
     end)
 end)

@@ -26,6 +26,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@type QuestSort
 local QuestSort = QuestieLoader:ImportModule("QuestSort")
+---@type TrackerLazyMode
+local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 
 QuestieOptionsEngine.tabs.tracker = { ... }
 
@@ -35,6 +37,7 @@ local _GetShortcuts
 local _GetObjectiveColors
 local _GetZoneSortOptions
 local _GetQuestSortOptions
+local _GetBehindBarOrders
 local _GetGrowthDirections
 
 ---Toggle tracker visibility based on a condition
@@ -412,6 +415,23 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 get = function() return Questie.db.profile.trackerZoneSortReversed end,
                                 set = function(_, value)
                                     Questie.db.profile.trackerZoneSortReversed = value
+                                    QuestieTracker:Update()
+                                end,
+                            },
+                            behindBarOrder = {
+                                type = "dropdown",
+                                order = 3,
+                                title = "Distant Quest Sorting",
+                                tooltip = "How the Quests shown as dots at the end of a zone are ordered.",
+                                width = "full",
+                                options = _GetBehindBarOrders,
+                                sortOrder = {"level", "questSort"},
+                                -- Only a lazy mode with a bar has quests behind one
+                                shown = function() return TrackerLazyMode.HidesFarBehindBar() end,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerLazyBehindBarOrder end,
+                                set = function(key)
+                                    Questie.db.profile.trackerLazyBehindBarOrder = key
                                     QuestieTracker:Update()
                                 end,
                             },
@@ -1185,6 +1205,14 @@ _GetZoneSortOptions = function()
 end
 
 -- The keys are the sort names of QuestSort.
+-- The keys are the values of the trackerLazyBehindBarOrder setting
+_GetBehindBarOrders = function()
+    return {
+        ["level"] = l10n("By Level"),
+        ["questSort"] = l10n("Same as Quest Sorting"),
+    }
+end
+
 _GetQuestSortOptions = function()
     return {
         ["level"] = l10n("By Level"),

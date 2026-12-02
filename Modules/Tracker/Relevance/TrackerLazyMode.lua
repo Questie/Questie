@@ -36,6 +36,8 @@ local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 local HBD = QuestieLoader:ImportModule("HBD")
 ---@type DistanceUtils
 local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
+---@type QuestSort
+local QuestSort = QuestieLoader:ImportModule("QuestSort")
 
 -- Quests in a zone that borders the player's show only their title. Set to true to show their objectives as well.
 local NEIGHBOUR_QUESTS_OPEN = false
@@ -279,6 +281,13 @@ end
 function TrackerLazyMode.Folds()
     local variant = VARIANTS[Questie.db.profile.trackerZoneSort]
     return variant ~= nil and variant.folds
+end
+
+---Whether lazy mode lists the far quests of a group behind a bar.
+---@return boolean
+function TrackerLazyMode.HidesFarBehindBar()
+    local variant = VARIANTS[Questie.db.profile.trackerZoneSort]
+    return variant ~= nil and variant.hidesFarBehindBar == true
 end
 
 ---@return LazyVariant
@@ -666,8 +675,16 @@ end
 ---Arranges the quests inside each group for the lazy zone sorts, once the groups are ordered.
 ---@param groups QuestGroup[] With every quest still in `questIds`.
 ---@param questDetails table<QuestId, QuestSortDetails> After Evaluate, and after the quest sort prepared them.
----@param questSort QuestSortDefinition? Orders the quests on both sides of the bar. Nil leaves them in no particular order.
+---@param questSort QuestSortDefinition? Nil leaves the quests in front of the bar in no particular order.
 function TrackerLazyMode.ArrangeQuests(groups, questDetails, questSort)
+    -- Behind the bar the quests have nothing left to do near the player, so their order matters less than keeping the
+    -- bar's dots in blocks of one color: by level, unless the player chose the quest sort there too. The level sort
+    -- prepares nothing, and the quest sort is already prepared.
+    local behindBarSort = questSort
+    if Questie.db.profile.trackerLazyBehindBarOrder ~= "questSort" then
+        behindBarSort = QuestSort.Get("level", false)
+    end
+
     -- On both sides, quests that show their objectives come first, so the open quests read as one list above the
     -- collapsed ones
     ---@param sort QuestSortDefinition?
@@ -684,7 +701,7 @@ function TrackerLazyMode.ArrangeQuests(groups, questDetails, questSort)
             return sort.compare(detailsA, detailsB)
         end
     end
-    local compareQuestIds = _GetQuestIdComparison(questSort)
+    local compareInFront, compareBehindBar = _GetQuestIdComparison(questSort), _GetQuestIdComparison(behindBarSort)
 
     for _, group in ipairs(groups) do
         -- Split at the bar, which Evaluate decided, so no order can move a quest across it
@@ -695,9 +712,11 @@ function TrackerLazyMode.ArrangeQuests(groups, questDetails, questSort)
         end
         group.questIds, group.questIdsBehindBar = questIds, questIdsBehindBar
 
-        if compareQuestIds then
-            table.sort(group.questIds, compareQuestIds)
-            table.sort(group.questIdsBehindBar, compareQuestIds)
+        if compareInFront then
+            table.sort(group.questIds, compareInFront)
+        end
+        if compareBehindBar then
+            table.sort(group.questIdsBehindBar, compareBehindBar)
         end
     end
 end
