@@ -181,10 +181,11 @@ end
 ---Thread a function and start it instantly. Callback function is called when the thread is done.
 ---@param threadFunction function @The function to thread
 ---@param callbackFunction function @Function to call when the thread is done
+---@param errorCallback function? @Function to call when the thread errors; callbackFunction is not called then
 ---@return Ticker Timer @The WoW timer, run Timer:Cancel() and let the handle of the thread become orphaned to cancel
 ---@return thread Thread @The coroutine thread
-function ThreadLib.ThreadCallbackInstant(threadFunction, callbackFunction)
-  return ThreadLib.Thread(threadFunction, 0, nil, callbackFunction)
+function ThreadLib.ThreadCallbackInstant(threadFunction, callbackFunction, errorCallback)
+  return ThreadLib.Thread(threadFunction, 0, nil, callbackFunction, errorCallback)
 end
 
 

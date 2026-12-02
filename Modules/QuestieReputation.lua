@@ -14,7 +14,14 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 
 local playerReputations = {}
 
+---Whether the player can attack the NPCs of a faction, for every faction CanAttackFaction was asked about so far.
+---@type table<FactionId, boolean>
+local attackableFactions = {}
+
+local STANDING_FRIENDLY = 5
+
 local _ReachedNewStanding, _WinterSaberChanged, _GetRewardMultiplier, _GetBuffMultiplier, _GetActiveDiplomatStacks, _FilterShaTarRewards
+local _ReadCanAttack
 
 -- Fast local references
 local ExpandFactionHeader, GetNumFactions, GetFactionInfo = QuestieCompat.ExpandFactionHeader, QuestieCompat.GetNumFactions, QuestieCompat.GetFactionInfo
@@ -23,6 +30,9 @@ local tinsert, floor = table.insert, math.floor
 --- Updates all factions a player already discovered and checks if any of these
 --- reached a new reputation level
 ---@param isInit boolean? @
+---@return boolean factionChanged
+---@return boolean newFaction
+---@return table<FactionId, true>? attackabilityChanged @As UpdateAttackableFactions returns it, on init as well
 function QuestieReputation:Update(isInit)
     Questie.Debug(Questie.DEBUG_DEVELOP, "QuestieReputation: Update")
     ExpandFactionHeader(0) -- Expand all header
@@ -114,7 +124,58 @@ function QuestieReputation:Update(isInit)
         QuestieQuest.ResetAutoblacklistCategory("rep")
     end
 
-    return factionChanged, newFaction
+    -- On init as well: a reset must not swallow a change nothing else noticed, see QuestieQuest:SmoothReset
+    local attackabilityChanged = QuestieReputation.UpdateAttackableFactions()
+
+    return factionChanged, newFaction, attackabilityChanged
+end
+
+---Whether the player can attack the NPCs of a reputation faction whose members turn friendly with the standing, like
+---the Gelkis and Magram centaurs: no longer from Friendly on, unless the player set the faction "At War".
+---The answer is kept until UpdateAttackableFactions reads it again and tells who has to follow a change.
+---@param factionId FactionId
+---@return boolean @true as well for a faction the player has not discovered
+function QuestieReputation.CanAttackFaction(factionId)
+    local canAttack = attackableFactions[factionId]
+    if canAttack == nil then
+        canAttack = _ReadCanAttack(factionId)
+        attackableFactions[factionId] = canAttack
+    end
+    return canAttack
+end
+
+---Reads again whether the player can attack the factions CanAttackFaction was asked about. It is cheap enough for
+---UPDATE_FACTION: it reads those few factions by ID, and nothing when CanAttackFaction was never asked.
+---@return table<FactionId, true>? attackabilityChanged @The factions CanAttackFaction answers differently for now, nil when none
+function QuestieReputation.UpdateAttackableFactions()
+    local attackabilityChanged
+
+    for factionId, couldAttack in pairs(attackableFactions) do
+        local canAttack = _ReadCanAttack(factionId)
+        if canAttack ~= couldAttack then
+            attackableFactions[factionId] = canAttack
+            attackabilityChanged = attackabilityChanged or {}
+            attackabilityChanged[factionId] = true
+        end
+    end
+
+    return attackabilityChanged
+end
+
+---@param factionId FactionId
+---@return boolean
+_ReadCanAttack = function(factionId)
+    -- Read by ID and not from playerReputations: the reputation list Update() walks lacks the factions below a collapsed
+    -- header, and whether ExpandFactionHeader(0) expands them all on Forever is not verified (see QuestieCompat).
+    -- Both Classic's GetFactionInfoByID and Forever's C_Reputation data have the standing in position 3 and atWarWith in
+    -- position 7 of QuestieCompat's returns. They are compared unguarded like everywhere else in this file: Forever's
+    -- ReputationInfoDocumentation.lua (forever branch, 1.60.1.71139) was read and declares no secret returns for
+    -- C_Reputation. That is read from the source, not verified in game, neither in nor out of combat.
+    local _, _, standingId, _, _, _, atWarWith = QuestieCompat.GetFactionInfoByID(factionId)
+    if (not standingId) or atWarWith then
+        return true
+    end
+    return standingId < STANDING_FRIENDLY
 end
 
 QuestieReputation.factionsStartingBelowNeutral = {

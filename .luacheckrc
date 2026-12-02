@@ -2941,6 +2941,7 @@ globals = {
     "C_Reputation.GetFactionDataByID",
     "C_Reputation.GetFactionDataByIndex",
     "C_Reputation.GetNumFactions",
+    "C_Reputation.ToggleFactionAtWar",
     "C_Spell.GetSpellInfo",
     "C_UnitAuras.GetAuraDataByIndex",
     "ObjectiveTrackerFrame",

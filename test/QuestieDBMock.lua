@@ -441,6 +441,8 @@ local function LoadQuestieDBMock()
         },
         factionIDs = {
             -- Classic: world and dungeon reputations
+            GELKIS_CLAN_CENTAUR = 92,
+            MAGRAM_CLAN_CENTAUR = 93,
             WINTERSABER_TRAINERS = 589,
             DARKMOON_FAIRE = 909,
             -- The Burning Crusade: Shattrath factions

@@ -311,6 +311,13 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
             assert.are_same(provider.Enum.factionRaceMasks, mock.lib.Enum.factionRaceMasks)
         end)
 
+        -- The mock lists only the faction IDs tests use. A renamed one reads nil from the provider.
+        it("carries the provider's value of each faction ID it lists", function()
+            for name, factionId in pairs(mock.lib.Enum.factionIDs) do
+                assert.are_equal(provider.Enum.factionIDs[name], factionId, name)
+            end
+        end)
+
         it("carries the provider's Database Key Enums and field types", function()
             for _, metaName in ipairs({"QuestMeta", "NpcMeta", "ItemMeta", "ObjectMeta"}) do
                 local keysName = metaName:sub(1, 1):lower() .. metaName:sub(2, -5) .. "Keys"

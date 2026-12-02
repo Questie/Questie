@@ -40,6 +40,8 @@ local TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieReputation
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+---@type QuestLifecycle
+local QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
 ---@type QuestieNameplate
 local QuestieNameplate = QuestieLoader:ImportModule("QuestieNameplate")
 ---@type QuestieMap
@@ -150,6 +152,15 @@ function EventHandler:RegisterLateEvents()
         QuestEventHandler.ReputationChange()
         _EventHandler:ChatMsgCompatFactionChange()
     end)
+    -- Cheap enough for this frequent event, see _EventHandler.UpdateFaction. It does not fire for the "At War" checkbox
+    -- though (checked in game on Forever 1.60.1), so the toggle itself is followed. The hook runs after Blizzard's function
+    -- and only schedules a read.
+    Questie:RegisterBucketEvent("UPDATE_FACTION", 1, _EventHandler.UpdateFaction)
+    if C_Reputation and C_Reputation.ToggleFactionAtWar then
+        hooksecurefunc(C_Reputation, "ToggleFactionAtWar", _EventHandler.FactionAtWarToggled)
+    elseif FactionToggleAtWar then
+        hooksecurefunc("FactionToggleAtWar", _EventHandler.FactionAtWarToggled)
+    end
     Questie:RegisterEvent("CHAT_MSG_SYSTEM", _EventHandler.ChatMsgSystem)
 
     -- Spell objectives
@@ -457,13 +468,16 @@ function _EventHandler:ChatMsgSystem(message)
     if string.find(message, questCompletedMessage) == 1 or string.find(message, questAcceptedMessage) == 1 then
         MinimapIcon:UpdateText(message)
     elseif string.find(message, FACTION_STANDING_CHANGED_PATTERN) then -- When you discover a new faction or increase standing eg. Neutral -> Friendly
-        local factionChanged, newFaction = QuestieReputation:Update(false)
+        local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
         if factionChanged or newFaction then
             QuestieCombatQueue:Queue(function()
                 QuestieTracker:Update()
             end)
 
             AvailableQuests.CalculateAndDrawAll()
+        end
+        if attackabilityChanged then
+            QuestLifecycle.RedrawItemObjectives(attackabilityChanged)
         end
     end
 end
@@ -615,7 +629,7 @@ end
 --- Fires when some chat messages about reputations are displayed
 function _EventHandler:ChatMsgCompatFactionChange()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHAT_MSG_COMBAT_FACTION_CHANGE")
-    local factionChanged, newFaction = QuestieReputation:Update(false)
+    local factionChanged, newFaction, attackabilityChanged = QuestieReputation:Update(false)
     if factionChanged or newFaction then
         QuestieCombatQueue:Queue(function()
             QuestieTracker:Update()
@@ -623,6 +637,27 @@ function _EventHandler:ChatMsgCompatFactionChange()
 
         AvailableQuests.CalculateAndDrawAll()
     end
+    if attackabilityChanged then
+        QuestLifecycle.RedrawItemObjectives(attackabilityChanged)
+    end
+end
+
+--- Fires on UPDATE_FACTION, which is frequent. QuestieReputation:Update() must not run here: it walks the whole reputation
+--- list and expands its headers. In Forever's reputation frame (forever branch 1.60.1.71139, Camelot/ReputationFrame.lua)
+--- the header buttons only call C_Reputation.ExpandFactionHeader or CollapseFactionHeader and the frame redraws on this
+--- event, so expanding most likely fires it again. That is inferred from the source, not observed in game; the other
+--- clients handle their header buttons in XML, which was not read.
+function _EventHandler.UpdateFaction()
+    local attackabilityChanged = QuestieReputation.UpdateAttackableFactions()
+    if attackabilityChanged then
+        QuestLifecycle.RedrawItemObjectives(attackabilityChanged)
+    end
+end
+
+--- Fires after the player set or cleared "At War" for a faction in the reputation frame. The reputation data is read a
+--- moment later, so that the game had the time to apply the toggle (a second was enough in game on Forever 1.60.1).
+function _EventHandler.FactionAtWarToggled()
+    Questie:ScheduleTimer(_EventHandler.UpdateFaction, 1)
 end
 
 local journeyHiddenByCombat = false

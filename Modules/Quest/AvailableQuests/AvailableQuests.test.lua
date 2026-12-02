@@ -1800,6 +1800,34 @@ describe("AvailableQuests", function()
         end)
     end)
 
+    describe("RemoveQuest", function()
+        local savedThreadCallbackInstant, savedRemoveTooltips
+
+        before_each(function()
+            savedThreadCallbackInstant = ThreadLib.ThreadCallbackInstant
+            savedRemoveTooltips = QuestieTooltips.RemoveQuest
+            QuestieTooltips.RemoveQuest = spy.new(function() end)
+        end)
+
+        after_each(function()
+            ThreadLib.ThreadCallbackInstant = savedThreadCallbackInstant
+            QuestieTooltips.RemoveQuest = savedRemoveTooltips
+        end)
+
+        it("should hand its onError to the unload thread, which calls it instead of onComplete when unloading fails", function()
+            local onComplete = spy.new(function() end)
+            local onError = spy.new(function() end)
+            ThreadLib.ThreadCallbackInstant = function(_, _, errorCallback)
+                errorCallback("error in the unload")
+            end
+
+            AvailableQuests.RemoveQuest(1366, onComplete, onError)
+
+            assert.spy(onError).was.called_with("error in the unload")
+            assert.spy(onComplete).was.not_called()
+        end)
+    end)
+
     describe("RemoveQuestsForToday", function()
         it("should remove quests", function()
             local firstQuest = QUEST_ID

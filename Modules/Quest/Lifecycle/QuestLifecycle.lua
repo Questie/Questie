@@ -11,6 +11,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type QuestieQuestPrivate
+local _QuestieQuest = QuestieQuest.private
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type QuestieTracker
@@ -178,6 +180,54 @@ function QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
         end
         onComplete()
     end)
+end
+
+---Draws the logged quests again whose item objectives NPCs of the given reputation factions drop. Call it when
+---QuestieReputation.CanAttackFaction changed for these factions: an item objective only shows the NPCs the player can
+---attack (see item() in QuestieQuestPrivates), on the map and in the tooltip of the NPCs. Other quests are left alone.
+---@param factionIds table<FactionId, true>
+function QuestLifecycle.RedrawItemObjectives(factionIds)
+    for questId, acceptance in ActiveQuests.Iterate() do
+        local quest = acceptance.quest
+        -- Emptied spawn lists are built again
+        local hasReset = quest and _QuestieQuest.ResetSpawnListsLootedFromFactions(quest, factionIds)
+        -- A redraw whose unload is still running draws from the spawn lists emptied just now once it is done. A second
+        -- unload of the same quest must not start meanwhile: both keep the quest's frames across their yields, so the
+        -- later one could unload a frame the earlier one had returned to the pool and another quest took since.
+        if hasReset and (not acceptance.isRedrawing) then
+            Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestLifecycle.RedrawItemObjectives] Drawing quest", questId, "again")
+
+            -- Work still pending for the old spawn lists must not draw over the redraw below
+            local redrawnAcceptance = ActiveQuests.Add(questId, quest)
+            -- Nor may anything draw the objectives before the unload is done, like an UpdateQuest for new progress. The
+            -- objective tables stay the same, and the unload spans several frames: it would remove such an icon if it
+            -- already existed when the unload started (which is a tick after this call), and else still empty
+            -- AlreadySpawned of its objective, so that the draw fails or the callback below draws the icon a second time.
+            -- See QuestieQuest:PopulateObjective. The flag ends with the acceptance, so nothing has to clear it for a
+            -- quest turned in or accepted again meanwhile.
+            redrawnAcceptance.isRedrawing = true
+            -- All icons of the quest go. The unload forgets them only for objectives it finds an icon of, but the work
+            -- stopped above can have noted spawns it did not get to draw.
+            for _, objectiveList in pairs({quest.Objectives, quest.SpecialObjectives}) do
+                for _, objective in pairs(objectiveList) do
+                    objective.AlreadySpawned = {}
+                end
+            end
+            -- Removes the quest's tooltips as well. As in AdoptQuest: draw once the unload coroutine has finished.
+            -- Not through RemoveFramesOfLoggedQuest: the flag has to go as well when the quest is not drawn.
+            AvailableQuests.RemoveQuest(questId, function()
+                redrawnAcceptance.isRedrawing = nil
+                if ActiveQuests.IsCurrent(redrawnAcceptance) and QuestLogCache.TryGetQuest(questId) then
+                    QuestieQuest:AddToQuestLog(quest)
+                end
+            end, function()
+                -- The unload failed, which ThreadLib has reported. Nothing is drawn now, as in the other unload paths, but
+                -- the objectives must not stay blocked: the next update draws them. Frames the failed unload left behind
+                -- stay until the quest is next unloaded.
+                redrawnAcceptance.isRedrawing = nil
+            end)
+        end
+    end
 end
 
 ---Updates a logged quest after its quest log entry changed. A quest that fell back to incomplete after it was complete,

@@ -77,6 +77,7 @@ Database\Corrections\QuestiePolicy\tbcPolicyCorrections.lua
 Database\Corrections\QuestieCorrections.lua
 Database\Corrections\QuestieItemBlacklist.lua
 Database\Corrections\QuestieNPCBlacklist.lua
+Database\Corrections\NpcReputationFactions.lua
 Database\Corrections\QuestieQuestBlacklist.lua
 Database\Corrections\questTagInfoCorrections.lua
 Database\Corrections\ContentPhases\ContentPhases.lua
