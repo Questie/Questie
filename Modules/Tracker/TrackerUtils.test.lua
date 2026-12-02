@@ -2102,6 +2102,136 @@ describe("TrackerUtils", function()
                 end)
             end)
 
+            -- Rules every combination of the tracker's sort settings keeps, whatever order it gives. Each sort is tested
+            -- for its order on its own; this catches a combination that breaks, also one with a sort added later.
+            describe("every combination of sorts", function()
+                local DistanceUtils, originalDistanceQuery, originalMapLookup, originalIsInInstance
+
+                -- Ties in level and distance, quests without a location or an accept in the journey, and two hidden ones
+                local QUESTS = {
+                    {id = 1, group = "Elwynn Forest", level = 10, tier = "current", accepted = 3, distance = 40, progress = 2},
+                    {id = 2, group = "Elwynn Forest", level = 10, tier = "far", distance = 900},
+                    {id = 3, group = "Elwynn Forest", level = 5, tier = "far", accepted = 1, progress = 1},
+                    {id = 4, group = "Westfall", level = 12, tier = "neighbour", accepted = 4, distance = 120},
+                    {id = 5, group = "Westfall", level = 12, tier = "far", accepted = 2, distance = 120, progress = 3},
+                    {id = 6, group = "Duskwood", level = 25, tier = "far", distance = 2000},
+                    {id = 7, group = "Warrior", level = 10, tier = "noLocation", accepted = 5},
+                    {id = 8, group = "Elwynn Forest", level = 8, tier = "current", accepted = 6, distance = 15, isUntracked = true},
+                    {id = 9, group = "Duskwood", level = 20, tier = "far", accepted = 7, distance = 1500, isComplete = true},
+                }
+                -- Not tracked, and complete while the options hide complete quests
+                local HIDDEN = {[8] = true, [9] = true}
+
+                before_each(function()
+                    DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
+                    originalDistanceQuery, originalMapLookup = DistanceUtils.GetNearestSpawnForQuest, ZoneDB.GetUiMapIdByAreaId
+                    originalIsInInstance = _G.IsInInstance
+                    DistanceUtils.GetNearestSpawnForQuest = function(quest)
+                        if quest.distance then
+                            return {50, 50}, 1, "Target", quest.distance
+                        end
+                        return nil, nil, nil, 999999999
+                    end
+                    ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId end
+                    -- No movement ticker
+                    _G.IsInInstance = function() return true end
+                    _G.C_Map.GetBestMapForUnit = function() return 1 end
+                    _G.C_Map.GetMapInfo = function() return {name = "Eastern Kingdoms", mapType = 2} end
+
+                    Questie.db.profile.trackerShowCompleteQuests = false
+                    Questie.db.char.journey = {}
+                    trackerQuests = {}
+                    for _, entry in ipairs(QUESTS) do
+                        local quest = _NewQuest(entry.id, entry.group, entry.level, entry.tier)
+                        quest.distance = entry.distance
+                        quest.isComplete = entry.isComplete
+                        quest.IsComplete = function() return entry.isComplete and 1 or 0 end
+                        if entry.progress then
+                            quest.Objectives = {{Collected = entry.progress, Needed = 4}}
+                        end
+                        trackerQuests[entry.id] = quest
+                        Questie.db.char.AutoUntrackedQuests[entry.id] = entry.isUntracked
+                        if entry.accepted then
+                            Questie.db.char.journey[entry.accepted] = {Event = "Quest", SubType = "Accept", Quest = entry.id}
+                        end
+                    end
+                    -- The journey holds other entries between the accepts
+                    for position = 1, 7 do
+                        Questie.db.char.journey[position] = Questie.db.char.journey[position] or {Event = "Level", NewLevel = 10}
+                    end
+                end)
+
+                after_each(function()
+                    DistanceUtils.GetNearestSpawnForQuest, ZoneDB.GetUiMapIdByAreaId = originalDistanceQuery, originalMapLookup
+                    _G.IsInInstance = originalIsInInstance
+                end)
+
+                ---Groups the quests with every combination, each from freshly loaded sorts and lazy mode.
+                ---@param check fun(groups: QuestGroup[], details: table<QuestId, QuestSortDetails>, combination: string)
+                local function _ForEveryCombination(check)
+                    local zoneSorts = QuestieLoader:ImportModule("ZoneSort").GetNames()
+                    zoneSorts[#zoneSorts + 1] = "none"
+                    for _, zoneSort in ipairs(zoneSorts) do
+                        for _, questSort in ipairs(QuestieLoader:ImportModule("QuestSort").GetNames()) do
+                            for _, zoneReversed in ipairs({false, true}) do
+                                for _, questReversed in ipairs({false, true}) do
+                                    for _, behindBarOrder in ipairs({"level", "questSort"}) do
+                                        -- Steady ranks, recent zones and the cached accept order would carry over
+                                        dofile("Modules/Tracker/Sorter/QuestSort.lua")
+                                        dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+                                        dofile("Modules/Tracker/QuestAcceptOrder.lua")
+                                        local profile = Questie.db.profile
+                                        profile.trackerZoneSort, profile.trackerQuestSort = zoneSort, questSort
+                                        profile.trackerZoneSortReversed, profile.trackerQuestSortReversed = zoneReversed, questReversed
+                                        profile.trackerLazyBehindBarOrder = behindBarOrder
+                                        local combination = string.format("%s%s, %s%s, behind the bar %s", zoneSort,
+                                            zoneReversed and " reversed" or "", questSort, questReversed and " reversed" or "", behindBarOrder)
+
+                                        local isGrouped, groups, details = pcall(TrackerUtils.GetShownQuestGroups)
+
+                                        assert.is_true(isGrouped, combination .. ": " .. tostring(groups))
+                                        check(groups, details, combination)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+
+                it("lists every shown quest exactly once and no hidden quest", function()
+                    _ForEveryCombination(function(groups, _, combination)
+                        local listed = {}
+                        for _, group in ipairs(groups) do
+                            for _, questIds in ipairs({group.questIds, group.questIdsBehindBar}) do
+                                for _, questId in ipairs(questIds) do
+                                    assert.is_nil(listed[questId], combination .. ": quest " .. questId .. " listed twice")
+                                    listed[questId] = true
+                                end
+                            end
+                        end
+                        for _, entry in ipairs(QUESTS) do
+                            assert.are.equal(not HIDDEN[entry.id], listed[entry.id] == true, combination .. ": quest " .. entry.id)
+                        end
+                    end)
+                end)
+
+                it("puts only quests with nothing left to do near the player behind a bar, and only in the mode with a bar", function()
+                    local behindBarCount = 0
+                    _ForEveryCombination(function(groups, details, combination)
+                        for _, group in ipairs(groups) do
+                            for _, questId in ipairs(group.questIdsBehindBar) do
+                                assert.are.equal("lazyScoreBar", Questie.db.profile.trackerZoneSort, combination .. ": quest " .. questId)
+                                assert.are.equal("far", details[questId].tier, combination .. ": quest " .. questId)
+                                behindBarCount = behindBarCount + 1
+                            end
+                        end
+                    end)
+
+                    -- The mode with a bar did use it, so the rule was really checked
+                    assert.is_true(behindBarCount > 0)
+                end)
+            end)
+
             it("keeps every quest open and in level order in the mode that folds nothing", function()
                 Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
                 trackerQuests = {
