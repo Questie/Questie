@@ -248,6 +248,15 @@ describe("TrackerLinePool", function()
             assert.are_same({1, 1, 0.5}, {lines[1].alpha, lines[2].alpha, lines[3].alpha})
         end)
 
+        it("should keep a hovered line without a quest, like the bar of a group, bright and dim the others", function()
+            lines[1].Quest, lines[3].Quest = {Id = 1}, {Id = 2}
+            lines[2].mouseOver = true
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.are_same({0.5, 1, 0.5}, {lines[1].alpha, lines[2].alpha, lines[3].alpha})
+        end)
+
         it("should remove a stale highlight when the mouse is over no line", function()
             lines[1].alpha, lines[2].alpha, lines[3].alpha = 0.5, 1, 0.5
 

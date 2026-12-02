@@ -346,7 +346,8 @@ TrackerLinePool.OnHighlightEnter = function(self)
         local line = linePool[i]
         line:SetAlpha(0.5)
 
-        if (line.Quest ~= nil and line.Quest == self.Quest) or (line.Recipe ~= nil and line.Recipe == self.Recipe)
+        -- A line without a quest, like the bar of a group, stays bright itself
+        if line == self or (line.Quest ~= nil and line.Quest == self.Quest) or (line.Recipe ~= nil and line.Recipe == self.Recipe)
             or (line.expandZone ~= nil and self:GetParent().expandZone ~= nil and line.expandZone.zoneId == self:GetParent().expandZone.zoneId) then
             line:SetAlpha(1)
         end

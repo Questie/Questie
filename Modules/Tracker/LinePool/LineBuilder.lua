@@ -101,6 +101,44 @@ function LineBuilder.AddHeader(options)
     return line, collapsed
 end
 
+---@class BarLineOptions
+---@field key string The name of the group in TrackerCollapse
+---@field text string The shown text, e.g. "5 quests elsewhere"
+
+---Adds the faded line that counts the quests behind the bar of a group. A click shows or hides them.
+---@param options BarLineOptions
+---@return TrackerLineFrame|nil
+function LineBuilder.AddBar(options)
+    local line = TrackerLinePool.GetNextLine()
+    if (not line) then
+        return nil
+    end
+
+    local marginLeft = TrackerLayout.GetMargins().quest
+
+    line:SetMode("bar")
+    line:SetOnClick("bar")
+    line.barGroupName = options.key
+    line.expandZone:Hide()
+    line.expandQuest:Hide()
+    line.criteriaMark:Hide()
+    line.playButton:Hide()
+
+    line.label:ClearAllPoints()
+    line.label:SetPoint("TOPLEFT", line, "TOPLEFT", marginLeft, 0)
+    line.label:SetText("|cFF808080--- " .. options.text .. " ---|r")
+    TrackerLayout.UpdateLineWidth(line, marginLeft)
+
+    line:Show()
+    line.label:Show()
+    line.Quest = nil
+    line.Objective = nil
+    line.Recipe = nil
+    LineBuilder.FinishEntry(line)
+
+    return line
+end
+
 ---@class TitleLineOptions
 ---@field text string The shown text, it is colored yellow unless colored is set
 ---@field colored boolean? The text already carries its color

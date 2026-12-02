@@ -754,4 +754,70 @@ describe("TrackerLazyMode", function()
             assert.is_true(Questie.db.char.collapsedZones["Duskwood"])
         end)
     end)
+
+    describe("with far quests behind a bar (lazyScoreBar)", function()
+        before_each(function()
+            Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+        end)
+
+        it("puts only the quests far away behind the bar, and collapses nothing", function()
+            _AddQuest(1, "Elwynn Forest", "current")
+            _AddQuest(2, "Warrior", "noLocation")
+            _AddQuest(3, "Westfall", "neighbour")
+            _AddQuest(4, "Westfall", "recent")
+            _AddQuest(5, "Duskwood", "far")
+
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.are.same({false, false, false, false, true}, {
+                questDetails[1].isBehindBar, questDetails[2].isBehindBar, questDetails[3].isBehindBar,
+                questDetails[4].isBehindBar, questDetails[5].isBehindBar,
+            })
+            assert.is_false(TrackerCollapse.IsQuestCollapsed(5))
+            assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
+        end)
+
+        it("keeps far quests in front of the bar while they are timed, focused, just accepted or progressed", function()
+            _AddQuest(4, "Duskwood", "far").quest.trackTimedQuest = true
+            _AddQuest(5, "Duskwood", "far")
+            _AddQuest(7, "Duskwood", "far")
+            _AddQuest(8, "Duskwood", "far")
+            Questie.db.char.TrackerFocus = 5
+            TrackerLazyMode.Evaluate(questDetails)
+
+            _AddQuest(6, "Duskwood", "far")
+            questDetails[7].quest.Objectives[1].Collected = 1
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.are.same({false, false, false, false, true}, {
+                questDetails[4].isBehindBar, questDetails[5].isBehindBar, questDetails[6].isBehindBar,
+                questDetails[7].isBehindBar, questDetails[8].isBehindBar,
+            })
+        end)
+
+        it("is the only lazy mode with a bar", function()
+            _AddQuest(5, "Duskwood", "far")
+
+            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore", "lazyScoreOpen"}) do
+                Questie.db.profile.trackerZoneSort = zoneSort
+                TrackerLazyMode.Evaluate(questDetails)
+
+                assert.is_false(questDetails[5].isBehindBar, zoneSort)
+            end
+        end)
+
+        it("keeps a bar the player opened until they enter another zone", function()
+            _AddQuest(5, "Duskwood", "far")
+            TrackerLazyMode.Evaluate(questDetails)
+
+            TrackerLazyMode.SetBarOpen("Duskwood", true)
+            TrackerLazyMode.Evaluate(questDetails)
+            -- The zone is also checked after every stun and on resurrection
+            _EnterZone(ELWYNN)
+            assert.is_true(TrackerLazyMode.IsBarOpen("Duskwood"))
+
+            _EnterZone(WESTFALL)
+            assert.is_false(TrackerLazyMode.IsBarOpen("Duskwood"))
+        end)
+    end)
 end)

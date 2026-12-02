@@ -773,13 +773,13 @@ end
 
 ---Redraws the tracker every five seconds while the player is moving, so sorts that use the player's position stay current.
 local function _StartMovementTicker()
-    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Started!")
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Started!")
 
     local lastPosition
     movementTicker = C_Timer.NewTicker(5.0, function()
         -- Instances have no distances to follow. The first sort after leaving starts a new ticker.
         if IsInInstance() then
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
+            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Stopped!")
             movementTicker:Cancel()
             movementTicker = nil
             return
@@ -795,7 +795,7 @@ local function _StartMovementTicker()
             return
         end
 
-        Questie.Debug(Questie.DEBUG_SPAM, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Updated!")
+        Questie.Debug(Questie.DEBUG_SPAM, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Updated!")
         lastPosition = position
 
         QuestieCombatQueue:Queue(function()
@@ -810,9 +810,9 @@ local function _StartMovementTicker()
     end)
 end
 
----@return QuestId[] sortedQuestIds The quests the tracker shows, group by group, in the order chosen in the tracker options.
+---@return QuestGroup[] groups The quests the tracker shows, in the order chosen in the tracker options.
 ---@return table<QuestId, QuestSortDetails> questDetails Every tracker quest: display records, completion fractions and grouping labels.
-function TrackerUtils:GetSortedQuestIds()
+function TrackerUtils.GetShownQuestGroups()
     ---@type table<QuestId, QuestSortDetails>
     local questDetails = {}
 
@@ -857,6 +857,7 @@ function TrackerUtils:GetSortedQuestIds()
     if usesPlayerPosition then
         _AddProximityDetails(shownQuestDetails)
     end
+    -- Every quest, also hidden ones: the lazy mode would take a quest that is tracked again for one just accepted.
     if zoneSort and zoneSort.usesRelevance then
         TrackerLazyMode.Evaluate(questDetails)
     end
@@ -867,22 +868,13 @@ function TrackerUtils:GetSortedQuestIds()
             _StartMovementTicker()
         end
     elseif movementTicker then
-        Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
+        Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Stopped!")
         movementTicker:Cancel()
         movementTicker = nil
         TrackerUtils.FilterProximityTimer = nil
     end
 
-    -- QuestSection draws a header whenever the group name changes, so it takes the groups as one list.
-    ---@type QuestId[]
-    local sortedQuestIds = {}
-    for _, group in ipairs(Sorter.Sort(shownQuestDetails, questSort, zoneSort)) do
-        for _, questId in ipairs(group.questIds) do
-            sortedQuestIds[#sortedQuestIds + 1] = questId
-        end
-    end
-
-    return sortedQuestIds, questDetails
+    return Sorter.Sort(shownQuestDetails, questSort, zoneSort), questDetails
 end
 
 -- Spoken disables AI_VoiceOver and takes over the VoiceOver global when both are installed

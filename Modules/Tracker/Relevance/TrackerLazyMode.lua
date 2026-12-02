@@ -1,5 +1,6 @@
 -- The tracker's lazy mode: the zone the player is in comes first and shows its quests in full, quests further away
--- show only their title, and groups with nothing nearby show only their header. Nothing is untracked or hidden.
+-- show only their title, and groups with nothing nearby show only their header. Nothing is untracked. One variant
+-- moves the quests far away behind a bar at the end of their group instead, which counts them until it is opened.
 --
 -- The player's zone is taken over at zone borders, on landing and on resurrection, never while walking, so the
 -- list stays still inside a zone. What the mode decides is recomputed with every tracker update and never saved.
@@ -34,12 +35,15 @@ local NEIGHBOUR_QUESTS_OPEN = false
 -- "lazyScore" orders groups by one score, with the zones the player was in before counting as nearby;
 -- "lazyScoreOpen" orders like "lazyScore" and folds nothing away. With a good order the quests of your zone and the
 -- next groups fit on screen, and folding left the tracker half empty in a zone with little to do
--- (LAZY_TRACKER.md, "Do we need collapsing with good sorting?").
+-- (LAZY_TRACKER.md, "Do we need collapsing with good sorting?");
+-- "lazyScoreBar" orders like "lazyScore" and puts the quests far away behind a bar, so one quest next door can lift
+-- its group without the rest of the group coming along (LAZY_TRACKER.md, "Quests behind a bar").
 ---@class LazyVariant
 ---@field folds boolean Quests and groups away from the player show only their title or header.
 ---@field nearOnly boolean?
 ---@field score boolean?
 ---@field recentZones boolean?
+---@field hidesFarBehindBar boolean? Quests far away are listed behind a bar that counts them, instead of folding.
 
 ---@type table<string, LazyVariant>
 local VARIANTS = {
@@ -47,6 +51,7 @@ local VARIANTS = {
     lazyNearOnly = {folds = true, nearOnly = true},
     lazyScore = {folds = true, score = true, recentZones = true},
     lazyScoreOpen = {folds = false, score = true, recentZones = true},
+    lazyScoreBar = {folds = false, score = true, recentZones = true, hidesFarBehindBar = true},
 }
 
 -- A stay shorter than this does not make a zone one the player was in: walking through, or a loading screen.
@@ -95,6 +100,9 @@ local hasEvaluated = false
 local questStates = {}
 ---@type table<string, LazyGroupState>
 local groupStates = {}
+-- The groups whose bar the player opened in this zone.
+---@type table<string, true>
+local openBarGroupNames = {}
 
 local function _RequestTrackerUpdate()
     QuestieCombatQueue:Queue(function()
@@ -149,6 +157,7 @@ local function _TakePlayerZone()
     for _, questState in pairs(questStates) do
         questState.isAcceptedInZone = nil
     end
+    openBarGroupNames = {}
     return true
 end
 
@@ -237,6 +246,7 @@ function TrackerLazyMode.Evaluate(questDetails)
         details.tier = tier
         details.score = score
         details.isCollapsed = TrackerCollapse.IsQuestCollapsed(questId)
+        details.isBehindBar = variant.hidesFarBehindBar == true and tier == "far" and (not isShownOpenAnyway)
     end
     for questId in pairs(questStates) do
         if not questDetails[questId] then
@@ -311,6 +321,18 @@ function TrackerLazyMode.IsGroupCollapsed(groupName)
         return groupState.isCollapsedByPlayer
     end
     return groupState.isHeaderOnlyByMode
+end
+
+---@param groupName string
+---@return boolean open The player opened the bar of the group since entering the zone.
+function TrackerLazyMode.IsBarOpen(groupName)
+    return openBarGroupNames[groupName] == true
+end
+
+---@param groupName string
+---@param open boolean
+function TrackerLazyMode.SetBarOpen(groupName, open)
+    openBarGroupNames[groupName] = open or nil
 end
 
 ---Remembers a click of the player on a quest.

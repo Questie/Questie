@@ -141,243 +141,311 @@ function QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
         and ((not shownZoneId) or _IsQuestInZone(quest, complete, shownZoneId)) and true or false
 end
 
----Collapsed quests and quests in collapsed zones hide their quest item buttons.
----@param sortedQuestIds QuestId[]
----@param questDetails table<QuestId, {quest: TrackerQuest, zoneName: string}>
+---@param questId QuestId
+---@param questDetails table<QuestId, QuestSortDetails>
+---@param shownZoneId AreaId? From GetShownZoneId.
 ---@return boolean
-function QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails)
+local function _ShowsQuestItems(questId, questDetails, shownZoneId)
+    if TrackerCollapse.IsQuestCollapsed(questId) then
+        return false
+    end
+
+    local quest = questDetails[questId].quest
+    local complete = quest:IsComplete()
+    if not QuestSection.IsQuestShown(questId, quest, complete, shownZoneId) then
+        return false
+    end
+    local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
+    local autoCollapsed = Questie.db.profile.collapseCompletedQuests and isMinimizable and (not quest.trackTimedQuest)
+    return (not autoCollapsed) and #TrackerUtils.GetQuestItemIds(quest, complete) > 0
+end
+
+---Collapsed quests, quests in collapsed groups and quests behind a closed bar hide their quest item buttons.
+---@param groups QuestGroup[]
+---@param questDetails table<QuestId, QuestSortDetails>
+---@return boolean
+function QuestSection.HasVisibleQuestItems(groups, questDetails)
     local shownZoneId = QuestSection.GetShownZoneId()
-    for _, questId in ipairs(sortedQuestIds) do
-        local quest = questDetails[questId].quest
-        local complete = quest:IsComplete()
-        if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
-            and (not TrackerCollapse.IsGroupCollapsed(questDetails[questId].zoneName))
-            and (not TrackerCollapse.IsQuestCollapsed(questId)) then
-            local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
-            local timedQuest = quest.trackTimedQuest
-            local autoCollapsed = Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest)
-            if (not autoCollapsed) and #TrackerUtils.GetQuestItemIds(quest, complete) > 0 then
-                return true
+    for _, group in ipairs(groups) do
+        if not TrackerCollapse.IsGroupCollapsed(group.name) then
+            for _, questId in ipairs(group.questIds) do
+                if _ShowsQuestItems(questId, questDetails, shownZoneId) then
+                    return true
+                end
+            end
+            if TrackerCollapse.IsBarOpen(group.name) then
+                for _, questId in ipairs(group.questIdsBehindBar) do
+                    if _ShowsQuestItems(questId, questDetails, shownZoneId) then
+                        return true
+                    end
+                end
             end
         end
     end
     return false
 end
 
----@param sortedQuestIds QuestId[]
----@param questDetails table<QuestId, {quest: TrackerQuest, zoneName: string}>
-function QuestSection.Draw(sortedQuestIds, questDetails)
+---Draws the title of a quest and, unless it is collapsed, its timer and objectives.
+---@param quest TrackerQuest
+---@param zoneName string The group the quest is listed under.
+---@return boolean drawn False when the line or item button pool ran out, so nothing more fits.
+local function _DrawQuest(quest, zoneName)
     local margins = TrackerLayout.GetMargins()
-    local objectiveMarginLeft
     local objectiveColor = Questie.db.profile.trackerColorObjectives
     local trackerBaseFrame = TrackerLayout.GetBaseFrame()
-
     local line
-    local firstQuestInZone = false
-    local zoneCheck
-
     local secondaryButton = false
-    local shownZoneId = QuestSection.GetShownZoneId()
 
-    for _, questId in ipairs(sortedQuestIds) do
-        if (not questId) then
-            break
+    -- quest items can increase it
+    local objectiveMarginLeft = margins.objective
+
+    local questId = quest.Id
+    local complete = quest:IsComplete()
+
+    -- _GetShownQuestIds has updated the timer
+    local timedQuest = quest.trackTimedQuest
+
+    -- Set Completion Text
+    local completionText = TrackerUtils:GetCompletionText(quest)
+
+    -- Clear Blizzard Completion Text
+    if (Questie.db.profile.hideBlizzardCompletionText or objectiveColor == "minimal") and (not timedQuest or complete ~= 0) or complete == -1 then
+        completionText = nil
+    end
+
+    -- This removes any blank lines from Completion Text
+    if completionText ~= nil then
+        if strfind(completionText, "\r\n") then
+            completionText = completionText:gsub("\r\n", "")
+        else
+            completionText = completionText:gsub("(.\r?\n?)\r?\n?", "%1")
         end
 
-        -- reset objectiveMarginLeft for each quest, it can be increased if there are quest items
-        objectiveMarginLeft = margins.objective
+        -- Completion Text should always be green
+        completionText = "|cFF28FF28" .. completionText
+    end
 
-        ---@type TrackerQuest
+    -- Set minimizable quest flag
+    local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
+
+    -- Handles the collapseCompletedQuests option from the Questie Config --> Tracker options.
+    if Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest) then
+        TrackerCollapse.CollapseQuest(quest.Id)
+    end
+
+    -- Set Quest Title - This handles the "Auto Minimize Completed Quests" option but we don't auto-minimize timed quests.
+    local coloredQuestName
+
+    if timedQuest then
+        local showTimedState = isMinimizable and (Questie.db.profile.collapseCompletedQuests or TrackerCollapse.IsQuestCollapsed(quest.Id))
+        coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel, showTimedState)
+    else
+        coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel,
+            ((isMinimizable and Questie.db.profile.collapseCompletedQuests) or TrackerCollapse.IsQuestCollapsed(quest.Id)))
+    end
+
+    line = LineBuilder.AddTitle({
+        text = coloredQuestName,
+        colored = true,
+        clickMode = "quest",
+        target = quest,
+        collapseId = quest.Id,
+        zoneKey = zoneName,
+    })
+    if (not line) then
+        return false
+    end
+
+    line.questFocus:SetQuest(quest, complete == 1 or (complete ~= -1 and quest.isComplete == true))
+
+    -- Adds the AI_VoiceOver Play Buttons
+    line.playButton:SetPlayButton(questId)
+
+    local shouldContinue = TrackerUtils.AddQuestItemButtons(quest, complete, line, margins.itemButtonSize, trackerBaseFrame, isMinimizable,
+        function()
+            if (not TrackerCollapse.IsQuestCollapsed(quest.Id)) then
+                LineBuilder.IndentTitle(line, margins.itemButtonSize)
+            end
+
+            secondaryButton = true
+        end)
+
+    if (not shouldContinue) then
+        -- We exceeded the button pool
+        return false
+    end
+
+    -- Indent the objectives behind a secondary quest item button
+    if secondaryButton then
+        objectiveMarginLeft = objectiveMarginLeft + margins.itemButtonSize
+    end
+
+    -- Add Quest Timers (if applicable) - always shown for timed quests, even when collapsed
+    if timedQuest then
+        local timerText = nil
+        local activeTimer = false
+
+        local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTimeByQuestId(quest.Id)
+        if timeRemaining then
+            if timeRemaining <= 0 then
+                timerText = Questie:Colorize(l10n("Time's up!"), "lightBlue")
+            else
+                timerText = Questie:Colorize(timeRemainingString, "lightBlue")
+                activeTimer = true
+            end
+        end
+
+        if timerText then
+            line = LineBuilder.AddTimer({
+                text = timerText,
+                target = quest,
+                activeTimer = activeTimer,
+                marginLeft = objectiveMarginLeft,
+            })
+            if (not line) then
+                return false
+            end
+
+            if activeTimer then
+                TrackerQuestTimers:UpdateAndGetRemainingTime(quest, line, false)
+            end
+        end
+    end
+
+    -- Add quest Objectives (if applicable)
+    if (not TrackerCollapse.IsQuestCollapsed(quest.Id)) then
+        -- Add incomplete Quest Objectives
+        if complete == 0 and quest.isComplete ~= true then
+            for _, objective in ipairs(quest.Objectives) do
+                if (not Questie.db.profile.hideCompletedQuestObjectives) or (not objective.Completed) then
+                    line = LineBuilder.AddObjective({
+                        text = TrackerData.GetObjectiveText(objective),
+                        clickMode = "quest",
+                        target = quest,
+                        objective = objective,
+                        marginLeft = objectiveMarginLeft,
+                    })
+                    if (not line) then
+                        break
+                    end
+
+                    line.questHasSecondaryQIB = secondaryButton
+                end
+            end
+
+            -- Add complete/failed Quest Objectives and tag them as either complete or failed so as to always have at least one objective.
+            -- Some quests have "Blizzard Completion Text" that is displayed to show where to go next or where to turn in the quest.
+        elseif (complete == 1 or complete == -1 or quest.isComplete == true) and (not (timedQuest and isMinimizable and Questie.db.profile.collapseCompletedQuests)) then
+            local objectiveText
+            local isCompletionText = ((complete == 1 and completionText ~= nil and #quest.Objectives == 0) or (quest.isComplete == true and completionText ~= nil)) and objectiveColor ~= "minimal"
+            if isCompletionText then
+                -- Blizzard Completion text for single objectives
+                objectiveText = completionText
+            elseif complete == 1 or (#quest.Objectives == 0 and quest.isComplete == true and completionText == nil and complete ~= -1) then
+                objectiveText = Questie:Colorize(l10n("Quest Complete!"), "28FF28")
+            elseif complete == -1 then
+                objectiveText = Questie:Colorize(l10n("Quest Failed!"), "red")
+            end
+
+            line = LineBuilder.AddObjective({
+                text = objectiveText or "",
+                clickMode = "quest",
+                target = quest,
+                marginLeft = objectiveMarginLeft,
+            })
+            if (not line) then
+                return false
+            end
+
+            -- Hide the Secondary Quest Item Button. There are some quests with usable items after a quest is completed I
+            -- have yet to encounter a completed quest where both a Primary and Secondary "usable" Quest Item was needed.
+            if isCompletionText and secondaryButton then
+                line.altButton:SetParent(UIParent)
+                line.altButton:Hide()
+            end
+        end
+    end
+
+    LineBuilder.FinishEntry(line)
+    return true
+end
+
+---@param count number Quests behind the bar.
+---@return string
+local function _GetBarText(count)
+    if count == 1 then
+        return l10n("1 quest elsewhere")
+    end
+    return l10n("%s quests elsewhere", count)
+end
+
+---TrackerUtils only groups the quests it found shown. Drawing checks again, after updating the timers, and leaves out
+---a quest the check now hides.
+---@param questIds QuestId[]
+---@param questDetails table<QuestId, QuestSortDetails>
+---@param shownZoneId AreaId? From GetShownZoneId.
+---@return QuestId[] shownQuestIds
+local function _GetShownQuestIds(questIds, questDetails, shownZoneId)
+    local shownQuestIds = {}
+    for _, questId in ipairs(questIds) do
         local quest = questDetails[questId].quest
-        local complete = quest:IsComplete()
-        local zoneName = questDetails[questId].zoneName
-
         TrackerQuestTimers:UpdateAndGetRemainingTime(quest, nil, true)
-        local timedQuest = quest.trackTimedQuest
+        if QuestSection.IsQuestShown(questId, quest, quest:IsComplete(), shownZoneId) then
+            shownQuestIds[#shownQuestIds + 1] = questId
+        end
+    end
+    return shownQuestIds
+end
 
-        if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId) then
-            -- Add Quest Zones
-            if zoneCheck ~= zoneName then
-                firstQuestInZone = true
+---Draws the header of a group and, unless it is collapsed, its quests. Quests behind the bar follow a line that
+---counts them, and are drawn only while the player has the bar open. A group without a shown quest draws nothing.
+---@param group QuestGroup
+---@param questDetails table<QuestId, QuestSortDetails>
+---@param shownZoneId AreaId? From GetShownZoneId.
+---@return boolean drawn False when the line or item button pool ran out, so nothing more fits.
+local function _DrawGroup(group, questDetails, shownZoneId)
+    local questIds = _GetShownQuestIds(group.questIds, questDetails, shownZoneId)
+    local questIdsBehindBar = _GetShownQuestIds(group.questIdsBehindBar, questDetails, shownZoneId)
+    if #questIds == 0 and #questIdsBehindBar == 0 then
+        return true
+    end
+
+    if not LineBuilder.AddHeader({key = group.name, text = group.name}) then
+        return false
+    end
+    if TrackerCollapse.IsGroupCollapsed(group.name) then
+        return true
+    end
+
+    for _, questId in ipairs(questIds) do
+        if not _DrawQuest(questDetails[questId].quest, group.name) then
+            return false
+        end
+    end
+
+    if #questIdsBehindBar == 0 then
+        return true
+    end
+    if not LineBuilder.AddBar({key = group.name, text = _GetBarText(#questIdsBehindBar)}) then
+        return false
+    end
+    if TrackerCollapse.IsBarOpen(group.name) then
+        for _, questId in ipairs(questIdsBehindBar) do
+            if not _DrawQuest(questDetails[questId].quest, group.name) then
+                return false
             end
+        end
+    end
+    return true
+end
 
-            if firstQuestInZone then
-                line = LineBuilder.AddHeader({key = zoneName, text = zoneName})
-                if (not line) then
-                    break
-                end
-
-                firstQuestInZone = false
-                zoneCheck = zoneName
-            end
-
-            -- Add quest
-            if (not TrackerCollapse.IsGroupCollapsed(zoneName)) then
-                -- Set Completion Text
-                local completionText = TrackerUtils:GetCompletionText(quest)
-
-                -- Clear Blizzard Completion Text
-                if (Questie.db.profile.hideBlizzardCompletionText or objectiveColor == "minimal") and (not timedQuest or complete ~= 0) or complete == -1 then
-                    completionText = nil
-                end
-
-                -- This removes any blank lines from Completion Text
-                if completionText ~= nil then
-                    if strfind(completionText, "\r\n") then
-                        completionText = completionText:gsub("\r\n", "")
-                    else
-                        completionText = completionText:gsub("(.\r?\n?)\r?\n?", "%1")
-                    end
-
-                    -- Completion Text should always be green
-                    completionText = "|cFF28FF28" .. completionText
-                end
-
-                -- Set minimizable quest flag
-                local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
-
-                -- Handles the collapseCompletedQuests option from the Questie Config --> Tracker options.
-                if Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest) then
-                    TrackerCollapse.CollapseQuest(quest.Id)
-                end
-
-                -- Set Quest Title - This handles the "Auto Minimize Completed Quests" option but we don't auto-minimize timed quests.
-                local coloredQuestName
-
-                if timedQuest then
-                    local showTimedState = isMinimizable and (Questie.db.profile.collapseCompletedQuests or TrackerCollapse.IsQuestCollapsed(quest.Id))
-                    coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel, showTimedState)
-                else
-                    coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel,
-                        ((isMinimizable and Questie.db.profile.collapseCompletedQuests) or TrackerCollapse.IsQuestCollapsed(quest.Id)))
-                end
-
-                line = LineBuilder.AddTitle({
-                    text = coloredQuestName,
-                    colored = true,
-                    clickMode = "quest",
-                    target = quest,
-                    collapseId = quest.Id,
-                    zoneKey = zoneName,
-                })
-                if (not line) then
-                    break
-                end
-
-                line.questFocus:SetQuest(quest, complete == 1 or (complete ~= -1 and quest.isComplete == true))
-
-                -- Adds the AI_VoiceOver Play Buttons
-                line.playButton:SetPlayButton(questId)
-
-                local shouldContinue = TrackerUtils.AddQuestItemButtons(quest, complete, line, margins.itemButtonSize, trackerBaseFrame, isMinimizable,
-                    function()
-                        if (not TrackerCollapse.IsQuestCollapsed(quest.Id)) then
-                            LineBuilder.IndentTitle(line, margins.itemButtonSize)
-                        end
-
-                        secondaryButton = true
-                    end)
-
-                if (not shouldContinue) then
-                    -- We exceeded the button pool
-                    break
-                end
-
-                -- Indent the objectives behind a secondary quest item button
-                if secondaryButton then
-                    objectiveMarginLeft = objectiveMarginLeft + margins.itemButtonSize
-                end
-
-                -- Add Quest Timers (if applicable) - always shown for timed quests, even when collapsed
-                if timedQuest then
-                    local timerText = nil
-                    local activeTimer = false
-
-                    local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTimeByQuestId(quest.Id)
-                    if timeRemaining then
-                        if timeRemaining <= 0 then
-                            timerText = Questie:Colorize(l10n("Time's up!"), "lightBlue")
-                        else
-                            timerText = Questie:Colorize(timeRemainingString, "lightBlue")
-                            activeTimer = true
-                        end
-                    end
-
-                    if timerText then
-                        line = LineBuilder.AddTimer({
-                            text = timerText,
-                            target = quest,
-                            activeTimer = activeTimer,
-                            marginLeft = objectiveMarginLeft,
-                        })
-                        if (not line) then
-                            break
-                        end
-
-                        if activeTimer then
-                            TrackerQuestTimers:UpdateAndGetRemainingTime(quest, line, false)
-                        end
-                    end
-                end
-
-                -- Add quest Objectives (if applicable)
-                if (not TrackerCollapse.IsQuestCollapsed(quest.Id)) then
-                    -- Add incomplete Quest Objectives
-                    if complete == 0 and quest.isComplete ~= true then
-                        for _, objective in ipairs(quest.Objectives) do
-                            if (not Questie.db.profile.hideCompletedQuestObjectives) or (not objective.Completed) then
-                                line = LineBuilder.AddObjective({
-                                    text = TrackerData.GetObjectiveText(objective),
-                                    clickMode = "quest",
-                                    target = quest,
-                                    objective = objective,
-                                    marginLeft = objectiveMarginLeft,
-                                })
-                                if (not line) then
-                                    break
-                                end
-
-                                line.questHasSecondaryQIB = secondaryButton
-                            end
-                        end
-
-                        -- Add complete/failed Quest Objectives and tag them as either complete or failed so as to always have at least one objective.
-                        -- Some quests have "Blizzard Completion Text" that is displayed to show where to go next or where to turn in the quest.
-                    elseif (complete == 1 or complete == -1 or quest.isComplete == true) and (not (timedQuest and isMinimizable and Questie.db.profile.collapseCompletedQuests)) then
-                        local objectiveText
-                        local isCompletionText = ((complete == 1 and completionText ~= nil and #quest.Objectives == 0) or (quest.isComplete == true and completionText ~= nil)) and objectiveColor ~= "minimal"
-                        if isCompletionText then
-                            -- Blizzard Completion text for single objectives
-                            objectiveText = completionText
-                        elseif complete == 1 or (#quest.Objectives == 0 and quest.isComplete == true and completionText == nil and complete ~= -1) then
-                            objectiveText = Questie:Colorize(l10n("Quest Complete!"), "28FF28")
-                        elseif complete == -1 then
-                            objectiveText = Questie:Colorize(l10n("Quest Failed!"), "red")
-                        end
-
-                        line = LineBuilder.AddObjective({
-                            text = objectiveText or "",
-                            clickMode = "quest",
-                            target = quest,
-                            marginLeft = objectiveMarginLeft,
-                        })
-                        if (not line) then
-                            break
-                        end
-
-                        -- Hide the Secondary Quest Item Button. There are some quests with usable items after a quest is completed I
-                        -- have yet to encounter a completed quest where both a Primary and Secondary "usable" Quest Item was needed.
-                        if isCompletionText and secondaryButton then
-                            line.altButton:SetParent(UIParent)
-                            line.altButton:Hide()
-                        end
-                    end
-                end
-
-                LineBuilder.FinishEntry(line)
-            end
-
-            secondaryButton = false
+---@param groups QuestGroup[] The quests the tracker shows, in tracker order.
+---@param questDetails table<QuestId, QuestSortDetails>
+function QuestSection.Draw(groups, questDetails)
+    local shownZoneId = QuestSection.GetShownZoneId()
+    for _, group in ipairs(groups) do
+        if not _DrawGroup(group, questDetails, shownZoneId) then
+            return
         end
     end
 end

@@ -48,10 +48,12 @@ local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
 local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
 ---@type TrackerQuestLogButton
 local TrackerQuestLogButton = QuestieLoader:ImportModule("TrackerQuestLogButton")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 
 local LSM30 = LibStub("LibSharedMedia-3.0")
 
-local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe
+local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe, _OnClickBar
 
 local lineMarginLeft = 10
 
@@ -161,6 +163,8 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
             self:SetScript("OnClick", _OnClickAchieve)
         elseif onClickMode == "recipe" then
             self:SetScript("OnClick", _OnClickRecipe)
+        elseif onClickMode == "bar" then
+            self:SetScript("OnClick", _OnClickBar)
         end
     end
 
@@ -221,7 +225,7 @@ _SetMode = function(self, mode)
             local trackerFontSizeQuest = Questie.db.profile.trackerFontSizeQuest
             self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontQuest), trackerFontSizeQuest, Questie.db.profile.trackerFontOutline)
             self.label:SetHeight(trackerFontSizeQuest)
-        elseif mode == "objective" then
+        elseif mode == "objective" or mode == "bar" then
             local trackerFontSizeObjective = Questie.db.profile.trackerFontSizeObjective
             self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontObjective), trackerFontSizeObjective, Questie.db.profile.trackerFontOutline)
             self.label:SetHeight(trackerFontSizeObjective)
@@ -331,4 +335,22 @@ _OnClickRecipe = function(self, button)
     elseif TrackerShortcuts.Matches("trackerbindOpenQuestLog", button) then
         TrackerRecipes.OpenRecipe(self.Recipe.Id)
     end
+end
+
+---Shows or hides the quests behind the bar of a group.
+---@param button string
+_OnClickBar = function(self, button)
+    -- A header keeps the click handler of the line it reuses, so a former bar line must not toggle anything.
+    if self.mode ~= "bar" or button ~= "LeftButton" then
+        return
+    end
+
+    if QuestieMenuBuilder.IsOpen() then
+        QuestieMenuBuilder.Close()
+    end
+
+    TrackerCollapse.ToggleBar(self.barGroupName)
+    QuestieCombatQueue:Queue(function()
+        QuestieTracker:Update()
+    end)
 end

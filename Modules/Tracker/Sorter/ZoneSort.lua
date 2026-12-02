@@ -4,10 +4,11 @@
 -- groups the quests by zone or category, and without one all quests share one group. Groups only hold the quests the
 -- tracker shows. The player's position is shared with the quest sorts, so a sort asks for it with `usesPlayerPosition`;
 -- anything else it needs, it can work out in its order function, which runs once per tracker update. A lazy mode sort
--- sets `usesRelevance`: TrackerLazyMode then rates every tracked quest, shown or not, and sets `tier` and `isCollapsed`
--- before the groups are ordered. With `listsOpenQuestsFirst`, quests that show their objectives come first in their
--- group, whatever the quest sort. A saved name this version does not know lists all quests under one group, so a new
--- sort needs no migration.
+-- sets `usesRelevance`: TrackerLazyMode then rates every tracked quest, shown or not, and sets `tier`, `isCollapsed` and
+-- `isBehindBar` before the groups are ordered. Sorter puts the quests with `isBehindBar` in the group's
+-- `questIdsBehindBar`. With `listsOpenQuestsFirst`, quests that show their objectives come first on their side of the
+-- bar, whatever the quest sort. A saved name this version does not know lists all quests under one group, so a new sort
+-- needs no migration.
 --
 -- To add a zone sort:
 -- 1. Add an entry to `sorts` below with a `forward` and a `reversed` order function. Break ties by group name, so equal
@@ -26,6 +27,7 @@ local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 ---@class QuestGroup
 ---@field name string Header text, which is also the name TrackerCollapse knows the group by.
 ---@field questIds QuestId[]
+---@field questIdsBehindBar QuestId[] Listed after a bar that counts them, and shown only while the player opens it.
 
 ---@alias GroupOrder fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>) Sorts the groups in place.
 
@@ -34,7 +36,8 @@ local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 ---@field order GroupOrder
 ---@field usesPlayerPosition boolean? The sort reads `distance`. TrackerUtils sets it only when the zone sort or the
 ---quest sort asks for the player's position.
----@field usesRelevance boolean? The sort is the lazy mode, which sets `tier` and `isCollapsed` before the groups are ordered.
+---@field usesRelevance boolean? The sort is the lazy mode, which sets `tier`, `isCollapsed` and `isBehindBar` before the
+---groups are ordered.
 ---@field listsOpenQuestsFirst boolean? Inside a group, quests that show their objectives come before the collapsed ones.
 
 ---A group is as near as its nearest quest.
@@ -134,6 +137,7 @@ sorts.lazy = lazySort
 sorts.lazyNearOnly = lazySort
 sorts.lazyScore = lazySort
 sorts.lazyScoreOpen = lazySort
+sorts.lazyScoreBar = lazySort
 
 ---Everything a sort sets applies to both directions; only the order function differs.
 ---@param sort ZoneSortEntry
