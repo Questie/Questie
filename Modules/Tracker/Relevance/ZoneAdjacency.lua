@@ -1,5 +1,6 @@
 -- Knows which zones share a border, so the tracker can tell quests in the next zone from quests far away.
--- The client has no such list. It is built by asking which zone lies at each point of a grid over the continent map.
+-- The client has no such list. It is built by asking which zone lies at each point of a grid over the continent map,
+-- then corrected to how players travel (ZoneBorderCorrections).
 ---@class ZoneAdjacency
 local ZoneAdjacency = QuestieLoader:CreateModule("ZoneAdjacency")
 
@@ -7,6 +8,8 @@ local ZoneAdjacency = QuestieLoader:CreateModule("ZoneAdjacency")
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
+---@type ZoneBorderCorrections
+local ZoneBorderCorrections = QuestieLoader:ImportModule("ZoneBorderCorrections")
 
 -- Grid points per continent edge. Measured on Forever (1.60.1): together with comparing diagonal points, 100 finds
 -- every border a grid of 400 finds, including zones that only touch at a corner like Duskwood and Redridge Mountains.
@@ -26,7 +29,7 @@ local startedContinents = {}
 ---@param zoneIdA AreaId?
 ---@param zoneIdB AreaId?
 local function _AddBorder(zoneIdA, zoneIdB)
-    if (not zoneIdA) or (not zoneIdB) or zoneIdA == zoneIdB then
+    if (not zoneIdA) or (not zoneIdB) or zoneIdA == zoneIdB or ZoneBorderCorrections.IsImpassable(zoneIdA, zoneIdB) then
         return
     end
 
@@ -64,15 +67,16 @@ local function _GetContinent(uiMapId)
     return nil
 end
 
----Whether two zones share a border on the map. Mountains without a pass count as well.
----False for dungeons and for zones on different continents. Also false while the continent is not built,
----which KnowsNeighboursOf tells apart.
----@param zoneIdA AreaId?
----@param zoneIdB AreaId?
+---Whether a zone is next door to another: they share a border on the map that players walk across, or a boat,
+---zeppelin, tram or portal leads from the one to the other, also across continents. A portal that leads one way makes
+---its destination next door to where it starts, not the other way round. False for dungeons. A border on the map is
+---not known while its continent is not built, which KnowsNeighboursOf tells apart.
+---@param fromZoneId AreaId? Where the player is.
+---@param toZoneId AreaId?
 ---@return boolean
-function ZoneAdjacency.AreNeighbours(zoneIdA, zoneIdB)
-    local neighbours = neighboursByZoneId[zoneIdA]
-    return neighbours ~= nil and neighbours[zoneIdB] == true
+function ZoneAdjacency.AreNeighbours(fromZoneId, toZoneId)
+    local neighbours = neighboursByZoneId[fromZoneId]
+    return (neighbours ~= nil and neighbours[toZoneId] == true) or ZoneBorderCorrections.AreLinked(fromZoneId, toZoneId)
 end
 
 ---Whether the borders of the zone are known: its continent is built to the end.

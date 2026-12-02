@@ -330,7 +330,7 @@ function QuestRelevance.Rate(quest, playerZoneId, recentZoneIds, placesWidesprea
                 if isSpecific then
                     hereScore = math.max(hereScore, 1 / #place)
                 end
-            elseif (not inDungeon) and ZoneAdjacency.AreNeighbours(zoneId, playerZoneId) then
+            elseif (not inDungeon) and ZoneAdjacency.AreNeighbours(playerZoneId, zoneId) then
                 isNeighbour = true
                 nearness = math.max(nearness, SCORE_NEIGHBOUR)
             elseif not inDungeon then

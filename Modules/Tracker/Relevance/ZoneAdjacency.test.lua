@@ -3,7 +3,7 @@ dofile("setupTests.lua")
 describe("ZoneAdjacency", function()
     ---@type ZoneAdjacency
     local ZoneAdjacency
-    local ZoneDB, ThreadLib
+    local ZoneDB, ThreadLib, ZoneBorderCorrections
     local originalCMap, originalGetAreaId, originalThread
 
     local CONTINENT = 1
@@ -65,6 +65,9 @@ describe("ZoneAdjacency", function()
     before_each(function()
         ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         ThreadLib = QuestieLoader:ImportModule("ThreadLib")
+        ZoneBorderCorrections = QuestieLoader:ImportModule("ZoneBorderCorrections")
+        ZoneBorderCorrections.IsImpassable = function() return false end
+        ZoneBorderCorrections.AreLinked = function() return false end
         originalCMap, originalGetAreaId, originalThread = _G.C_Map, ZoneDB.GetAreaIdByUiMapId, ThreadLib.Thread
 
         _G.C_Map = {
@@ -140,6 +143,38 @@ describe("ZoneAdjacency", function()
                 assert.is_false(ZoneAdjacency.AreNeighbours(15, zoneId))
                 assert.is_false(ZoneAdjacency.AreNeighbours(zoneId, 10074))
             end
+        end)
+
+        it("leaves out a border nobody walks across, and keeps the other borders of both zones", function()
+            ZoneBorderCorrections.IsImpassable = function(zoneIdA, zoneIdB)
+                return (zoneIdA == 11 and zoneIdB == 12) or (zoneIdA == 12 and zoneIdB == 11)
+            end
+
+            _BuildContinent()
+
+            assert.is_false(ZoneAdjacency.AreNeighbours(11, 12))
+            assert.is_false(ZoneAdjacency.AreNeighbours(12, 11))
+            assert.is_true(ZoneAdjacency.AreNeighbours(11, 13))
+            assert.is_true(ZoneAdjacency.AreNeighbours(12, 13))
+        end)
+
+        it("makes zones a boat links neighbours across the sea, also before their continent is built", function()
+            ZoneBorderCorrections.AreLinked = function(zoneIdA, zoneIdB)
+                return (zoneIdA == 11 and zoneIdB == 15) or (zoneIdA == 15 and zoneIdB == 11)
+            end
+
+            assert.is_true(ZoneAdjacency.AreNeighbours(11, 15))
+            assert.is_true(ZoneAdjacency.AreNeighbours(15, 11))
+            assert.is_false(ZoneAdjacency.KnowsNeighboursOf(11))
+        end)
+
+        it("makes the destination of a portal that leads one way next door to where it starts only", function()
+            ZoneBorderCorrections.AreLinked = function(fromZoneId, toZoneId)
+                return fromZoneId == 11 and toZoneId == 15
+            end
+
+            assert.is_true(ZoneAdjacency.AreNeighbours(11, 15))
+            assert.is_false(ZoneAdjacency.AreNeighbours(15, 11))
         end)
 
         it("knows the borders of every zone it found, also of one without neighbours", function()
