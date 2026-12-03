@@ -8,6 +8,8 @@ describe("QuestRelevance", function()
 
     local DUN_MOROGH, DUSKWOOD, WETLANDS, LOCH_MODAN, ARATHI, STORMWIND = 1, 10, 11, 38, 45, 1519
     local GNOMEREGAN, GNOMEREGAN_SECOND_ID = 721, 133
+    -- A map of its own that ZoneDB lists among the dungeons, linked to the two cities it runs between
+    local DEEPRUN_TRAM = 2257
     -- ZoneDB lists this area with the map ID 0, so it is no zone the player can be in.
     local AREA_WITHOUT_MAP = 2917
     local PROFESSION_CATEGORY = -181
@@ -391,6 +393,14 @@ describe("QuestRelevance", function()
             assert.is_false(ZoneAdjacency.KnowsNeighboursOf(GNOMEREGAN))
 
             assert.are.equal("far", QuestRelevance.GetTier(_QuestIn(DUN_MOROGH), GNOMEREGAN))
+        end)
+
+        it("is neighbour for work in a zone a link leads to from the dungeon the player is in, as from the Deeprun Tram", function()
+            ZoneDB.IsDungeonZone = function(areaId) return areaId == GNOMEREGAN or areaId == DEEPRUN_TRAM end
+            neighbours[DEEPRUN_TRAM] = {[STORMWIND] = true}
+
+            assert.are.equal("neighbour", QuestRelevance.GetTier(_QuestIn(STORMWIND), DEEPRUN_TRAM))
+            assert.are.equal("far", QuestRelevance.GetTier(_QuestIn(DUN_MOROGH), DEEPRUN_TRAM))
         end)
 
         it("does not call a quest far while the borders of the player's zone are not built", function()

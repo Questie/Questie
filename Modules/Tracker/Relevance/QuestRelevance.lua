@@ -307,7 +307,9 @@ function QuestRelevance.Rate(quest, playerZoneId, recentZoneIds, placesWidesprea
     playerZoneId = ZoneDB:GetParentZoneId(playerZoneId) or playerZoneId
     recentZoneIds = recentZoneIds or {}
 
-    -- A dungeon borders nothing. Any other zone needs its borders built before a quest outside it can be called far.
+    -- A dungeon borders nothing on the map, so only a link of ZoneBorderCorrections leads out of it, as the Deeprun
+    -- Tram's to Stormwind City and Ironforge. Any other zone needs its borders built before a quest outside it can be
+    -- called far.
     local inDungeon = ZoneDB.IsDungeonZone(playerZoneId)
     local knowsBorders = inDungeon or ZoneAdjacency.KnowsNeighboursOf(playerZoneId)
 
@@ -330,7 +332,7 @@ function QuestRelevance.Rate(quest, playerZoneId, recentZoneIds, placesWidesprea
                 if isSpecific then
                     hereScore = math.max(hereScore, 1 / #place)
                 end
-            elseif (not inDungeon) and ZoneAdjacency.AreNeighbours(playerZoneId, zoneId) then
+            elseif ZoneAdjacency.AreNeighbours(playerZoneId, zoneId) then
                 isNeighbour = true
                 nearness = math.max(nearness, SCORE_NEIGHBOUR)
             elseif not inDungeon then
