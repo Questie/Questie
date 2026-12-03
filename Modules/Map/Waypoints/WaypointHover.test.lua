@@ -11,13 +11,15 @@ describe("WaypointHover", function()
         return {
             data = data,
             IsVisible = function() return true end,
-            scripts = {OnEnter = spy.new(function() end), OnLeave = spy.new(function() end)},
+            scripts = {OnEnter = spy.new(function() end), OnLeave = spy.new(function() end), OnClick = spy.new(function() end)},
             GetScript = function(self, name) return self.scripts[name] end,
         }
     end
 
     before_each(function()
-        saved = {GameTooltip = _G.GameTooltip, CreateFrame = _G.CreateFrame, Minimap = _G.Minimap}
+        saved = {GameTooltip = _G.GameTooltip, CreateFrame = _G.CreateFrame, Minimap = _G.Minimap,
+            IsModifierKeyDown = _G.IsModifierKeyDown}
+        _G.IsModifierKeyDown = function() return true end
         _G.Minimap = {}
         tooltipOwner = nil
         _G.GameTooltip = {GetOwner = function() return tooltipOwner end, Hide = spy.new(function() end)}
@@ -124,5 +126,42 @@ describe("WaypointHover", function()
         WaypointHover.Set("minimap", path, nil)
 
         assert.spy(QuestieWaypoints.SetHighlighted).was.called_with(path.data, true)
+    end)
+
+    describe("Click", function()
+        it("hands a modified click on a world map path to the path's icon", function()
+            local data = {}
+            local path, icon = {data = data}, Icon(data)
+            path.owner = icon
+            WaypointHover.Set("map", path, icon)
+
+            WaypointHover.Click("LeftButton")
+            assert.spy(icon.scripts.OnClick).was.called_with(icon, "LeftButton")
+        end)
+
+        it("ignores plain clicks, minimap hovers and icons pooled for other data", function()
+            local data = {}
+            local path, icon = {data = data}, Icon(data)
+            path.owner = icon
+
+            WaypointHover.Set("map", path, icon)
+            _G.IsModifierKeyDown = function() return false end
+            WaypointHover.Click("LeftButton")
+
+            _G.IsModifierKeyDown = function() return true end
+            icon.data = {}
+            WaypointHover.Click("LeftButton")
+
+            icon.data = data
+            WaypointHover.Set("map", nil)
+            WaypointHover.Set("minimap", path, icon)
+            WaypointHover.Click("LeftButton")
+
+            assert.spy(icon.scripts.OnClick).was.not_called()
+        end)
+
+        it("does nothing without a hovered path", function()
+            WaypointHover.Click("LeftButton")
+        end)
     end)
 end)
