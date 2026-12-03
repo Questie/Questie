@@ -90,6 +90,56 @@ describe("MapIconVisibility", function()
         end)
     end)
 
+    describe("ApplyIconVisibility", function()
+        local function newIcon(questData, iconType, shouldHide)
+            return {
+                data = {Type = iconType, QuestData = questData},
+                ShouldBeHidden = function() return shouldHide end,
+                FakeShow = spy.new(function() end),
+                FakeHide = spy.new(function() end),
+                FadeIn = spy.new(function() end),
+                FadeOut = spy.new(function() end),
+            }
+        end
+
+        it("should fade the icon of a quest that fades while another quest is focused", function()
+            local icon = newIcon({FadeIcons = true}, "monster", false)
+
+            MapIconVisibility.ApplyIconVisibility(icon)
+
+            assert.spy(icon.FadeOut).was.called(1)
+            assert.spy(icon.FadeIn).was.not_called()
+            assert.spy(icon.FakeShow).was.called(1)
+        end)
+
+        it("should keep the icon of a quest without fade at full alpha", function()
+            local icon = newIcon({}, "monster", false)
+
+            MapIconVisibility.ApplyIconVisibility(icon)
+
+            assert.spy(icon.FadeIn).was.called(1)
+            assert.spy(icon.FadeOut).was.not_called()
+        end)
+
+        it("should not fade turn-in icons", function()
+            local icon = newIcon({FadeIcons = true}, "complete", false)
+
+            MapIconVisibility.ApplyIconVisibility(icon)
+
+            assert.spy(icon.FadeIn).was.called(1)
+            assert.spy(icon.FadeOut).was.not_called()
+        end)
+
+        it("should hide icons that should be hidden", function()
+            local icon = newIcon({}, "monster", true)
+
+            MapIconVisibility.ApplyIconVisibility(icon)
+
+            assert.spy(icon.FakeHide).was.called(1)
+            assert.spy(icon.FakeShow).was.not_called()
+        end)
+    end)
+
     describe("ToggleQuestNotes", function()
         local ThreadLib, originalThreadInstant, originalThreadCallback
 

@@ -28,6 +28,8 @@ local Phasing = QuestieLoader:ImportModule("Phasing")
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 ---@type MapDrawQueue
 local MapDrawQueue = QuestieLoader:ImportModule("MapDrawQueue")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 
 QuestieMap.ICON_MAP_TYPE = "MAP";
 QuestieMap.ICON_MINIMAP_TYPE = "MINIMAP";
@@ -727,13 +729,9 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
     QuestieMap.questIdFrames[data.Id][iconMap:GetName()] = iconMap:GetName()
     QuestieMap.questIdFrames[data.Id][iconMinimap:GetName()] = iconMinimap:GetName()
 
-    if iconMap:ShouldBeHidden() then
-        iconMap:FakeHide()
-    end
-
-    if iconMinimap:ShouldBeHidden() then
-        iconMinimap:FakeHide()
-    end
+    -- Also fades the icons when another quest is focused, e.g. icons drawn after the focus was restored on login.
+    MapIconVisibility.ApplyIconVisibility(iconMap)
+    MapIconVisibility.ApplyIconVisibility(iconMinimap)
 
     return iconMap, iconMinimap;
 end
