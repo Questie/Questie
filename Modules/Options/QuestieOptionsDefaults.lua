@@ -160,6 +160,7 @@ function QuestieOptionsDefaults:Load()
                 trivial = false,
                 repeatable = true,
                 pvp = true,
+                dungeon = true,
                 rejectSharedInBattleground = false,
                 abandonBreadcrumbFollowup = false,
             },

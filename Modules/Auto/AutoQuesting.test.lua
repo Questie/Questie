@@ -46,6 +46,7 @@ describe("AutoQuesting", function()
             trivial = false,
             repeatable = true,
             pvp = true,
+            dungeon = true,
             rejectSharedInBattleground = false
         }
         Questie.db.profile.autoModifier = "disabled"
@@ -455,6 +456,41 @@ describe("AutoQuesting", function()
 
             assert.spy(_G.AcceptQuest).was.not_called()
             assert.spy(QuestieDB.IsPvPQuest).was.called_with(123)
+        end)
+
+        it("should not accept dungeon quest when setting is disabled", function()
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = false
+            _G.GetQuestID = function() return 123 end
+            QuestieDB.IsDungeonQuest = spy.new(function() return true end)
+            QuestieDB.IsRaidQuest = spy.new(function() return false end)
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.AcceptQuest).was.not_called()
+        end)
+
+        it("should not accept raid quest when dungeon setting is disabled", function()
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = false
+            _G.GetQuestID = function() return 123 end
+            QuestieDB.IsDungeonQuest = spy.new(function() return false end)
+            QuestieDB.IsRaidQuest = spy.new(function() return true end)
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.AcceptQuest).was.not_called()
+        end)
+
+        it("should accept dungeon quest when setting is enabled", function()
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = true
+            _G.GetQuestID = function() return 123 end
+            QuestieDB.IsDungeonQuest = spy.new(function() return true end)
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.AcceptQuest).was.called()
         end)
 
         it("should not accept PvP quests when setting is enabled but questId is 0 - happens when some other addon is faster", function()
@@ -997,6 +1033,19 @@ describe("AutoQuesting", function()
             AutoQuesting.OnGossipShow()
 
             assert.spy(QuestieCompat.SelectAvailableQuest).was.not_called_with(1)
+            assert.spy(QuestieCompat.SelectAvailableQuest).was.called_with(2)
+        end)
+
+        it("should skip dungeon quest when setting is disabled and accept other quest", function()
+            Questie.db.profile.autoAccept.dungeon = false
+            QuestieCompat.GetAvailableQuests = function()
+                return {getAvailableTestQuest({questID = 1}), getAvailableTestQuest({questID = 2})}
+            end
+            QuestieDB.IsDungeonQuest = spy.new(function(questId) return questId == 1 end)
+            QuestieDB.IsRaidQuest = spy.new(function() return false end)
+
+            AutoQuesting.OnGossipShow()
+
             assert.spy(QuestieCompat.SelectAvailableQuest).was.called_with(2)
         end)
 
