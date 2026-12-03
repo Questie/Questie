@@ -250,9 +250,11 @@ function QuestieComms:PopulateQuestDataPacket(questId, quest, offset)
         offset = offset + 2
         for objectiveIndex, objective in pairs(rawObjectives) do -- DO NOT MODIFY THE RETURNED TABLE
             -- Use 0 as a placeholder when the objective has no Id (e.g. killcredit objectives only
-            -- carry IdList/RootId). Writing nil would create a hole in the flat array, corrupting
-            -- the serializer's stride and causing the receiver to parse 0 objectives.
-            quest[offset] = questObject.Objectives[objectiveIndex].Id or 0
+            -- carry IdList/RootId), or there is none because the database has no data for this row.
+            -- Writing nil would create a hole in the flat array, corrupting the serializer's stride
+            -- and causing the receiver to parse 0 objectives.
+            local questieObjective = questObject.Objectives[objectiveIndex]
+            quest[offset] = questieObjective and questieObjective.Id or 0
             quest[offset + 1] = string.byte(string.sub(objective.type, 1, 1))
             quest[offset + 2] = objective.numFulfilled
             quest[offset + 3] = objective.numRequired
