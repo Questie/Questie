@@ -41,6 +41,8 @@ ZoneBorderCorrections.AddImpassableBorders({
 
 ZoneBorderCorrections.AddTravelLinks({
     {1519, 1537}, -- Stormwind City - Ironforge: the Deeprun Tram
+    {1519, 2257}, -- Stormwind City - Deeprun Tram: its station, while riding
+    {1537, 2257}, -- Ironforge - Deeprun Tram: its station, while riding
     {14, 85}, -- Durotar - Tirisfal Glades: zeppelin
     {14, 33}, -- Durotar - Stranglethorn Vale: zeppelin
     {33, 85}, -- Stranglethorn Vale - Tirisfal Glades: zeppelin
