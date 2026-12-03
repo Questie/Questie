@@ -54,6 +54,7 @@ describe("QuestieMap", function()
         end)
 
         it("should hide an icon that is drawn while its quest is hidden", function()
+            dofile("Modules/Map/MapIconVisibility.lua")
             getUiMapId:revert()
             getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
             local QuestieFramePool, originalFrames = QuestieLoader:ImportModule("QuestieFramePool"), QuestieMap.questIdFrames
@@ -69,15 +70,67 @@ describe("QuestieMap", function()
                     ShouldBeHidden = function(self) return self.data.Id == 8 end,
                 }
                 frame.FakeHide = function() frame.hidden = true end
+                frame.FakeShow, frame.FadeIn, frame.FadeOut = function() end, function() end, function() end
                 return frame
             end
 
-            local shownIcon, shownMinimapIcon = QuestieMap:DrawWorldIcon({Id = 7}, 12, 50, 50)
-            local hiddenIcon, hiddenMinimapIcon = QuestieMap:DrawWorldIcon({Id = 8}, 12, 50, 50)
+            local shownIcon, shownMinimapIcon = QuestieMap:DrawWorldIcon({Id = 7, QuestData = {}}, 12, 50, 50)
+            local hiddenIcon, hiddenMinimapIcon = QuestieMap:DrawWorldIcon({Id = 8, QuestData = {}}, 12, 50, 50)
 
             QuestieFramePool.GetFrame, QuestieMap.QueueDraw, Questie.usedIcons = originalGetFrame, originalQueueDraw, originalUsedIcons
             QuestieMap.questIdFrames, DBM.RegisterHudQuestIcon = originalFrames, originalRegister
             assert.are_same({nil, nil, true, true}, {shownIcon.hidden, shownMinimapIcon.hidden, hiddenIcon.hidden, hiddenMinimapIcon.hidden})
+        end)
+
+        describe("with a valid location", function()
+            local originalQueueDraw, originalGetFrame, originalApply, originalUsedIcons
+            local MapIconVisibility
+            local mapIcon, minimapIcon
+
+            local function _CreateIcon(name)
+                return {
+                    texture = {GetVertexColor = function() return 1, 1, 1, 1 end},
+                    UpdateTexture = function() end,
+                    GetName = function() return name end,
+                }
+            end
+
+            before_each(function()
+                getUiMapId:revert()
+                getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
+                originalQueueDraw = QuestieMap.QueueDraw
+                QuestieMap.QueueDraw = function() end
+                mapIcon, minimapIcon = _CreateIcon("QuestieWorldTestIcon"), _CreateIcon("QuestieMinimapTestIcon")
+                local frames = {mapIcon, minimapIcon}
+                originalGetFrame = QuestieFramePool.GetFrame
+                QuestieFramePool.GetFrame = function() return table.remove(frames, 1) end
+                MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
+                originalApply = MapIconVisibility.ApplyIconVisibility
+                MapIconVisibility.ApplyIconVisibility = spy.new(function() end)
+                QuestieLoader:ImportModule("QuestieDBMIntegration").RegisterHudQuestIcon = function() end
+                originalUsedIcons = Questie.usedIcons
+                Questie.usedIcons = {}
+            end)
+
+            after_each(function()
+                QuestieMap.QueueDraw = originalQueueDraw
+                QuestieFramePool.GetFrame = originalGetFrame
+                MapIconVisibility.ApplyIconVisibility = originalApply
+                Questie.usedIcons = originalUsedIcons
+            end)
+
+            -- A focus restored on login fades only the icons that already exist, so new icons must apply it themselves.
+            it("should apply the visibility and focus fade to both new icons", function()
+                local data = {Id = 1, Icon = 1, Type = "monster", QuestData = {FadeIcons = true}}
+
+                local worldIcon, miniIcon = QuestieMap:DrawWorldIcon(data, 12, 50, 60)
+
+                assert.are.equal(mapIcon, worldIcon)
+                assert.are.equal(minimapIcon, miniIcon)
+                assert.spy(MapIconVisibility.ApplyIconVisibility).was.called(2)
+                assert.spy(MapIconVisibility.ApplyIconVisibility).was.called_with(mapIcon)
+                assert.spy(MapIconVisibility.ApplyIconVisibility).was.called_with(minimapIcon)
+            end)
         end)
     end)
 

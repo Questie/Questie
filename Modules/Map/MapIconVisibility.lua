@@ -42,8 +42,9 @@ function MapIconVisibility.ToggleQuestNotes(showIcons)
 end
 
 ---Hides or shows the icon according to ShouldBeHidden (evaluated once) and applies the quest's fade state.
+---Newly drawn icons need this too, so icons drawn while another quest is focused start faded.
 ---@param icon IconFrame
-local function _ApplyIconVisibility(icon)
+function MapIconVisibility.ApplyIconVisibility(icon)
     if icon:ShouldBeHidden() then
         icon:FakeHide()
     else
@@ -69,7 +70,7 @@ function MapIconVisibility.ShowQuestIcons()
                 local icon = _G[frameName];
                 local objectiveString = tostring(questId) .. " " .. tostring(icon.data.ObjectiveIndex)
                 if (not Questie.db.char.TrackerHiddenObjectives) or (not Questie.db.char.TrackerHiddenObjectives[objectiveString]) then
-                    _ApplyIconVisibility(icon)
+                    MapIconVisibility.ApplyIconVisibility(icon)
                 end
             end
         end
@@ -90,7 +91,7 @@ function MapIconVisibility.HideQuestIcons()
     for _, frameList in pairs(QuestieMap.questIdFrames) do
         for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
             local icon = _G[frameName];
-            _ApplyIconVisibility(icon)
+            MapIconVisibility.ApplyIconVisibility(icon)
         end
 
         questCount = questCount + 1
