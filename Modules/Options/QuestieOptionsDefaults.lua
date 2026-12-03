@@ -262,6 +262,7 @@ function QuestieOptionsDefaults:Load()
             TrackerHiddenObjectives = {},
             TrackedQuests = {},
             AutoUntrackedQuests = {},
+            nativeQuestWatchesSynced = false,
             collapsedZones = {},
             minAllQuestsInZone = {},
             collapsedQuests = {},
