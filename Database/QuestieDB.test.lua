@@ -764,6 +764,10 @@ describe("QuestieDB", function()
     end)
 
     describe("next quest in chain", function()
+        -- Class and race bits as quest masks use them. 0 allows everyone.
+        local WARRIOR, HUNTER, PRIEST, DRUID = 1, 4, 16, 1024
+        local ORC, TAUREN, SKYBORNE_ALLIANCE = 2, 32, 4294967296
+        local playerClass, playerRace
         local activeQuests
 
         ---Seeds a quest row with fields by name.
@@ -775,89 +779,146 @@ describe("QuestieDB", function()
             mock.SetBaseRow("Quest", questId, row)
         end
 
+        -- Real Questie data, Era and Forever: a Tier 0.5 step split into one version per class group
+        local function GivenComponentsOfImportance()
+            GivenQuest(8961, {name = "Three Kings of Flame", nextQuestInChain = 8962})
+            -- Warrior, Mage
+            GivenQuest(8962, {name = "Components of Importance", requiredClasses = 129, exclusiveTo = {8963, 8964, 8965}})
+            GivenQuest(8963, {name = "Components of Importance", requiredClasses = 1280}) -- Druid, Warlock
+            GivenQuest(8964, {name = "Components of Importance", requiredClasses = 12}) -- Hunter, Rogue
+            GivenQuest(8965, {name = "Components of Importance", requiredClasses = 82}) -- Paladin, Priest, Shaman
+        end
+
+        -- Real Questie data, Forever: one Druid step split by race, where the versions' names differ
+        local function GivenGreatCatSpirits()
+            -- Windshaper Skyborne, Tauren
+            GivenQuest(98340, {name = "The Great Cat Spirit", requiredClasses = DRUID, requiredRaces = 8589934624,
+                nextQuestInChain = 98341})
+            -- Both Skyborne
+            GivenQuest(98341, {name = "The Great Windborne Cat Spirit", requiredClasses = DRUID, requiredRaces = 12884901888,
+                exclusiveTo = {98394, 98405}})
+            -- High Order Skyborne, Night Elf
+            GivenQuest(98393, {name = "The Great Cat Spirit", requiredClasses = DRUID, requiredRaces = 4294967304,
+                nextQuestInChain = 98394})
+            -- Night Elf
+            GivenQuest(98394, {name = "The Great Cat Spirit", requiredClasses = DRUID, requiredRaces = 8,
+                exclusiveTo = {98341, 98405}})
+            -- Tauren
+            GivenQuest(98405, {name = "The Great Cat Spirit", requiredClasses = DRUID, requiredRaces = 32})
+        end
+
         before_each(function()
-            -- The player is an Orc Mage. 0 allows every race or class, as in QuestiePlayer.
-            QuestiePlayer.HasRequiredRace = function(requiredRaces) return requiredRaces == 0 or requiredRaces == QuestieDB.raceKeys.ORC end
-            QuestiePlayer.HasRequiredClass = function(requiredClasses) return requiredClasses == 0 or requiredClasses == QuestieDB.classKeys.MAGE end
+            -- QuestiePlayer tests a mask for the player's bit like this
+            QuestiePlayer.HasRequiredClass = function(requiredClasses)
+                return requiredClasses == 0 or requiredClasses % (2 * playerClass) >= playerClass
+            end
+            QuestiePlayer.HasRequiredRace = function(requiredRaces)
+                return requiredRaces == 0 or requiredRaces % (2 * playerRace) >= playerRace
+            end
             QuestieLib.TableMemoizeFunction = function(_, func)
                 return setmetatable({}, {__index = function(_, key) return func(key) end})
             end
+            playerClass, playerRace = DRUID, TAUREN
             Questie.db.char.hidden = {}
             activeQuests = {}
             QuestieLoader:ImportModule("ActiveQuests").GetAll = function() return activeQuests end
-
-            -- Quest 1 leads to "Components", split by class: 5 for Druids, 6 for Mages
-            GivenQuest(1, {name = "Three Kings", nextQuestInChain = 5})
-            GivenQuest(5, {name = "Components", requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {6}})
-            GivenQuest(6, {name = "Components", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {5}})
+            GivenComponentsOfImportance()
             QuestieDB.Initialize()
         end)
 
         describe("GetNextQuestInChain", function()
-            it("should return nextQuestInChain when the player's class and race allow it", function()
-                -- Even when a same-name exclusive quest is for the player too
-                GivenQuest(1, {name = "Three Kings", nextQuestInChain = 6})
-                GivenQuest(6, {name = "Components", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {7}})
-                GivenQuest(7, {name = "Components", exclusiveTo = {6}})
+            it("should give each class group its Components of Importance after Three Kings of Flame", function()
+                for className, case in pairs({
+                    Druid = {class = DRUID, expected = 8963},
+                    Hunter = {class = HUNTER, expected = 8964},
+                    Priest = {class = PRIEST, expected = 8965}, -- past the versions for other classes
+                    Warrior = {class = WARRIOR, expected = 8962}, -- 8962 is the Warrior's own
+                }) do
+                    playerClass = case.class
 
-                assert.are.equal(6, QuestieDB.GetNextQuestInChain(1))
+                    assert.are.equal(case.expected, QuestieDB.GetNextQuestInChain(8961), className)
+                end
             end)
 
-            it("should return the same-name exclusive quest for the player's class instead", function()
-                assert.are.equal(6, QuestieDB.GetNextQuestInChain(1))
+            it("should give a Tauren Druid The Great Cat Spirit after The Great Windborne Cat Spirit, whatever their names", function()
+                -- 98394 comes first, but it is for Night Elves
+                GivenGreatCatSpirits()
+
+                assert.are.equal(98405, QuestieDB.GetNextQuestInChain(98340))
             end)
 
-            it("should return the same-name exclusive quest for the player's race instead", function()
-                GivenQuest(5, {name = "Components", requiredRaces = QuestieDB.raceKeys.HUMAN, exclusiveTo = {6}})
-                GivenQuest(6, {name = "Components", requiredRaces = QuestieDB.raceKeys.ORC, exclusiveTo = {5}})
+            it("should give a High Order Skyborne Druid The Great Windborne Cat Spirit after The Great Cat Spirit", function()
+                playerRace = SKYBORNE_ALLIANCE
+                GivenGreatCatSpirits()
 
-                assert.are.equal(6, QuestieDB.GetNextQuestInChain(1))
+                assert.are.equal(98341, QuestieDB.GetNextQuestInChain(98393))
             end)
 
-            it("should return the first fitting alternative in exclusiveTo order", function()
-                GivenQuest(5, {name = "Components", requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {7, 6}})
-                GivenQuest(7, {name = "Components", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {5, 6}})
+            it("should never give The Pledge of Secrecy open to everyone in place of the Alliance one", function()
+                -- Real Questie data, Era, besides quest 1: only Alliance quests lead to 3640, which the check on the
+                -- asked-about quest stops for a Horde player. 3638 is for everyone, so it is no version of 3640.
+                playerClass, playerRace = WARRIOR, ORC
+                GivenQuest(1, {name = "Open to everyone", nextQuestInChain = 3640})
+                GivenQuest(3638, {name = "The Pledge of Secrecy"})
+                GivenQuest(3640, {name = "The Pledge of Secrecy", requiredRaces = 77, exclusiveTo = {3638, 3642}}) -- Alliance
+                GivenQuest(3642, {name = "The Pledge of Secrecy", requiredRaces = 178}) -- Horde
 
-                assert.are.equal(7, QuestieDB.GetNextQuestInChain(1))
+                assert.are.equal(3642, QuestieDB.GetNextQuestInChain(1))
             end)
 
-            it("should not follow an exclusive quest with another name", function()
-                -- exclusiveTo also joins unrelated quests, like a breadcrumb and the quest it leads to
-                GivenQuest(6, {name = "Another Path", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {5}})
+            it("should not take an alternative that shares a Skyborne race with the next quest", function()
+                -- Real masks, rearranged: 98340 shares Windshaper Skyborne with 98341, which only the bits above 32 show
+                GivenGreatCatSpirits()
+                GivenQuest(1, {name = "Leads on", nextQuestInChain = 98341})
+                GivenQuest(98341, {name = "The Great Windborne Cat Spirit", requiredClasses = DRUID, requiredRaces = 12884901888,
+                    exclusiveTo = {98340, 98405}})
 
-                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+                assert.are.equal(98405, QuestieDB.GetNextQuestInChain(1))
             end)
 
-            it("should not follow a hidden alternative", function()
-                QuestieCorrections.hiddenQuests[6] = true
+            it("should keep the chain of a quest for another race, as the Journey shows any quest", function()
+                -- 98393 is for Night Elf and High Order Skyborne Druids, not for this Tauren
+                GivenGreatCatSpirits()
 
-                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+                assert.are.equal(98394, QuestieDB.GetNextQuestInChain(98393))
             end)
 
-            it("should not follow an alternative for another class or race too", function()
-                GivenQuest(6, {name = "Components", requiredClasses = QuestieDB.classKeys.WARRIOR, exclusiveTo = {5, 7}})
-                GivenQuest(7, {name = "Components", requiredRaces = QuestieDB.raceKeys.HUMAN, exclusiveTo = {5, 6}})
-                GivenQuest(5, {name = "Components", requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {6, 7}})
+            it("should not take a hidden alternative", function()
+                QuestieCorrections.hiddenQuests[8963] = true
 
-                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+                assert.are.equal(8962, QuestieDB.GetNextQuestInChain(8961))
             end)
 
-            it("should keep nextQuestInChain of a quest for another class, which leads on to its own chain", function()
-                -- The Journey shows any quest, like a Druid's quest to this Mage
-                GivenQuest(1, {name = "Three Kings", requiredClasses = QuestieDB.classKeys.DRUID, nextQuestInChain = 5})
+            it("should take the first fitting alternative in exclusiveTo order", function()
+                GivenQuest(8962, {name = "Components of Importance", requiredClasses = 129, exclusiveTo = {8964, 8966, 8963}})
+                GivenQuest(8966, {name = "Components of Importance", requiredClasses = DRUID})
 
-                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+                assert.are.equal(8966, QuestieDB.GetNextQuestInChain(8961))
             end)
 
-            it("should not take an exclusive quest missing from the data for a quest without a name", function()
-                GivenQuest(5, {requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {404}})
+            it("should skip an exclusive quest missing from the data", function()
+                GivenQuest(8962, {name = "Components of Importance", requiredClasses = 129, exclusiveTo = {404, 8963}})
 
-                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+                assert.are.equal(8963, QuestieDB.GetNextQuestInChain(8961))
             end)
 
             it("should return what nextQuestInChain reads when there is no next quest", function()
-                assert.are.equal(0, QuestieDB.GetNextQuestInChain(6))
+                assert.are.equal(0, QuestieDB.GetNextQuestInChain(8963))
                 assert.is_nil(QuestieDB.GetNextQuestInChain(404))
+            end)
+        end)
+
+        describe("RaceMasksOverlap", function()
+            it("should find a shared Skyborne race, beyond 32-bit bit operations", function()
+                -- Both Skyborne, and High Order Skyborne with Night Elf: they share bit 32
+                assert.is_true(QuestieDB.private.RaceMasksOverlap(12884901888, 4294967304))
+                -- Both Skyborne, and Night Elf
+                assert.is_false(QuestieDB.private.RaceMasksOverlap(12884901888, 8))
+            end)
+
+            it("should let a mask of 0, every race, overlap any other", function()
+                assert.is_true(QuestieDB.private.RaceMasksOverlap(0, 8))
+                assert.is_true(QuestieDB.private.RaceMasksOverlap(77, 0))
             end)
         end)
 
@@ -869,19 +930,19 @@ describe("QuestieDB", function()
             end)
 
             it("should be doable while the player's next quest is neither completed nor active", function()
-                assert.is_true(QuestieDB.IsDoable(1))
+                assert.is_true(QuestieDB.IsDoable(8961))
             end)
 
             it("should not be doable once the player's alternative to its next quest is completed", function()
-                Questie.db.char.complete[6] = true
+                Questie.db.char.complete[8963] = true
 
-                assert.is_false(QuestieDB.IsDoable(1))
+                assert.is_false(QuestieDB.IsDoable(8961))
             end)
 
             it("should not be doable while the player's alternative to its next quest is active", function()
-                activeQuests[6] = true
+                activeQuests[8963] = true
 
-                assert.is_false(QuestieDB.IsDoable(1))
+                assert.is_false(QuestieDB.IsDoable(8961))
             end)
         end)
 
@@ -904,9 +965,9 @@ describe("QuestieDB", function()
             end)
 
             it("should give the later quest as the reason once the player's alternative is completed", function()
-                Questie.db.char.complete[6] = true
+                Questie.db.char.complete[8963] = true
 
-                local _, _, returnReason = QuestieDB.IsDoableVerbose(1, false, true, true)
+                local _, _, returnReason = QuestieDB.IsDoableVerbose(8961, false, true, true)
 
                 assert.are.equal(QuestieDB.DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED, returnReason)
             end)
