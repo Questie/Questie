@@ -5,7 +5,7 @@ describe("ZoneBorderCorrections", function()
     local ZoneBorderCorrections
 
     local WETLANDS, IRONFORGE, ELWYNN_FOREST, WESTFALL, STORMWIND_CITY, DARKSHORE = 11, 1537, 12, 40, 1519, 148
-    local BLASTED_LANDS, THE_JADE_FOREST = 4, 5785
+    local BLASTED_LANDS, THE_JADE_FOREST, DEEPRUN_TRAM = 4, 5785, 2257
     local MODULE = "Modules\\Tracker\\Relevance\\ZoneBorderCorrections.lua"
     local DATA_FOLDER = "Modules\\Tracker\\Relevance\\ZoneBorders\\"
 
@@ -85,6 +85,8 @@ describe("ZoneBorderCorrections", function()
 
             assert.is_true(ZoneBorderCorrections.IsImpassable(WETLANDS, IRONFORGE))
             assert.is_true(ZoneBorderCorrections.AreLinked(STORMWIND_CITY, IRONFORGE))
+            assert.is_true(ZoneBorderCorrections.AreLinked(DEEPRUN_TRAM, STORMWIND_CITY))
+            assert.is_true(ZoneBorderCorrections.AreLinked(DEEPRUN_TRAM, IRONFORGE))
             assert.is_true(ZoneBorderCorrections.AreLinked(WETLANDS, DARKSHORE))
             assert.is_false(ZoneBorderCorrections.IsImpassable(ELWYNN_FOREST, WESTFALL))
             assert.is_false(ZoneBorderCorrections.AreLinked(ELWYNN_FOREST, WESTFALL))
@@ -109,6 +111,7 @@ describe("ZoneBorderCorrections", function()
             _LoadClient("Questie_Cata.toc")
 
             assert.is_false(ZoneBorderCorrections.IsImpassable(WETLANDS, IRONFORGE))
+            assert.is_true(ZoneBorderCorrections.AreLinked(DEEPRUN_TRAM, IRONFORGE))
             assert.is_true(ZoneBorderCorrections.AreLinked(STORMWIND_CITY, BLASTED_LANDS))
             assert.is_false(ZoneBorderCorrections.AreLinked(BLASTED_LANDS, STORMWIND_CITY))
         end)
