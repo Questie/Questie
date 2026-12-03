@@ -154,6 +154,7 @@ function QuestieOptionsDefaults:Load()
             maxLevelFilter = 10,
             enabled = true,
             autocomplete = false,
+            protectQuestTurnIns = false,
             autoModifier = "shift",
             autoAccept = {
                 enabled = false,

@@ -46,6 +46,15 @@ function QuestieOptionsEngine.tabs.auto:Initialize()
                             Questie.Debug(Questie.DEBUG_DEVELOP, "Auto Complete toggled to:", value)
                         end,
                     },
+                    protectQuestTurnIns = {
+                        type = "checkbox",
+                        order = 1.2,
+                        title = "Protect missable quests at turn-in",
+                        tooltip = "Pause manual and automatic turn-ins that would make an available non-repeatable quest unavailable.",
+                        width = "full",
+                        get = function() return Questie.db.profile.protectQuestTurnIns end,
+                        set = function(_, value) Questie.db.profile.protectQuestTurnIns = value end,
+                    },
                 },
             },
             autoaccept_group = {

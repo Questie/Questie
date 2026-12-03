@@ -7,12 +7,115 @@ local AutoQuesting = QuestieLoader:CreateModule("AutoQuesting")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieLib
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type QuestiePopup
+local QuestiePopup = QuestieLoader:ImportModule("QuestiePopup")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial
 
 local shouldRunAuto = true
+local protectionDialog = "QUESTIE_PROTECT_QUEST_TURN_IN"
+local indexedQuestPointers
+local questsByTurnIn = {}
+local allowedTurnIn
+
+--- The database stores the relationship on the quest that becomes unavailable.
+--- Build the reverse lookup on first use and rebuild if Questie refreshes its quest IDs.
+local function _GetQuestsLockedByTurnIn(questId)
+    local questPointers = QuestieDB.QuestPointers
+    if questPointers ~= indexedQuestPointers then
+        indexedQuestPointers = questPointers
+        questsByTurnIn = {}
+        for protectedId in pairs(questPointers or {}) do
+            local turnInId = QuestieDB.QueryQuestSingle(protectedId, "availableUntilCompleted")
+            if turnInId and turnInId > 0 and protectedId ~= turnInId then
+                questsByTurnIn[turnInId] = questsByTurnIn[turnInId] or {}
+                table.insert(questsByTurnIn[turnInId], protectedId)
+            end
+        end
+    end
+    return questsByTurnIn[questId]
+end
+
+local function _GetProtectedQuestName(questId)
+    if QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId)
+        or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
+        or not QuestieDB.IsDoable(questId) then
+        return
+    end
+
+    local playerLevel = QuestiePlayer.GetPlayerLevel()
+    local _, minLevel, maxLevel = QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
+    if (minLevel and playerLevel < minLevel) or (maxLevel and maxLevel > 0 and playerLevel > maxLevel) then
+        return
+    end
+
+    return QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+end
+
+local function _ProtectQuestTurnIn()
+    local questId = GetQuestID()
+    if not questId or questId <= 0 then
+        return false
+    end
+
+    if allowedTurnIn and allowedTurnIn.questId == questId then
+        local isAllowed = GetTime() < allowedTurnIn.expiresAt
+        allowedTurnIn = nil
+        if isAllowed then
+            return false
+        end
+    end
+
+    local candidates = _GetQuestsLockedByTurnIn(questId)
+    if not candidates then
+        return false
+    end
+
+    local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+    local protectedNames = {}
+    local sharesTurnInName = false
+    for _, candidate in ipairs(candidates) do
+        local name = _GetProtectedQuestName(candidate)
+        if name then
+            if name == turnInName then
+                sharesTurnInName = true
+                name = name .. " (" .. candidate .. ")"
+            end
+            table.insert(protectedNames, name)
+        end
+    end
+    if #protectedNames == 0 then
+        return false
+    end
+    table.sort(protectedNames)
+    if sharesTurnInName then
+        turnInName = turnInName .. " (" .. questId .. ")"
+    end
+
+    -- Close the reward interaction itself, so the player cannot click through the warning.
+    -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
+    TaintWatch.Note("CloseQuest")
+    CloseQuest()
+    QuestiePopup.Dialogs[protectionDialog] = {
+        text = l10n("Turning in %s will make the following quests unavailable: %s. Accept them first, or allow this turn-in once and reopen it.",
+            turnInName, table.concat(protectedNames, ", ")),
+        button1 = l10n("Allow turn-in once"),
+        button2 = CANCEL,
+        hideOnEscape = true,
+        showAlert = true,
+        OnAccept = function(_, turnInId)
+            allowedTurnIn = {questId = turnInId, expiresAt = GetTime() + 60}
+        end,
+    }
+    QuestiePopup.Show(protectionDialog, nil, nil, questId)
+    return true
+end
 
 function AutoQuesting.OnQuestDetail()
     if (not shouldRunAuto) or (not Questie.db.profile.autoAccept.enabled) or AutoQuesting.IsModifierHeld()
@@ -198,6 +301,11 @@ function AutoQuesting.OnQuestAcceptConfirm()
 end
 
 function AutoQuesting.OnQuestComplete()
+    -- QUEST_COMPLETE opens the reward pane, including for turn-ins that skip QUEST_PROGRESS.
+    if Questie.db.profile.protectQuestTurnIns and _ProtectQuestTurnIn() then
+        return
+    end
+
     if (not shouldRunAuto) or (not Questie.db.profile.autocomplete) or AutoQuesting.IsModifierHeld()
         or GetNumQuestChoices() > 1 or (not _IsQuestAllowedToTurnIn()) or (not _IsAllowedNPC("questnpc")) then
         return
