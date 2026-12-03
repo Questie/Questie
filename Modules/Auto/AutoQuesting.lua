@@ -11,18 +11,14 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
----@type QuestiePopup
-local QuestiePopup = QuestieLoader:ImportModule("QuestiePopup")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial
 
 local shouldRunAuto = true
-local protectionDialog = "QUESTIE_PROTECT_QUEST_TURN_IN"
 local indexedQuestPointers
 local questsByTurnIn = {}
-local allowedTurnIn
 
 --- The database stores the relationship on the quest that becomes unavailable.
 --- Build the reverse lookup on first use and rebuild if Questie refreshes its quest IDs.
@@ -64,14 +60,6 @@ local function _ProtectQuestTurnIn()
         return false
     end
 
-    if allowedTurnIn and allowedTurnIn.questId == questId then
-        local isAllowed = GetTime() < allowedTurnIn.expiresAt
-        allowedTurnIn = nil
-        if isAllowed then
-            return false
-        end
-    end
-
     local candidates = _GetQuestsLockedByTurnIn(questId)
     if not candidates then
         return false
@@ -102,18 +90,8 @@ local function _ProtectQuestTurnIn()
     -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
     TaintWatch.Note("CloseQuest")
     CloseQuest()
-    QuestiePopup.Dialogs[protectionDialog] = {
-        text = l10n("Turning in %s will make the following quests unavailable: %s. Accept them first, or allow this turn-in once and reopen it.",
-            turnInName, table.concat(protectedNames, ", ")),
-        button1 = l10n("Allow turn-in once"),
-        button2 = CANCEL,
-        hideOnEscape = true,
-        showAlert = true,
-        OnAccept = function(_, turnInId)
-            allowedTurnIn = {questId = turnInId, expiresAt = GetTime() + 60}
-        end,
-    }
-    QuestiePopup.Show(protectionDialog, nil, nil, questId)
+    Questie:Print(l10n("Turning in %s would make these quests unavailable: %s. Accept them first.",
+        turnInName, table.concat(protectedNames, ", ")))
     return true
 end
 

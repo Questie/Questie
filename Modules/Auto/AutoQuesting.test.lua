@@ -1048,26 +1048,21 @@ describe("AutoQuesting", function()
     end)
 
     describe("Protecting missable quests at turn-in", function()
-        local QuestiePopup = QuestieLoader:ImportModule("QuestiePopup")
         local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
         local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
-        local originalCloseQuest, originalGetTime, originalFlagged, originalLogIndex
+        local originalCloseQuest, originalFlagged, originalLogIndex
         local originalQuery, originalDoable, originalRepeatable, originalDaily, originalWeekly, originalPointers
-        local originalDialog, originalShow, originalLevel, originalEffectiveLevel
-        local now
+        local originalLevel, originalEffectiveLevel
 
         before_each(function()
-            originalCloseQuest, originalGetTime = _G.CloseQuest, _G.GetTime
+            originalCloseQuest = _G.CloseQuest
             originalFlagged, originalLogIndex = QuestieCompat.IsQuestFlaggedCompleted, QuestieCompat.GetQuestLogIndexByID
             originalQuery, originalDoable = QuestieDB.QueryQuestSingle, QuestieDB.IsDoable
             originalRepeatable, originalDaily, originalWeekly = QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest
             originalPointers = QuestieDB.QuestPointers
-            originalDialog, originalShow = QuestiePopup.Dialogs, QuestiePopup.Show
             originalLevel, originalEffectiveLevel = QuestiePlayer.GetPlayerLevel, QuestieLib.GetEffectiveQuestLevel
 
             Questie.db.profile.protectQuestTurnIns = true
-            now = 100
-            _G.GetTime = function() return now end
             _G.GetQuestID = function() return 94373 end
             _G.CloseQuest = spy.new(function() end)
             QuestieCompat.GetQuestLogIndexByID = function() return 0 end
@@ -1087,17 +1082,14 @@ describe("AutoQuesting", function()
             QuestieDB.IsDoable = function() return true end
             QuestiePlayer.GetPlayerLevel = function() return 4 end
             QuestieLib.GetEffectiveQuestLevel = function() return 4, 4, 0 end
-            QuestiePopup.Dialogs = {}
-            QuestiePopup.Show = spy.new(function() end)
         end)
 
         after_each(function()
-            _G.CloseQuest, _G.GetTime = originalCloseQuest, originalGetTime
+            _G.CloseQuest = originalCloseQuest
             QuestieCompat.IsQuestFlaggedCompleted, QuestieCompat.GetQuestLogIndexByID = originalFlagged, originalLogIndex
             QuestieDB.QueryQuestSingle, QuestieDB.IsDoable = originalQuery, originalDoable
             QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest = originalRepeatable, originalDaily, originalWeekly
             QuestieDB.QuestPointers = originalPointers
-            QuestiePopup.Dialogs, QuestiePopup.Show = originalDialog, originalShow
             QuestiePlayer.GetPlayerLevel, QuestieLib.GetEffectiveQuestLevel = originalLevel, originalEffectiveLevel
         end)
 
@@ -1106,9 +1098,8 @@ describe("AutoQuesting", function()
 
             assert.spy(_G.CloseQuest).was.called(1)
             assert.spy(_G.GetQuestReward).was.not_called()
-            assert.spy(QuestiePopup.Show).was.called_with("QUESTIE_PROTECT_QUEST_TURN_IN", nil, nil, 94373)
-            assert.matches("Call of Earth (94373) will make the following quests unavailable: Call of Earth (96243)",
-                QuestiePopup.Dialogs.QUESTIE_PROTECT_QUEST_TURN_IN.text, 1, true)
+            assert.spy(Questie.Print).was.called_with(Questie,
+                "Turning in Call of Earth (94373) would make these quests unavailable: Call of Earth (96243). Accept them first.")
         end)
 
         it("protects manual turn-ins when autocomplete is off", function()
@@ -1155,28 +1146,16 @@ describe("AutoQuesting", function()
             assert.spy(_G.CloseQuest).was.not_called()
         end)
 
-        it("allows exactly one reward interaction after confirmation", function()
+        it("blocks retries until the protected quest is accepted", function()
             AutoQuesting.OnQuestComplete()
-            QuestiePopup.Dialogs.QUESTIE_PROTECT_QUEST_TURN_IN.OnAccept(nil, 94373)
-
             AutoQuesting.OnQuestComplete()
-            assert.spy(_G.CloseQuest).was.called(1)
-            assert.spy(_G.GetQuestReward).was.called(1)
-
-            AutoQuesting.OnQuestComplete()
-            assert.spy(_G.CloseQuest).was.called(2)
-            assert.spy(_G.GetQuestReward).was.called(1)
-        end)
-
-        it("expires an unused confirmation after one minute", function()
-            AutoQuesting.OnQuestComplete()
-            QuestiePopup.Dialogs.QUESTIE_PROTECT_QUEST_TURN_IN.OnAccept(nil, 94373)
-            now = now + 60
-
-            AutoQuesting.OnQuestComplete()
-
             assert.spy(_G.CloseQuest).was.called(2)
             assert.spy(_G.GetQuestReward).was.not_called()
+
+            QuestieCompat.GetQuestLogIndexByID = function() return 5 end
+            AutoQuesting.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(2)
+            assert.spy(_G.GetQuestReward).was.called_with(1)
         end)
     end)
 
