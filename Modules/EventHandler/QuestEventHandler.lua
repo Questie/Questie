@@ -509,6 +509,7 @@ function QuestEventHandler.QuestLogUpdate()
     local now = GetTime()
     if lastMarkerQuestEventTime > 0 and (now - lastMarkerQuestEventTime) > MARKER_EVENT_TIMEFRAME then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[Quest Event] QUEST_LOG_UPDATE - No recent marker; skipping objective scan")
+        _QuestEventHandler:UpdateAllQuests(false, true)
     else
         _QuestEventHandler:UpdateAllQuests(true)
     end
@@ -580,14 +581,14 @@ function QuestEventHandler.GetQuestLogStates()
     return questLog
 end
 
---- Does a full scan of the quest log and updates every quest that is in the QUEST_ACCEPTED state and which hash changed
---- since the last check
----@param doRetryWithoutChanges boolean @If true, the function will be called again at next QUEST_LOG_UPDATE even if there were no changes
-function _QuestEventHandler:UpdateAllQuests(doRetryWithoutChanges)
-    Questie.Debug(Questie.DEBUG_INFO, "Running full questlog check")
+---Reconciles native quest membership and, unless onlyCheckMembership, accepted quests' objective changes.
+---@param doRetryWithoutChanges boolean @Start the initial retry window even if the first scan has no changes
+---@param onlyCheckMembership boolean? @Read native membership without scanning already accepted quests' objectives
+function _QuestEventHandler:UpdateAllQuests(doRetryWithoutChanges, onlyCheckMembership)
+    Questie.Debug(Questie.DEBUG_INFO, onlyCheckMembership and "Checking questlog membership" or "Running full questlog check")
     -- Cancel only when a scan actually runs. Cancelling on every incoming event would lose recovery when
     -- QuestLogUpdate skips the scan because its marker expired. This also covers scans started by other callers.
-    if questLogRetryTimer then
+    if questLogRetryTimer and not onlyCheckMembership then
         questLogRetryTimer:Cancel()
         questLogRetryTimer = nil
     end
@@ -596,7 +597,7 @@ function _QuestEventHandler:UpdateAllQuests(doRetryWithoutChanges)
 
     -- TODO replace with a ready table so no need to generate at each call
     for questId, data in pairs(questLog) do
-        if data.state == QUEST_LOG_STATES.QUEST_ACCEPTED then
+        if data.state == QUEST_LOG_STATES.QUEST_ACCEPTED and not onlyCheckMembership then
             questIdsToCheck[questId] = true
         elseif not data.state then
             -- HandleQuestAccepted owns these entries until their first valid objective load finishes.
@@ -630,7 +631,7 @@ function _QuestEventHandler:UpdateAllQuests(doRetryWithoutChanges)
     -- case; otherwise a new quest could remain title-only forever if Blizzard sends no further event.
     if cacheMiss or pendingAccept then
         _ScheduleQuestLogRetry()
-    else
+    elseif not onlyCheckMembership then
         questLogRetryDelay = MARKER_EVENT_TIMEFRAME
     end
 
@@ -672,8 +673,8 @@ function _QuestEventHandler:UpdateAllQuests(doRetryWithoutChanges)
         Questie.Debug(Questie.DEBUG_INFO, "Nothing to update")
     end
 
-    if doRetryWithoutChanges or cacheMiss then
-        -- Do UpdateAllQuests() again at next QUEST_LOG_UPDATE if there was "cacheMiss" (game's cache and addon's cache didn't have all required data yet)
+    if cacheMiss or next(changes) or (doRetryWithoutChanges and lastMarkerQuestEventTime == 0) then
+        -- Loading or real progress extends the window; unchanged scans must not keep it open forever.
         lastMarkerQuestEventTime = GetTime()
     end
 end

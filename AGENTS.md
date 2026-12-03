@@ -333,6 +333,13 @@ Localization files are in `Localization/`.
 - Never use `coroutine.running()` to guard `coroutine.yield()` calls. If code is as expensive that it needs yielding, every caller should acknowledge that and use the ThreadLib to
   wrap the call in a coroutine.
 
+### Feature efficiency and lifecycle
+
+- Build opt-in features lazily; while off, they must have no feature-specific registered events, active hooks, `OnUpdate` handlers, timers, or background work. An inert, unregistered frame is acceptable.
+- On disable, release owned events/timers and invalidate scheduled callbacks without disturbing other owners. Re-enable must not duplicate work.
+- Use event-driven, bounded work rather than `OnUpdate` polling; do not use wall-clock logic gates. Avoid per-frame allocations in hot paths. Preserve intended behavior; ask before necessary exceptions, explaining costs and tradeoffs.
+- Test never-enabled and enable/disable/re-enable paths, including actual callback execution and stale callbacks after disable.
+
 ### Functions vs Methods
 
 Prefer plain **functions** over **methods** when `self` is not needed. This avoids unnecessary method dispatch overhead and makes the code simpler to test and mock.
@@ -375,25 +382,8 @@ function _MinimapIcon:CreateDataBrokerObject()
 end
 ```
 
-### Blizzard UI behaviour
+### API, Blizzard UI, and secret-value changes
 
-When code depends on how Blizzard's own UI behaves, check its source for every client Questie supports. Don't add code that guards against a
-client behaving differently until a client is known to: it costs work on every client and tells readers that some client needs it.
-
-The source is mirrored at [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source), with a branch or tag per client. The `version.txt`
-of each one names its client version, which should match the `## Interface` of the TOC file.
-
-| TOC file                                     | Branch or tag         |
-|----------------------------------------------|-----------------------|
-| `Questie_Vanilla.toc`                        | `classic_era`         |
-| `Questie_TBC.toc`                            | `classic_anniversary` |
-| `Questie_Wrath.toc`                          | `classic_titan`       |
-| `Questie_Cata.toc`                           | `4.4.2` (tag)         |
-| `Questie_Mists.toc`                          | `classic`             |
-| `Questie_Forever.toc`                         | `forever`             |
-
-```bash
-gh api "repos/Gethe/wow-ui-source/contents/Interface/AddOns/Blizzard_Menu/DropdownButton.lua?ref=classic_era" --jq .content | base64 -d
-```
-
-Say in a comment what was checked, so the next reader doesn't have to check it again.
+- For API, UI, or TOC changes, verify the targeted active client's contract before adding compatibility guards. Record the source/build checked. More info: [client source and contract review](docs/classic-api-availability.md#client-source-and-contract-review).
+- When changing secret-capable API or tooltip paths, keep secret values opaque; never inspect them or use them for identity/routing. More info about secrets: [handling rules and evidence](docs/forever-tooltip-secrets.md#secret-value-handling-rules).
+- Read only the relevant linked guidance sections; the API inventory is for symbol lookup. Historical Forever observations are not cross-client guarantees.

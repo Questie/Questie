@@ -46,6 +46,35 @@ The comparison lists symbols, not argument or return contracts, restricted/secre
 
 Before removing a fallback, check Questie's supported client/build floor and the actual wrapper contract. Establish Forever-specific behavior separately. An API can exist yet fail internally in a particular client or context. This extraction does not approve or remove any production fallback.
 
+### Client source and contract review
+
+For API, Blizzard UI, or TOC changes, use the matching client/build rather than treating the inventory below as a compatibility contract:
+
+- Use [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) as the primary source for Blizzard's generated API declarations and native Lua/XML usage. Search `Interface/AddOns/Blizzard_APIDocumentationGenerated` for the exact function/event, then inspect its callers and loading path. The mirror does not contain the complete native implementation; source review and mocks do not establish live-client validation.
+- Check the targeted active clients before adding guards or fallbacks. Do not guard against speculative differences or infer Forever behavior from Retail. `live`, PTR, and beta are not interchangeable. Record the source revision/build and what was checked in a relevant code comment.
+- Check arguments, returns, conditional secrecy, and context restrictions separately. An API's presence or acceptance of secret arguments does not authorize branching on its result. For restricted-value paths, see [secret-value handling rules](forever-tooltip-secrets.md#secret-value-handling-rules).
+
+The source's `version.txt` should match the client version and `## Interface` being targeted. Questie's TOC-to-source mapping is:
+
+| TOC file | Branch or tag |
+| --- | --- |
+| `Questie_Vanilla.toc` | `classic_era` |
+| `Questie_TBC.toc` | `classic_anniversary` |
+| `Questie_Wrath.toc` | `classic_titan` |
+| `Questie_Cata.toc` | `4.4.2` (historical tag) |
+| `Questie_Mists.toc` | `classic` |
+| `Questie_Forever.toc` | `forever` |
+
+Cata 4.4.2 is historical UI source for a client no longer in service, not a current API baseline. Its API documentation is stale relative to active clients. API absence there alone is not a compatibility issue and must not justify guards or fallbacks for active clients.
+
+For example, retrieve one file from the appropriate ref:
+
+```bash
+gh api "repos/Gethe/wow-ui-source/contents/Interface/AddOns/Blizzard_Menu/DropdownButton.lua?ref=classic_era" --jq .content | base64 -d
+```
+
+When editing `.toc` metadata or loading conditions, use [Warcraft Wiki: TOC format](https://warcraft.wiki.gg/wiki/TOC_format) and check applicability to the targeted client/version. `plunderstorm`, `wowhack`, and `wowlabs` are listed for completeness but do not support addons; never define these game types in Questie TOCs.
+
 ### Requested item API checks
 
 | API | Era | Anniversary | Classic | Retail | Source result |

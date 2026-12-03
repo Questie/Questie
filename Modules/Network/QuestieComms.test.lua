@@ -157,6 +157,26 @@ describe("QuestieComms", function()
             assert.spy(QuestieComms.data.RemoveQuestFromPlayer).was.called_with(QuestieComms.data, 42, playerName)
         end)
 
+        it("keeps other members' copies of a quest when one member removes it or leaves", function()
+            local members = {
+                ["One-Realm"] = true, ["Two-Realm"] = true, ["Three-Realm"] = true, ["Four-Realm"] = true,
+            }
+            _G.UnitInParty = function(name) return members[name] end
+            for name in pairs(members) do
+                QuestieComms:InsertQuestDataPacket(groupQuestPacket(42, 123), name)
+            end
+
+            QuestieComms.private.packets[2].read({playerName = "One-Realm", id = 42})
+            members["Two-Realm"] = nil
+            QuestieComms:PruneRemotePlayers()
+
+            local players = QuestieComms.remoteQuestLogs[42]
+            assert.is_nil(players["One-Realm"])
+            assert.is_nil(players["Two-Realm"])
+            assert.are.equal(123, players["Three-Realm"][1].id)
+            assert.are.equal(123, players["Four-Realm"][1].id)
+        end)
+
         it("should keep a current member's data through the public removal API", function()
             QuestieComms:InsertQuestDataPacket(groupQuestPacket(42, 123), playerName)
 
