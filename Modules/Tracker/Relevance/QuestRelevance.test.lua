@@ -389,13 +389,13 @@ describe("QuestRelevance", function()
             assert.are.equal("current", QuestRelevance.GetTier(_QuestIn(GNOMEREGAN), GNOMEREGAN_SECOND_ID))
         end)
 
-        it("is far for every quest outside the dungeon the player is in, without needing its borders", function()
+        it("is far for a quest away from the dungeon the player is in, without needing its borders", function()
             assert.is_false(ZoneAdjacency.KnowsNeighboursOf(GNOMEREGAN))
 
-            assert.are.equal("far", QuestRelevance.GetTier(_QuestIn(DUN_MOROGH), GNOMEREGAN))
+            assert.are.equal("far", QuestRelevance.GetTier(_QuestIn(DUSKWOOD), GNOMEREGAN))
         end)
 
-        it("is neighbour for work in a zone a link leads to from the dungeon the player is in, as from the Deeprun Tram", function()
+        it("is neighbour for work in a zone next door to the dungeon the player is in, as one with its entrance", function()
             ZoneDB.IsDungeonZone = function(areaId) return areaId == GNOMEREGAN or areaId == DEEPRUN_TRAM end
             neighbours[DEEPRUN_TRAM] = {[STORMWIND] = true}
 
@@ -519,10 +519,10 @@ describe("QuestRelevance", function()
             assert.are.same({"far", 0, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), LOCH_MODAN))
         end)
 
-        it("counts nothing outside the dungeon the player is in, also not recent zones", function()
-            npcZoneIds[1] = DUN_MOROGH
+        it("counts no recent zones inside the dungeon the player is in", function()
+            npcZoneIds[1] = DUSKWOOD
 
-            assert.are.same({"far", 0, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), GNOMEREGAN, {DUN_MOROGH}))
+            assert.are.same({"far", 0, 0, 0}, _Rate(_Quest({}, {{Type = "monster", Id = 1}}), GNOMEREGAN, {DUSKWOOD}))
         end)
 
         it("scores nothing for a quest without a location", function()

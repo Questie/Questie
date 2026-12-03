@@ -4,7 +4,13 @@ describe("ZoneAdjacency", function()
     ---@type ZoneAdjacency
     local ZoneAdjacency
     local ZoneDB, ThreadLib, ZoneBorderCorrections
-    local originalCMap, originalGetAreaId, originalThread
+    local originalCMap, originalGetAreaId, originalThread, originalGetDungeonLocation
+    -- The entrances ZoneDB lists for two dungeons: The Deadmines in Westfall, and the Deeprun Tram, whose stations are in
+    -- Stormwind City and Ironforge.
+    local dungeonEntrances = {
+        [1581] = {{40, 42.5, 71.7}},
+        [2257] = {{1519, 67.6, 4.1}, {1537, 84.1, 53.1}},
+    }
 
     local CONTINENT = 1
     -- Zone maps of the test continent and the areas ZoneDB knows them as.
@@ -69,6 +75,8 @@ describe("ZoneAdjacency", function()
         ZoneBorderCorrections.IsImpassable = function() return false end
         ZoneBorderCorrections.AreLinked = function() return false end
         originalCMap, originalGetAreaId, originalThread = _G.C_Map, ZoneDB.GetAreaIdByUiMapId, ThreadLib.Thread
+        originalGetDungeonLocation = ZoneDB.GetDungeonLocation
+        ZoneDB.GetDungeonLocation = function(_, areaId) return dungeonEntrances[areaId] end
 
         _G.C_Map = {
             GetMapInfoAtPosition = _GetMapInfoAtPosition,
@@ -103,6 +111,7 @@ describe("ZoneAdjacency", function()
     after_each(function()
         _G.C_Map = originalCMap
         ZoneDB.GetAreaIdByUiMapId = originalGetAreaId
+        ZoneDB.GetDungeonLocation = originalGetDungeonLocation
         ThreadLib.Thread = originalThread
     end)
 
@@ -175,6 +184,21 @@ describe("ZoneAdjacency", function()
 
             assert.is_true(ZoneAdjacency.AreNeighbours(11, 15))
             assert.is_false(ZoneAdjacency.AreNeighbours(15, 11))
+        end)
+
+        it("makes the zones of a dungeon's entrances next door from inside the dungeon, not the other way round", function()
+            local DEADMINES, WESTFALL, ELWYNN = 1581, 40, 12
+
+            assert.is_true(ZoneAdjacency.AreNeighbours(DEADMINES, WESTFALL))
+            assert.is_false(ZoneAdjacency.AreNeighbours(WESTFALL, DEADMINES))
+            assert.is_false(ZoneAdjacency.AreNeighbours(DEADMINES, ELWYNN))
+        end)
+
+        it("makes every zone with an entrance of a dungeon next door, as both stations of the Deeprun Tram", function()
+            local DEEPRUN_TRAM, STORMWIND_CITY, IRONFORGE = 2257, 1519, 1537
+
+            assert.is_true(ZoneAdjacency.AreNeighbours(DEEPRUN_TRAM, STORMWIND_CITY))
+            assert.is_true(ZoneAdjacency.AreNeighbours(DEEPRUN_TRAM, IRONFORGE))
         end)
 
         it("knows the borders of every zone it found, also of one without neighbours", function()

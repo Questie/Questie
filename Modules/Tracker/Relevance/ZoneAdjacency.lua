@@ -67,17 +67,37 @@ local function _GetContinent(uiMapId)
     return nil
 end
 
+---Whether a zone holds an entrance of a dungeon, which ZoneDB knows for every dungeon.
+---@param dungeonZoneId AreaId?
+---@param zoneId AreaId?
+---@return boolean
+local function _HasEntranceOf(zoneId, dungeonZoneId)
+    local entrances = ZoneDB:GetDungeonLocation(dungeonZoneId)
+    if not entrances then
+        return false
+    end
+    for _, entrance in ipairs(entrances) do
+        if entrance[1] == zoneId then
+            return true
+        end
+    end
+    return false
+end
+
 ---Whether a zone is next door to another: they share a border on the map that players walk across, or a boat,
 ---zeppelin, tram or portal leads from the one to the other, also across continents. A portal that leads one way makes
----its destination next door to where it starts, not the other way round. A dungeon has no border on the map, so only
----such a link makes a zone next door to it, as the Deeprun Tram's to Stormwind City and Ironforge. A border on the map
----is not known while its continent is not built, which KnowsNeighboursOf tells apart.
+---its destination next door to where it starts, not the other way round. A dungeon has no border on the map: from
+---inside it, the zones of its entrances are next door, as Westfall to The Deadmines and Stormwind City and Ironforge
+---to the Deeprun Tram, which ZoneDB lists among the dungeons. Not the other way round: from those zones the dungeon is
+---a place of its own. A border on the map is not known while its continent is not built, which KnowsNeighboursOf
+---tells apart.
 ---@param fromZoneId AreaId? Where the player is.
 ---@param toZoneId AreaId?
 ---@return boolean
 function ZoneAdjacency.AreNeighbours(fromZoneId, toZoneId)
     local neighbours = neighboursByZoneId[fromZoneId]
     return (neighbours ~= nil and neighbours[toZoneId] == true) or ZoneBorderCorrections.AreLinked(fromZoneId, toZoneId)
+        or _HasEntranceOf(toZoneId, fromZoneId)
 end
 
 ---Whether the borders of the zone are known: its continent is built to the end.
