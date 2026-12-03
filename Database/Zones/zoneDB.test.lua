@@ -339,6 +339,45 @@ describe("ZoneDB", function()
         end)
     end)
 
+    describe("GetUiMapIdByAreaId", function()
+        local originalDebugstack
+
+        before_each(function()
+            originalDebugstack = _G.debugstack
+            _G.debugstack = function() return "stack" end
+            Questie.db.profile.debugEnabled = true
+            Questie.DEBUG_CRITICAL = 1
+            Questie.Debug = spy.new(function() end)
+        end)
+
+        after_each(function()
+            _G.debugstack = originalDebugstack
+        end)
+
+        it("reports an area missing from the data when debug is enabled", function()
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(3))
+
+            assert.spy(Questie.Debug).was.called_with(Questie.DEBUG_CRITICAL, "No UiMapId found for AreaId: 3")
+        end)
+
+        it("does not report a dungeon without a map, which is drawn at its entrance", function()
+            -- The fixture maps neither Dire Maul nor Blackrock Depths' alternative area 1585
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(ZoneDB.zoneIDs.DIRE_MAUL))
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(1585))
+
+            assert.spy(Questie.Debug).was.not_called()
+        end)
+
+        it("does not build a stack trace for a missing area when debug is disabled", function()
+            Questie.db.profile.debugEnabled = false
+            _G.debugstack = spy.new(function() return "stack" end)
+
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(3))
+
+            assert.spy(_G.debugstack).was.not_called()
+        end)
+    end)
+
     describe("IsDungeonZone", function()
         it("should return true for a primary dungeon areaId", function()
             assert.is_true(ZoneDB.IsDungeonZone(ZoneDB.zoneIDs.DIRE_MAUL))

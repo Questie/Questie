@@ -138,10 +138,12 @@ function ZoneDB:GetDungeons()
 end
 
 ---@param areaId AreaId
----@return UiMapId
+---@return UiMapId? uiMapId nil when the area has no map, such as a dungeon drawn at its entrance
 function ZoneDB:GetUiMapIdByAreaId(areaId)
     local uiMapId = areaIdToUiMapId[areaId]
-    if (not uiMapId) and Questie.db.profile.debugEnabled then
+    -- Some dungeons have no map (e.g. WoW Forever's City of Dalaran); they are drawn at their entrance instead.
+    -- Report only areas that are missing from the data.
+    if (not uiMapId) and Questie.db.profile.debugEnabled and (not ZoneDB.IsDungeonZone(areaId)) then
         Questie.Debug(Questie.DEBUG_CRITICAL, "No UiMapId found for AreaId: " .. tostring(areaId))
         Questie.Debug(Questie.DEBUG_CRITICAL, debugstack())
     end
