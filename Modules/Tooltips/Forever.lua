@@ -59,21 +59,40 @@ local function _ColorsObjectives()
     return QuestieLib:GetRGBForObjective({fulfilled = 0, required = 1}) ~= QuestieLib:GetRGBForObjective({fulfilled = 1, required = 1})
 end
 
--- A native objective row repeats the quest log's objective text exactly, so the log supplies its readable counters.
+-- Party members' rows show their own counters. Every row is compared against every variant of the whole quest log,
+-- so larger counts keep only the player's own progress colored.
+local MAX_PROGRESS_VARIANTS = 25
+
+-- A native objective row repeats the quest log's objective text exactly, with the counters of whoever the row is
+-- about. The player's log supplies the wording, so every counter it can reach gets its own progress color.
 local function _GetObjectives(questId)
     local objectives, seen = {}, {}
+    local function add(text, counters)
+        -- Repeated text would open two fragments for one row; the first entry wins.
+        if seen[text] then
+            return
+        end
+        seen[text] = true
+        objectives[#objectives + 1] = {text = text, presentation = QuestieLib:GetRGBForObjective(counters) .. text .. "|r"}
+    end
     for _, objective in ipairs(C_QuestLog.GetQuestObjectives(questId) or {}) do
         if _IsPublicTable(objective) then
             local text, fulfilled, required = objective.text, objective.numFulfilled, objective.numRequired
-            -- Repeated text would open two fragments for one row; the first entry wins.
             if not (_IsSecret(text) or _IsSecret(fulfilled) or _IsSecret(required))
-                and type(text) == "string" and text ~= "" and not seen[text] then
-                seen[text] = true
-                local counters = {}
+                and type(text) == "string" and text ~= "" then
                 if type(fulfilled) == "number" and type(required) == "number" and required > 0 then
-                    counters = {fulfilled = fulfilled, required = required}
+                    add(text, {fulfilled = fulfilled, required = required})
+                    if required <= MAX_PROGRESS_VARIANTS then
+                        for progress = 0, required do
+                            local variant = QuestieLib.ReplaceObjectiveTextProgress(text, progress, required)
+                            if variant then
+                                add(variant, {fulfilled = progress, required = required})
+                            end
+                        end
+                    end
+                else
+                    add(text, {})
                 end
-                objectives[#objectives + 1] = {text = text, presentation = QuestieLib:GetRGBForObjective(counters) .. text .. "|r"}
             end
         end
     end
@@ -156,6 +175,32 @@ local function _SelectObjective(candidates, selection, text)
         end
     end
     return output .. _DisplayFragment(unmatched, text)
+end
+
+local function _SelectUnitText(unitName, candidates, fallback)
+    local output, unmatched = "", 1
+    for _, candidate in ipairs(candidates) do
+        local matches = _AllMatched(_MismatchMarker(unitName, candidate.name))
+        unmatched = C_CurveUtil.EvaluateColorValueFromBoolean(matches, 0, unmatched)
+        output = output .. _DisplayFragment(C_CurveUtil.EvaluateColorValueFromBoolean(matches, 1, 0), candidate.text)
+    end
+    if fallback then
+        output = output .. _DisplayFragment(unmatched, fallback)
+    end
+    return output
+end
+
+---Builds display text in which only the candidate named like the possibly secret unit name is visible.
+---The result may be secret: pass it to the tooltip only, never compare or measure it.
+---@param unitName any @Possibly secret
+---@param candidates {name: string, text: string}[] @Public names with their prepared tooltip text
+---@param fallback any? @Possibly secret text shown when no candidate matches
+---@return any? text Nil when the native helpers are unavailable
+function Forever.SelectUnitText(unitName, candidates, fallback)
+    if not _CanSelect() then return nil end
+    local ok, text = pcall(_SelectUnitText, unitName, candidates, fallback)
+    if ok then return text end
+    return nil
 end
 
 ---@param guid any
