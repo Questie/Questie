@@ -770,13 +770,14 @@ describe("QuestieDB", function()
         local playerClass, playerRace
         local activeQuests
 
-        ---Seeds a quest row with fields by name.
+        ---Seeds a quest row with fields by name, and binds the quest IDs again as Login Initialization does.
         ---@param questId QuestId
         ---@param fields table<string, unknown>
         local function GivenQuest(questId, fields)
             local row = {}
             for field, value in pairs(fields) do row[QuestieDB.questKeys[field]] = value end
             mock.SetBaseRow("Quest", questId, row)
+            QuestieDB.Initialize()
         end
 
         -- Real Questie data, Era and Forever: a Tier 0.5 step split into one version per class group
@@ -887,6 +888,12 @@ describe("QuestieDB", function()
                 GivenQuest(8966, {name = "Components of Importance", requiredClasses = DRUID})
 
                 assert.are.equal(8966, QuestieDB.GetNextQuestInChain(8961))
+            end)
+
+            it("should skip an exclusive quest missing from the data", function()
+                GivenQuest(8962, {name = "Components of Importance", requiredClasses = 129, exclusiveTo = {404, 8963}})
+
+                assert.are.equal(8963, QuestieDB.GetNextQuestInChain(8961))
             end)
 
             it("should return what nextQuestInChain reads when there is no next quest", function()

@@ -699,8 +699,8 @@ end
 
 ---Returns the quest that follows a quest in its chain for the player. A chain step can be split into versions for
 ---different classes or races, each exclusiveTo the others, while nextQuestInChain names only one of them. When that one
----is for another class or race, the first quest in its exclusiveTo that Questie shows and that is for the player stands
----in for it. Hidden quests are skipped, as a group can list versions another client replaced, like the Era hand-ins
+---is for another class or race, the first quest in its exclusiveTo that exists, that Questie shows and that is for the
+---player stands in for it. A missing quest has no class or race to rule it out. Hidden quests are skipped, as a group can list versions another client replaced, like the Era hand-ins
 ---that Forever hides. A quest that is itself for another class or race, which the Journey can show, keeps its own
 ---chain. QuestieDB's data validation checks that these groups have the shape this relies on.
 ---Checks race and class directly rather than through IsDoable, which calls this for every quest.
@@ -717,7 +717,8 @@ function QuestieDB.GetNextQuestInChain(questId)
     end
 
     for _, alternativeId in ipairs(QuestieDB.QueryQuestSingle(nextQuestId, "exclusiveTo") or {}) do
-        if (not QuestieCorrectionshiddenQuests[alternativeId]) and _IsForPlayersRaceAndClass(alternativeId) then
+        if QuestieDB.QuestPointers[alternativeId] and (not QuestieCorrectionshiddenQuests[alternativeId])
+            and _IsForPlayersRaceAndClass(alternativeId) then
             return alternativeId
         end
     end
