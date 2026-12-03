@@ -103,10 +103,10 @@ function QuestieOptionsEngine.tabs.auto:Initialize()
                                 title = "Dungeon/Raid Quests",
                                 tooltip = "Automatically accept dungeon and raid quests from NPCs.",
                                 width = "half",
-                                enabled = false,
-                                get = function() return true end,
+                                enabled = function() return Questie.db.profile.autoAccept.enabled end,
+                                get = function() return Questie.db.profile.autoAccept.dungeon end,
                                 set = function(_, value)
-                                    Questie.db.profile.autoaccept_npc_dungeon = value
+                                    Questie.db.profile.autoAccept.dungeon = value
                                     Questie.Debug(Questie.DEBUG_DEVELOP, "Auto Accept NPC Dungeon toggled to:", value)
                                 end,
                             },
