@@ -913,6 +913,23 @@ describe("QuestieDB", function()
                 assert.is_true(QuestieDB.IsDoable(8961))
             end)
 
+            it("ignores manually hidden quests only when requested", function()
+                Questie.db.char.hidden[8961] = true
+
+                assert.is_false(QuestieDB.IsDoable(8961))
+                assert.is_true(QuestieDB.IsDoable(8961, false, true))
+            end)
+
+            it("keeps eligibility checks when ignoring manually hidden quests", function()
+                GivenQuest(8961, {name = "Test quest", preQuestSingle = {8963}})
+                Questie.db.char.hidden[8961] = true
+
+                assert.is_false(QuestieDB.IsDoable(8961, false, true))
+
+                Questie.db.char.complete[8963] = true
+                assert.is_true(QuestieDB.IsDoable(8961, false, true))
+            end)
+
             it("should not be doable once the player's alternative to its next quest is completed", function()
                 Questie.db.char.complete[8963] = true
 

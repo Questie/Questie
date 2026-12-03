@@ -1111,6 +1111,17 @@ describe("AutoQuesting", function()
             assert.spy(_G.CloseQuest).was.called(1)
         end)
 
+        it("protects eligible quests that the player manually hid", function()
+            QuestieDB.IsDoable = function(questId, _, ignoreManuallyHidden)
+                return questId == 96243 and ignoreManuallyHidden == true
+            end
+
+            AutoQuesting.OnQuestComplete()
+
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.not_called()
+        end)
+
         it("leaves repeatable Onu is meditating out of the protection", function()
             _G.GetQuestID = function() return 949 end
 

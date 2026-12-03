@@ -41,7 +41,7 @@ end
 local function _GetProtectedQuestName(questId)
     if QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId)
         or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
-        or not QuestieDB.IsDoable(questId) then
+        or not QuestieDB.IsDoable(questId, false, true) then
         return
     end
 

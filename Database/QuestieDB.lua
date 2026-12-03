@@ -727,8 +727,9 @@ end
 
 ---@param questId number
 ---@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
+---@param ignoreManuallyHidden boolean? -- check eligibility even when the player has hidden the quest in Questie
 ---@return boolean
-function QuestieDB.IsDoable(questId, debugPrint)
+function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden)
 
     --!  Before changing any logic in QuestieDB.IsDoable, make sure
     --!  to mirror the same logic to QuestieDB.IsDoableVerbose!
@@ -761,7 +762,7 @@ function QuestieDB.IsDoable(questId, debugPrint)
     end
 
     -- Only present in IsDoable, not IsDoableVerbose
-    if Questiedbcharhidden[questId] then
+    if not ignoreManuallyHidden and Questiedbcharhidden[questId] then
         if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Quest " .. questId .. " is hidden manually!") end
         return false
     end
