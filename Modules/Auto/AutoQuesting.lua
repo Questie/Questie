@@ -85,13 +85,24 @@ function AutoQuesting.OnQuestGreeting()
             -- It is correct to use SelectAvailableQuest, instead of QuestieCompat.SelectAvailableQuest
             -- TODO: Do we want to call SelectAvailableQuest in QuestieCompat.SelectAvailableQuest when C_GossipInfo.GetAvailableQuests() is an empty table?
             local indexToAccept = 1
-            if not Questie.db.profile.autoAccept.trivial then
+            local filterTrivial = (not Questie.db.profile.autoAccept.trivial)
+            local filterDungeon = (not Questie.db.profile.autoAccept.dungeon)
+            if filterTrivial or filterDungeon then
                 indexToAccept = 0
                 local npcGuid = UnitGUID("npc")
                 for i = 1, availableQuestsCount do
                     local questId = QuestieCompat.GetQuestGreetingQuestID(i, false, npcGuid)
-                    local questLevel = questId > 0 and QuestieDB.QueryQuestSingle(questId, "questLevel") or nil
-                    if not QuestieDB.IsTrivial(questLevel) then
+                    local shouldAccept = true
+                    if filterTrivial then
+                        local questLevel = questId > 0 and QuestieDB.QueryQuestSingle(questId, "questLevel") or nil
+                        if QuestieDB.IsTrivial(questLevel) then
+                            shouldAccept = false
+                        end
+                    end
+                    if shouldAccept and filterDungeon and questId > 0 and _IsDungeonOrRaidQuest(questId) then
+                        shouldAccept = false
+                    end
+                    if shouldAccept then
                         indexToAccept = i
                         break
                     end
