@@ -141,9 +141,9 @@ describe("native tracker options", function()
 
         ---@return table<string, table> items The sort settings of both panes, by key
         local function _SortItems()
-            local objectives = LoadTab().group_quests.items.group_objectives.items
+            local sorting = LoadTab().group_sorting.items
             local items = {}
-            for _, pane in ipairs({objectives.zoneSortPane, objectives.questSortPane}) do
+            for _, pane in ipairs({sorting.zoneSortPane, sorting.questSortPane}) do
                 for key, item in pairs(pane.items) do
                     items[key] = item
                 end
@@ -239,12 +239,12 @@ describe("native tracker options", function()
             dofile("Modules/Libs/utf8.lua")
             dofile("Modules/Options/QuestieOptionsLayout.lua")
             local QuestieOptionsLayout = QuestieLoader:ImportModule("QuestieOptionsLayout")
-            local objectives = LoadTab().group_quests.items.group_objectives.items
+            local sorting = LoadTab().group_sorting.items
             local panes = {}
 
-            local area = QuestieOptionsLayout.Build(CreateFrame("Frame", nil, UIParent), objectives, 585, 3, function(control)
-                if control.itemData.items == objectives.zoneSortPane.items then panes.zone = control end
-                if control.itemData.items == objectives.questSortPane.items then panes.quest = control end
+            local area = QuestieOptionsLayout.Build(CreateFrame("Frame", nil, UIParent), sorting, 585, 2, function(control)
+                if control.itemData.items == sorting.zoneSortPane.items then panes.zone = control end
+                if control.itemData.items == sorting.questSortPane.items then panes.quest = control end
             end)
             QuestieOptionsLayout.Place(area)
 

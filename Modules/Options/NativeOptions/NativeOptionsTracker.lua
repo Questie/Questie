@@ -368,82 +368,89 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end,
                             },
-                            -- The zone sort and the quest sort side by side, each with the settings of the sort chosen in it
-                            zoneSortPane = {
-                                type = "container",
-                                order = 7,
-                                width = "half",
-                                newline = true,
+                        },
+                    },
+                },
+            },
+            group_sorting = {
+                type = "container",
+                order = 3.5,
+                title = "Sorting",
+                enabled = function() return Questie.db.profile.trackerEnabled end,
+                items = {
+                    -- The zone sort and the quest sort side by side, each with the settings of the sort chosen in it
+                    zoneSortPane = {
+                        type = "container",
+                        order = 1,
+                        width = "half",
+                        enabled = function() return Questie.db.profile.trackerEnabled end,
+                        items = {
+                            zoneSort = {
+                                type = "dropdown",
+                                order = 1,
+                                title = "Zone Sorting",
+                                tooltip = "How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header.",
+                                width = "full",
+                                options = _GetZoneSortOptions,
+                                sortOrder = {"none", "alphabetical", "proximity"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                items = {
-                                    zoneSort = {
-                                        type = "dropdown",
-                                        order = 1,
-                                        title = "Zone Sorting",
-                                        tooltip = "How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header.",
-                                        width = "full",
-                                        options = _GetZoneSortOptions,
-                                        sortOrder = {"none", "alphabetical", "proximity"},
-                                        enabled = function() return Questie.db.profile.trackerEnabled end,
-                                        get = function() return Questie.db.profile.trackerZoneSort end,
-                                        set = function(key)
-                                            Questie.db.profile.trackerZoneSort = key
-                                            QuestieTracker:Update()
-                                        end,
-                                    },
-                                    zoneSortReversed = {
-                                        type = "checkbox",
-                                        order = 2,
-                                        title = "Reverse Zone Sorting",
-                                        tooltip = "If checked, the zones are listed in the opposite order.",
-                                        width = "full",
-                                        -- "None" has one header and nothing to reverse
-                                        shown = function() return ZoneSort.IsReversible(Questie.db.profile.trackerZoneSort) end,
-                                        enabled = function() return Questie.db.profile.trackerEnabled end,
-                                        get = function() return Questie.db.profile.trackerZoneSortReversed end,
-                                        set = function(_, value)
-                                            Questie.db.profile.trackerZoneSortReversed = value
-                                            QuestieTracker:Update()
-                                        end,
-                                    },
-                                },
+                                get = function() return Questie.db.profile.trackerZoneSort end,
+                                set = function(key)
+                                    Questie.db.profile.trackerZoneSort = key
+                                    QuestieTracker:Update()
+                                end,
                             },
-                            questSortPane = {
-                                type = "container",
-                                order = 8,
-                                width = "half",
+                            zoneSortReversed = {
+                                type = "checkbox",
+                                order = 2,
+                                title = "Reverse Zone Sorting",
+                                tooltip = "If checked, the zones are listed in the opposite order.",
+                                width = "full",
+                                -- "None" has one header and nothing to reverse
+                                shown = function() return ZoneSort.IsReversible(Questie.db.profile.trackerZoneSort) end,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                items = {
-                                    questSort = {
-                                        type = "dropdown",
-                                        order = 1,
-                                        title = "Quest Sorting",
-                                        tooltip = "How the Quests under a header are ordered in the Questie Tracker.",
-                                        width = "full",
-                                        options = _GetQuestSortOptions,
-                                        sortOrder = {"level", "complete", "latest", "proximity"},
-                                        enabled = function() return Questie.db.profile.trackerEnabled end,
-                                        get = function() return Questie.db.profile.trackerQuestSort end,
-                                        set = function(key)
-                                            Questie.db.profile.trackerQuestSort = key
-                                            QuestieTracker:Update()
-                                        end,
-                                    },
-                                    questSortReversed = {
-                                        type = "checkbox",
-                                        order = 2,
-                                        title = "Reverse Quest Sorting",
-                                        tooltip = "If checked, the Quests under a header are listed in the opposite order.",
-                                        width = "full",
-                                        shown = function() return QuestSort.IsReversible(Questie.db.profile.trackerQuestSort) end,
-                                        enabled = function() return Questie.db.profile.trackerEnabled end,
-                                        get = function() return Questie.db.profile.trackerQuestSortReversed end,
-                                        set = function(_, value)
-                                            Questie.db.profile.trackerQuestSortReversed = value
-                                            QuestieTracker:Update()
-                                        end,
-                                    },
-                                },
+                                get = function() return Questie.db.profile.trackerZoneSortReversed end,
+                                set = function(_, value)
+                                    Questie.db.profile.trackerZoneSortReversed = value
+                                    QuestieTracker:Update()
+                                end,
+                            },
+                        },
+                    },
+                    questSortPane = {
+                        type = "container",
+                        order = 2,
+                        width = "half",
+                        enabled = function() return Questie.db.profile.trackerEnabled end,
+                        items = {
+                            questSort = {
+                                type = "dropdown",
+                                order = 1,
+                                title = "Quest Sorting",
+                                tooltip = "How the Quests under a header are ordered in the Questie Tracker.",
+                                width = "full",
+                                options = _GetQuestSortOptions,
+                                sortOrder = {"level", "complete", "latest", "proximity"},
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerQuestSort end,
+                                set = function(key)
+                                    Questie.db.profile.trackerQuestSort = key
+                                    QuestieTracker:Update()
+                                end,
+                            },
+                            questSortReversed = {
+                                type = "checkbox",
+                                order = 2,
+                                title = "Reverse Quest Sorting",
+                                tooltip = "If checked, the Quests under a header are listed in the opposite order.",
+                                width = "full",
+                                shown = function() return QuestSort.IsReversible(Questie.db.profile.trackerQuestSort) end,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerQuestSortReversed end,
+                                set = function(_, value)
+                                    Questie.db.profile.trackerQuestSortReversed = value
+                                    QuestieTracker:Update()
+                                end,
                             },
                         },
                     },
