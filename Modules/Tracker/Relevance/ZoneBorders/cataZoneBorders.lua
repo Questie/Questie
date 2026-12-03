@@ -19,6 +19,8 @@ ZoneBorderCorrections.AddImpassableBorders({
 ZoneBorderCorrections.AddTravelLinks({
     -- Eastern Kingdoms
     {1519, 1537}, -- Stormwind City - Ironforge: the Deeprun Tram
+    {1519, 2257}, -- Stormwind City - Deeprun Tram: its station, while riding
+    {1537, 2257}, -- Ironforge - Deeprun Tram: its station, while riding
     {33, 85}, -- Northern Stranglethorn - Tirisfal Glades: zeppelin, Grom'gol - Undercity
     {85, 3487}, -- Tirisfal Glades - Silvermoon City: Orb of Translocation, Ruins of Lordaeron - Sunfury Spire
     -- Between Eastern Kingdoms and Kalimdor. Orgrimmar's zeppelin towers stand inside the city since Cataclysm.
