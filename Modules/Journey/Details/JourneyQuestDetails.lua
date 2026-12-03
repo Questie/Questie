@@ -419,17 +419,25 @@ local function _GetStatus(quest, category, reason, stateName)
     return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. (QuestieDB.IsDoableVerbose(quest.Id, false, true, true) or "")
 end
 
+---The way to who to go to next: one who ends a quest in the log, else one who starts it, and of those the first that can be
+---found. Anyone, when nobody has that role.
 ---@param people JourneyPerson[]
 ---@param category JourneyQuestCategory?
----@return JourneyPerson? person Who to go to next
-local function _GetTarget(people, category)
-    local target
+---@return fun()? showOnMap
+---@return fun()? setTomTomTarget
+local function _GetWayToTarget(people, category)
+    local role = category == "log" and "ends" or "starts"
+    local candidates = {}
     for _, person in ipairs(people) do
-        if not target or category == "log" and person.ends and not target.ends then
-            target = person
+        if person[role] then table.insert(candidates, person) end
+    end
+    for _, person in ipairs(#candidates > 0 and candidates or people) do
+        local _, showOnMap, setTomTomTarget = JourneyEntityDetails.GetPlace(person.kind, person.entity)
+        if showOnMap or setTomTomTarget then
+            return showOnMap, setTomTomTarget
         end
     end
-    return target
+    return nil, nil
 end
 
 ---@param quest Quest
@@ -621,11 +629,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
         {type = "gap", height = 6},
         {type = "status", text = _GetStatus(quest, category, reason, stateName)},
     }
-    local target = _GetTarget(people, category)
-    local showOnMap, setTomTomTarget
-    if target then
-        showOnMap, setTomTomTarget = select(2, JourneyEntityDetails.GetPlace(target.kind, target.entity))
-    end
+    local showOnMap, setTomTomTarget = _GetWayToTarget(people, category)
     rows[#rows].onShowMap = showOnMap
     if Questie.db.char.hidden[quest.Id] then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("You hid it from the map"), "gray") .. " ", trailingIcon = JourneyIcon.HIDDEN})

@@ -671,6 +671,29 @@ describe("JourneyQuestDetails", function()
         assert.are_same({"Marshal Dughan"}, targets)
     end)
 
+    for situation, given in pairs({
+        -- Marshal Dughan, who ends it, can be found as well, but the quest isn't taken yet
+        ["who starts the quest"] = {category = "later", quest = {Starts = {GameObject = {56, 55}}, Finisher = {NPC = {240}}}},
+        ["who ends a quest in the log"] = {category = "log", quest = {Starts = {NPC = {197}}, Finisher = {GameObject = {56, 55}}}},
+    }) do
+        it("should lead to the next one " .. situation .. " when the first can't be found", function()
+            local originalTomTom, targets = _G.TomTom, {}
+            _G.TomTom = {AddWaypoint = function() end}
+            QuestieLoader:ImportModule("TrackerUtils").SetTomTomTarget = function(_, name) table.insert(targets, name) end
+            local GetObject = QuestieDB.GetObject
+            QuestieDB.GetObject = function(self, id) return id == 56 and {id = 56, name = "Grave"} or GetObject(self, id) end
+            categories[93036] = {category = given.category}
+
+            local rows = GetRows(given.quest)
+            local buttons = rows[#rows].buttons
+            if buttons[2] then buttons[2].onClick() end
+            _G.TomTom = originalTomTom
+
+            assert.is_not_nil(rows[3].onShowMap)
+            assert.are_same({"Half-eaten body"}, targets)
+        end)
+    end
+
     it("should not fail for NPCs, objects and items that aren't in the database", function()
         local rows = GetRows({Starts = {NPC = {404}, GameObject = {404}, Item = {404}}, Finisher = {NPC = {404}}})
 
