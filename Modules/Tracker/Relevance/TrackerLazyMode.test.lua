@@ -11,6 +11,8 @@ describe("TrackerLazyMode", function()
     local originals, originalDb, originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalGetServerTime
 
     local ELWYNN, WESTFALL, DUSKWOOD = 12, 40, 10
+    -- Maps of their own, which ZoneDB lists among the dungeons
+    local DEEPRUN_TRAM, THE_DEADMINES = 2257, 1581
     -- A sub-area of Elwynn Forest that has a name of its own.
     local NORTHSHIRE = 9
     local zoneNames = {[ELWYNN] = "Elwynn Forest", [WESTFALL] = "Westfall", [DUSKWOOD] = "Duskwood"}
@@ -56,7 +58,7 @@ describe("TrackerLazyMode", function()
         HBD = QuestieLoader:ImportModule("HBD")
         DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
         originals = {
-            GetParentZoneId = ZoneDB.GetParentZoneId, GetUiMapIdByAreaId = ZoneDB.GetUiMapIdByAreaId,
+            GetParentZoneId = ZoneDB.GetParentZoneId, GetUiMapIdByAreaId = ZoneDB.GetUiMapIdByAreaId, IsDungeonZone = ZoneDB.IsDungeonZone,
             GetPlayerWorldPosition = HBD.GetPlayerWorldPosition, GetWorldCoordinatesFromZone = HBD.GetWorldCoordinatesFromZone,
             GetNearestSpawnForQuest = DistanceUtils.GetNearestSpawnForQuest,
             Rate = QuestRelevance.Rate, BuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent,
@@ -81,6 +83,7 @@ describe("TrackerLazyMode", function()
             return tiers[quest.Id], scores[quest.Id] or 0, hereScores[quest.Id] or 0, justLeftScores[quest.Id] or 0
         end
         ZoneDB.GetParentZoneId = function(_, areaId) return areaId == NORTHSHIRE and ELWYNN or nil end
+        ZoneDB.IsDungeonZone = function(areaId) return areaId == DEEPRUN_TRAM or areaId == THE_DEADMINES end
         ZoneAdjacency.BuildPlayerContinent = spy.new(function() end)
         QuestiePlayer.GetCurrentZoneId = function() return playerZoneId end
         TrackerUtils.GetZoneNameByID = function(_, zoneId) return zoneNames[zoneId] end
@@ -114,6 +117,7 @@ describe("TrackerLazyMode", function()
         QuestRelevance.Rate, ZoneAdjacency.BuildPlayerContinent = originals.Rate, originals.BuildPlayerContinent
         _G.GetServerTime = originalGetServerTime
         ZoneDB.GetParentZoneId, ZoneDB.GetUiMapIdByAreaId = originals.GetParentZoneId, originals.GetUiMapIdByAreaId
+        ZoneDB.IsDungeonZone = originals.IsDungeonZone
         HBD.GetPlayerWorldPosition, HBD.GetWorldCoordinatesFromZone = originals.GetPlayerWorldPosition, originals.GetWorldCoordinatesFromZone
         DistanceUtils.GetNearestSpawnForQuest = originals.GetNearestSpawnForQuest
         QuestiePlayer.GetCurrentZoneId, TrackerUtils.GetZoneNameByID = originals.GetCurrentZoneId, originals.GetZoneNameByID
@@ -651,6 +655,42 @@ describe("TrackerLazyMode", function()
             _G.IsInInstance = originalIsInInstance
 
             assert.are.same({"Badlands", "Stranglethorn Vale"}, names)
+        end)
+
+        ---The player walks from where they entered Westfall to a door, and a loading screen takes them inside.
+        ---@param positionInside {x: number?, y: number?, instance: number?} Empty where the game gives no position.
+        local function _GoThroughDoor(zoneId, isInInstance, positionInside)
+            local originalIsInInstance = _G.IsInInstance
+            _G.IsInInstance = function() return false end
+            _EnterZone(WESTFALL)
+            worldPosition.x = 1900
+            TrackerLazyMode.OnLoadingScreenStarted()
+            _G.IsInInstance = function() return isInInstance end
+            worldPosition = positionInside
+            _EnterZone(zoneId)
+            TrackerLazyMode.OnLoadingScreenEnded()
+            _G.IsInInstance = originalIsInInstance
+        end
+
+        it("measures from where the player left the world map in the Deeprun Tram, a map of its own", function()
+            _AddQuest(1, "Badlands", "far")
+            _AddQuest(2, "Stranglethorn Vale", "far")
+            -- Stranglethorn Vale is nearer to the door, Badlands to where the player entered Westfall
+            targets[1], targets[2] = {x = -1000, continent = 0}, {x = 2000, continent = 0}
+
+            _GoThroughDoor(DEEPRUN_TRAM, false, {x = 0, y = 0, instance = 369})
+
+            assert.are.same({"Stranglethorn Vale", "Badlands"}, _OrderedNames())
+        end)
+
+        it("measures from where the player left the world map in a dungeon, where the game gives no position", function()
+            _AddQuest(1, "Badlands", "far")
+            _AddQuest(2, "Stranglethorn Vale", "far")
+            targets[1], targets[2] = {x = -1000, continent = 0}, {x = 2000, continent = 0}
+
+            _GoThroughDoor(THE_DEADMINES, true, {})
+
+            assert.are.same({"Stranglethorn Vale", "Badlands"}, _OrderedNames())
         end)
 
         it("lists far groups by name where the player's position cannot be read, as in a dungeon", function()

@@ -1972,7 +1972,7 @@ describe("TrackerUtils", function()
 
         describe("lazy zone sort", function()
             local QuestRelevance, QuestiePlayer, ZoneAdjacency, ZoneDB
-            local originalGetTier, originalGetCurrentZoneId, originalBuildPlayerContinent, originalGetParentZoneId
+            local originalGetTier, originalGetCurrentZoneId, originalBuildPlayerContinent, originalGetParentZoneId, originalIsDungeonZone
             local originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalQuestLog, originalSecondsToTime
             local HBD, originalGetPlayerWorldPosition
             local tiers
@@ -1989,8 +1989,9 @@ describe("TrackerUtils", function()
                 originalGetTier, originalGetCurrentZoneId = QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId
                 originalBuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent
                 ZoneDB = QuestieLoader:ImportModule("ZoneDB")
-                originalGetParentZoneId = ZoneDB.GetParentZoneId
+                originalGetParentZoneId, originalIsDungeonZone = ZoneDB.GetParentZoneId, ZoneDB.IsDungeonZone
                 ZoneDB.GetParentZoneId = function() return nil end
+                ZoneDB.IsDungeonZone = function() return false end
                 -- The player's position is unknown, so far groups keep the order of their names.
                 HBD = QuestieLoader:ImportModule("HBD")
                 originalGetPlayerWorldPosition = HBD.GetPlayerWorldPosition
@@ -2015,7 +2016,7 @@ describe("TrackerUtils", function()
             after_each(function()
                 QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId = originalGetTier, originalGetCurrentZoneId
                 ZoneAdjacency.BuildPlayerContinent = originalBuildPlayerContinent
-                ZoneDB.GetParentZoneId = originalGetParentZoneId
+                ZoneDB.GetParentZoneId, ZoneDB.IsDungeonZone = originalGetParentZoneId, originalIsDungeonZone
                 HBD.GetPlayerWorldPosition = originalGetPlayerWorldPosition
                 _G.UnitOnTaxi, _G.UnitIsDeadOrGhost = originalUnitOnTaxi, originalUnitIsDeadOrGhost
                 _G.C_QuestLog, _G.SecondsToTime = originalQuestLog, originalSecondsToTime

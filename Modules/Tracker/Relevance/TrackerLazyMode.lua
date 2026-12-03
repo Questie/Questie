@@ -124,10 +124,14 @@ local previousZoneId
 local recentZoneIds = {}
 -- When the current zone was taken over, in GetServerTime() seconds, which go on over a reload and a relog.
 local zoneTakenAt = 0
--- Where the player entered the current zone: at its border, where a flight landed or a trip arrived. Nil while no
--- position could be read, as in a dungeon; then the first one that can be read stands in for it (Evaluate).
+-- Where the player entered the current zone: at its border, where a flight landed or a trip arrived. In a dungeon,
+-- where they left the world map for it. Nil while no position could be read; then the first one that can be read
+-- stands in for it (Evaluate).
 ---@type WorldPosition?
 local enteredAt
+-- Where the player stood on the world map when the last loading screen started, as at the door of a dungeon.
+---@type WorldPosition?
+local lastWorldPosition
 -- The saved zones are read once, at the first look at the player's zone after loading.
 local hasRestoredZones = false
 -- A flight is under way, or a loading screen moved the player: the next zone taken over is where they arrive.
@@ -167,6 +171,14 @@ end
 local function _GetPlayerPosition()
     local x, y, instance = HBD:GetPlayerWorldPosition()
     return x and {x = x, y = y, instance = instance} or nil
+end
+
+---Whether the zone lies on the world map, where the places of quests are. A dungeon is a map of its own, and so is
+---the Deeprun Tram, which ZoneDB lists among the dungeons: a position there cannot be compared with those places.
+---@param zoneId AreaId?
+---@return boolean
+local function _IsOnWorldMap(zoneId)
+    return zoneId ~= nil and (not ZoneDB.IsDungeonZone(zoneId))
 end
 
 ---Continues where the player was before the UI was loaded, unless that was a longer break ago.
@@ -245,7 +257,11 @@ local function _TakePlayerZone()
     -- Also after a trip into the same zone, so that a zone change the client reports a moment after the arrival does
     -- not make the zone before the trip a recent one: that stay is too short.
     zoneTakenAt = GetServerTime()
-    enteredAt = _GetPlayerPosition()
+    if _IsOnWorldMap(zoneId) then
+        enteredAt = _GetPlayerPosition()
+    else
+        enteredAt = lastWorldPosition
+    end
 
     if zoneId == playerZoneId then
         _SaveZones()
@@ -311,7 +327,8 @@ function TrackerLazyMode.UpdatePlayerZone()
 end
 
 ---Call when a loading screen starts. Remembers where the player stood, unless they are dead or a ghost: releasing
----the spirit to a graveyard shows a loading screen too, and is no trip.
+---the spirit to a graveyard shows a loading screen too, and is no trip. On the world map, that is also where the
+---distances are measured from in a dungeon the loading screen leads into.
 function TrackerLazyMode.OnLoadingScreenStarted()
     if UnitIsDeadOrGhost("player") then
         loadingScreenStart = nil
@@ -319,6 +336,9 @@ function TrackerLazyMode.OnLoadingScreenStarted()
     end
     local x, y, instance = HBD:GetPlayerWorldPosition()
     loadingScreenStart = {x = x, y = y, instance = instance, isInInstance = (IsInInstance())}
+    if x and _IsOnWorldMap(playerZoneId) then
+        lastWorldPosition = {x = x, y = y, instance = instance}
+    end
 end
 
 ---Call when a loading screen ends. When it moved the player, by a hearthstone, teleport, portal, summon, boat or
