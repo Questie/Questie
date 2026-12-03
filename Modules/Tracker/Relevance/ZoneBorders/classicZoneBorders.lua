@@ -41,8 +41,6 @@ ZoneBorderCorrections.AddImpassableBorders({
 
 ZoneBorderCorrections.AddTravelLinks({
     {1519, 1537}, -- Stormwind City - Ironforge: the Deeprun Tram
-    {1519, 2257}, -- Stormwind City - Deeprun Tram: its station, while riding
-    {1537, 2257}, -- Ironforge - Deeprun Tram: its station, while riding
     {14, 85}, -- Durotar - Tirisfal Glades: zeppelin
     {14, 33}, -- Durotar - Stranglethorn Vale: zeppelin
     {33, 85}, -- Stranglethorn Vale - Tirisfal Glades: zeppelin
@@ -52,4 +50,12 @@ ZoneBorderCorrections.AddTravelLinks({
     {141, 148}, -- Teldrassil - Darkshore: boat, Rut'theran Village - Auberdine
     {357, 405}, -- Feralas - Desolace: walked
     {331, 1637}, -- Ashenvale - Orgrimmar: gameplay choice, 1.17% of walks; west out of Orgrimmar over a bridge, north
+})
+
+-- Links that lead one way: the second zone is next door to the first only.
+ZoneBorderCorrections.AddOneWayLinks({
+    -- The Deeprun Tram's stations, a walk from each city. ZoneDB lists the tram among the dungeons, which are far from
+    -- outside (a dungeon's quests need a group); the tram's need none. From inside, its entrances are next door anyway.
+    {1519, 2257}, -- Stormwind City - Deeprun Tram
+    {1537, 2257}, -- Ironforge - Deeprun Tram
 })
