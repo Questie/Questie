@@ -89,6 +89,61 @@ describe("QuestieMap", function()
         end)
     end)
 
+    describe("ShowNPC and ShowObject inside a dungeon", function()
+        local SHADOWFANG_KEEP = 209
+        local SILVERPINE_ENTRANCE = {130, 44.8, 67.8}
+        local spawns
+        local getNpc, getObject, getDungeonLocation, appendSkills
+
+        before_each(function()
+            dofile("Localization/l10n.lua")
+            ---@type QuestieDB
+            local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+            ---@type ZoneDB
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            spawns = {}
+            getNpc = stub(QuestieDB, "GetNPC", function(_, id)
+                return {id = id, name = "Rethilgore", minLevel = 20, maxLevel = 20, spawns = spawns}
+            end)
+            getObject = stub(QuestieDB, "GetObject", function(_, id)
+                return {id = id, name = "Enchanted Silver Ingot", spawns = spawns}
+            end)
+            getDungeonLocation = stub(ZoneDB, "GetDungeonLocation", function(_, areaId)
+                if areaId == SHADOWFANG_KEEP then return {SILVERPINE_ENTRANCE} end
+            end)
+            appendSkills = stub(QuestieLoader:ImportModule("WeaponMasterSkills"), "AppendSkillsToTitle", function(title) return title end)
+            QuestieMap.DrawManualIcon = spy.new(function() return {} end)
+        end)
+
+        after_each(function()
+            getNpc:revert()
+            getObject:revert()
+            getDungeonLocation:revert()
+            appendSkills:revert()
+        end)
+
+        for _, show in ipairs({"ShowNPC", "ShowObject"}) do
+            it(show .. " draws a spawn marked {-1, -1} only at the entrance", function()
+                spawns[SHADOWFANG_KEEP] = {{-1, -1}}
+
+                QuestieMap[show](QuestieMap, 5)
+
+                assert.spy(QuestieMap.DrawManualIcon).was.called(1)
+                assert.spy(QuestieMap.DrawManualIcon).was.called_with(QuestieMap, match._, 130, 44.8, 67.8, nil)
+            end)
+
+            it(show .. " draws a spawn with coordinates inside at the entrance and at its position", function()
+                spawns[SHADOWFANG_KEEP] = {{40, 50}}
+
+                QuestieMap[show](QuestieMap, 5)
+
+                assert.spy(QuestieMap.DrawManualIcon).was.called(2)
+                assert.spy(QuestieMap.DrawManualIcon).was.called_with(QuestieMap, match._, 130, 44.8, 67.8, nil)
+                assert.spy(QuestieMap.DrawManualIcon).was.called_with(QuestieMap, match._, SHADOWFANG_KEEP, 40, 50, nil)
+            end)
+        end
+    end)
+
     describe("DrawManualIcon", function()
         local originalProfile, originalUtils, originalQueueDraw
         local ZoneDB, getUiMapId
