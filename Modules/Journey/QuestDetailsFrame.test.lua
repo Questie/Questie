@@ -44,6 +44,7 @@ describe("QuestDetailsFrame prerequisite links", function()
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         local fields = {requiredLevel = 5, questLevel = 8, name = "Prerequisite"}
         QuestieDB.QueryQuestSingle = function(_, field) return fields[field] end
+        QuestieDB.GetNextQuestInChain = function() return 0 end
         QuestieDB.IsRepeatable = function() return false end
         QuestieDB.IsDoableVerbose = function() return nil, false end
         QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {}
@@ -109,5 +110,29 @@ describe("QuestDetailsFrame prerequisite links", function()
 
         links[2].callbacks.OnClick()
         assert.spy(QuestieSearchResults.SetSearch).was.called_with(QuestieSearchResults, "quest", 94568)
+    end)
+
+    describe("next in chain", function()
+        it("should list the player's quests, which QuestieDB.GetNextQuestInChain gives", function()
+            -- nextQuestInChain names quests 5 and 8, which are for another class. The player's alternatives are 7 and 9.
+            local nextQuestInChain = {[93036] = 5, [5] = 6, [7] = 8, [8] = 10}
+            local playersAlternative = {[5] = 7, [8] = 9}
+            local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+            local queryOtherFields = QuestieDB.QueryQuestSingle
+            QuestieDB.QueryQuestSingle = function(questId, field)
+                if field == "nextQuestInChain" then return nextQuestInChain[questId] or 0 end
+                return queryOtherFields(questId, field)
+            end
+            QuestieDB.GetNextQuestInChain = function(questId)
+                local nextQuestId = nextQuestInChain[questId] or 0
+                return playersAlternative[nextQuestId] or nextQuestId
+            end
+
+            QuestDetailsFrame:Draw({AddChild = function() end}, {Id = 93036, name = "Infiltrating the Cult", Finisher = {}})
+
+            local linkedQuestIds = {}
+            for _, link in ipairs(links) do linkedQuestIds[#linkedQuestIds + 1] = link.userdata.id end
+            assert.same({7, 9}, linkedQuestIds)
+        end)
     end)
 end)

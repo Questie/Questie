@@ -689,6 +689,42 @@ function QuestieDB:IsPreQuestSingleFulfilled(preQuestSingle)
     return false
 end
 
+---@param questId QuestId
+---@return boolean
+local function _IsForPlayersRaceAndClass(questId)
+    local requiredRaces = QuestieDB.QueryQuestSingle(questId, "requiredRaces")
+    local requiredClasses = QuestieDB.QueryQuestSingle(questId, "requiredClasses")
+    return ((not requiredRaces) or checkRace[requiredRaces]) and ((not requiredClasses) or checkClass[requiredClasses])
+end
+
+---Returns the quest that follows a quest in its chain for the player. A chain step can be split into quests of one
+---name, one per class or race group, each exclusiveTo the others, while nextQuestInChain names only one of them. When
+---that one is for another class or race but the quest itself is for the player, the first of its same-name
+---exclusiveTo quests that Questie shows and that is for the player's class and race stands in for it. The name must
+---match: exclusiveTo also joins unrelated quests, like a breadcrumb and the quest it leads to.
+---Checks race and class directly rather than through IsDoable, which calls this for every quest.
+---@param questId QuestId
+---@return QuestId? nextQuestId The player's alternative, else nextQuestInChain as is: 0 or nil when there is none
+function QuestieDB.GetNextQuestInChain(questId)
+    local nextQuestId = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+    if (not nextQuestId) or nextQuestId == 0 or _IsForPlayersRaceAndClass(nextQuestId) then
+        return nextQuestId
+    end
+    -- A quest for another class or race, as the Journey shows any quest, leads on to its own chain
+    if not _IsForPlayersRaceAndClass(questId) then
+        return nextQuestId
+    end
+
+    local questName = QuestieDB.QueryQuestSingle(nextQuestId, "name")
+    for _, alternativeId in ipairs(QuestieDB.QueryQuestSingle(nextQuestId, "exclusiveTo") or {}) do
+        if questName and (not QuestieCorrectionshiddenQuests[alternativeId])
+            and QuestieDB.QueryQuestSingle(alternativeId, "name") == questName and _IsForPlayersRaceAndClass(alternativeId) then
+            return alternativeId
+        end
+    end
+    return nextQuestId
+end
+
 ---@param questId number
 ---@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
 ---@return boolean
@@ -829,7 +865,7 @@ function QuestieDB.IsDoable(questId, debugPrint)
         end
     end
 
-    local nextQuestInChain = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+    local nextQuestInChain = QuestieDB.GetNextQuestInChain(questId)
     if nextQuestInChain and nextQuestInChain ~= 0 then
         if completedQuests[nextQuestInChain] or activeQuests[nextQuestInChain] then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Follow up quests already completed or in the quest log for quest " .. questId) end
@@ -1336,7 +1372,7 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     end
 
     -- Check if it has nextQuestInChain completed or in quest log
-    local nextQuestInChain = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+    local nextQuestInChain = QuestieDB.GetNextQuestInChain(questId)
     if nextQuestInChain and nextQuestInChain ~= 0 then
         if completedQuests[nextQuestInChain] or activeQuests[nextQuestInChain] then
             local msg = "Follow up quest " .. nextQuestInChain .. " already completed or in the quest log for quest " .. questId

@@ -762,4 +762,154 @@ describe("QuestieDB", function()
             assert.are.equal(1, QuestieDB.IsComplete(1))
         end)
     end)
+
+    describe("next quest in chain", function()
+        local activeQuests
+
+        ---Seeds a quest row with fields by name.
+        ---@param questId QuestId
+        ---@param fields table<string, unknown>
+        local function GivenQuest(questId, fields)
+            local row = {}
+            for field, value in pairs(fields) do row[QuestieDB.questKeys[field]] = value end
+            mock.SetBaseRow("Quest", questId, row)
+        end
+
+        before_each(function()
+            -- The player is an Orc Mage. 0 allows every race or class, as in QuestiePlayer.
+            QuestiePlayer.HasRequiredRace = function(requiredRaces) return requiredRaces == 0 or requiredRaces == QuestieDB.raceKeys.ORC end
+            QuestiePlayer.HasRequiredClass = function(requiredClasses) return requiredClasses == 0 or requiredClasses == QuestieDB.classKeys.MAGE end
+            QuestieLib.TableMemoizeFunction = function(_, func)
+                return setmetatable({}, {__index = function(_, key) return func(key) end})
+            end
+            Questie.db.char.hidden = {}
+            activeQuests = {}
+            QuestieLoader:ImportModule("ActiveQuests").GetAll = function() return activeQuests end
+
+            -- Quest 1 leads to "Components", split by class: 5 for Druids, 6 for Mages
+            GivenQuest(1, {name = "Three Kings", nextQuestInChain = 5})
+            GivenQuest(5, {name = "Components", requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {6}})
+            GivenQuest(6, {name = "Components", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {5}})
+            QuestieDB.Initialize()
+        end)
+
+        describe("GetNextQuestInChain", function()
+            it("should return nextQuestInChain when the player's class and race allow it", function()
+                -- Even when a same-name exclusive quest is for the player too
+                GivenQuest(1, {name = "Three Kings", nextQuestInChain = 6})
+                GivenQuest(6, {name = "Components", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {7}})
+                GivenQuest(7, {name = "Components", exclusiveTo = {6}})
+
+                assert.are.equal(6, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should return the same-name exclusive quest for the player's class instead", function()
+                assert.are.equal(6, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should return the same-name exclusive quest for the player's race instead", function()
+                GivenQuest(5, {name = "Components", requiredRaces = QuestieDB.raceKeys.HUMAN, exclusiveTo = {6}})
+                GivenQuest(6, {name = "Components", requiredRaces = QuestieDB.raceKeys.ORC, exclusiveTo = {5}})
+
+                assert.are.equal(6, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should return the first fitting alternative in exclusiveTo order", function()
+                GivenQuest(5, {name = "Components", requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {7, 6}})
+                GivenQuest(7, {name = "Components", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {5, 6}})
+
+                assert.are.equal(7, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should not follow an exclusive quest with another name", function()
+                -- exclusiveTo also joins unrelated quests, like a breadcrumb and the quest it leads to
+                GivenQuest(6, {name = "Another Path", requiredClasses = QuestieDB.classKeys.MAGE, exclusiveTo = {5}})
+
+                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should not follow a hidden alternative", function()
+                QuestieCorrections.hiddenQuests[6] = true
+
+                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should not follow an alternative for another class or race too", function()
+                GivenQuest(6, {name = "Components", requiredClasses = QuestieDB.classKeys.WARRIOR, exclusiveTo = {5, 7}})
+                GivenQuest(7, {name = "Components", requiredRaces = QuestieDB.raceKeys.HUMAN, exclusiveTo = {5, 6}})
+                GivenQuest(5, {name = "Components", requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {6, 7}})
+
+                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should keep nextQuestInChain of a quest for another class, which leads on to its own chain", function()
+                -- The Journey shows any quest, like a Druid's quest to this Mage
+                GivenQuest(1, {name = "Three Kings", requiredClasses = QuestieDB.classKeys.DRUID, nextQuestInChain = 5})
+
+                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should not take an exclusive quest missing from the data for a quest without a name", function()
+                GivenQuest(5, {requiredClasses = QuestieDB.classKeys.DRUID, exclusiveTo = {404}})
+
+                assert.are.equal(5, QuestieDB.GetNextQuestInChain(1))
+            end)
+
+            it("should return what nextQuestInChain reads when there is no next quest", function()
+                assert.are.equal(0, QuestieDB.GetNextQuestInChain(6))
+                assert.is_nil(QuestieDB.GetNextQuestInChain(404))
+            end)
+        end)
+
+        describe("IsDoable", function()
+            before_each(function()
+                QuestieLoader:ImportModule("DailyQuests").ShouldBeHidden = function() return false end
+                QuestieLoader:ImportModule("ContentPhases").IsInvasionActive = {}
+                QuestieLoader:ImportModule("QuestieQuestBlacklist").InvasionQuests = {}
+            end)
+
+            it("should be doable while the player's next quest is neither completed nor active", function()
+                assert.is_true(QuestieDB.IsDoable(1))
+            end)
+
+            it("should not be doable once the player's alternative to its next quest is completed", function()
+                Questie.db.char.complete[6] = true
+
+                assert.is_false(QuestieDB.IsDoable(1))
+            end)
+
+            it("should not be doable while the player's alternative to its next quest is active", function()
+                activeQuests[6] = true
+
+                assert.is_false(QuestieDB.IsDoable(1))
+            end)
+        end)
+
+        describe("IsDoableVerbose", function()
+            local originalIsOnQuest, originalUnitLevel, originalGlobalDb
+
+            before_each(function()
+                originalIsOnQuest, originalUnitLevel, originalGlobalDb = _G.C_QuestLog.IsOnQuest, _G.UnitLevel, Questie.db.global
+                _G.C_QuestLog.IsOnQuest = function() return false end
+                _G.UnitLevel = function() return 60 end
+                Questie.db.global = {unavailableQuestsDeterminedByTalking = {[GetRealmName()] = {}}}
+                QuestieLoader:ImportModule("ContentPhases").IsInvasionActive = {}
+                QuestieLoader:ImportModule("DailyQuests").ShouldBeHidden = function() return false end
+                local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
+                QuestieQuestBlacklist.InvasionQuests, QuestieQuestBlacklist.AQWarEffortQuests = {}, {}
+            end)
+
+            after_each(function()
+                _G.C_QuestLog.IsOnQuest, _G.UnitLevel, Questie.db.global = originalIsOnQuest, originalUnitLevel, originalGlobalDb
+            end)
+
+            it("should give the later quest as the reason once the player's alternative is completed", function()
+                Questie.db.char.complete[6] = true
+
+                local _, _, returnReason = QuestieDB.IsDoableVerbose(1, false, true, true)
+
+                assert.are.equal(QuestieDB.DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED, returnReason)
+            end)
+        end)
+    end)
 end)
