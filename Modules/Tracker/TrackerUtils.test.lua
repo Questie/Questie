@@ -2003,12 +2003,17 @@ describe("TrackerUtils", function()
                 dofile("Modules/Tracker/TrackerQuestTimers.lua")
 
                 tiers = {}
-                QuestRelevance.Rate = function(quest) return tiers[quest.Id], 0, 0, 0 end
+                -- Work here counts in full and as specific work here, work next door by half: enough for the order
+                QuestRelevance.Rate = function(quest)
+                    local tier = tiers[quest.Id]
+                    local score = ({current = 1, neighbour = 0.5})[tier] or 0
+                    return tier, score, tier == "current" and score or 0, 0
+                end
                 QuestiePlayer.GetCurrentZoneId = function() return ZoneIDs.ELWYNN_FOREST end
                 ZoneAdjacency.BuildPlayerContinent = function() end
                 _G.UnitOnTaxi = function() return false end
                 _G.UnitIsDeadOrGhost = function() return false end
-                Questie.db.profile.trackerZoneSort = "lazy"
+                Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
                 -- Module state of an earlier test must not carry over
                 dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
             end)
@@ -2022,22 +2027,27 @@ describe("TrackerUtils", function()
                 _G.C_QuestLog, _G.SecondsToTime = originalQuestLog, originalSecondsToTime
             end)
 
-            it("lists the player's zone first, far zones last, and open quests before collapsed ones by level", function()
+            it("lists the player's zone first, far zones last, and open quests before the ones the player collapsed by level", function()
                 trackerQuests = {
-                    [1] = _NewQuest(1, "Zul'Drak", 80, "far"),
+                    -- Its name sorts before Durotar's, so only being far puts it last
+                    [1] = _NewQuest(1, "Ashenvale", 80, "far"),
                     [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
                     [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
                     [4] = _NewQuest(4, "Elwynn Forest", 7, "current"),
                     [5] = _NewQuest(5, "Durotar", 3, "neighbour"),
                     [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
                 }
+                Questie.db.char.collapsedQuests[3] = true
+                -- Timed, the far quest is kept in view like the one next door, so only the work nearby puts Durotar first
+                trackerQuests[1].trackTimedQuest = true
 
                 local sortedIds, details = _QuestIdsInTrackerOrder()
 
-                assert.are.same({4, 2, 6, 3, 5, 1}, sortedIds)
+                assert.are.same({6, 4, 2, 3, 5, 1}, sortedIds)
                 assert.are.equal("far", details[1].tier)
                 assert.is_true(details[3].isCollapsed)
-                assert.is_false(details[2].isCollapsed)
+                -- The mode folds nothing away, also not far quests
+                assert.is_false(details[6].isCollapsed)
             end)
 
             it("lists the far quests behind the bar of their group in the mode with a bar", function()

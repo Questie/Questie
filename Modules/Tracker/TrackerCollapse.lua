@@ -10,17 +10,14 @@ local TrackerCollapse = QuestieLoader:CreateModule("TrackerCollapse")
 ---@type TrackerLazyMode
 local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 
----A quest is collapsed when the player collapsed it for good, or when the lazy mode folds it away.
+---A quest is collapsed when the player collapsed it, until they expand it again.
 ---@param questId QuestId
 ---@return boolean
 function TrackerCollapse.IsQuestCollapsed(questId)
-    if Questie.db.char.collapsedQuests[questId] == true then
-        return true
-    end
-    return TrackerLazyMode.Folds() and TrackerLazyMode.IsQuestCollapsed(questId)
+    return Questie.db.char.collapsedQuests[questId] == true
 end
 
----Achievements share the saved table of the quests, but the lazy mode never folds them away.
+---Achievements share the saved table of the quests.
 ---@param achievementId number
 ---@return boolean
 function TrackerCollapse.IsAchievementCollapsed(achievementId)
@@ -30,10 +27,7 @@ end
 ---@param groupName string Header of the group: a zone, a category, "Achievements" or "Recipes".
 ---@return boolean
 function TrackerCollapse.IsGroupCollapsed(groupName)
-    if Questie.db.char.collapsedZones[groupName] == true then
-        return true
-    end
-    return TrackerLazyMode.Folds() and TrackerLazyMode.IsGroupCollapsed(groupName)
+    return Questie.db.char.collapsedZones[groupName] == true
 end
 
 ---Collapses a quest for good, until the player expands it again. For collapses that are not a click of the player.
@@ -54,21 +48,11 @@ local function _UpdateQuestsCollapsedTogether(questId, groupName, collapse)
     end
 end
 
----Collapses or expands a quest as a click of the player does. A quest that already shows the wanted state is left
----as it is, also when the lazy mode is what shows it that way.
+---Collapses or expands a quest as a click of the player does.
 ---@param questId QuestId
 ---@param collapse boolean
 function TrackerCollapse.SetQuestCollapsed(questId, collapse)
-    if TrackerCollapse.IsQuestCollapsed(questId) == collapse then
-        return
-    end
-
-    -- The lazy mode keeps the clicks that only differ from what it shows by itself, and forgets them in time.
-    local savePermanently = collapse
-    if TrackerLazyMode.Folds() then
-        savePermanently = TrackerLazyMode.SetQuestCollapsed(questId, collapse)
-    end
-    Questie.db.char.collapsedQuests[questId] = savePermanently or nil
+    Questie.db.char.collapsedQuests[questId] = collapse or nil
 end
 
 ---Collapses an expanded quest and expands a collapsed one.
@@ -93,12 +77,7 @@ end
 ---@param groupName string
 function TrackerCollapse.ToggleGroup(groupName)
     local collapse = not TrackerCollapse.IsGroupCollapsed(groupName)
-    local savePermanently = collapse
-    if TrackerLazyMode.Folds() then
-        savePermanently = TrackerLazyMode.SetGroupCollapsed(groupName, collapse)
-    end
-
-    Questie.db.char.collapsedZones[groupName] = savePermanently or nil
+    Questie.db.char.collapsedZones[groupName] = collapse or nil
 end
 
 ---Only the lazy mode puts quests behind a bar, and it closes the bars when the player enters another zone.

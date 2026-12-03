@@ -69,7 +69,7 @@ describe("TrackerLazyMode", function()
         originalGetServerTime = _G.GetServerTime
 
         Questie.db = {
-            profile = {trackerZoneSort = "lazy"},
+            profile = {trackerZoneSort = "lazyScoreOpen"},
             char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}, trackerLazyZones = {}},
         }
         playerZoneId, isOnTaxi, isDead, now = ELWYNN, false, false, 0
@@ -126,108 +126,29 @@ describe("TrackerLazyMode", function()
     end)
 
     describe("quests", function()
-        it("show their objectives in the player's zone and without a location, and only their title further away", function()
-            _AddQuest(1, "Elwynn Forest", "current")
-            _AddQuest(2, "Warrior", "noLocation")
-            _AddQuest(3, "Westfall", "neighbour")
-            _AddQuest(4, "Duskwood", "far")
-
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(1))
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(2))
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(3))
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
-        end)
-
-        it("tell the sorter their tier and whether they are collapsed", function()
+        it("tell the sorter their tier, and are collapsed only by the player", function()
             _AddQuest(1, "Elwynn Forest", "current")
             _AddQuest(4, "Duskwood", "far")
-
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.are.equal("current", questDetails[1].tier)
-            assert.is_false(questDetails[1].isCollapsed)
-            assert.are.equal("far", questDetails[4].tier)
-            assert.is_true(questDetails[4].isCollapsed)
-        end)
-
-        it("stay collapsed for good when the player collapsed them outside the mode", function()
-            _AddQuest(1, "Elwynn Forest", "current")
             Questie.db.char.collapsedQuests[1] = true
 
             TrackerLazyMode.Evaluate(questDetails)
 
+            assert.are.equal("current", questDetails[1].tier)
             assert.is_true(questDetails[1].isCollapsed)
+            assert.are.equal("far", questDetails[4].tier)
+            assert.is_false(questDetails[4].isCollapsed)
         end)
 
-        it("are left alone while the mode is not chosen", function()
-            _AddQuest(4, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            Questie.db.profile.trackerZoneSort = "alphabetical"
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-        end)
-
-        it("show their objectives far away while they are timed or focused", function()
-            _AddQuest(4, "Duskwood", "far").quest.trackTimedQuest = true
-            _AddQuest(5, "Duskwood", "far")
-            _AddQuest(6, "Duskwood", "far")
-            Questie.db.char.TrackerFocus = 5
+        it("place an item from many zones in all of them, instead of leaving its quest without a location", function()
+            _AddQuest(1, "Duskwood", "far")
 
             TrackerLazyMode.Evaluate(questDetails)
 
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(5))
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(6))
-        end)
-
-        it("show their objectives after being accepted, until the player enters another zone", function()
-            _AddQuest(4, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
-
-            _AddQuest(5, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(5))
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
-
-            _EnterZone(WESTFALL)
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(5))
-        end)
-
-        it("show their objectives after progress the mode did not expect, until their tier changes", function()
-            _AddQuest(4, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            questDetails[4].quest.Objectives[1].Collected = 1
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-
-            TrackerLazyMode.Evaluate(questDetails)
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-
-            tiers[4] = "neighbour"
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
+            assert.is_true(evaluatedPlacesWidespreadItems)
         end)
     end)
 
     describe("achievements", function()
-        it("are not folded away, also when a far quest has the same ID", function()
-            _AddQuest(1050, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(1050))
-            assert.is_false(TrackerCollapse.IsAchievementCollapsed(1050))
-        end)
-
         it("are collapsed for good by a click", function()
             TrackerLazyMode.Evaluate(questDetails)
 
@@ -235,189 +156,6 @@ describe("TrackerLazyMode", function()
 
             assert.is_true(TrackerCollapse.IsAchievementCollapsed(1050))
             assert.is_true(Questie.db.char.collapsedQuests[1050])
-        end)
-    end)
-
-    describe("groups", function()
-        it("show only their header when every quest the tracker draws is far and collapsed", function()
-            _AddQuest(1, "Duskwood", "far")
-            _AddQuest(2, "Duskwood", "far")
-            _AddQuest(3, "Duskwood", "current").isShown = false
-            _AddQuest(4, "Westfall", "far")
-            _AddQuest(5, "Westfall", "neighbour")
-            _AddQuest(6, "Redridge Mountains", "far")
-            _AddQuest(7, "Redridge Mountains", "far")
-            Questie.db.char.TrackerFocus = 7
-
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsGroupCollapsed("Duskwood"))
-            -- A quest next door lists its title, and a focused quest shows its objectives.
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Westfall"))
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Redridge Mountains"))
-        end)
-
-        it("without quests are never collapsed by the mode", function()
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Achievements"))
-        end)
-    end)
-
-    describe("clicks on a quest", function()
-        it("expand a far quest until its tier changes, without saving anything", function()
-            _AddQuest(4, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleQuest(4, "Duskwood")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-            assert.is_nil(Questie.db.char.collapsedQuests[4])
-
-            tiers[4] = "neighbour"
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
-        end)
-
-        it("collapse a quest in the player's zone for good", function()
-            _AddQuest(1, "Elwynn Forest", "current")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleQuest(1, "Elwynn Forest")
-
-            assert.is_true(Questie.db.char.collapsedQuests[1])
-
-            tiers[1] = "far"
-            TrackerLazyMode.Evaluate(questDetails)
-            tiers[1] = "current"
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(1))
-        end)
-
-        it("collapse a far quest that is shown open until its tier changes, without saving anything", function()
-            _AddQuest(4, "Duskwood", "far")
-            Questie.db.char.TrackerFocus = 4
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleQuest(4, "Duskwood")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
-            assert.is_nil(Questie.db.char.collapsedQuests[4])
-
-            tiers[4] = "neighbour"
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-        end)
-
-        it("expand a far quest that was collapsed for good, and forget the lasting collapse", function()
-            _AddQuest(4, "Duskwood", "far")
-            Questie.db.char.collapsedQuests[4] = true
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleQuest(4, "Duskwood")
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-            assert.is_nil(Questie.db.char.collapsedQuests[4])
-        end)
-
-        it("collapse a quest without a location for good", function()
-            _AddQuest(2, "Warrior", "noLocation", CLASS_CATEGORY)
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleQuest(2, "Warrior")
-
-            assert.is_true(Questie.db.char.collapsedQuests[2])
-        end)
-
-        it("leave a quest alone that already shows the wanted state, as when a whole group is collapsed", function()
-            _AddQuest(3, "Westfall", "neighbour")
-            _AddQuest(4, "Westfall", "far")
-            Questie.db.char.collapsedQuests[4] = true
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.SetQuestCollapsed(3, true)
-            TrackerCollapse.SetQuestCollapsed(4, true)
-
-            -- Nothing is saved for the quest the mode folds, and the lasting collapse of the other one stays.
-            assert.is_nil(Questie.db.char.collapsedQuests[3])
-            assert.is_true(Questie.db.char.collapsedQuests[4])
-        end)
-
-        it("expand a folded quest when a whole group is expanded", function()
-            _AddQuest(3, "Westfall", "neighbour")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.SetQuestCollapsed(3, false)
-
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(3))
-        end)
-
-        it("return a quest to what the mode shows on the second click", function()
-            _AddQuest(4, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleQuest(4, "Duskwood")
-            TrackerCollapse.ToggleQuest(4, "Duskwood")
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(4))
-            assert.is_nil(Questie.db.char.collapsedQuests[4])
-        end)
-    end)
-
-    describe("clicks on a group header", function()
-        it("expand a group that shows only its header until the group gets nearer", function()
-            _AddQuest(4, "Duskwood", "far")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleGroup("Duskwood")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
-            assert.is_nil(Questie.db.char.collapsedZones["Duskwood"])
-
-            tiers[4] = "neighbour"
-            TrackerLazyMode.Evaluate(questDetails)
-            tiers[4] = "far"
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsGroupCollapsed("Duskwood"))
-        end)
-
-        it("collapse the group of the player's zone until it changes tier, without saving anything", function()
-            _AddQuest(1, "Elwynn Forest", "current")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleGroup("Elwynn Forest")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsGroupCollapsed("Elwynn Forest"))
-            assert.is_nil(Questie.db.char.collapsedZones["Elwynn Forest"])
-
-            _EnterZone(WESTFALL)
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Elwynn Forest"))
-        end)
-
-        it("collapse another group with quests nearby until its tier changes, without saving anything", function()
-            _AddQuest(3, "Westfall", "neighbour")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            TrackerCollapse.ToggleGroup("Westfall")
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsGroupCollapsed("Westfall"))
-            assert.is_nil(Questie.db.char.collapsedZones["Westfall"])
-
-            _EnterZone(WESTFALL)
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Westfall"))
         end)
     end)
 
@@ -520,7 +258,7 @@ describe("TrackerLazyMode", function()
             assert.spy(QuestieTracker.Update).was.not_called()
             assert.spy(ZoneAdjacency.BuildPlayerContinent).was.called(1)
 
-            Questie.db.profile.trackerZoneSort = "lazy"
+            Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
             TrackerLazyMode.Evaluate(questDetails)
 
             assert.are.equal(WESTFALL, evaluatedZoneId)
@@ -557,50 +295,100 @@ describe("TrackerLazyMode", function()
             return names
         end
 
-        it("lists the player's zone first, then the nearest groups, then categories, then far zones", function()
-            _EnterZone(WESTFALL)
-            _EnterZone(ELWYNN)
+        it("lists the player's zone first, then groups with work nearby, then categories, then far zones", function()
             _AddQuest(1, "Elwynn Forest", "current")
             _AddQuest(2, "Stormwind City", "current")
-            _AddQuest(3, "Stormwind City", "current")
-            _AddQuest(4, "Stormwind City", "far")
-            _AddQuest(5, "Westfall", "neighbour")
-            _AddQuest(6, "Redridge Mountains", "neighbour")
-            _AddQuest(7, "Warrior", "noLocation", CLASS_CATEGORY)
-            _AddQuest(8, "Blacksmithing", "far", CLASS_CATEGORY)
-            _AddQuest(9, "The Deadmines", "far")
-            _AddQuest(10, "Loch Modan", "far")
+            _AddQuest(3, "Stormwind City", "far")
+            _AddQuest(4, "Redridge Mountains", "neighbour")
+            _AddQuest(5, "Warrior", "noLocation", CLASS_CATEGORY)
+            _AddQuest(6, "Blacksmithing", "far", CLASS_CATEGORY)
+            _AddQuest(7, "The Deadmines", "far")
+            _AddQuest(8, "Loch Modan", "far")
+            -- Stormwind City has more specific work in Elwynn Forest than the player's own zone's group
+            scores[1], scores[2], scores[4] = 0.5, 1, 0.5
+            hereScores[1], hereScores[2] = 0.5, 1
 
             assert.are.same({
                 "Elwynn Forest",
-                "Stormwind City", -- two quests with work in Elwynn Forest
-                "Westfall", -- as near as Redridge Mountains, but the player just came from there
+                "Stormwind City",
                 "Redridge Mountains",
-                "Warrior", -- a category with something to show
-                "Blacksmithing", -- a category that shows only its header
+                "Warrior", -- a category with a quest in view
+                "Blacksmithing",
                 "Loch Modan",
                 "The Deadmines",
             }, _OrderedNames())
         end)
 
-        it("ranks groups with equal work in the player's zone by their work next door, then by name", function()
+        it("orders groups with work nearby by their summed score, whatever the number of quests", function()
+            -- Two quests next door pull Zulu up by 1; one quest in the player's zone pulls Alpha up by 1 too,
+            -- and a third of a quest more (an item from three zones) puts Mike first.
             _AddQuest(1, "Zulu", "neighbour")
             _AddQuest(2, "Zulu", "neighbour")
-            _AddQuest(3, "Mike", "neighbour")
-            _AddQuest(4, "Alpha", "neighbour")
+            _AddQuest(3, "Alpha", "current")
+            _AddQuest(4, "Mike", "current")
+            _AddQuest(5, "Mike", "far")
+            _AddQuest(6, "Bravo", "far")
+            scores[1], scores[2], scores[3], scores[4], scores[5] = 0.5, 0.5, 0.9, 1, 1 / 3
 
-            assert.are.same({"Zulu", "Alpha", "Mike"}, _OrderedNames())
+            assert.are.same({"Mike", "Zulu", "Alpha", "Bravo"}, _OrderedNames())
         end)
 
-        it("ranks a category with work in the player's zone like a zone", function()
+        it("lists groups with specific work in the player's zone first, whatever is nearby", function()
+            -- Hillsbrad: two quests to turn in right here, against seven from the zone the player came from.
+            _AddQuest(1, "Stormwind City", "current")
+            _AddQuest(2, "Stormwind City", "current")
+            _AddQuest(3, "Stormwind City", "neighbour")
+            for questId = 4, 10 do
+                _AddQuest(questId, "Wetlands", "recent")
+                scores[questId] = 0.5
+            end
+            -- Spider legs drop here, but also in five other zones: work here, yet nothing specific.
+            _AddQuest(11, "Duskwood", "current")
+            _AddQuest(12, "Badlands", "far")
+            scores[1], scores[2], scores[3], scores[11] = 1, 1, 0.5, 1 / 6
+            hereScores[1], hereScores[2] = 1, 1
+
+            assert.are.same({"Stormwind City", "Wetlands", "Duskwood", "Badlands"}, _OrderedNames())
+        end)
+
+        it("lists groups with specific work in the zone just left next, after work here", function()
+            -- Alterac Mountains after Hillsbrad: two turn-ins in Southshore, against six quests from two zones back.
+            _AddQuest(1, "Stormwind City", "neighbour")
+            _AddQuest(2, "Stormwind City", "neighbour")
+            for questId = 3, 8 do
+                _AddQuest(questId, "Wetlands", "recent")
+                scores[questId] = 0.25
+            end
+            _AddQuest(9, "Alterac Mountains", "current")
+            scores[1], scores[2], scores[9] = 0.5, 0.5, 1
+            justLeftScores[1], justLeftScores[2] = 1, 1
+            hereScores[9] = 1
+
+            assert.are.same({"Alterac Mountains", "Stormwind City", "Wetlands"}, _OrderedNames())
+        end)
+
+        it("ranks a category with work nearby among the zones", function()
             _AddQuest(1, "Westfall", "neighbour")
             _AddQuest(2, "Warrior", "current", CLASS_CATEGORY)
+            scores[1], scores[2], hereScores[2] = 0.5, 1, 1
 
             assert.are.same({"Warrior", "Westfall"}, _OrderedNames())
         end)
 
+        it("lists groups without work nearby that keep a quest in view before the others, categories and zones alike", function()
+            _AddQuest(1, "Alpha", "far")
+            _AddQuest(2, "Zulu", "far")
+            _AddQuest(3, "Mage", "far", CLASS_CATEGORY)
+            _AddQuest(4, "Warrior", "noLocation", CLASS_CATEGORY)
+            -- Alpha's target is nearer, but the player focused a quest of Zulu
+            targets[1], targets[2] = {x = 100, continent = 0}, {x = 9000, continent = 0}
+            Questie.db.char.TrackerFocus = 2
+
+            assert.are.same({"Warrior", "Mage", "Zulu", "Alpha"}, _OrderedNames())
+        end)
+
         it("lists groups without work nearby by how far their nearest target is, those without a target last, by name", function()
-            for _, zoneSort in ipairs({"lazy", "lazyScoreBar"}) do
+            for _, zoneSort in ipairs({"lazyScoreOpen", "lazyScoreBar"}) do
                 Questie.db.profile.trackerZoneSort = zoneSort
                 _EnterZone(WESTFALL)
                 _AddQuest(1, "Badlands", "far")
@@ -732,9 +520,22 @@ describe("TrackerLazyMode", function()
             assert.are.same({x = 0, y = 0, instance = 0}, Questie.db.char.trackerLazyZones.enteredAt)
         end)
 
+        it("keeps a group in place when the player collapses the quest that keeps it in view", function()
+            _AddQuest(1, "Alpha", "far")
+            _AddQuest(2, "Zulu", "far")
+            targets[1], targets[2] = {x = 100, continent = 0}, {x = 9000, continent = 0}
+            Questie.db.char.TrackerFocus = 2
+            TrackerLazyMode.Evaluate(questDetails)
+
+            TrackerCollapse.ToggleQuest(2, "Zulu")
+
+            assert.are.same({"Zulu", "Alpha"}, _OrderedNames())
+        end)
+
         it("keeps a group in place when the player expands or collapses it", function()
             _AddQuest(1, "Alpha", "far")
             _AddQuest(2, "Mike", "neighbour")
+            scores[2] = 0.5
             TrackerLazyMode.Evaluate(questDetails)
 
             TrackerCollapse.ToggleGroup("Alpha")
@@ -743,136 +544,21 @@ describe("TrackerLazyMode", function()
             assert.are.same({"Mike", "Alpha"}, _OrderedNames())
         end)
 
-        it("keeps a far group in place and open when the player expands one of its quests and collapses it again", function()
-            _AddQuest(1, "Loch Modan", "far")
-            _AddQuest(2, "Loch Modan", "far")
-            _AddQuest(3, "Warrior", "far", CLASS_CATEGORY)
-            TrackerLazyMode.Evaluate(questDetails)
-            TrackerCollapse.ToggleGroup("Loch Modan")
-
-            TrackerCollapse.ToggleQuest(1, "Loch Modan")
-
-            -- Categories come before zones that show only their header.
-            assert.are.same({"Warrior", "Loch Modan"}, _OrderedNames())
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Loch Modan"))
-
-            TrackerCollapse.ToggleQuest(1, "Loch Modan")
-
-            assert.are.same({"Warrior", "Loch Modan"}, _OrderedNames())
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Loch Modan"))
-        end)
     end)
-    describe("variants", function()
-        local function _Order(zoneSort)
-            Questie.db.profile.trackerZoneSort = zoneSort
-            TrackerLazyMode.Evaluate(questDetails)
-            local groups, seen = {}, {}
-            for _, details in pairs(questDetails) do
-                if not seen[details.zoneName] then
-                    seen[details.zoneName] = true
-                    groups[#groups + 1] = {name = details.zoneName, questIds = {}}
-                end
-            end
-            TrackerLazyMode.OrderGroups(groups)
-            local names = {}
-            for index, group in ipairs(groups) do
-                names[index] = group.name
-            end
-            return names
-        end
 
-        it("are all lazy modes", function()
-            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore", "lazyScoreOpen", "lazyScoreBar"}) do
+    describe("variants", function()
+        it("are the lazy modes", function()
+            for _, zoneSort in ipairs({"lazyScoreOpen", "lazyScoreBar"}) do
                 Questie.db.profile.trackerZoneSort = zoneSort
-                assert.is_true(TrackerLazyMode.IsActive())
+                assert.is_true(TrackerLazyMode.IsActive(), zoneSort)
             end
             Questie.db.profile.trackerZoneSort = "alphabetical"
             assert.is_false(TrackerLazyMode.IsActive())
-        end)
-
-        it("list a group pulled up only by a quest without a location among the near ones as built, after the categories with near only", function()
-            _AddQuest(1, "Zulu", "neighbour")
-            _AddQuest(2, "Alpha", "noLocation")
-            _AddQuest(3, "Warrior", "noLocation", CLASS_CATEGORY)
-            _AddQuest(4, "Bravo", "far")
-
-            assert.are.same({"Zulu", "Alpha", "Warrior", "Bravo"}, _Order("lazy"))
-            assert.are.same({"Zulu", "Warrior", "Alpha", "Bravo"}, _Order("lazyNearOnly"))
-        end)
-
-        it("order groups by their summed score with the score variant, whatever the counts", function()
-            -- Two quests next door pull Zulu up by 1; one quest in the player's zone pulls Alpha up by 1 too,
-            -- and a third of a quest more (an item from three zones) puts Mike first.
-            _AddQuest(1, "Zulu", "neighbour")
-            _AddQuest(2, "Zulu", "neighbour")
-            _AddQuest(3, "Alpha", "current")
-            _AddQuest(4, "Mike", "current")
-            _AddQuest(5, "Mike", "far")
-            _AddQuest(6, "Bravo", "far")
-            scores[1], scores[2], scores[3], scores[4], scores[5] = 0.5, 0.5, 0.9, 1, 1 / 3
-
-            assert.are.same({"Mike", "Zulu", "Alpha", "Bravo"}, _Order("lazyScore"))
-        end)
-
-        it("list groups with specific work in the player's zone first with the score variant, whatever is nearby", function()
-            -- Hillsbrad: two quests to turn in right here, against seven from the zone the player came from.
-            _AddQuest(1, "Stormwind City", "current")
-            _AddQuest(2, "Stormwind City", "current")
-            _AddQuest(3, "Stormwind City", "neighbour")
-            for questId = 4, 10 do
-                _AddQuest(questId, "Wetlands", "recent")
-                scores[questId] = 0.5
-            end
-            -- Spider legs drop here, but also in five other zones: work here, yet nothing specific.
-            _AddQuest(11, "Duskwood", "current")
-            _AddQuest(12, "Badlands", "far")
-            scores[1], scores[2], scores[3], scores[11] = 1, 1, 0.5, 1 / 6
-            hereScores[1], hereScores[2] = 1, 1
-
-            assert.are.same({"Stormwind City", "Wetlands", "Duskwood", "Badlands"}, _Order("lazyScore"))
-        end)
-
-        it("list groups with specific work in the zone just left next with the score variant, after work here", function()
-            -- Alterac Mountains after Hillsbrad: two turn-ins in Southshore, against six quests from two zones back.
-            _AddQuest(1, "Stormwind City", "neighbour")
-            _AddQuest(2, "Stormwind City", "neighbour")
-            for questId = 3, 8 do
-                _AddQuest(questId, "Wetlands", "recent")
-                scores[questId] = 0.25
-            end
-            _AddQuest(9, "Alterac Mountains", "current")
-            scores[1], scores[2], scores[9] = 0.5, 0.5, 1
-            justLeftScores[1], justLeftScores[2] = 1, 1
-            hereScores[9] = 1
-
-            assert.are.same({"Alterac Mountains", "Stormwind City", "Wetlands"}, _Order("lazyScore"))
-        end)
-
-        it("place items from many zones only in the score variants", function()
-            _AddQuest(1, "Duskwood", "far")
-
-            for zoneSort, places in pairs({lazy = false, lazyNearOnly = false, lazyScore = true, lazyScoreOpen = true, lazyScoreBar = true}) do
-                Questie.db.profile.trackerZoneSort = zoneSort
-                TrackerLazyMode.Evaluate(questDetails)
-
-                assert.are.equal(places, evaluatedPlacesWidespreadItems == true, zoneSort)
-            end
-        end)
-
-        it("fold a quest in a zone the player was in before like one next door", function()
-            _AddQuest(1, "Westfall", "recent")
-            Questie.db.profile.trackerZoneSort = "lazyScore"
-
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(1))
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Westfall"))
         end)
     end)
 
     describe("recent zones", function()
         before_each(function()
-            Questie.db.profile.trackerZoneSort = "lazyScore"
             _AddQuest(1, "Elwynn Forest", "current")
             TrackerLazyMode.Evaluate(questDetails)
         end)
@@ -905,15 +591,6 @@ describe("TrackerLazyMode", function()
             TrackerLazyMode.Evaluate(questDetails)
 
             assert.are.same({WESTFALL}, evaluatedRecent)
-        end)
-
-        it("are not used by the other lazy modes", function()
-            Questie.db.profile.trackerZoneSort = "lazy"
-            now = 100
-            _EnterZone(WESTFALL)
-            TrackerLazyMode.Evaluate(questDetails)
-
-            assert.is_nil(evaluatedRecent)
         end)
 
         describe("after a trip", function()
@@ -1138,33 +815,17 @@ describe("TrackerLazyMode", function()
             end)
         end)
     end)
-    describe("without folding (lazyScoreOpen)", function()
-        before_each(function()
-            Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
-        end)
-
-        it("collapses no quest and no group, however far away", function()
+    describe("with every quest in view (lazyScoreOpen)", function()
+        it("puts no quest behind a bar and collapses none, however far away", function()
             _AddQuest(1, "Elwynn Forest", "current")
             _AddQuest(4, "Duskwood", "far")
+            _AddQuest(5, "Duskwood", "current")
 
             TrackerLazyMode.Evaluate(questDetails)
 
-            assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
-            assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
+            assert.is_false(questDetails[4].isBehindBar)
             assert.is_false(questDetails[4].isCollapsed)
-        end)
-
-        it("still orders the groups like the score mode", function()
-            _AddQuest(1, "Alpha", "far")
-            _AddQuest(2, "Mike", "neighbour")
-            _AddQuest(3, "Elwynn Forest", "current")
-            scores[2] = 0.5
-            TrackerLazyMode.Evaluate(questDetails)
-            local groups = {{name = "Alpha", questIds = {}}, {name = "Mike", questIds = {}}, {name = "Elwynn Forest", questIds = {}}}
-
-            TrackerLazyMode.OrderGroups(groups)
-
-            assert.are.same({"Elwynn Forest", "Mike", "Alpha"}, {groups[1].name, groups[2].name, groups[3].name})
+            assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
         end)
 
         it("saves a click on a far quest for good, as without lazy mode", function()
@@ -1271,19 +932,40 @@ describe("TrackerLazyMode", function()
             })
         end)
 
-        it("is the only lazy mode with a bar", function()
-            _AddQuest(4, "Duskwood", "current")
-            _AddQuest(5, "Duskwood", "far")
-
-            for _, zoneSort in ipairs({"lazy", "lazyNearOnly", "lazyScore", "lazyScoreOpen"}) do
-                Questie.db.profile.trackerZoneSort = zoneSort
-                TrackerLazyMode.Evaluate(questDetails)
-
-                assert.is_false(questDetails[5].isBehindBar, zoneSort)
-            end
-            Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+        it("keeps a far quest accepted in this zone in front of the bar until the player enters another zone", function()
+            _AddQuest(9, "Duskwood", "neighbour")
+            _AddQuest(4, "Duskwood", "far")
             TrackerLazyMode.Evaluate(questDetails)
+
+            _AddQuest(5, "Duskwood", "far")
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_false(questDetails[5].isBehindBar)
+            assert.is_true(questDetails[4].isBehindBar)
+
+            _EnterZone(WESTFALL)
+            TrackerLazyMode.Evaluate(questDetails)
+
             assert.is_true(questDetails[5].isBehindBar)
+        end)
+
+        it("keeps a far quest in front of the bar after progress the mode did not expect, until its tier changes", function()
+            _AddQuest(9, "Duskwood", "neighbour")
+            _AddQuest(4, "Duskwood", "far")
+            TrackerLazyMode.Evaluate(questDetails)
+
+            questDetails[4].quest.Objectives[1].Collected = 1
+            TrackerLazyMode.Evaluate(questDetails)
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_false(questDetails[4].isBehindBar)
+
+            tiers[4] = "neighbour"
+            TrackerLazyMode.Evaluate(questDetails)
+            tiers[4] = "far"
+            TrackerLazyMode.Evaluate(questDetails)
+
+            assert.is_true(questDetails[4].isBehindBar)
         end)
 
         it("keeps a bar the player opened until they enter another zone", function()

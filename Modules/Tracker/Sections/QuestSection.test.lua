@@ -162,53 +162,6 @@ describe("QuestSection", function()
         assert.is_false(drawnLines[5].questHasSecondaryQIB)
     end)
 
-    describe("in the lazy mode", function()
-        local TrackerLazyMode
-        local originalFolds, originalIsQuestCollapsed, originalIsGroupCollapsed
-        local foldedQuests, headerOnlyGroups
-
-        before_each(function()
-            TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
-            originalFolds = TrackerLazyMode.Folds
-            originalIsQuestCollapsed, originalIsGroupCollapsed = TrackerLazyMode.IsQuestCollapsed, TrackerLazyMode.IsGroupCollapsed
-            foldedQuests, headerOnlyGroups = {}, {}
-            TrackerLazyMode.Folds = function() return true end
-            TrackerLazyMode.IsQuestCollapsed = function(questId) return foldedQuests[questId] == true end
-            TrackerLazyMode.IsGroupCollapsed = function(groupName) return headerOnlyGroups[groupName] == true end
-        end)
-
-        after_each(function()
-            TrackerLazyMode.Folds = originalFolds
-            TrackerLazyMode.IsQuestCollapsed, TrackerLazyMode.IsGroupCollapsed = originalIsQuestCollapsed, originalIsGroupCollapsed
-        end)
-
-        it("should draw only the title of a quest the mode folds away, without saving anything", function()
-            foldedQuests[2] = true
-            local objectives = {{Description = "Wolf slain: 1/5", Completed = false}}
-
-            QuestSection.Draw(_Groups({
-                {quest = _Quest(1, 0, objectives), zoneName = "Elwynn Forest"},
-                {quest = _Quest(2, 0, objectives), zoneName = "Elwynn Forest"},
-            }))
-
-            assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1", "Wolf slain: 1/5", "Quest 2"}, texts)
-            assert.are_same({}, Questie.db.char.collapsedQuests)
-        end)
-
-        it("should draw only the header of a group the mode folds away, without saving anything", function()
-            headerOnlyGroups["Duskwood"] = true
-            local objectives = {{Description = "Wolf slain: 1/5", Completed = false}}
-
-            QuestSection.Draw(_Groups({
-                {quest = _Quest(1, 0, objectives), zoneName = "Duskwood"},
-                {quest = _Quest(2, 0, objectives), zoneName = "Elwynn Forest"},
-            }))
-
-            assert.are_same({"|cFFC0C0C0Duskwood +|r", "|cFFC0C0C0Elwynn Forest|r", "Quest 2", "Wolf slain: 1/5"}, texts)
-            assert.are_same({}, Questie.db.char.collapsedZones)
-        end)
-    end)
-
     it("should draw the quest title with its own color", function()
         TrackerData.GetColoredQuestName = spy.new(function(quest) return "|cFFFFFF00Quest " .. quest.Id .. "|r" end)
 

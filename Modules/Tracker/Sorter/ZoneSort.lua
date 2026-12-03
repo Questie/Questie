@@ -142,9 +142,6 @@ local lazySort = {
     reversed = _OrderLazily,
 }
 -- The lazy variants share the order function; TrackerLazyMode reads which one is chosen.
-sorts.lazy = lazySort
-sorts.lazyNearOnly = lazySort
-sorts.lazyScore = lazySort
 sorts.lazyScoreOpen = lazySort
 sorts.lazyScoreBar = lazySort
 
