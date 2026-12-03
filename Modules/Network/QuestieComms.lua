@@ -395,8 +395,13 @@ function _QuestieComms:BroadcastQuestLog(eventName, sendMode, targetPlayer) -- b
                 }
 
                 if entry.zoneOrSort > 0 then
-                    entry.UiMapId = ZoneDB:GetUiMapIdByAreaId(entry.zoneOrSort)
-                    entry.zoneDistance = HBD:GetZoneDistance(entry.UiMapId, 0.5, 0.5, HBD:GetPlayerZone(), 0.5, 0.5) or 99999999
+                    local uiMapId = ZoneDB:GetUiMapIdByAreaId(entry.zoneOrSort)
+                    entry.UiMapId = uiMapId
+                    if uiMapId then
+                        entry.zoneDistance = HBD:GetZoneDistance(uiMapId, 0.5, 0.5, HBD:GetPlayerZone(), 0.5, 0.5) or 99999999
+                    else
+                        entry.zoneDistance = 99999999 -- Categories like Crafting are positive but have no map
+                    end
                 else
                     entry.zoneDistance = 99999999 -- some high number (class quests etc)
                 end

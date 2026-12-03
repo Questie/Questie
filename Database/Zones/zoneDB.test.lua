@@ -368,6 +368,12 @@ describe("ZoneDB", function()
             assert.spy(Questie.Debug).was.not_called()
         end)
 
+        it("should not report the Crafting quest category, which is not a zone", function()
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(16941))
+
+            assert.spy(Questie.Debug).was.not_called()
+        end)
+
         it("does not build a stack trace for a missing area when debug is disabled", function()
             Questie.db.profile.debugEnabled = false
             _G.debugstack = spy.new(function() return "stack" end)
