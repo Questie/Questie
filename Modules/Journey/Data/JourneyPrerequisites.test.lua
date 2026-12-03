@@ -147,6 +147,48 @@ describe("JourneyPrerequisites", function()
         end)
     end)
 
+    describe("GetAllOf", function()
+        local QUEST, ALDOR, SCRYERS, NOT_IN_DATABASE = 1, 10551, 10552, 404404
+        ---@type table<QuestId, table>
+        local fields
+
+        before_each(function()
+            fields = {}
+            Questie.db.char.complete = {}
+            local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+            QuestieDB.QuestPointers = {[QUEST] = true, [ALDOR] = true, [SCRYERS] = true, [20] = true, [21] = true}
+            QuestieDB.QueryQuestSingle = function(questId, field) return fields[questId] and fields[questId][field] end
+        end)
+
+        it("should be every quest of the group, also one with a negative ID, but none that isn't in the database", function()
+            fields[QUEST] = {preQuestGroup = {20, -21, NOT_IN_DATABASE}}
+
+            assert.are_same({20, 21}, JourneyPrerequisites.GetAllOf(QUEST))
+        end)
+
+        -- QuestieDB:IsPreQuestGroupFulfilled accepts it in place of the quest
+        it("should be the exclusive quest the player finished instead of one of the group", function()
+            fields[QUEST] = {preQuestGroup = {ALDOR, 20}}
+            fields[ALDOR] = {exclusiveTo = {SCRYERS}}
+            fields[20] = {exclusiveTo = {21}}
+            Questie.db.char.complete[SCRYERS] = true
+
+            assert.are_same({SCRYERS, 20}, JourneyPrerequisites.GetAllOf(QUEST))
+        end)
+
+        it("should be the very quest of a negative ID, whatever the player finished instead", function()
+            fields[QUEST] = {preQuestGroup = {-ALDOR}}
+            fields[ALDOR] = {exclusiveTo = {SCRYERS}}
+            Questie.db.char.complete[SCRYERS] = true
+
+            assert.are_same({ALDOR}, JourneyPrerequisites.GetAllOf(QUEST))
+        end)
+
+        it("should have none for a quest that requires none", function()
+            assert.are_same({}, JourneyPrerequisites.GetAllOf(QUEST))
+        end)
+    end)
+
     describe("GetForFaction", function()
         -- Breadcrumbs are optional, so unlike prerequisites none have to be left
         it("should leave out every quest only the other faction has access to, even when none are left", function()

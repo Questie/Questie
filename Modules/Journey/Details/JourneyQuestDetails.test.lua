@@ -457,12 +457,21 @@ describe("JourneyQuestDetails", function()
         end)
 
         it("should lead to each grouped prerequisite, of which some have a negative ID", function()
-            local rows = GetRows({preQuestGroup = {-92517, 94568}})
+            questFields[93036].preQuestGroup = {-92517, 94568}
+            local rows = GetRows()
 
             assert.are_same({"Quest 92517", "Quest 94568"}, Section(rows, "Requires all of these quests to be finished"))
             Find(rows, "Quest 92517").onClick()
             Find(rows, "Quest 94568").onClick()
             assert.are_same({{"quest", 92517}, {"quest", 94568}}, opened)
+        end)
+
+        it("should name the exclusive quest the player finished instead of a grouped prerequisite", function()
+            questFields[93036].preQuestGroup = {94568}
+            questFields[94568] = {exclusiveTo = {92517}}
+            Questie.db.char.complete[92517] = true
+
+            assert.are_same({"Quest 92517"}, Section(GetRows(), "Requires all of these quests to be finished"))
         end)
 
         it("should show the whole chain, also a breadcrumb after it", function()

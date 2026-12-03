@@ -84,4 +84,29 @@ function JourneyPrerequisites.GetOneOf(questId)
     return JourneyPrerequisites.GetShown(QuestieDB.QueryQuestSingle(questId, "requiredRaces"), inDatabase)
 end
 
+---The quests of which a quest requires all to be finished, without those that aren't in the database. QuestieDB accepts one
+---of the exclusive quests of a quest instead (IsPreQuestGroupFulfilled), so the one the player finished takes its place. A
+---negative ID requires exactly that quest.
+---@param questId QuestId
+---@return QuestId[]
+function JourneyPrerequisites.GetAllOf(questId)
+    local complete = Questie.db.char.complete
+    local questIds = {}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
+        local requiredId = math.abs(id)
+        if id > 0 and not complete[id] then
+            for _, exclusiveId in ipairs(QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}) do
+                if complete[exclusiveId] then
+                    requiredId = exclusiveId
+                    break
+                end
+            end
+        end
+        if QuestieDB.QuestPointers[requiredId] then
+            table.insert(questIds, requiredId)
+        end
+    end
+    return questIds
+end
+
 return JourneyPrerequisites

@@ -679,9 +679,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     _AddSection(rows, "Requires one of these quests to be finished", anyNeeded)
 
     local allNeeded = {}
-    for _, id in pairs(quest.preQuestGroup or {}) do
-        if QuestieDB.QuestPointers[math.abs(id)] then table.insert(allNeeded, _GetStep(math.abs(id))) end
-    end
+    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(allNeeded, _GetStep(id)) end
     _AddSection(rows, "Requires all of these quests to be finished", allNeeded)
 
     -- Optional quests that lead here. Each faction often has its own. Unlike prerequisites, none of them may fit.
