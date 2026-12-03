@@ -60,6 +60,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         local names = {[WOLVES] = "Wolves", [KOBOLDS] = "Kobolds"}
         local fields = {requiredLevel = 8, questLevel = 10}
         QuestieDB.QueryQuestSingle = function(id, field) return field == "name" and names[id] or fields[field] end
+        QuestieDB.GetNextQuestInChain = function() return 0 end
         QuestieDB.QueryQuest = function() return {0} end
         QuestieDB.GetQuest = function(id)
             return {Id = id, name = names[id], Description = {"Kill them."}, IsComplete = function() return 0 end}

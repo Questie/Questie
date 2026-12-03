@@ -47,6 +47,8 @@ describe("JourneyQuestDetails", function()
         for _, id in ipairs({92517, 94568, 93036}) do QuestieDB.QuestPointers[id] = true end
         questFields = {[93036] = {requiredLevel = 5, questLevel = 8}}
         QuestieDB.QueryQuestSingle = function(id, field) return questFields[id] and questFields[id][field] end
+        -- The player's next quest is the one nextQuestInChain names
+        QuestieDB.GetNextQuestInChain = function(id) return QuestieDB.QueryQuestSingle(id, "nextQuestInChain") end
         QuestieDB.IsRepeatable = function() return false end
         QuestieDB.IsDailyQuest = function() return false end
         QuestieDB.IsWeeklyQuest = function() return false end
@@ -469,6 +471,21 @@ describe("JourneyQuestDetails", function()
             questFields[11] = {nextQuestInChain = 0}
 
             assert.are_same({"Quest 93036", "Quest 10", "Quest 11"}, Section(GetRows(), "Chain"))
+        end)
+
+        it("should lead the chain through the player's quests, which QuestieDB.GetNextQuestInChain gives", function()
+            -- nextQuestInChain names quests 5 and 8, which are for another class. The player's alternatives are 7 and 9.
+            questFields[93036].nextQuestInChain = 5
+            questFields[5] = {nextQuestInChain = 6}
+            questFields[7] = {nextQuestInChain = 8}
+            questFields[8] = {nextQuestInChain = 10}
+            local playersAlternative = {[5] = 7, [8] = 9}
+            QuestieDB.GetNextQuestInChain = function(id)
+                local nextId = QuestieDB.QueryQuestSingle(id, "nextQuestInChain")
+                return playersAlternative[nextId] or nextId
+            end
+
+            assert.are_same({"Quest 93036", "Quest 7", "Quest 9"}, Section(GetRows(), "Chain"))
         end)
 
         it("should not follow a chain in circles", function()

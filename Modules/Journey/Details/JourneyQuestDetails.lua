@@ -227,7 +227,7 @@ local function _GetNextInChain(quest)
     local questIds, visited = {}, {}
 
     local function GetNext(questId)
-        local nextId = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+        local nextId = QuestieDB.GetNextQuestInChain(questId)
         if not nextId or nextId == 0 then
             nextId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId")
         end
