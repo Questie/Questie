@@ -82,6 +82,33 @@ local function FormatLabelWithColon(label)
     end
 end
 
+---Picks the quest a chain continues with for the player. A chain step can be split into quests of one name, one per
+---class or race group, each exclusiveTo the others, while nextQuestInChain names only one of them. When that one is for
+---another class or race, the first same-name exclusiveTo quest for the player stands in for it, as the Journey treats
+---exclusiveTo quests as on the same level as a nextQuestInChain. The name must match: exclusiveTo also joins unrelated
+---quests, like a breadcrumb and the quest it leads to.
+---@param nextQuestId QuestId
+---@return QuestId questId nextQuestId, or its alternative for the player
+---@return number returnReason The DoableStates value IsDoableVerbose gives for questId
+local function _GetNextQuestForPlayer(nextQuestId)
+    local DoableStates = QuestieDB.DoableStates
+    local _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
+    if returnReason ~= DoableStates.WRONG_CLASS and returnReason ~= DoableStates.WRONG_RACE then
+        return nextQuestId, returnReason
+    end
+
+    local questName = QuestieDB.QueryQuestSingle(nextQuestId, "name")
+    for _, alternativeId in ipairs(QuestieDB.QueryQuestSingle(nextQuestId, "exclusiveTo") or {}) do
+        if (not QuestieCorrections.hiddenQuests[alternativeId]) and QuestieDB.QueryQuestSingle(alternativeId, "name") == questName then
+            local _, _, alternativeReason = QuestieDB.IsDoableVerbose(alternativeId, false, true, true)
+            if alternativeReason ~= DoableStates.WRONG_CLASS and alternativeReason ~= DoableStates.WRONG_RACE then
+                return alternativeId, alternativeReason
+            end
+        end
+    end
+    return nextQuestId, returnReason
+end
+
 function MapIconTooltip:Show()
     -- A hovered patrol path opened its NPC's tooltip; that NPC's OnLeave must run before this one.
     WaypointHover.End(self)
@@ -279,7 +306,8 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
     local breadcrumbTitleIndent = TooltipLayout.CreateIndentUI(indentTwoWidth + BREADCRUMB_QUEST_ICON_TEXTURE_SIZE + indentHalfWidth)
 
     ---Lists the quests that follow a quest in its chain under a "Next in chain" label, up to the first one
-    ---Questie hides or the player's race, class or professions rule out.
+    ---Questie hides or the player's race, class or professions rule out. A quest for another class or race
+    ---is replaced by its alternative for the player, if it has one.
     ---@param tooltipRows TooltipLayoutRowBuilder
     ---@param questId QuestId
     local function _AddNextInChainRows(tooltipRows, questId)
@@ -287,7 +315,8 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
         local nextQuestId = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
         if nextQuestId == 0 then nextQuestId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId") or 0 end
         if nextQuestId > 0 and (not QuestieCorrections.hiddenQuests[nextQuestId]) then
-            local _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
+            local returnReason
+            nextQuestId, returnReason = _GetNextQuestForPlayer(nextQuestId)
             local firstInChain = true;
             local visitedQuestIds = {}
             while nextQuestId > 0 and (not visitedQuestIds[nextQuestId]) and (not QuestieCorrections.hiddenQuests[nextQuestId]) and
@@ -305,9 +334,8 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                 local nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "nextQuestInChain")
                 if nextNextQuestId == 0 then nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "breadcrumbForQuestId") or 0 end
                 if nextNextQuestId > 0 then
-                    nextQuestId = nextNextQuestId
                     -- check availability for the next nextQuestId
-                    _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
+                    nextQuestId, returnReason = _GetNextQuestForPlayer(nextNextQuestId)
                 else
                     break
                 end

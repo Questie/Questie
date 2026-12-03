@@ -714,5 +714,124 @@ describe("MapIconTooltip objective wording", function()
                 "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
             }, rendered)
         end)
+
+        describe("with a next quest for another class or race", function()
+            local DoableStates
+
+            ---Mocks the quest data the chain is walked through.
+            ---@param quests table<QuestId, table> Quest fields by quest ID, and `reason`, what IsDoableVerbose returns for it
+            local function GivenQuests(quests)
+                local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+                QuestieDB.QueryQuestSingle = function(questId, key)
+                    local quest = quests[questId] or {}
+                    if key == "nextQuestInChain" then return quest.nextQuestInChain or 0 end
+                    return quest[key]
+                end
+                QuestieDB.IsDoableVerbose = function(questId)
+                    return "", true, (quests[questId] or {}).reason or DoableStates.AVAILABLE
+                end
+            end
+
+            before_each(function()
+                DoableStates = QuestieLoader:ImportModule("QuestieDB").DoableStates
+            end)
+
+            it("should continue the chain with the first same-name alternative for the player", function()
+                -- Quest 5 is split by class into 5 to 8. 6 is for another class too and Questie hides 7.
+                QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {[7] = true}
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {name = "Components", exclusiveTo = {6, 7, 8}, reason = DoableStates.WRONG_CLASS},
+                    [6] = {name = "Components", exclusiveTo = {5, 7, 8}, reason = DoableStates.WRONG_CLASS},
+                    [7] = {name = "Components", exclusiveTo = {5, 6, 8}},
+                    [8] = {name = "Components", exclusiveTo = {5, 6, 7}, nextQuestInChain = 9},
+                    [9] = {name = "Finale"},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                    "|TInterface\\Addons\\Questie\\Icons\\nextquest.blp:16:16:2:0|tNext in chain: ",
+                    {"Quest 8", ""},
+                    {"Quest 9", ""},
+                }, rendered)
+            end)
+
+            it("should follow a same-name alternative at a later step of the chain", function()
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {name = "Start", nextQuestInChain = 6},
+                    [6] = {name = "Components", exclusiveTo = {7}, reason = DoableStates.WRONG_RACE},
+                    [7] = {name = "Components", exclusiveTo = {6}},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                    "|TInterface\\Addons\\Questie\\Icons\\nextquest.blp:16:16:2:0|tNext in chain: ",
+                    {"Quest 5", ""},
+                    {"Quest 7", ""},
+                }, rendered)
+            end)
+
+            it("should stop at it when its exclusive quest for the player has another name", function()
+                -- exclusiveTo also joins unrelated quests, like a breadcrumb and the quest it leads to
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {name = "Components", exclusiveTo = {6}, reason = DoableStates.WRONG_CLASS},
+                    [6] = {name = "Another Path", exclusiveTo = {5}, nextQuestInChain = 8},
+                    [8] = {name = "Finale"},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                }, rendered)
+            end)
+
+            it("should stop at it when no same-name alternative is for the player or shown", function()
+                QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {[7] = true}
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {name = "Components", exclusiveTo = {6, 7}, reason = DoableStates.WRONG_CLASS},
+                    [6] = {name = "Components", exclusiveTo = {5, 7}, reason = DoableStates.WRONG_RACE},
+                    [7] = {name = "Components", exclusiveTo = {5, 6}, nextQuestInChain = 8},
+                    [8] = {name = "Finale"},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                }, rendered)
+            end)
+
+            it("should keep stopping at a missing profession without looking for an alternative", function()
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {name = "Components", exclusiveTo = {6}, reason = DoableStates.PROFESSION_MISSING},
+                    [6] = {name = "Components", exclusiveTo = {5}},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                }, rendered)
+            end)
+        end)
     end)
 end)
