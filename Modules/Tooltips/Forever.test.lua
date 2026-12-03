@@ -14,6 +14,7 @@ describe("Forever", function()
             C_QuestLog = _G.C_QuestLog, C_Intl = _G.C_Intl,
             C_StringUtil = _G.C_StringUtil, C_CurveUtil = _G.C_CurveUtil, Enum = _G.Enum,
             GetColoredQuestName = QuestieLib.GetColoredQuestName, GetRGBForObjective = QuestieLib.GetRGBForObjective,
+            ReplaceObjectiveTextProgress = QuestieLib.ReplaceObjectiveTextProgress,
             issecretvalue = _G.issecretvalue, issecrettable = _G.issecrettable,
             IsForever = Questie.IsForever, profile = Questie.db.profile, format = string.format,
         }
@@ -42,6 +43,10 @@ describe("Forever", function()
             if not objective.required then return "|cffeeeeee" end
             if objective.fulfilled == objective.required then return "|cff00ff00" end
             return "|cffff0000"
+        end
+        QuestieLib.ReplaceObjectiveTextProgress = function(text, fulfilled, required)
+            local suffix = text:match("^%d+/%d+(%s+.+)$")
+            return suffix and (fulfilled .. "/" .. required .. suffix)
         end
         _G.Enum = {CollationStrength = {Identical = 3}, NormalizationForm = {Nfc = 0}}
         -- Public-value stand-ins test selection/fallback composition. The native secret permissions
@@ -76,6 +81,7 @@ describe("Forever", function()
         _G.C_QuestLog, _G.C_Intl = saved.C_QuestLog, saved.C_Intl
         _G.C_StringUtil, _G.C_CurveUtil, _G.Enum = saved.C_StringUtil, saved.C_CurveUtil, saved.Enum
         QuestieLib.GetColoredQuestName, QuestieLib.GetRGBForObjective = saved.GetColoredQuestName, saved.GetRGBForObjective
+        QuestieLib.ReplaceObjectiveTextProgress = saved.ReplaceObjectiveTextProgress
         _G.issecretvalue, _G.issecrettable = saved.issecretvalue, saved.issecrettable
         Questie.IsForever, Questie.db.profile, string.format = saved.IsForever, saved.profile, saved.format
     end)
@@ -175,6 +181,24 @@ describe("Forever", function()
             assert.are.equal(OPEN .. "|cff00ff00" .. "6/6 Training Weapon|r", formatter.Objective("6/6 Training Weapon"))
         end)
 
+        it("should color a party member's progress on the same objective by their own counters", function()
+            local formatter = Forever.CreateFormatter()
+            formatter.Title(4402, "Apple")
+
+            assert.are.equal(OPEN .. "|cffff0000" .. "8/10 Cactus Apple|r", formatter.Objective("8/10 Cactus Apple"))
+            assert.are.equal(OPEN .. "|cff00ff00" .. "10/10 Cactus Apple|r", formatter.Objective("10/10 Cactus Apple"))
+            assert.are.equal(OPEN .. "11/10 Cactus Apple", formatter.Objective("11/10 Cactus Apple"))
+        end)
+
+        it("should only color the player's own progress for objectives with large counts", function()
+            objectives[4402] = {{text = "3/30 Cactus Apple", numFulfilled = 3, numRequired = 30}}
+            local formatter = Forever.CreateFormatter()
+            formatter.Title(4402, "Apple")
+
+            assert.are.equal(OPEN .. "|cffff0000" .. "3/30 Cactus Apple|r", formatter.Objective("3/30 Cactus Apple"))
+            assert.are.equal(OPEN .. "8/30 Cactus Apple", formatter.Objective("8/30 Cactus Apple"))
+        end)
+
         it("draws one row when the same objective text repeats within or across quests", function()
             objectives[97279] = {{text = "0/6 Shared Rib", numFulfilled = 0, numRequired = 6}}
             objectives[4402] = {
@@ -193,7 +217,7 @@ describe("Forever", function()
             assert.are.equal("Before any title", formatter.Objective("Before any title"))
 
             formatter.Title(4402, "Apple")
-            assert.are.equal(OPEN .. "4/10 Cactus Apple", formatter.Objective("4/10 Cactus Apple"))
+            assert.are.equal(OPEN .. "4/10 Desert Pear", formatter.Objective("4/10 Desert Pear"))
             assert.are.equal(OPEN .. "|cffeeeeee" .. "Explore the camp|r", formatter.Objective("Explore the camp"))
 
             formatter.Title(99999, "Unknown")
@@ -245,14 +269,14 @@ describe("Forever", function()
     describe("candidates", function()
         it("builds public candidates once per formatter and picks up changes in a new rebuild", function()
             local formatter = Forever.CreateFormatter()
-            objectives[4402] = {{text = "4/10 Cactus Apple", numFulfilled = 4, numRequired = 10}}
+            objectives[4402] = {{text = "4/10 Desert Pear", numFulfilled = 4, numRequired = 10}}
             formatter.Title(4402, "Apple")
-            assert.are.equal(OPEN .. "4/10 Cactus Apple", formatter.Objective("4/10 Cactus Apple"))
+            assert.are.equal(OPEN .. "4/10 Desert Pear", formatter.Objective("4/10 Desert Pear"))
             assert.spy(objectiveCalls).was.called(2)
 
             local refreshed = Forever.CreateFormatter()
             refreshed.Title(4402, "Apple")
-            assert.are.equal(OPEN .. "|cffff0000" .. "4/10 Cactus Apple|r", refreshed.Objective("4/10 Cactus Apple"))
+            assert.are.equal(OPEN .. "|cffff0000" .. "4/10 Desert Pear|r", refreshed.Objective("4/10 Desert Pear"))
             assert.spy(objectiveCalls).was.called(4)
         end)
 
@@ -362,6 +386,34 @@ describe("Forever", function()
             assert.is_nil(Forever.GetQuestPartyMembers({lines = {}}))
             _G.issecretvalue = function(value) return value == "secret" end
             assert.is_nil(Forever.GetQuestPartyMembers({lines = {{type = 18, leftText = "secret"}}}))
+        end)
+    end)
+
+    describe("SelectUnitText", function()
+        local candidates = {
+            {name = "Defias Pillager", text = "Kill quest\n   3/10 Defias Pillager"},
+            {name = "Hogger", text = "Hogger quest"},
+        }
+
+        it("should show only the text of the candidate named like the unit", function()
+            assert.are.equal(OPEN .. "Hogger quest", Forever.SelectUnitText("Hogger", candidates))
+        end)
+
+        it("should show nothing when no candidate matches the unit name", function()
+            assert.are.equal("", Forever.SelectUnitText("Mother Fang", candidates))
+        end)
+
+        it("should show the fallback only when no candidate matches", function()
+            assert.are.equal(OPEN .. "Mother Fang", Forever.SelectUnitText("Mother Fang", candidates, "Mother Fang"))
+            assert.are.equal(OPEN .. "Hogger quest", Forever.SelectUnitText("Hogger", candidates, "Hogger"))
+        end)
+
+        it("should return nil when the native helpers are unavailable or fail", function()
+            _G.C_Intl.CompareStrings = function() error("Native helper unavailable") end
+            assert.is_nil(Forever.SelectUnitText("Hogger", candidates))
+
+            _G.C_Intl = nil
+            assert.is_nil(Forever.SelectUnitText("Hogger", candidates))
         end)
     end)
 end)
