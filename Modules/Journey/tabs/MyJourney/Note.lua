@@ -76,7 +76,7 @@ end
 ---@param canvas Frame
 ---@return Frame
 local function _CreateMessageBox(canvas)
-    local box = QuestieOptionsControls.Create(canvas, {type = "container", title = l10n("Journal Entry")}, 200, 3)
+    local box = QuestieOptionsControls.Create(canvas, {type = "container", title = l10n("Journal Entry"), width = 1.0}, 200, 3)
     box:SetPoint("TOPLEFT", canvas, "TOPLEFT", 14, -132)
     box:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -12, 54)
 

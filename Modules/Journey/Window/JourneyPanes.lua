@@ -29,7 +29,7 @@ local TITLE_HEIGHT = 22
 ---@param title string
 ---@return Frame box
 local function _CreateBox(canvas, title)
-    local box = QuestieOptionsControls.Create(canvas, {type = "container", title = title}, MIN_LIST_WIDTH, 3)
+    local box = QuestieOptionsControls.Create(canvas, {type = "container", title = title, width = 1.0}, MIN_LIST_WIDTH, 3)
     box:EnableMouse(false)
     return box
 end

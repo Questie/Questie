@@ -725,6 +725,8 @@ describe("JourneyQuestDetails", function()
     it("should show its raw data while debugging", function()
         Questie.db.profile.debugEnabled = true
         Questie.Debug = function() end
+        -- l10n adds a stack to its debug print of a missing translation, and this test loads none
+        _G.debugstack = function() return "" end
         QuestieDB.questKeys = {name = 1}
 
         assert.is_not_nil(Find(GetRows(), "name: Infiltrating the Cult"))
