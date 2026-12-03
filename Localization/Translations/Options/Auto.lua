@@ -14,17 +14,17 @@ local autoOptionsLocales = {
         ["zhCN"] = "交任务时保护可能错过的任务", -- 🤖
         ["zhTW"] = "交回任務時保護可能錯過的任務", -- 🤖
     },
-    ["Pause manual and automatic turn-ins that would make an available non-repeatable quest unavailable."] = {
+    ["Prevents turning in a quest if it would lock you out of another quest you can still pick up. Repeatable quests are excluded from protection."] = {
         ["enUS"] = true,
-        ["deDE"] = "Unterbricht die manuelle und automatische Abgabe, wenn dadurch eine verfügbare, nicht wiederholbare Quest nicht mehr annehmbar wäre.", -- 🤖
-        ["esES"] = "Detiene la entrega manual y automática si al hacerlo dejaría de estar disponible una misión no repetible.", -- 🤖
-        ["esMX"] = "Detiene la entrega manual y automática si al hacerlo dejaría de estar disponible una misión no repetible.", -- 🤖
-        ["frFR"] = "Interrompt la remise manuelle ou automatique si elle rend une quête non répétable indisponible.", -- 🤖
-        ["koKR"] = "현재 수락할 수 있는 일회성 퀘스트를 더 이상 수락할 수 없게 되는 경우, 수동 및 자동 완료를 중단합니다.", -- 🤖
-        ["ptBR"] = "Interrompe a entrega manual ou automática se ela tornar indisponível uma missão não repetível.", -- 🤖
-        ["ruRU"] = "Приостанавливает ручную и автоматическую сдачу, если из-за неё станет недоступно неповторяемое задание.", -- 🤖
-        ["zhCN"] = "如果交任务会使当前可接取的非重复任务变为不可接取，则暂停手动和自动交任务。", -- 🤖
-        ["zhTW"] = "如果交回任務會讓目前可接受的非重複任務變得無法接受，就會暫停手動和自動交回。", -- 🤖
+        ["deDE"] = "Verhindert die Abgabe einer Quest, wenn du dadurch eine andere verfügbare Quest nicht mehr annehmen könntest. Wiederholbare Quests sind von diesem Schutz ausgenommen.", -- 🤖
+        ["esES"] = "Impide entregar una misión si al hacerlo perderías la posibilidad de aceptar otra que aún está disponible. Las misiones repetibles quedan excluidas de esta protección.", -- 🤖
+        ["esMX"] = "Impide entregar una misión si al hacerlo perderías la posibilidad de aceptar otra que aún está disponible. Las misiones repetibles quedan excluidas de esta protección.", -- 🤖
+        ["frFR"] = "Empêche de rendre une quête si cela vous prive d’une autre quête encore disponible. Les quêtes répétables sont exclues de cette protection.", -- 🤖
+        ["koKR"] = "퀘스트를 완료하면 아직 수락할 수 있는 다른 퀘스트를 놓치게 되는 경우, 완료를 막습니다. 반복 퀘스트는 보호 대상에서 제외됩니다.", -- 🤖
+        ["ptBR"] = "Impede a entrega de uma missão se isso fizer você perder a chance de aceitar outra missão ainda disponível. Missões repetíveis ficam de fora dessa proteção.", -- 🤖
+        ["ruRU"] = "Не даёт сдать задание, если после этого вы больше не сможете принять другое доступное задание. Повторяемые задания исключены из этой защиты.", -- 🤖
+        ["zhCN"] = "如果交付一个任务会导致另一个当前可接取的任务无法接取，则阻止交付。此保护不适用于可重复任务。", -- 🤖
+        ["zhTW"] = "如果交回一個任務會讓另一個目前可接受的任務變得無法接受，就會阻止交回。這項保護不適用於可重複任務。", -- 🤖
     },
     ["Turning in %s would make these quests unavailable: %s. Accept them first."] = {
         ["enUS"] = true,

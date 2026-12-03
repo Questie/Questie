@@ -50,7 +50,7 @@ function QuestieOptionsEngine.tabs.auto:Initialize()
                         type = "checkbox",
                         order = 1.2,
                         title = "Protect missable quests at turn-in",
-                        tooltip = "Pause manual and automatic turn-ins that would make an available non-repeatable quest unavailable.",
+                        tooltip = "Prevents turning in a quest if it would lock you out of another quest you can still pick up. Repeatable quests are excluded from protection.",
                         width = "full",
                         get = function() return Questie.db.profile.protectQuestTurnIns end,
                         set = function(_, value) Questie.db.profile.protectQuestTurnIns = value end,
