@@ -22,6 +22,10 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type ZoneSort
+local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
+---@type QuestSort
+local QuestSort = QuestieLoader:ImportModule("QuestSort")
 
 QuestieOptionsEngine.tabs.tracker = { ... }
 
@@ -364,13 +368,29 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end,
                             },
+                        },
+                    },
+                },
+            },
+            group_sorting = {
+                type = "container",
+                order = 3.5,
+                title = "Sorting",
+                enabled = function() return Questie.db.profile.trackerEnabled end,
+                items = {
+                    -- The zone sort and the quest sort side by side, each with the settings of the sort chosen in it
+                    zoneSortPane = {
+                        type = "container",
+                        order = 1,
+                        width = "half",
+                        enabled = function() return Questie.db.profile.trackerEnabled end,
+                        items = {
                             zoneSort = {
                                 type = "dropdown",
-                                order = 7,
+                                order = 1,
                                 title = "Zone Sorting",
                                 tooltip = "How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header.",
-                                width = "half",
-                                newline = true,
+                                width = "full",
                                 options = _GetZoneSortOptions,
                                 sortOrder = {"none", "alphabetical", "proximity"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
@@ -382,25 +402,33 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                             },
                             zoneSortReversed = {
                                 type = "checkbox",
-                                order = 8,
+                                order = 2,
                                 title = "Reverse Zone Sorting",
                                 tooltip = "If checked, the zones are listed in the opposite order.",
-                                width = "half",
-                                -- Without a zone sort there is one header and nothing to reverse
-                                enabled = function() return Questie.db.profile.trackerEnabled and Questie.db.profile.trackerZoneSort ~= "none" end,
+                                width = "full",
+                                -- "None" has one header and nothing to reverse
+                                shown = function() return ZoneSort.IsReversible(Questie.db.profile.trackerZoneSort) end,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerZoneSortReversed end,
                                 set = function(_, value)
                                     Questie.db.profile.trackerZoneSortReversed = value
                                     QuestieTracker:Update()
                                 end,
                             },
+                        },
+                    },
+                    questSortPane = {
+                        type = "container",
+                        order = 2,
+                        width = "half",
+                        enabled = function() return Questie.db.profile.trackerEnabled end,
+                        items = {
                             questSort = {
                                 type = "dropdown",
-                                order = 9,
+                                order = 1,
                                 title = "Quest Sorting",
                                 tooltip = "How the Quests under a header are ordered in the Questie Tracker.",
-                                width = "half",
-                                newline = true,
+                                width = "full",
                                 options = _GetQuestSortOptions,
                                 sortOrder = {"level", "complete", "latest", "proximity"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
@@ -412,10 +440,11 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                             },
                             questSortReversed = {
                                 type = "checkbox",
-                                order = 10,
+                                order = 2,
                                 title = "Reverse Quest Sorting",
                                 tooltip = "If checked, the Quests under a header are listed in the opposite order.",
-                                width = "half",
+                                width = "full",
+                                shown = function() return QuestSort.IsReversible(Questie.db.profile.trackerQuestSort) end,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerQuestSortReversed end,
                                 set = function(_, value)

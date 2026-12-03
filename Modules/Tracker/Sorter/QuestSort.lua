@@ -8,7 +8,8 @@
 -- 1. Add an entry to `sorts` below with a `forward` and a `reversed` comparison. Reversing a sort rarely reverses its
 --    tie-breaks too, so `reversed` is seldom the exact mirror of `forward`. Each comparison must return false for
 --    equal quests and end in a tie-break that tells any two quests apart, as `_CompareByLevel` does by quest ID:
---    Lua's table.sort can fail with "invalid order function" otherwise.
+--    Lua's table.sort can fail with "invalid order function" otherwise. A sort with only one order gives the same
+--    function for both; the options then offer no "Reverse" for it.
 -- 2. Add its label to `_GetQuestSortOptions` and its name to the quest sort `sortOrder` in NativeOptionsTracker.lua,
 --    and translate the label in Localization/Translations/Options/Tracker.lua.
 -- 3. Test both directions in QuestSort.test.lua and update the expected dropdown in NativeOptionsTracker.test.lua.
@@ -188,6 +189,14 @@ function QuestSort.Get(sortName, reversed)
     end
 
     return reversed and definition.reversed or definition.forward
+end
+
+---Whether the sort has a reversed order of its own. The options only offer to reverse such a sort.
+---@param sortName string Value of the trackerQuestSort setting.
+---@return boolean
+function QuestSort.IsReversible(sortName)
+    local sort = sorts[sortName]
+    return sort ~= nil and sort.forward ~= sort.reversed
 end
 
 ---@return string[] sortNames Every value the trackerQuestSort setting can take, in no particular order.

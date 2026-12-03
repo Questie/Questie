@@ -20,6 +20,8 @@ describe("QuestieOptionsControls", function()
         item.align = item.align or "LEFT"
         item.titleAlign = item.titleAlign or "LEFT"
         item.descriptionAlign = item.descriptionAlign or "LEFT"
+        -- As QuestieOptionsLayout normalizes it
+        item.width = item.width or (item.type == "container" and 1.0 or 0.5)
         return QuestieOptionsControls.Create(parent, item, 300, 1)
     end
 
@@ -571,6 +573,26 @@ describe("QuestieOptionsControls", function()
             QuestieOptionsControls.Refresh(control)
 
             assert.are.equal("B", control.widget:GetText())
+        end)
+
+        -- The border bleeds out over the canvas padding, which only a container filling its row may do
+        it("should let its border bleed out over the canvas padding only while it fills its row", function()
+            local function BorderX(control)
+                local topLeft, bottomRight
+                for _, point in ipairs(control.containerFrame.points) do
+                    if point[1] == "TOPLEFT" then topLeft = point[4] end
+                    if point[1] == "BOTTOMRIGHT" then bottomRight = point[4] end
+                end
+                return topLeft, bottomRight
+            end
+
+            local fullLeft, fullRight = BorderX(Create({type = "container"}))
+            local halfLeft, halfRight = BorderX(Create({type = "container", width = 0.5}))
+
+            assert.are.equal(-QuestieOptionsControls.ROOT_INDENT - 4, fullLeft)
+            assert.are.equal(QuestieOptionsControls.ROOT_INDENT + 1, fullRight)
+            assert.are.equal(-4, halfLeft)
+            assert.are.equal(1, halfRight)
         end)
 
         it("should grey out its art while disabled", function()

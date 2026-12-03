@@ -43,6 +43,9 @@ describe("native tracker options", function()
         isSpokenLoadedStub = stub(trackerUtils, "IsSpokenLoaded", function() return false end)
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")
+        -- The sort panes ask the sorts which of their settings to show, also when a test lays them out
+        dofile("Modules/Tracker/Sorter/QuestSort.lua")
+        dofile("Modules/Tracker/Sorter/ZoneSort.lua")
     end)
 
     after_each(function()
@@ -127,8 +130,25 @@ describe("native tracker options", function()
     end)
 
     describe("tracker sorting", function()
+        local fakeUI
+
+        after_each(function()
+            if fakeUI then
+                fakeUI.Restore()
+                fakeUI = nil
+            end
+        end)
+
+        ---@return table<string, table> items The sort settings of both panes, by key
         local function _SortItems()
-            return LoadTab().group_quests.items.group_objectives.items
+            local sorting = LoadTab().group_sorting.items
+            local items = {}
+            for _, pane in ipairs({sorting.zoneSortPane, sorting.questSortPane}) do
+                for key, item in pairs(pane.items) do
+                    items[key] = item
+                end
+            end
+            return items
         end
 
         local sortSettings = {
@@ -158,8 +178,6 @@ describe("native tracker options", function()
         end
 
         it("should offer only sorts the tracker knows, plus no zone sort, and show each of them", function()
-            dofile("Modules/Tracker/Sorter/QuestSort.lua")
-            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
             local QuestSort = QuestieLoader:ImportModule("QuestSort")
             local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
             local items = _SortItems()
@@ -184,8 +202,6 @@ describe("native tracker options", function()
         end)
 
         it("should offer every sort the tracker knows", function()
-            dofile("Modules/Tracker/Sorter/QuestSort.lua")
-            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
             local items = _SortItems()
 
             local function _Offers(item, sortName)
@@ -216,22 +232,48 @@ describe("native tracker options", function()
             assert.is_false(defaults.trackerQuestSortReversed)
         end)
 
-        it("should disable reversing the zone sort while there is no zone sort", function()
-            Questie.db.profile.trackerEnabled = true
+        it("should lay the zone sort and the quest sort out side by side, the zone sort on the left", function()
+            fakeUI = dofile("cli/testData/options/FakeUI.lua").Install()
+            dofile("Modules/Options/QuestieOptionsUtils.lua")
+            dofile("Modules/Options/QuestieOptionsControls.lua")
+            dofile("Modules/Libs/utf8.lua")
+            dofile("Modules/Options/QuestieOptionsLayout.lua")
+            local QuestieOptionsLayout = QuestieLoader:ImportModule("QuestieOptionsLayout")
+            local sorting = LoadTab().group_sorting.items
+            local panes = {}
+
+            local area = QuestieOptionsLayout.Build(CreateFrame("Frame", nil, UIParent), sorting, 585, 2, function(control)
+                if control.itemData.items == sorting.zoneSortPane.items then panes.zone = control end
+                if control.itemData.items == sorting.questSortPane.items then panes.quest = control end
+            end)
+            QuestieOptionsLayout.Place(area)
+
+            local zonePoint, questPoint = panes.zone.points[#panes.zone.points], panes.quest.points[#panes.quest.points]
+            assert.are.equal(zonePoint[5], questPoint[5])
+            -- The zone pane ends before the quest pane begins
+            assert.is_true(zonePoint[4] + panes.zone:GetWidth() < questPoint[4])
+        end)
+
+        it("should only offer to reverse a sort that has a reversed order", function()
             Questie.db.profile.trackerZoneSort = "none"
+            Questie.db.profile.trackerQuestSort = "level"
             local items = _SortItems()
 
-            assert.is_false(items.zoneSortReversed.enabled())
-            assert.is_true(items.questSortReversed.enabled())
+            assert.is_false(items.zoneSortReversed.shown())
+            assert.is_true(items.questSortReversed.shown())
 
             Questie.db.profile.trackerZoneSort = "alphabetical"
 
-            assert.is_true(items.zoneSortReversed.enabled())
+            assert.is_true(items.zoneSortReversed.shown())
+        end)
 
+        it("should disable the sort settings while the tracker is off", function()
             Questie.db.profile.trackerEnabled = false
+            local items = _SortItems()
 
-            assert.is_false(items.zoneSortReversed.enabled())
-            assert.is_false(items.questSortReversed.enabled())
+            for key, item in pairs(items) do
+                assert.is_false(item.enabled(), key)
+            end
         end)
     end)
 

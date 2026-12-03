@@ -737,12 +737,15 @@ end
 -------------------------
 
 local function _CreateContainer(control, parent, item, _, level)
-    -- The border bleeds out over the canvas padding, which shrinks with nesting depth
+    -- The border bleeds out over the canvas padding, which shrinks with nesting depth. A container sharing its row
+    -- keeps to its own space, or its border would run into the one next to it.
     local bleed = 0
-    if level == 1 then
-        bleed = QuestieOptionsControls.ROOT_INDENT
-    elseif level == 2 then
-        bleed = QuestieOptionsControls.ROOT_INDENT / 2
+    if item.width >= 1.0 then
+        if level == 1 then
+            bleed = QuestieOptionsControls.ROOT_INDENT
+        elseif level == 2 then
+            bleed = QuestieOptionsControls.ROOT_INDENT / 2
+        end
     end
 
     local containerFrame = CreateFrame("Frame", nil, control, "NineSlicePanelTemplate")

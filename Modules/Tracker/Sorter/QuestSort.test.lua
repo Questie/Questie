@@ -50,6 +50,13 @@ describe("QuestSort", function()
 
     it("has no sort for a name it does not know", function()
         assert.is_nil(QuestSort.Get("somethingNewer", false))
+        assert.is_false(QuestSort.IsReversible("somethingNewer"))
+    end)
+
+    it("offers to reverse every sort, since each has a reversed order", function()
+        for _, sortName in ipairs(QuestSort.GetNames()) do
+            assert.is_true(QuestSort.IsReversible(sortName), sortName)
+        end
     end)
 
     describe("level", function()

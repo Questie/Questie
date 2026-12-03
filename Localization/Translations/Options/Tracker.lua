@@ -961,6 +961,18 @@ local trackerOptionsLocales = {
         ["zhTW"] = "極簡",
     },
     ---------------------------------------------------------
+    ["Sorting"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Sortierung", -- AI 🤖
+        ["esES"] = "Ordenación", -- AI 🤖
+        ["esMX"] = "Ordenación", -- AI 🤖
+        ["frFR"] = "Tri", -- AI 🤖
+        ["koKR"] = "정렬", -- AI 🤖
+        ["ptBR"] = "Ordenação", -- AI 🤖
+        ["ruRU"] = "Сортировка", -- AI 🤖
+        ["zhCN"] = "排序", -- AI 🤖
+        ["zhTW"] = "排序", -- AI 🤖
+    },
     ["Zone Sorting"] = {
         ["enUS"] = true,
         ["deDE"] = "Zonensortierung", -- AI 🤖

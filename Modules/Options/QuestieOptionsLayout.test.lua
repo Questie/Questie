@@ -399,10 +399,112 @@ describe("QuestieOptionsLayout", function()
             assert.are.equal(-80, select(2, PositionOf(created.below)))
         end)
 
+        it("should place two containers of half width side by side, at the top of their row, and end them together", function()
+            Build({
+                left = {
+                    type = "container", title = "left", order = 1, width = "half",
+                    items = {leftInner = {type = "spacer", title = "leftInner", order = 1, width = "full"}},
+                },
+                right = {
+                    type = "container", title = "right", order = 2, width = "half",
+                    items = {
+                        first = {type = "spacer", title = "first", order = 1, width = "full"},
+                        second = {type = "spacer", title = "second", order = 2, width = "full"},
+                    },
+                },
+                below = {type = "spacer", title = "below", order = 3, width = "full"},
+            })
+
+            assert.are.same({ROOT_INDENT, -24}, {PositionOf(created.left)})
+            assert.are.same({ROOT_INDENT + HALF_WIDTH + 10, -24}, {PositionOf(created.right)})
+            -- Two rows of 16 with their gaps and the art's 10, which the container with one row stretches to as well
+            assert.are.equal(72, created.left:GetHeight())
+            assert.are.equal(72, created.right:GetHeight())
+            -- The title, the taller container and the gap
+            assert.are.equal(-106, select(2, PositionOf(created.below)))
+            -- Children fill their container, not the canvas, and keep 10 off its border on either side
+            assert.are.equal(HALF_WIDTH - 2 * 10, created.leftInner:GetWidth())
+            assert.are.equal(10, (PositionOf(created.leftInner)))
+        end)
+
         it("should indent children of a canvas, but not of a nested level", function()
             Build({inner = {type = "spacer", title = "inner", order = 1, width = "full"}}, 2)
 
             assert.are.equal(0, (PositionOf(created.inner)))
+        end)
+    end)
+
+    describe("controls shown by another setting", function()
+        local isShown, area
+
+        before_each(function()
+            isShown = false
+            area = Create({
+                first = {type = "spacer", title = "first", order = 1, width = "full"},
+                depending = {type = "spacer", title = "depending", order = 2, width = "full", shown = function() return isShown end},
+                last = {type = "spacer", title = "last", order = 3, width = "full"},
+            })
+        end)
+
+        it("should leave out a control while it is not shown, and place it once it is", function()
+            local _, hiddenCount = QuestieOptionsLayout.Place(area)
+
+            assert.is_false(created.depending:IsShown())
+            assert.are.equal(2, hiddenCount)
+            assert.are.equal(-26, select(2, PositionOf(created.last)))
+
+            isShown = true
+            local _, shownCount = QuestieOptionsLayout.Place(area)
+
+            assert.is_true(created.depending:IsShown())
+            assert.are.equal(3, shownCount)
+            assert.are.equal(-52, select(2, PositionOf(created.last)))
+        end)
+
+        it("should not find a control that is not shown", function()
+            local _, count = QuestieOptionsLayout.Place(area, "depending")
+
+            assert.are.equal(0, count)
+        end)
+
+        it("should report a different shown state once a control is shown or hidden", function()
+            local hiddenState = QuestieOptionsLayout.GetShownState(area)
+
+            isShown = true
+
+            assert.are_not.equal(hiddenState, QuestieOptionsLayout.GetShownState(area))
+        end)
+
+        -- Real tabs nest the depending control in containers, like the tracker's sort panes
+        it("should report a changed shown state for a control inside of containers", function()
+            local nested = Create({
+                outer = {
+                    type = "container", title = "outer", order = 1,
+                    items = {
+                        inner = {
+                            type = "container", title = "inner", order = 1, width = "half",
+                            items = {
+                                deep = {type = "spacer", title = "deep", order = 1, width = "full", shown = function() return isShown end},
+                            },
+                        },
+                    },
+                },
+            })
+            QuestieOptionsLayout.Place(nested)
+            local hiddenState = QuestieOptionsLayout.GetShownState(nested)
+            assert.is_false(created.deep:IsShown())
+
+            isShown = true
+            QuestieOptionsLayout.Place(nested)
+
+            assert.are_not.equal(hiddenState, QuestieOptionsLayout.GetShownState(nested))
+            assert.is_true(created.deep:IsShown())
+        end)
+
+        it("should report no shown state when no control has a condition", function()
+            assert.are.equal("", QuestieOptionsLayout.GetShownState(Create({
+                only = {type = "spacer", title = "only", order = 1, width = "full"},
+            })))
         end)
     end)
 
