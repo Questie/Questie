@@ -702,7 +702,7 @@ end
 ---@param racesA number
 ---@param racesB number
 ---@return boolean
-function _QuestieDB.RaceMasksOverlap(racesA, racesB)
+local function _RaceMasksOverlap(racesA, racesB)
     if racesA == 0 or racesB == 0 then
         return true
     end
@@ -727,7 +727,7 @@ local function _AudiencesOverlap(questIdA, questIdB)
     end
     local racesA = QuestieDB.QueryQuestSingle(questIdA, "requiredRaces") or 0
     local racesB = QuestieDB.QueryQuestSingle(questIdB, "requiredRaces") or 0
-    return _QuestieDB.RaceMasksOverlap(racesA, racesB)
+    return _RaceMasksOverlap(racesA, racesB)
 end
 
 ---Returns the quest that follows a quest in its chain for the player. A chain step can be split into versions for

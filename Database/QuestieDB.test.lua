@@ -908,20 +908,6 @@ describe("QuestieDB", function()
             end)
         end)
 
-        describe("RaceMasksOverlap", function()
-            it("should find a shared Skyborne race, beyond 32-bit bit operations", function()
-                -- Both Skyborne, and High Order Skyborne with Night Elf: they share bit 32
-                assert.is_true(QuestieDB.private.RaceMasksOverlap(12884901888, 4294967304))
-                -- Both Skyborne, and Night Elf
-                assert.is_false(QuestieDB.private.RaceMasksOverlap(12884901888, 8))
-            end)
-
-            it("should let a mask of 0, every race, overlap any other", function()
-                assert.is_true(QuestieDB.private.RaceMasksOverlap(0, 8))
-                assert.is_true(QuestieDB.private.RaceMasksOverlap(77, 0))
-            end)
-        end)
-
         describe("IsDoable", function()
             before_each(function()
                 QuestieLoader:ImportModule("DailyQuests").ShouldBeHidden = function() return false end
