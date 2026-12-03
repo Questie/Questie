@@ -69,8 +69,9 @@ end
 
 ---Whether a zone is next door to another: they share a border on the map that players walk across, or a boat,
 ---zeppelin, tram or portal leads from the one to the other, also across continents. A portal that leads one way makes
----its destination next door to where it starts, not the other way round. False for dungeons. A border on the map is
----not known while its continent is not built, which KnowsNeighboursOf tells apart.
+---its destination next door to where it starts, not the other way round. A dungeon has no border on the map, so only
+---such a link makes a zone next door to it, as the Deeprun Tram's to Stormwind City and Ironforge. A border on the map
+---is not known while its continent is not built, which KnowsNeighboursOf tells apart.
 ---@param fromZoneId AreaId? Where the player is.
 ---@param toZoneId AreaId?
 ---@return boolean
