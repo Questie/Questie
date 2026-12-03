@@ -10,7 +10,7 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
-local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial
+local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
 local shouldRunAuto = true
 
@@ -51,6 +51,9 @@ function AutoQuesting.OnQuestDetail()
     end
     if (not Questie.db.profile.autoAccept.pvp) then
         doAcceptQuest = doAcceptQuest and (not QuestieDB.IsPvPQuest(questId))
+    end
+    if (not Questie.db.profile.autoAccept.dungeon) then
+        doAcceptQuest = doAcceptQuest and (not _IsDungeonOrRaidQuest(questId))
     end
 
     if doAcceptQuest then
@@ -135,7 +138,8 @@ function AutoQuesting.OnGossipShow()
             local indexToAccept = 0
 
             -- Skip per-quest filtering only when all Auto Accept variants are allowed.
-            if Questie.db.profile.autoAccept.trivial and Questie.db.profile.autoAccept.repeatable and Questie.db.profile.autoAccept.pvp then
+            if Questie.db.profile.autoAccept.trivial and Questie.db.profile.autoAccept.repeatable
+                and Questie.db.profile.autoAccept.pvp and Questie.db.profile.autoAccept.dungeon then
                 indexToAccept = 1
             else
                 for i = 1, #availableQuests do
@@ -154,6 +158,12 @@ function AutoQuesting.OnGossipShow()
                     if (not Questie.db.profile.autoAccept.pvp) then
                         local isPvP = QuestieDB.IsPvPQuest(availableQuests[i].questID)
                         if isPvP then
+                            shouldAccept = false
+                        end
+                    end
+
+                    if (not Questie.db.profile.autoAccept.dungeon) then
+                        if _IsDungeonOrRaidQuest(availableQuests[i].questID) then
                             shouldAccept = false
                         end
                     end
@@ -281,6 +291,12 @@ _IsGossipQuestTrivial = function(quest)
     end
 
     return QuestieDB.IsTrivial(questLevel)
+end
+
+---@param questId number
+---@return boolean
+_IsDungeonOrRaidQuest = function(questId)
+    return QuestieDB.IsDungeonQuest(questId) or QuestieDB.IsRaidQuest(questId)
 end
 
 _IsQuestAllowedToAccept = function()
