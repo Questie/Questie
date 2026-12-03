@@ -422,8 +422,9 @@ describe("QuestieOptionsLayout", function()
             assert.are.equal(72, created.right:GetHeight())
             -- The title, the taller container and the gap
             assert.are.equal(-106, select(2, PositionOf(created.below)))
-            -- Children fill their container, not the canvas
-            assert.are.equal(HALF_WIDTH, created.leftInner:GetWidth())
+            -- Children fill their container, not the canvas, and keep 10 off its border on either side
+            assert.are.equal(HALF_WIDTH - 2 * 10, created.leftInner:GetWidth())
+            assert.are.equal(10, (PositionOf(created.leftInner)))
         end)
 
         it("should indent children of a canvas, but not of a nested level", function()

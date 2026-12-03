@@ -19,6 +19,9 @@ local HORIZONTAL_GAP = 10
 local VERTICAL_GAP = 10
 -- A container's title is drawn above it
 local CONTAINER_TITLE_HEIGHT = 24
+-- A container sharing its row has its border right at its edge, with no room outside of it like a container filling its
+-- row has. So it keeps its controls this far in from its border on either side, as much as a container nested once has.
+local SHARED_ROW_CONTAINER_PADDING = QuestieOptionsControls.ROOT_INDENT / 2
 
 local NAMED_WIDTHS = {
     half = 0.5,
@@ -238,6 +241,7 @@ end
 ---@field parentFrame Frame
 ---@field maxWidth number
 ---@field level number Nesting depth, starting at 1 for the canvas itself
+---@field indent number Space left of the controls: the canvas's margin, or the padding of a container sharing its row
 ---@field entries QuestieOptionsEntry[] In display order
 
 ---Creates the controls of a canvas or container. They have no position yet, which is up to Place.
@@ -250,7 +254,13 @@ end
 ---@return QuestieOptionsArea
 function QuestieOptionsLayout.Build(parentFrame, rawItems, maxWidth, level, onControlCreated)
     ---@type QuestieOptionsArea
-    local area = {parentFrame = parentFrame, maxWidth = maxWidth, level = level, entries = {}}
+    local area = {
+        parentFrame = parentFrame,
+        maxWidth = maxWidth,
+        level = level,
+        indent = level == 1 and QuestieOptionsControls.ROOT_INDENT or 0,
+        entries = {},
+    }
 
     for _, rawItem in ipairs(_GetSortedItems(rawItems)) do
         local item = _NormalizeItem(rawItem)
@@ -263,9 +273,11 @@ function QuestieOptionsLayout.Build(parentFrame, rawItems, maxWidth, level, onCo
             onControlCreated(control)
 
             if item.type == "container" and item.items then
+                local padding = item.width < 1.0 and SHARED_ROW_CONTAINER_PADDING or 0
                 entry.contents = QuestieOptionsLayout.Build(
-                    control.contentArea, item.items, _GetControlWidth(item, maxWidth), level + 1, onControlCreated
+                    control.contentArea, item.items, _GetControlWidth(item, maxWidth) - 2 * padding, level + 1, onControlCreated
                 )
+                entry.contents.indent = padding
             end
         end
     end
@@ -350,8 +362,7 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
             -- A container's title is drawn above it, inside of the container's own slot of the row
             local titleHeight = (item.type == "container" and item.title) and CONTAINER_TITLE_HEIGHT or 0
 
-            -- Only the canvas itself is indented, containers are already inside of it
-            local x = area.level == 1 and cursorX + QuestieOptionsControls.ROOT_INDENT or cursorX
+            local x = cursorX + area.indent
 
             control:SetPoint("TOPLEFT", area.parentFrame, "TOPLEFT", x, cursorY - titleHeight)
             if item.type ~= "container" then
