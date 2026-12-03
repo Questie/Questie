@@ -91,6 +91,50 @@ describe("QuestieCompat", function()
         end)
     end)
 
+    describe("GetItemCooldown", function()
+        local originalCContainer, originalCItem, originalGetItemCooldown
+
+        before_each(function()
+            originalCContainer, originalCItem, originalGetItemCooldown = _G.C_Container, _G.C_Item, _G.GetItemCooldown
+            _G.C_Container = nil
+            _G.GetItemCooldown = nil
+        end)
+
+        after_each(function()
+            _G.C_Container, _G.C_Item, _G.GetItemCooldown = originalCContainer, originalCItem, originalGetItemCooldown
+        end)
+
+        it("should pass on C_Container's numeric enabled flag", function()
+            _G.C_Container = {GetItemCooldown = spy.new(function() return 10, 30, 1 end)}
+            _G.C_Item = {GetItemCooldown = spy.new(function() return 0, 0, false end)}
+
+            assert.are.same({10, 30, 1}, {QuestieCompat.GetItemCooldown(123)})
+            assert.spy(C_Container.GetItemCooldown).was.called_with(123)
+            assert.spy(C_Item.GetItemCooldown).was.not_called()
+        end)
+
+        it("should turn C_Item's boolean enabled flag into C_Container's number", function()
+            _G.C_Item = {GetItemCooldown = spy.new(function() return 10, 30, true end)}
+
+            assert.are.same({10, 30, 1}, {QuestieCompat.GetItemCooldown(123)})
+            assert.spy(C_Item.GetItemCooldown).was.called_with(123)
+        end)
+
+        it("should report a disabled C_Item cooldown timer as 0", function()
+            _G.C_Item = {GetItemCooldown = function() return 0, 0, false end}
+
+            assert.are.same({0, 0, 0}, {QuestieCompat.GetItemCooldown(123)})
+        end)
+
+        it("should fall back to the global API", function()
+            _G.C_Item = nil
+            _G.GetItemCooldown = spy.new(function() return 5, 15, 1 end)
+
+            assert.are.same({5, 15, 1}, {QuestieCompat.GetItemCooldown(123)})
+            assert.spy(GetItemCooldown).was.called_with(123)
+        end)
+    end)
+
     describe("IsQuestSequenced", function()
         local originalIsQuestSequenced
 
