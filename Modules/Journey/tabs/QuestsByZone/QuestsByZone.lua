@@ -377,7 +377,7 @@ function _QuestieJourney.questsByZone:CategorizeQuests(quests)
                     tinsert(zoneTree[6].children, temp)
                     unobtainableCounter = unobtainableCounter + 1
                 elseif returnReason == DoableStates.EXCLUSIVE_COMPLETED or returnReason == DoableStates.EXCLUSIVE_IN_QUEST_LOG then -- exclusive quest completed or in quest log
-                    local nextQuestInChain = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+                    local nextQuestInChain = QuestieDB.GetNextQuestInChain(questId)
                     local preQuestSingle = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
                     local questDecidedCategory = false
                     -- checking for cases where the exclusiveTo is on the same level as other preQuestSingle values

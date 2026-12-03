@@ -496,7 +496,7 @@ function QuestDetailsFrame:Draw(container, quest)
         AddLinkedParagraph(container, "quest", quest.preQuestGroup, l10n("Requires all of these quests to be finished"), QuestieDB.QueryQuestSingle)
     end
 
-    local nextQuestInChain = QuestieDB.QueryQuestSingle(quest.Id, "nextQuestInChain")
+    local nextQuestInChain = QuestieDB.GetNextQuestInChain(quest.Id)
     if nextQuestInChain == 0 then nextQuestInChain = QuestieDB.QueryQuestSingle(quest.Id, "breadcrumbForQuestId") or 0 end
     if nextQuestInChain and nextQuestInChain > 0 and (not QuestieCorrections.hiddenQuests[nextQuestInChain]) then
         local nextQuestIDs = {}
@@ -504,7 +504,7 @@ function QuestDetailsFrame:Draw(container, quest)
         while nextQuestInChain > 0 and (not visitedQuestIds[nextQuestInChain]) and (not QuestieCorrections.hiddenQuests[nextQuestInChain]) do
             visitedQuestIds[nextQuestInChain] = true
             nextQuestIDs[#nextQuestIDs + 1] = nextQuestInChain
-            local nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestInChain, "nextQuestInChain")
+            local nextNextQuestId = QuestieDB.GetNextQuestInChain(nextQuestInChain)
             if nextNextQuestId == 0 then nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestInChain, "breadcrumbForQuestId") or 0 end
             if nextNextQuestId > 0 then
                 nextQuestInChain = nextNextQuestId

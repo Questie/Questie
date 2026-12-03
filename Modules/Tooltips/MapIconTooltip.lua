@@ -279,12 +279,13 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
     local breadcrumbTitleIndent = TooltipLayout.CreateIndentUI(indentTwoWidth + BREADCRUMB_QUEST_ICON_TEXTURE_SIZE + indentHalfWidth)
 
     ---Lists the quests that follow a quest in its chain under a "Next in chain" label, up to the first one
-    ---Questie hides or the player's race, class or professions rule out.
+    ---Questie hides or the player's race, class or professions rule out. A step split by class or race shows
+    ---the player's quest, see QuestieDB.GetNextQuestInChain.
     ---@param tooltipRows TooltipLayoutRowBuilder
     ---@param questId QuestId
     local function _AddNextInChainRows(tooltipRows, questId)
         local DoableStates = QuestieDB.DoableStates
-        local nextQuestId = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+        local nextQuestId = QuestieDB.GetNextQuestInChain(questId)
         if nextQuestId == 0 then nextQuestId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId") or 0 end
         if nextQuestId > 0 and (not QuestieCorrections.hiddenQuests[nextQuestId]) then
             local _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
@@ -302,7 +303,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                 local questTitle, rewardString = _MapIconTooltip.GetNextQuestInChainLines(nextQuestId, nextQuestLevel, nextQuestTitleIndent)
                 tooltipRows:AddDoubleLine(questTitle, rewardString, 1, 1, 1)
 
-                local nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "nextQuestInChain")
+                local nextNextQuestId = QuestieDB.GetNextQuestInChain(nextQuestId)
                 if nextNextQuestId == 0 then nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "breadcrumbForQuestId") or 0 end
                 if nextNextQuestId > 0 then
                     nextQuestId = nextNextQuestId
