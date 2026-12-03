@@ -1085,7 +1085,7 @@ describe("QuestieOptionsControls", function()
         end)
 
         it("should not overwrite text the user is still typing during a refresh", function()
-            control.widget.hasFocus = true
+            control.widget:SetFocus()
             control.widget:SetText("still typing")
 
             QuestieOptionsControls.Refresh(control)
@@ -1096,7 +1096,7 @@ describe("QuestieOptionsControls", function()
         it("should drop the focus when it becomes disabled", function()
             local isEnabled = true
             local disableable = Create({type = "textbox", enabled = function() return isEnabled end, get = function() return "x" end})
-            disableable.widget.hasFocus = true
+            disableable.widget:SetFocus()
 
             isEnabled = false
             QuestieOptionsControls.Refresh(disableable)

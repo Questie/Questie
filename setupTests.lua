@@ -74,6 +74,18 @@ _G.wipe = function(t)
     end
     return t
 end
+-- Like Blizzard's in SharedXMLBase/TableUtil.lua
+_G.CopyTable = function(settings, shallow)
+    local copy = {}
+    for k, v in pairs(settings) do
+        if type(v) == "table" and not shallow then
+            copy[k] = _G.CopyTable(v)
+        else
+            copy[k] = v
+        end
+    end
+    return copy
+end
 
 -- QuestieDB is installed per test file by test/QuestieDBMock.lua; never inherit another file's fake.
 _G.LibQuestieDB = nil
@@ -117,6 +129,7 @@ _G.GetQuestLogTitle = function() return "Test Quest" end
 _G.GetQuestLogIndexByID = function() return 1 end
 _G.ExpandFactionHeader = EMTPY_FUNC
 _G.InCombatLockdown = function() return false end
+_G.UnitAffectingCombat = function() return false end
 _G.IsAltKeyDown = function() return false end
 _G.IsControlKeyDown = function() return false end
 _G.IsEquippableItem = function() return false end

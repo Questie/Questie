@@ -342,6 +342,18 @@ describe("MinimapIcon", function()
         assert.spy(QuestieJourney.ToggleJourneyWindow).was.called()
     end)
 
+    it("should close the settings on left click only when My Journey opened, which it doesn't in combat", function()
+        QuestieOptionsEngine.IsShown = function() return true end
+
+        QuestieJourney.ToggleJourneyWindow = function() return false end
+        MinimapIcon.private.OnClick(newMinimapFrame(), "LeftButton")
+        assert.spy(QuestieOptionsEngine.ToggleConfigWindow).was.not_called()
+
+        QuestieJourney.ToggleJourneyWindow = function() return true end
+        MinimapIcon.private.OnClick(newMinimapFrame(), "LeftButton")
+        assert.spy(QuestieOptionsEngine.ToggleConfigWindow).was.called(1)
+    end)
+
     it("should open Questie on left click with Shift key down", function()
         local button = "LeftButton"
         _G.IsShiftKeyDown = function() return true end
