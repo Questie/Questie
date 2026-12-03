@@ -201,6 +201,15 @@ local function _NormalizeItem(rawItem)
     return item
 end
 
+---Makes containers sharing a row as tall as the row, so their borders end together whatever each of them shows.
+---@param rowContainers {control: QuestieOptionsControl, titleHeight: number}[]
+---@param rowHeight number
+local function _StretchContainersToRow(rowContainers, rowHeight)
+    for _, container in ipairs(rowContainers) do
+        container.control:SetHeight(rowHeight - container.titleHeight)
+    end
+end
+
 ---Centers controls shorter than the tallest one of their row. Containers are not in the list: they stay at the top.
 ---@param rowControls QuestieOptionsControl[]
 ---@param rowHeight number
@@ -318,6 +327,7 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
     local cursorY = area.level > 1 and -10 or 0 -- Containers leave room for their art at the top
     local rowHeight = 0
     local rowControls = {}
+    local rowContainers = {}
     local visibleCount = 0
     local searchTerms = _GetSearchTerms(searchQuery)
 
@@ -353,7 +363,9 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
             -- Containers aren't in rowControls, so whether the row has begun shows in the cursor
             if needsNewRow and cursorX > 0 then
                 _AlignRowVertically(rowControls, rowHeight, cursorY)
+                _StretchContainersToRow(rowContainers, rowHeight)
                 wipe(rowControls)
+                wipe(rowContainers)
                 cursorY = cursorY - rowHeight - VERTICAL_GAP
                 cursorX = 0
                 rowHeight = 0
@@ -375,6 +387,7 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
                 )
                 visibleCount = visibleCount + contentCount
                 control:SetHeight(contentHeight + VERTICAL_GAP)
+                table.insert(rowContainers, {control = control, titleHeight = titleHeight})
             end
 
             if control:GetHeight() + titleHeight > rowHeight then
@@ -387,6 +400,7 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
                 cursorX = 0
                 rowHeight = 0
                 wipe(rowControls)
+                wipe(rowContainers)
             else
                 cursorX = cursorX + controlWidth + HORIZONTAL_GAP
             end
@@ -394,6 +408,7 @@ function QuestieOptionsLayout.Place(area, searchQuery, forceInclude)
     end
 
     _AlignRowVertically(rowControls, rowHeight, cursorY)
+    _StretchContainersToRow(rowContainers, rowHeight)
 
     return math.abs(cursorY - rowHeight), visibleCount
 end

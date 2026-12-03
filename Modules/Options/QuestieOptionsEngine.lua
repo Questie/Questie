@@ -55,9 +55,9 @@ local coYield = coroutine.yield
 --   "fontDropdown"  Nearly identical to a dropdown, except it assumes the values are fonts, and renders each entry with that font.
 --   "divider"       Simple horizontal divider. Title optional.
 --   "container"     Container to group and nest other controls together. Fills its row, unless it gives a width;
---                   two containers of half width share a row. Containers sharing a row keep their controls off
---                   their border, and line up when both or neither have a title. A row with containers is meant for
---                   containers only.
+--                   two containers of half width share a row. Containers sharing a row end together, keep their
+--                   controls off their border, and line up when both or neither have a title. A row with containers
+--                   is meant for containers only.
 --   "text"          Simple text label.
 --   "button"        A button. The 'btnLabel' field is what appears on the button; 'title' is only used for the tooltip.
 --   "soundButton"   A button, but instead of using a label field, it's square and shows a play symbol.

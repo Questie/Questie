@@ -399,7 +399,7 @@ describe("QuestieOptionsLayout", function()
             assert.are.equal(-80, select(2, PositionOf(created.below)))
         end)
 
-        it("should place two containers of half width side by side, at the top of a row as tall as the taller one", function()
+        it("should place two containers of half width side by side, at the top of their row, and end them together", function()
             Build({
                 left = {
                     type = "container", title = "left", order = 1, width = "half",
@@ -417,8 +417,8 @@ describe("QuestieOptionsLayout", function()
 
             assert.are.same({ROOT_INDENT, -24}, {PositionOf(created.left)})
             assert.are.same({ROOT_INDENT + HALF_WIDTH + 10, -24}, {PositionOf(created.right)})
-            -- One row of 16 with its gap and the art's 10, against two such rows
-            assert.are.equal(46, created.left:GetHeight())
+            -- Two rows of 16 with their gaps and the art's 10, which the container with one row stretches to as well
+            assert.are.equal(72, created.left:GetHeight())
             assert.are.equal(72, created.right:GetHeight())
             -- The title, the taller container and the gap
             assert.are.equal(-106, select(2, PositionOf(created.below)))
