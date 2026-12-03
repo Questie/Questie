@@ -288,6 +288,7 @@ function QuestieTracker.Initialize()
     QuestieCombatQueue:Queue(function()
         QuestieTracker.HandleZoneChanged() -- covers login/reload while already inside an instance
 
+        QuestieTracker.SyncNativeUntrackedQuests()
         QuestieTracker.MigrateNativeQuestWatches()
 
         -- Look for any QuestID's that don't belong in the Questie.db.char.TrackedQuests or
@@ -352,6 +353,41 @@ function QuestieTracker.MigrateNativeQuestWatches()
                 QuestieTracker:AQW_Insert(questIndex, QUEST_WATCH_NO_EXPIRE, true)
             end
         end
+    end
+end
+
+-- Forever's quest log has its own track checkboxes. Quests the player unchecked there before installing Questie would
+-- still show in the tracker with auto tracking, so on the first start they are untracked in Questie as well.
+-- Later starts skip this: Questie can track a quest without its native watch, e.g. when a quest is accepted while the
+-- game's own auto quest watch is off.
+function QuestieTracker.SyncNativeUntrackedQuests()
+    local char = Questie.db.char
+    if (not Questie.IsForever) or char.nativeQuestWatchesSynced then
+        return
+    end
+    char.nativeQuestWatchesSynced = true
+
+    -- A character that already untracked quests in Questie has used the tracker before this sync existed.
+    if (not Questie.db.profile.autoTrackQuests) or next(char.AutoUntrackedQuests) then
+        return
+    end
+
+    local untrackedAny = false
+    local numEntries = QuestieCompat.GetNumQuestLogEntries()
+    for questLogIndex = 1, numEntries do
+        local _, _, _, isHeader, _, _, _, questId = QuestieCompat.GetQuestLogTitle(questLogIndex)
+        if (not isHeader) and questId and questId > 0 and C_QuestLog.GetQuestWatchType(questId) == nil then
+            char.AutoUntrackedQuests[questId] = true
+            untrackedAny = true
+        end
+    end
+
+    if untrackedAny then
+        -- Quest icons are drawn before the tracker starts.
+        if Questie.db.profile.hideUntrackedQuestsMapIcons then
+            MapIconVisibility.HideQuestIcons()
+        end
+        CommsVisibility:ScheduleSnapshot("SYNC_NATIVE_UNTRACKED")
     end
 end
 
