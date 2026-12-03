@@ -697,45 +697,12 @@ local function _IsForPlayersRaceAndClass(questId)
     return ((not requiredRaces) or checkRace[requiredRaces]) and ((not requiredClasses) or checkClass[requiredClasses])
 end
 
----Whether two race masks share a race; 0 allows every race. Tests each of the provider's race flags the way
----QuestiePlayer.HasRequiredRace does, as the Skyborne flags lie beyond 32-bit bit operations.
----@param racesA number
----@param racesB number
----@return boolean
-local function _RaceMasksOverlap(racesA, racesB)
-    if racesA == 0 or racesB == 0 then
-        return true
-    end
-    for _, raceFlag in pairs(LibQuestieDB.Enum.raceMaskById) do
-        if racesA % (2 * raceFlag) >= raceFlag and racesB % (2 * raceFlag) >= raceFlag then
-            return true
-        end
-    end
-    return false
-end
-
----Whether one character could be offered both quests: their class masks overlap and so do their race masks.
----Class masks fit in 32 bits, so bit.band serves for them. A quest missing from the data allows everyone.
----@param questIdA QuestId
----@param questIdB QuestId
----@return boolean
-local function _AudiencesOverlap(questIdA, questIdB)
-    local classesA = QuestieDB.QueryQuestSingle(questIdA, "requiredClasses") or 0
-    local classesB = QuestieDB.QueryQuestSingle(questIdB, "requiredClasses") or 0
-    if classesA ~= 0 and classesB ~= 0 and bitband(classesA, classesB) == 0 then
-        return false
-    end
-    local racesA = QuestieDB.QueryQuestSingle(questIdA, "requiredRaces") or 0
-    local racesB = QuestieDB.QueryQuestSingle(questIdB, "requiredRaces") or 0
-    return _RaceMasksOverlap(racesA, racesB)
-end
-
 ---Returns the quest that follows a quest in its chain for the player. A chain step can be split into versions for
 ---different classes or races, each exclusiveTo the others, while nextQuestInChain names only one of them. When that one
----is for another class or race but the quest itself is for the player, the first quest in its exclusiveTo that Questie
----shows, that is for the player and whose audience never overlaps it (disjoint class masks or disjoint race masks)
----stands in for it. The audience tells a version of the same step from an unrelated exclusive quest, like a breadcrumb
----or one open to everyone; names do not, as they differ by client language and between versions of one step.
+---is for another class or race, the first quest in its exclusiveTo that Questie shows and that is for the player stands
+---in for it. Hidden quests are skipped, as a group can list versions another client replaced, like the Era hand-ins
+---that Forever hides. A quest that is itself for another class or race, which the Journey can show, keeps its own
+---chain. QuestieDB's data validation checks that these groups have the shape this relies on.
 ---Checks race and class directly rather than through IsDoable, which calls this for every quest.
 ---@param questId QuestId
 ---@return QuestId? nextQuestId The player's alternative, else nextQuestInChain as is: 0 or nil when there is none
@@ -750,8 +717,7 @@ function QuestieDB.GetNextQuestInChain(questId)
     end
 
     for _, alternativeId in ipairs(QuestieDB.QueryQuestSingle(nextQuestId, "exclusiveTo") or {}) do
-        if (not QuestieCorrectionshiddenQuests[alternativeId]) and _IsForPlayersRaceAndClass(alternativeId)
-            and (not _AudiencesOverlap(nextQuestId, alternativeId)) then
+        if (not QuestieCorrectionshiddenQuests[alternativeId]) and _IsForPlayersRaceAndClass(alternativeId) then
             return alternativeId
         end
     end

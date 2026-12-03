@@ -766,7 +766,7 @@ describe("QuestieDB", function()
     describe("next quest in chain", function()
         -- Class and race bits as quest masks use them. 0 allows everyone.
         local WARRIOR, HUNTER, PRIEST, DRUID = 1, 4, 16, 1024
-        local ORC, TAUREN, SKYBORNE_ALLIANCE = 2, 32, 4294967296
+        local HUMAN, TAUREN, SKYBORNE_ALLIANCE = 1, 32, 4294967296
         local playerClass, playerRace
         local activeQuests
 
@@ -854,28 +854,6 @@ describe("QuestieDB", function()
                 assert.are.equal(98341, QuestieDB.GetNextQuestInChain(98393))
             end)
 
-            it("should never give The Pledge of Secrecy open to everyone in place of the Alliance one", function()
-                -- Real Questie data, Era, besides quest 1: only Alliance quests lead to 3640, which the check on the
-                -- asked-about quest stops for a Horde player. 3638 is for everyone, so it is no version of 3640.
-                playerClass, playerRace = WARRIOR, ORC
-                GivenQuest(1, {name = "Open to everyone", nextQuestInChain = 3640})
-                GivenQuest(3638, {name = "The Pledge of Secrecy"})
-                GivenQuest(3640, {name = "The Pledge of Secrecy", requiredRaces = 77, exclusiveTo = {3638, 3642}}) -- Alliance
-                GivenQuest(3642, {name = "The Pledge of Secrecy", requiredRaces = 178}) -- Horde
-
-                assert.are.equal(3642, QuestieDB.GetNextQuestInChain(1))
-            end)
-
-            it("should not take an alternative that shares a Skyborne race with the next quest", function()
-                -- Real masks, rearranged: 98340 shares Windshaper Skyborne with 98341, which only the bits above 32 show
-                GivenGreatCatSpirits()
-                GivenQuest(1, {name = "Leads on", nextQuestInChain = 98341})
-                GivenQuest(98341, {name = "The Great Windborne Cat Spirit", requiredClasses = DRUID, requiredRaces = 12884901888,
-                    exclusiveTo = {98340, 98405}})
-
-                assert.are.equal(98405, QuestieDB.GetNextQuestInChain(1))
-            end)
-
             it("should keep the chain of a quest for another race, as the Journey shows any quest", function()
                 -- 98393 is for Night Elf and High Order Skyborne Druids, not for this Tauren
                 GivenGreatCatSpirits()
@@ -889,17 +867,26 @@ describe("QuestieDB", function()
                 assert.are.equal(8962, QuestieDB.GetNextQuestInChain(8961))
             end)
 
+            it("should pass a hidden version that fits the player for the next one that does", function()
+                -- Real Questie IDs, Forever: it hides the Era hand-in 8906, which its own 84148 replaced, and both are
+                -- for Alliance Hunters. Quest 1 is synthetic and 84147's exclusiveTo is trimmed to the quests that matter.
+                playerClass, playerRace = HUNTER, HUMAN
+                QuestieCorrections.hiddenQuests[8906] = true
+                local ALLIANCE = QuestieDB.raceKeys.ALL_ALLIANCE
+                GivenQuest(1, {name = "Leads on", nextQuestInChain = 84147})
+                GivenQuest(84147, {name = "An Earnest Proposition", requiredClasses = DRUID, requiredRaces = ALLIANCE,
+                    exclusiveTo = {8906, 84148}})
+                GivenQuest(8906, {name = "An Earnest Proposition", requiredClasses = HUNTER, requiredRaces = ALLIANCE})
+                GivenQuest(84148, {name = "An Earnest Proposition", requiredClasses = HUNTER, requiredRaces = ALLIANCE})
+
+                assert.are.equal(84148, QuestieDB.GetNextQuestInChain(1))
+            end)
+
             it("should take the first fitting alternative in exclusiveTo order", function()
                 GivenQuest(8962, {name = "Components of Importance", requiredClasses = 129, exclusiveTo = {8964, 8966, 8963}})
                 GivenQuest(8966, {name = "Components of Importance", requiredClasses = DRUID})
 
                 assert.are.equal(8966, QuestieDB.GetNextQuestInChain(8961))
-            end)
-
-            it("should skip an exclusive quest missing from the data", function()
-                GivenQuest(8962, {name = "Components of Importance", requiredClasses = 129, exclusiveTo = {404, 8963}})
-
-                assert.are.equal(8963, QuestieDB.GetNextQuestInChain(8961))
             end)
 
             it("should return what nextQuestInChain reads when there is no next quest", function()
