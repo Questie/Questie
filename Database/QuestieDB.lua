@@ -1816,7 +1816,8 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
     ---@type ExtraObjective[]
     local extraObjectives = QO.extraObjectives
     if extraObjectives then
-        for index, o in pairs(extraObjectives) do
+        -- In list order: each extra objective that describes a row must directly follow the rows described so far
+        for index, o in ipairs(extraObjectives) do
             local specialObjective = {
                 Icon = o[2],
                 Description = o[3],
@@ -1847,7 +1848,26 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
 
                 specialObjective.spawnList = spawnList
             end
-            QO.SpecialObjectives[index] = specialObjective
+
+            local objectiveIndex = o[4]
+            if objectiveIndex == #QO.ObjectiveData + 1 then
+                -- The database has no data for this quest log row, so the extra objective describes it.
+                -- The row then behaves like any other objective: drawn once the quest log shows it,
+                -- with Blizzard's wording, and hidden when it is done.
+                QO.ObjectiveData[objectiveIndex] = {
+                    Type = specialObjective.Type or "event",
+                    Id = specialObjective.Id,
+                    Text = o[3],
+                    Icon = o[2],
+                    spawnList = specialObjective.spawnList,
+                }
+            else
+                if objectiveIndex and objectiveIndex > #QO.ObjectiveData then
+                    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieDB.GetQuest] Extra objective", index, "of quest", questId,
+                        "skips quest log rows: index", objectiveIndex, "after", #QO.ObjectiveData, "described rows")
+                end
+                QO.SpecialObjectives[index] = specialObjective
+            end
         end
     end
 
