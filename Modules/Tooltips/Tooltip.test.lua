@@ -1327,6 +1327,68 @@ describe("Tooltip", function()
             end
         end)
 
+        describe("an item that starts a quest and is one of its objectives", function()
+            local startEntry = {questId = 1, name = "Tattered Journal", starterId = 260347, type = "itemFromMonster"}
+            local objectiveEntry = {
+                questId = 1,
+                objective = {Index = 1, Needed = 1, Collected = 1, Description = "Tattered Journal", Update = function() end},
+            }
+
+            before_each(function()
+                Questie.db.profile.showQuestsInNpcTooltip = true
+                QuestieLib.GetEffectiveQuestLevel = function() return 2 end
+                QuestieLib.GetDifficultyColorPercent = function() return 1, 1, 1 end
+                QuestieLoader:ImportModule("QuestieEvent").IsEventQuest = function() return false end
+                QuestieDB.IsPvPQuest = function() return false end
+                QuestieDB.IsRepeatable = function() return false end
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["1 Tattered Journal 260347"] = startEntry, ["1 1"] = objectiveEntry}}
+            end)
+
+            it("should show the objective instead of the start line while the quest is in the log", function()
+                ActiveQuests.Add(1, {})
+
+                assert.are_same({"Quest Name", "   gold1/1 Tattered Journal"}, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should show the start line without the objective while the quest is not in the log", function()
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_available.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should keep the start line of an item that is not one of the quest's objectives", function()
+                ActiveQuests.Add(1, {})
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["1 Tattered Journal 260347"] = startEntry}}
+
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_available.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should keep the start line of a quest whose objective is another quest's, as that item starts it", function()
+                ActiveQuests.Add(1, {})
+                ActiveQuests.Add(2, {})
+                local otherStart = {questId = 2, name = "Other quest", starterId = 260347, type = "itemFromMonster"}
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["2 Other quest 260347"] = otherStart, ["1 1"] = objectiveEntry}}
+
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_available.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                    "Quest Name",
+                    "   gold1/1 Tattered Journal",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should keep listing a quest a finisher turns in without its objectives", function()
+                ActiveQuests.Add(1, {})
+                local finishEntry = {questId = 1, name = "Finisher", starterId = 260347, type = "Finisher"}
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["1 Finisher 260347"] = finishEntry, ["1 1"] = objectiveEntry}}
+
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_complete.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+        end)
+
         it("should return quest name when tooltip has name set and showQuestsInNpcTooltip is active", function()
             Questie.db.profile.showQuestsInNpcTooltip = true
             QuestieTooltips.lookupByKey = {["key"] = {["1 test 2"] = {questId = 1, name = "test", starterId = 2}}}
