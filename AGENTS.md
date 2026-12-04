@@ -118,6 +118,10 @@ local band = bit.band
 Creating new modules to split concerns and logic in general is preferred over adding more functions to existing modules. This keeps the codebase maintainable and testable. Always
 make sure new modules are added to the TOC files. Test files must never be added to the TOC files.
 
+Never introduce cyclic imports between modules, neither directly nor through other modules. Keep dependencies pointing one way: the module owning a feature hands
+callbacks into the `Initialize` function of the lower-level module it uses (see `TrackerLayout.Initialize`), instead of that module importing it back. Don't break
+cycles with `Questie:SendMessage`: AceEvent messages are visible to every addon.
+
 ### Formatting
 
 - Indent: 4 spaces (no tabs)
