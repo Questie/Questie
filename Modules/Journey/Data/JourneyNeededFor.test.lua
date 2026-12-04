@@ -1,7 +1,5 @@
 dofile("setupTests.lua")
 
-local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
-
 describe("JourneyNeededFor", function()
     ---@type JourneyNeededFor
     local JourneyNeededFor
@@ -9,12 +7,8 @@ describe("JourneyNeededFor", function()
     local quests
     ---@type table<ItemId, table>
     local items
-    local originalLibQuestieDB
 
     before_each(function()
-        originalLibQuestieDB = _G.LibQuestieDB
-        LoadQuestieDBMock()
-
         quests, items = {}, {}
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QuestPointers = quests
@@ -25,10 +19,6 @@ describe("JourneyNeededFor", function()
 
         dofile("Modules/Journey/Data/JourneyNeededFor.lua")
         JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
-    end)
-
-    after_each(function()
-        _G.LibQuestieDB = originalLibQuestieDB
     end)
 
     ---The order is up to Lua
@@ -66,6 +56,15 @@ describe("JourneyNeededFor", function()
             assert.are_same({}, JourneyNeededFor.GetQuestIds("npc", 55))
         end)
 
+        -- {spell, text, the item it is cast with}
+        it("should be the quests that need an item to cast a spell", function()
+            quests[102] = {objectives = {nil, nil, nil, nil, nil, {{410121, nil, 206168}, {410122}}}}
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 206168))
+        end)
+
         it("should name a quest once that needs an item both as an objective and otherwise", function()
             quests[102] = {objectives = {nil, nil, {{725}}}, requiredSourceItems = {725}}
 
@@ -91,13 +90,6 @@ describe("JourneyNeededFor", function()
             assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 725))
         end)
 
-        -- The Journey can be opened at login, before QuestieJourney:Initialize got to Build
-        it("should only be the related quests of an item while it isn't built yet", function()
-            quests[102] = {objectives = {nil, nil, {{725}}}}
-            items[725] = {relatedQuests = {116}}
-
-            assert.are_same({116}, JourneyNeededFor.GetQuestIds("item", 725))
-        end)
     end)
 
     describe("GetQuestItemIds", function()
@@ -127,11 +119,29 @@ describe("JourneyNeededFor", function()
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 2589))
         end)
 
-        it("should be none while it isn't built yet", function()
-            quests[102] = {objectives = {nil, nil, {{725}}}}
-            items[725] = {npcDrops = {299}}
+    end)
 
-            assert.are_same({}, JourneyNeededFor.GetQuestItemIds("npc", 299))
+    describe("Build", function()
+        -- It runs in the thread of QuestieInit, which a long build would hold up for longer than a frame
+        it("should yield while it goes through the quests, and only give what it found once it is done", function()
+            QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = coroutine.yield
+            quests[102] = {objectives = {nil, nil, {{725}}}}
+            quests[103] = {objectives = {nil, nil, {{725}}}}
+            local thread = coroutine.create(JourneyNeededFor.Build)
+
+            assert.is_true(coroutine.resume(thread))
+            assert.are.equal("suspended", coroutine.status(thread))
+            assert.has_error(function() JourneyNeededFor.GetQuestIds("item", 725) end)
+            while coroutine.status(thread) ~= "dead" do assert(coroutine.resume(thread)) end
+
+            assert.are_same({102, 103}, Sorted(JourneyNeededFor.GetQuestIds("item", 725)))
+        end)
+
+        -- The Journey can only be opened once Questie is started, after QuestieJourney:Initialize built it. Asked before,
+        -- something would show what quests need as nothing.
+        it("should not be asked before it is built", function()
+            assert.has_error(function() JourneyNeededFor.GetQuestIds("item", 725) end)
+            assert.has_error(function() JourneyNeededFor.GetQuestItemIds("npc", 299) end)
         end)
     end)
 end)

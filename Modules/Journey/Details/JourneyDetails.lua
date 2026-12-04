@@ -224,7 +224,9 @@ local isMeasuredWhileLoading = {}
 local measuringTooltip
 
 ---How high the row of an item's tooltip is. The client lays out the tooltip of an item it knows right away, also off the
----screen (checked in the client of Forever). One it is still loading grows later, which its row then follows.
+---screen. That is the client's own doing, which Blizzard's UI source doesn't show, so it was checked in the client of Forever
+---only. One that didn't would only have the row grow once it is shown, like before. A tooltip still grows later for an item
+---the client is still loading, or the text of whose spell ("Use: ...") it doesn't know yet, which its row then follows.
 ---@param itemId ItemId
 ---@return number height With the space above and below the tooltip
 local function _MeasureItemTooltip(itemId)
@@ -682,8 +684,9 @@ local ROW_TYPES = {
         GetHeight = function(data)
             local itemId = data.itemId
             local height = itemTooltipHeights[itemId]
-            -- The page is shown again once the client knows the item (see JourneyNameColors), which then has the height the
-            -- tooltip grew to, instead of growing once more after
+            -- The page of an item is shown again once the client knows it, as it waits for it to show the item's name in its
+            -- color (JourneyItemDetails, see JourneyNameColors). It then has the height the tooltip grew to, instead of
+            -- growing once more after.
             if not height or (isMeasuredWhileLoading[itemId] and C_Item.IsItemDataCachedByID(itemId)) then
                 height = _MeasureItemTooltip(itemId)
                 itemTooltipHeights[itemId] = height

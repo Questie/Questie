@@ -84,7 +84,7 @@ end
 ---@return fun()? fillTooltip None for a zone or faction, which leads to a tab of its own
 function JourneyResultsPage.GetTooltip(node)
     if not node.source then
-        return function() JourneyLinks.FillTooltip(node.kind, node.value) end
+        return function(hiddenNote) JourneyLinks.FillTooltip(node.kind, node.value, hiddenNote) end
     end
 end
 

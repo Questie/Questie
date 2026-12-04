@@ -126,6 +126,39 @@ describe("JourneyLinks", function()
         end)
     end)
 
+    describe("FillTooltip", function()
+        -- Like the zone of something the search found, which its entry leaves out when the name is long
+        it("should add what the entry of a list couldn't show, above how to show it", function()
+            GameTooltip.lines = nil
+
+            JourneyLinks.FillTooltip("object", 55, "Elwynn Forest")
+
+            assert.are_same({"<gold>Half-eaten body", "Elwynn Forest", "\nClick to show"}, GameTooltip.lines)
+        end)
+    end)
+
+    describe("GetItemSteps", function()
+        it("should lead to each item that is in the database, in the color of its quality and with its icon", function()
+            QuestieDB.QueryItemSingle = function(id, field) return field == "name" and ({[725] = "Gnoll Paw"})[id] or nil end
+            QuestieLoader:ImportModule("QuestieCompat").GetItemIcon = function(id) return "icon of item " .. id end
+            local waitedFor = {}
+            QuestieLoader:ImportModule("JourneyNameColors").Item = function(id, name, onLoaded)
+                waitedFor[id] = onLoaded
+                return "<quality>" .. name
+            end
+            local function OnLoaded() end
+
+            local steps = JourneyLinks.GetItemSteps({404, 725}, OnLoaded)
+            steps[1].onClick()
+
+            assert.are.equal(1, #steps)
+            assert.are_same({"step", "<quality>Gnoll Paw", "icon of item 725"}, {steps[1].type, steps[1].text, steps[1].trailingIcon})
+            -- To be shown again in its color once it is loaded
+            assert.are.equal(OnLoaded, waitedFor[725])
+            assert.are_same({{"item", 725}}, opened)
+        end)
+    end)
+
     describe("GetIdText", function()
         it("should only give the ID while the setting of its kind shows IDs", function()
             Questie.db.profile.enableTooltipsItemID = true

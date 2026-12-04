@@ -10,7 +10,7 @@ describe("JourneyItemDetails", function()
     local originals
     local QuestieDB, QuestieCorrections
     local items, npcs, dropRates
-    local notes, changes, openedLinks, neededFor
+    local notes, changes, openedLinks, neededFor, itemsWaitedFor
 
     local ELWYNN, WESTFALL, ZONE_WITHOUT_MAP = 12, 40, 9999
 
@@ -94,7 +94,12 @@ describe("JourneyItemDetails", function()
         local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
         JourneyNameColors.Npc = function(_, name) return name end
         JourneyNameColors.Object = function(name) return name end
-        JourneyNameColors.Item = function(_, name) return name end
+        -- What waits for each item, which the page is shown again with once it is loaded (see JourneyNameColors)
+        itemsWaitedFor = {}
+        JourneyNameColors.Item = function(id, name, onLoaded)
+            itemsWaitedFor[id] = onLoaded
+            return name
+        end
         -- Which quests are listed, in what order and with what note, and their icons, are tested with JourneyQuestCategories
         local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
         JourneyQuestCategories.Arrange = function(questIds)
@@ -301,6 +306,15 @@ describe("JourneyItemDetails", function()
         }, Describe(rows))
         rows[7].onClick()
         assert.are_same({{"quest", 8}}, openedLinks)
+    end)
+
+    it("should be shown again once an item it names is loaded, to show it in its color", function()
+        items[5].itemDrops = {2589}
+        local function OnChanged() end
+
+        JourneyItemDetails.GetRows(5, OnChanged)
+
+        assert.are_same({[5] = OnChanged, [2589] = OnChanged}, itemsWaitedFor)
     end)
 
     -- Like a letter that starts the quest it is delivered for

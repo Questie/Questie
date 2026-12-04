@@ -1,6 +1,6 @@
 ---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
 ---items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
----of them once, when the Journey is initialized. That takes about 70 ms on Era.
+---of them once, when the Journey is initialized, before it can be opened. That takes about 70 ms on Era.
 ---@class JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 
@@ -19,6 +19,12 @@ local questIdsByKind
 ---Nil until Build is done
 ---@type table<"npc"|"object", table<number, ItemId[]>>?
 local questItemIdsByKind
+
+local function _CheckBuilt()
+    if not questIdsByKind then
+        error("JourneyNeededFor is asked before QuestieJourney:Initialize built it", 3)
+    end
+end
 
 ---@param byId table<number, number[]>
 ---@param id number
@@ -58,6 +64,10 @@ function JourneyNeededFor.Build()
             for _, npcId in ipairs(killCredit[1] or {}) do _Add(byKind.npc, npcId, questId) end
             if killCredit[2] then _Add(byKind.npc, killCredit[2], questId) end
         end
+        -- {spell, text, the item it is cast with}
+        for _, spell in ipairs(objectives[6] or {}) do
+            if spell[3] then _Add(byKind.item, spell[3], questId) end
+        end
         for _, itemId in ipairs(QuestieDB.QueryQuestSingle(questId, "requiredSourceItems") or {}) do
             _Add(byKind.item, itemId, questId)
         end
@@ -77,22 +87,24 @@ function JourneyNeededFor.Build()
 end
 
 ---The quests that need an item, NPC or object. For an item also those QuestieDB relates to it (relatedQuests, which only a
----few have), and only those while Build isn't done yet, as the Journey can be opened before it is initialized.
+---few have).
 ---@param kind JourneyNeededFor.Kind
 ---@param id number
 ---@return QuestId[] questIds In no order, each once
 function JourneyNeededFor.GetQuestIds(kind, id)
+    _CheckBuilt()
     local related = kind == "item" and QuestieDB.QueryItemSingle(id, "relatedQuests") or {}
-    return _Unique(questIdsByKind and questIdsByKind[kind][id] or {}, related)
+    return _Unique(questIdsByKind[kind][id] or {}, related)
 end
 
 ---The items quests need that an NPC drops or an object contains, without those that have too many sources
----(questItemBlacklist). None while Build isn't done yet.
+---(questItemBlacklist).
 ---@param kind "npc"|"object"
 ---@param id number
 ---@return ItemId[] itemIds In no order
 function JourneyNeededFor.GetQuestItemIds(kind, id)
-    return _Unique(questItemIdsByKind and questItemIdsByKind[kind][id] or {})
+    _CheckBuilt()
+    return _Unique(questItemIdsByKind[kind][id] or {})
 end
 
 return JourneyNeededFor

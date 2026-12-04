@@ -35,7 +35,8 @@ local COLLAPSED_TEXTURE = "Interface\\Buttons\\UI-PlusButton-Up"
 ---@field isCollapsed boolean? Nil for a row that can't be collapsed
 ---@field depth number? How far the row is indented
 ---@field note string? At the right edge, while the whole text fits next to it
----@field fillTooltip fun()? Fills the tooltip of what the row is, like a quest, instead of it showing what doesn't fit
+---@field fillTooltip fun(hiddenNote: string?)? Fills the tooltip of what the row is, like a quest, instead of it showing what
+---doesn't fit. It gets the note while the row leaves it out.
 
 ---@param row Button
 local function _UpdateBackground(row)
@@ -48,7 +49,7 @@ end
 local function _ShowTooltip(row)
     if row.fillTooltip then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-        row.fillTooltip()
+        row.fillTooltip(row.isNoteHidden and row.Note:GetText() or nil)
         GameTooltip:Show()
     elseif row.Label:IsTruncated() or row.isNoteHidden then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")

@@ -375,6 +375,21 @@ describe("My Journey", function()
             assert.are_same({{"quest", 7}}, opened)
             assert.are_same({{"quest", 7}}, shown)
         end)
+
+        -- It has no page, and its tooltip would fail
+        it("should not lead anywhere from a completed quest that isn't in the database", function()
+            Questie.db.char.journey = {
+                {Event = "Quest", SubType = "Complete", Quest = 404, Timestamp = FEBRUARY},
+                {Event = "Level", NewLevel = 3, Timestamp = FEBRUARY + 60},
+            }
+            Open()
+
+            local rows = ui.Rows(canvas, 2)
+
+            assert.are.equal("404", rows[#rows].elementData.text)
+            assert.is_nil(rows[#rows].elementData.onClick)
+            assert.is_nil(rows[#rows].elementData.showTooltip)
+        end)
     end)
 
     describe("the selected entry", function()
@@ -396,6 +411,23 @@ describe("My Journey", function()
             -- The list stays where it was scrolled to, while the selected entry moves down out of sight
             assert.are.equal(4, list.firstIndex)
             assert.are_same({"Level 3", "404"}, ListTexts())
+        end)
+
+        -- Items that load call it (see JourneyNameColors), which call each function once. With a new one each time, the
+        -- details would be shown again as often as they were shown while the items loaded.
+        it("should have its details shown again with the same function each time", function()
+            local callbacks = {}
+            QuestieLoader:ImportModule("JourneyQuestDetails").GetRows = function(quest, onChanged)
+                table.insert(callbacks, onChanged)
+                return {{type = "text", text = "The details of quest " .. quest.Id .. ", shown " .. #callbacks}}
+            end
+
+            myJourney.Refresh()
+            myJourney.Refresh()
+            callbacks[2]()
+
+            assert.are.equal(callbacks[1], callbacks[2])
+            assert.are_same({"The details of quest 7, shown 3"}, Details())
         end)
 
         it("should stay selected when something was added", function()

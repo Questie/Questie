@@ -8,7 +8,7 @@ describe("JourneyEntityDetails", function()
     local ui
     local originalQuestie, originalTomTom
     local QuestieDB
-    local npcs, categories, completion, neededFor, questItems
+    local npcs, categories, completion, neededFor, questItems, itemsWaitedFor
     local notes, openedMaps, canOpenMap, windowHidden, changes, tomTomTargets, openedLinks
 
     local ELWYNN, WESTFALL, STORMWIND, DEADMINES, ZONE_WITHOUT_MAP = 12, 40, 1519, 1581, 9999
@@ -113,7 +113,12 @@ describe("JourneyEntityDetails", function()
         JourneyNeededFor.GetQuestItemIds = function(kind, id) return questItems[kind][id] or {} end
         local itemNames = {[725] = "Gnoll Paw", [726] = "Gnoll Collar", [727] = "Wolf Fang"}
         QuestieDB.QueryItemSingle = function(id, field) return field == "name" and itemNames[id] or nil end
-        JourneyNameColors.Item = function(_, name) return name end
+        -- What waits for each item, which the page is shown again with once it is loaded (see JourneyNameColors)
+        itemsWaitedFor = {}
+        JourneyNameColors.Item = function(id, name, onLoaded)
+            itemsWaitedFor[id] = onLoaded
+            return name
+        end
         QuestieCompat.GetItemIcon = function(id) return "icon of " .. id end
         dofile("Modules/Journey/Details/JourneyEntityDetails.lua")
         JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
@@ -433,15 +438,15 @@ describe("JourneyEntityDetails", function()
             it("should list the quests that need it, and the items it drops that quests need, each leading to its page", function()
                 neededFor.npc[299] = {9}
                 categories[9] = {"available", "200 xp"}
-                questItems.npc[299] = {727, 725}
-                neededFor.item = {[725] = {7}, [727] = {8}}
+                questItems.npc[299] = {725, 726} -- By ID Gnoll Paw would come first
+                neededFor.item = {[725] = {7}, [726] = {8}}
 
                 local rows = GetRows("npc", 299)
 
                 assert.are_same({"step: Quest 9 | 200 xp"}, Describe(Section(rows, "Needed for")))
-                assert.are_same({"step: Gnoll Paw", "step: Wolf Fang"}, Describe(Section(rows, "Drops quest items")))
+                assert.are_same({"step: Gnoll Collar", "step: Gnoll Paw"}, Describe(Section(rows, "Drops quest items")))
                 Section(rows, "Drops quest items")[1].onClick()
-                assert.are_same({{"item", 725}}, openedLinks)
+                assert.are_same({{"item", 726}}, openedLinks)
             end)
 
             -- Like one that has to be talked to and that ends it, which the page shows already
@@ -454,6 +459,16 @@ describe("JourneyEntityDetails", function()
                 assert.are_same({"step: Quest 9 | 200 xp"}, Describe(Section(rows, "Needed for")))
                 assert.are_same({"step: Quest 7 | 100 xp"}, Describe(Section(rows, "Starts the following quests")))
                 assert.are_same({"step: Quest 8 | Nov 7"}, Describe(Section(rows, "Ends the following quests")))
+            end)
+
+            it("should be shown again once an item it drops is loaded, to show it in its color", function()
+                questItems.npc[299] = {725}
+                neededFor.item = {[725] = {7}}
+                local function OnChanged() end
+
+                JourneyEntityDetails.GetRows("npc", 299, OnChanged)
+
+                assert.are_same({[725] = OnChanged}, itemsWaitedFor)
             end)
 
             it("should leave out an item that only quests the list leaves out need, like those of the other faction", function()

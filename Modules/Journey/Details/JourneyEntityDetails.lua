@@ -249,14 +249,26 @@ end
 ---@param onChanged fun()
 ---@return JourneyDetails.Row[] steps
 local function _GetQuestItemSteps(kind, id, onChanged)
-    local itemIds, names = {}, {}
+    local questIdsByItem, allQuestIds = {}, {}
     for _, itemId in ipairs(JourneyNeededFor.GetQuestItemIds(kind, id)) do
-        if #JourneyQuestCategories.Arrange(JourneyNeededFor.GetQuestIds("item", itemId)) > 0 then
-            table.insert(itemIds, itemId)
-            names[itemId] = QuestieDB.QueryItemSingle(itemId, "name") or ""
+        questIdsByItem[itemId] = JourneyNeededFor.GetQuestIds("item", itemId)
+        for _, questId in ipairs(questIdsByItem[itemId]) do table.insert(allQuestIds, questId) end
+    end
+    -- Once for all of them, as it goes through the journey of the player each time
+    local isListed = {}
+    for _, entry in ipairs(JourneyQuestCategories.Arrange(allQuestIds)) do isListed[entry.questId] = true end
+
+    local itemIds, names = {}, {}
+    for itemId, questIds in pairs(questIdsByItem) do
+        for _, questId in ipairs(questIds) do
+            if isListed[questId] then
+                table.insert(itemIds, itemId)
+                names[itemId] = QuestieDB.QueryItemSingle(itemId, "name") or ""
+                break
+            end
         end
     end
-    table.sort(itemIds, function(a, b) return names[a] < names[b] end)
+    table.sort(itemIds, function(a, b) return names[a] < names[b] or names[a] == names[b] and a < b end)
     return JourneyLinks.GetItemSteps(itemIds, onChanged)
 end
 

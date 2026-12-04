@@ -241,9 +241,19 @@ function FakeUI.Install()
         if not self.shown then return false end
         return self.parent == nil or self.parent:IsVisible()
     end
+    ---Like the client, which lays out the tooltip of an item while it is shown, right away for one it knows
+    ---@param tooltip table
+    local function LayOutItemTooltip(tooltip)
+        local height = tooltip.shown and tooltip.itemId and ui.itemTooltipHeights[tooltip.itemId]
+        if height then
+            tooltip:SetSize(tooltip.width, height)
+        end
+    end
+
     function methods:Show()
         if self.shown then return end
         self.shown = true
+        LayOutItemTooltip(self)
         if self:IsVisible() then FireShown(self, "OnShow") end
     end
     function methods:Hide()
@@ -388,6 +398,8 @@ function FakeUI.Install()
     -- Like the real one, which is empty until something is added and hidden until it is shown
     function methods:SetOwner(owner)
         self.owner, self.text, self.lines = owner, nil, nil
+        -- Empty again, which an item's tooltip is laid out from anew. Without telling what it was the tooltip of.
+        self.height = 20
         self:Hide()
     end
     function methods:IsOwned(frame) return self.owner == frame end
@@ -562,9 +574,7 @@ function FakeUI.Install()
     -- Tooltips
     function methods:SetItemByID(itemId)
         self.itemId = itemId
-        if ui.itemTooltipHeights[itemId] then
-            self:SetSize(self.width, ui.itemTooltipHeights[itemId])
-        end
+        LayOutItemTooltip(self)
     end
 
     -- Lists

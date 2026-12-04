@@ -79,7 +79,7 @@ end
 ---@return fun()? fillTooltip None for what isn't a quest, like the overview of a faction
 function JourneyQuestsPage.GetTooltip(node)
     if (node.kind or "quest") == "quest" then
-        return function() JourneyLinks.FillTooltip("quest", node.value) end
+        return function(hiddenNote) JourneyLinks.FillTooltip("quest", node.value, hiddenNote) end
     end
 end
 

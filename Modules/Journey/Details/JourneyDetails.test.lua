@@ -6,12 +6,12 @@ describe("JourneyDetails", function()
     ---@type JourneyDetails
     local JourneyDetails
     local ui
-    local originalQuestie
+    local originalQuestie, originalIsItemDataCached
     local parent, details
 
     before_each(function()
         ui = FakeUI.Install()
-        originalQuestie = _G.Questie
+        originalQuestie, originalIsItemDataCached = _G.Questie, C_Item.IsItemDataCachedByID
         _G.Questie = {IsForever = true, db = {profile = {}}, Colorize = function(_, text) return "<" .. text .. ">" end}
 
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -30,7 +30,7 @@ describe("JourneyDetails", function()
     end)
 
     after_each(function()
-        _G.Questie = originalQuestie
+        _G.Questie, C_Item.IsItemDataCachedByID = originalQuestie, originalIsItemDataCached
         ui.Restore()
     end)
 
@@ -644,12 +644,20 @@ describe("JourneyDetails", function()
             return ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyItemTooltip" end)[1]
         end
 
+        ---Like the client, once more of the item arrived: the tooltip grows, and is as high the next time it is shown
+        ---@param width number
+        ---@param height number
+        local function Grow(width, height)
+            ui.itemTooltipHeights[725] = height
+            Tooltip():SetSize(width, height)
+        end
+
         it("should be shown in the row, which becomes as high as it", function()
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}})
             assert.are.equal(725, Tooltip().itemId)
             assert.are.equal(Part(1), Tooltip():GetParent())
 
-            Tooltip():SetSize(200, 120)
+            Grow(200, 120)
             ui.RunUntilIdle()
 
             assert.are.equal(128, RowHeight(1))
@@ -671,7 +679,6 @@ describe("JourneyDetails", function()
         -- Like one that wasn't seen before, of which the client only has a part. The page is shown again once all of it
         -- is there (see JourneyNameColors), which then has the height it grew to, instead of growing once more.
         it("should be measured again once the client knows the item it was still loading", function()
-            local originalIsCached = C_Item.IsItemDataCachedByID
             local isLoading = true
             C_Item.IsItemDataCachedByID = function() return not isLoading end
             ui.itemTooltipHeights[725] = 35
@@ -681,7 +688,6 @@ describe("JourneyDetails", function()
             isLoading = false
             ui.itemTooltipHeights[725] = 120
             JourneyDetails.SetRows(details, {{type = "heading", text = "<white>Gnoll Paw"}, {type = "itemTooltip", itemId = 725}}, true)
-            C_Item.IsItemDataCachedByID = originalIsCached
 
             assert.are.equal(128, RowHeight(2))
         end)
@@ -693,7 +699,7 @@ describe("JourneyDetails", function()
             details.scrollBox:ScrollToElementDataIndex(40)
             local firstText = Part(1).Text.text
 
-            Tooltip():SetSize(200, 150)
+            Grow(200, 150)
             ui.RunUntilIdle()
 
             assert.are.equal(firstText, Part(1).Text.text)
@@ -702,7 +708,7 @@ describe("JourneyDetails", function()
 
         it("should still have its height the next time the item is shown", function()
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}})
-            Tooltip():SetSize(200, 120)
+            Grow(200, 120)
             ui.RunUntilIdle()
 
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}})
@@ -714,7 +720,7 @@ describe("JourneyDetails", function()
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}})
 
             for height = 100, 140, 20 do
-                Tooltip():SetSize(200, height)
+                Grow(200, height)
                 ui.RunUntilIdle()
                 assert.are.equal(height + 8, RowHeight(1))
             end
@@ -776,7 +782,7 @@ describe("JourneyDetails", function()
 
         it("should not update endlessly", function()
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}})
-            Tooltip():SetSize(200, 120)
+            Grow(200, 120)
 
             ui.RunUntilIdle()
 
@@ -799,7 +805,7 @@ describe("JourneyDetails", function()
         it("should be as high as its icon, while the tooltip is lower", function()
             details.scrollBox:SetWidth(500)
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725, icon = 134400}})
-            Tooltip():SetSize(200, 10)
+            Grow(200, 10)
             ui.RunUntilIdle()
 
             assert.are.equal(Part(1).IconButton:GetHeight() + 8, RowHeight(1))
@@ -808,7 +814,7 @@ describe("JourneyDetails", function()
         it("should give the tooltip the whole row where the icon and it don't fit next to each other, and the icon where they do", function()
             details.scrollBox:SetWidth(200)
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725, icon = 134400}})
-            Tooltip():SetSize(180, 100)
+            Grow(180, 100)
             ui.RunUntilIdle()
 
             local _, _, _, tooltipX = Tooltip():GetPoint(1)

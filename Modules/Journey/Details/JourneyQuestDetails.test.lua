@@ -15,7 +15,7 @@ describe("JourneyQuestDetails", function()
         QUEST_WATCH_QUEST_READY = "Ready for turn-in", REWARDS = "Rewards",
     }
     local originalStrings, originalLibQuestieDB = {}, nil
-    local questFields, hidden, opened
+    local questFields, hidden, opened, itemsWaitedFor
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
 
@@ -107,7 +107,12 @@ describe("JourneyQuestDetails", function()
         local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
         JourneyNameColors.Npc = function(_, name) return name end
         JourneyNameColors.Object = function(name) return name end
-        JourneyNameColors.Item = function(_, name) return name end
+        -- What waits for each item, which the page is shown again with once it is loaded (see JourneyNameColors)
+        itemsWaitedFor = {}
+        JourneyNameColors.Item = function(id, name, onLoaded)
+            itemsWaitedFor[id] = onLoaded
+            return name
+        end
         -- What the quests are, and their icons, are tested with JourneyQuestCategories
         categories = {}
         local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
@@ -601,6 +606,14 @@ describe("JourneyQuestDetails", function()
         Entities(GetRows({Starts = {GameObject = {55}}}))["Half-eaten body"].action.onClick()
 
         assert.are_same({"object 55", "map 1429"}, shown)
+    end)
+
+    it("should be shown again once the item that starts it is loaded, to show it in its color", function()
+        local function OnChanged() end
+
+        JourneyQuestDetails.GetRows({Id = 93036, name = "Infiltrating the Cult", Description = {"Speak with Sania."}, Starts = {Item = {725}}}, OnChanged)
+
+        assert.are.equal(OnChanged, itemsWaitedFor[725])
     end)
 
     it("should lead to the NPCs, objects and items, and show what they look like", function()

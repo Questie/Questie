@@ -17,7 +17,7 @@ describe("JourneyOverviewPage", function()
     local counts
     local summaries
     local met, unmet, closest
-    local found, searches
+    local found, searches, renamed, redrawOnItemLoaded
 
     -- Blizzard's texts, in English
     local GLOBAL_STRINGS = {
@@ -151,7 +151,10 @@ describe("JourneyOverviewPage", function()
             table.insert(searches, query)
             return found
         end
-        JourneyResultsPage.GetText = function(node) return node.kind .. " " .. node.value end
+        JourneyResultsPage.GetText = function(node, onItemLoaded)
+            redrawOnItemLoaded = onItemLoaded
+            return renamed[node.kind .. " " .. node.value] or node.kind .. " " .. node.value
+        end
         JourneyResultsPage.GetIcon = function() end
         JourneyResultsPage.GetNote = function() end
         JourneyResultsPage.GetTooltip = function(node) return function() GameTooltip:AddLine("Tooltip of " .. node.kind .. " " .. node.value) end end
@@ -181,7 +184,7 @@ describe("JourneyOverviewPage", function()
         }
         counts, summaries, opened, linkedQuests = {}, {}, {}, {}
         met, unmet, closest = {}, {}, {}
-        found, searches = {}, {}
+        found, searches, renamed, redrawOnItemLoaded = {}, {}, {}, nil
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -801,6 +804,18 @@ describe("JourneyOverviewPage", function()
             ui.RunUntilIdle()
 
             assert.are_same({"quests", "npcs", "npc 1", "npc 2"}, ResultTexts())
+        end)
+
+        -- Like an item in the color of its quality, once the client knows it (see JourneyNameColors)
+        it("should be drawn again with what is known of an item once it is loaded", function()
+            found = {Results("item", 2)}
+            box:SetText("wolf")
+            ui.RunUntilIdle()
+
+            renamed["item 2"] = "item 2, now in its color"
+            redrawOnItemLoaded()
+
+            assert.are_same({"items", "item 1", "item 2, now in its color"}, ResultTexts())
         end)
 
         -- Which also loads what the client doesn't know yet of an item, before it is clicked

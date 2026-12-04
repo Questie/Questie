@@ -1,5 +1,5 @@
----The links between quests, NPCs, objects and items in the details of the Journey: the rows that lead to them, and the
----tooltips of those rows.
+---The links between quests, NPCs, objects and items in the Journey: the rows of the details that lead to them, and the
+---tooltips of those rows, which the entries of its lists have as well.
 ---@class JourneyLinks
 local JourneyLinks = QuestieLoader:CreateModule("JourneyLinks")
 
@@ -68,7 +68,8 @@ end
 ---its entry in a list. For an item it is the game's own, which also has the client load what it doesn't know yet of it.
 ---@param kind JourneyKind
 ---@param id number
-function JourneyLinks.FillTooltip(kind, id)
+---@param note string? What the entry of a list couldn't show next to its name, like the zone of something the search found
+function JourneyLinks.FillTooltip(kind, id, note)
     if kind == "quest" then
         _FillQuestTooltip(id)
     elseif kind == "item" then
@@ -78,6 +79,9 @@ function JourneyLinks.FillTooltip(kind, id)
         _FillNpcTooltip(id)
     else
         GameTooltip:AddLine(JourneyNameColors.Object(QuestieSearch.GetName(kind, id)) .. JourneyLinks.GetIdText(kind, id))
+    end
+    if note then
+        GameTooltip:AddLine(note, 0.7, 0.7, 0.7, true)
     end
     GameTooltip:AddLine("\n" .. l10n("Click to show"))
 end
