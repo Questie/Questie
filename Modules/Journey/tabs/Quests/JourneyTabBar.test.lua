@@ -351,6 +351,18 @@ describe("JourneyTabBar", function()
             assert.are_same({type = "spell", id = 133}, cursor)
         end)
 
+        it("should light up an icon while the mouse is over it, and dim it again after", function()
+            JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest", {isSelected = true})}, nil)
+
+            for _, half in ipairs({bar.findTab.Search, bar.findTab.Plus}) do
+                half.scripts.OnEnter(half)
+                assert.are.equal(1, half.Icon.alpha)
+
+                half.scripts.OnLeave(half)
+                assert.is_true(half.Icon.alpha < 1)
+            end
+        end)
+
         it("should stand right behind the last tab, wherever that is", function()
             JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest"), Tab("Westfall")})
             local secondRight = GetRight(Buttons()[2])

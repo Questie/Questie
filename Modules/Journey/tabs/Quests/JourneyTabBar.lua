@@ -214,6 +214,11 @@ end
 -- Find tab
 -------------------------
 
+---@param half Button
+local function _UpdateIconAlpha(half)
+    half.Icon:SetAlpha((half.isLit or half.isHovered) and 1 or DIM_ICON_ALPHA)
+end
+
 ---One half of the find tab.
 ---@param tab Button
 ---@param point string Of the tab, where the half is
@@ -225,6 +230,14 @@ local function _CreateHalf(tab, point, onClick)
     half:SetPoint("BOTTOM" .. point, tab, "BOTTOM" .. point, 0, 0)
     half:SetWidth(FIND_TAB_WIDTH / 2)
     half.Icon = half:CreateTexture(nil, "OVERLAY")
+    half:SetScript("OnEnter", function()
+        half.isHovered = true
+        _UpdateIconAlpha(half)
+    end)
+    half:SetScript("OnLeave", function()
+        half.isHovered = false
+        _UpdateIconAlpha(half)
+    end)
     half:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
         onClick()
@@ -273,8 +286,10 @@ local function _ShowFindTab(bar, x)
     findTab.Search.Icon:SetPoint("CENTER", findTab.Search, "BOTTOM", 0, middle)
     findTab.Plus.Icon:SetPoint("CENTER", findTab.Plus, "BOTTOM", 0, middle + GLASS_ABOVE_MIDDLE)
     findTab.Line:SetPoint("CENTER", findTab, "BOTTOM", 0, middle + GLASS_ABOVE_MIDDLE)
-    findTab.Search.Icon:SetAlpha(shownFind == "search" and 1 or DIM_ICON_ALPHA)
-    findTab.Plus.Icon:SetAlpha(shownFind == "overview" and 1 or DIM_ICON_ALPHA)
+    findTab.Search.isLit = shownFind == "search"
+    findTab.Plus.isLit = shownFind == "overview"
+    _UpdateIconAlpha(findTab.Search)
+    _UpdateIconAlpha(findTab.Plus)
 end
 
 -------------------------
