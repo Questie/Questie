@@ -815,6 +815,18 @@ describe("The Quests tab", function()
             assert.are.equal(magnifierTabsX, TabsX())
         end)
 
+        it("should end the search when it is emptied and left, showing the overview instead of the results", function()
+            Type("wolf")
+            SearchBox():SetText("")
+
+            SearchBox():ClearFocus()
+            ui.RunUntilIdle()
+
+            assert.is_true(Magnifier():IsVisible())
+            assert.are.equal("overview", ShownFind())
+            assert.are_same({"Elwynn Forest"}, TabNames())
+        end)
+
         it("should stay open when it is left with something typed into it", function()
             Type("wolf")
 
