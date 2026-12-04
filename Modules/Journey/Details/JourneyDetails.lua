@@ -674,6 +674,9 @@ local ROW_TYPES = {
             highlight:SetBlendMode("ADD")
             highlight:SetAllPoints(button)
             part.IconButton = button
+            -- All details share one tooltip of an item, which other details can have taken. Details that are shown again,
+            -- like on the tab that is selected again, keep their rows when they didn't change, so the row takes it back.
+            part:SetScript("OnShow", function() _ShowItemTooltip(part) end)
         end,
         Update = function(part, data, width)
             part.width = width

@@ -663,6 +663,22 @@ describe("JourneyDetails", function()
             assert.are.equal(128, RowHeight(1))
         end)
 
+        -- Like the tabs of the Journey. The one that is selected again keeps its rows, as they didn't change.
+        it("should be shown again in details that are shown again, after other details showed one", function()
+            JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}})
+            local otherParent = CreateFrame("Frame", nil, UIParent)
+            otherParent:SetSize(500, 400)
+            local otherDetails = JourneyDetails.Create(otherParent)
+            parent:Hide()
+            JourneyDetails.SetRows(otherDetails, {{type = "itemTooltip", itemId = 2589}})
+
+            otherParent:Hide()
+            parent:Show()
+
+            assert.is_true(Tooltip():IsVisible())
+            assert.are.equal(725, Tooltip().itemId)
+        end)
+
         -- The client lays out the tooltip of an item it knows right away. Otherwise everything below it jumps once it is shown.
         it("should be as high as the tooltip from the start, and not be laid out again", function()
             ui.itemTooltipHeights[725] = 120
