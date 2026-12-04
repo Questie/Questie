@@ -10,7 +10,7 @@ describe("JourneyOverviewPage", function()
     ---@type JourneyPage
     local JourneyPage
     local ui, originals
-    local listArea, detailsArea, page
+    local listArea, detailsArea, page, box
     local keys
     local playerLevel, playerZone, opened, linkedQuests
     ---@type table<string, table> What counting finds, by source
@@ -210,7 +210,9 @@ describe("JourneyOverviewPage", function()
         JourneyPage = QuestieLoader:ImportModule("JourneyPage")
         JourneyOverviewPage = QuestieLoader:ImportModule("JourneyOverviewPage")
 
-        -- Like the tab of the quests makes it
+        -- Like the tab of the quests makes them, with the search box in the header
+        box = CreateFrame("EditBox", nil, UIParent, "SearchBoxTemplate")
+        JourneyOverviewPage.SetSearchBox(box)
         listArea, detailsArea = CreateFrame("Frame", nil, UIParent), CreateFrame("Frame", nil, UIParent)
         listArea:SetSize(300, 500)
         detailsArea:SetSize(500, 500)
@@ -322,12 +324,12 @@ describe("JourneyOverviewPage", function()
     end
 
     describe("categories", function()
-        it("should have tiles for the search, the overview, the continents, dungeons, battlegrounds, class, professions, "
-            .. "reputation, events and all quests", function()
+        it("should have tiles for the overview, the continents, dungeons, battlegrounds, class, professions, reputation, events "
+            .. "and all quests", function()
             Open()
 
             assert.are_same({
-                "tiles: Search | Overview",
+                "tiles: Overview",
                 "label: World",
                 "tiles: Eastern Kingdoms | Kalimdor",
                 "tiles: Dungeons | Battlegrounds",
@@ -459,15 +461,10 @@ describe("JourneyOverviewPage", function()
             assert.are_same({"Overview"}, SelectedTiles())
         end)
 
-        it("should show the search with the cursor in its box when its tile is clicked", function()
+        it("should give the overview the whole row, as it is alone at the top", function()
             Open()
 
-            Tile("Search").onClick()
-
-            local box = ui.FindByTemplate(UIParent, "SearchBoxTemplate")[1]
-            assert.is_true(box:IsVisible())
-            assert.are.equal(box, ui.focus)
-            assert.is_true(JourneyOverviewPage.IsSearchShown(page))
+            assert.is_true(Tile("Overview").isFullWidth)
         end)
     end)
 
@@ -709,12 +706,11 @@ describe("JourneyOverviewPage", function()
     end)
 
     describe("the search", function()
-        local box, searchFrame
+        local searchFrame
 
         before_each(function()
             Open(JourneyOverviewPage.SEARCH)
-            box = ui.FindByTemplate(UIParent, "SearchBoxTemplate")[1]
-            searchFrame = box:GetParent()
+            searchFrame = page.search.frame
         end)
 
         ---@param kind string
@@ -758,6 +754,26 @@ describe("JourneyOverviewPage", function()
 
             ui.RunUntilIdle()
 
+            assert.are_same({"wolf"}, searches)
+        end)
+
+        -- The tab of the quests, which made it, has it do more
+        it("should keep what else the search box does when Enter is pressed", function()
+            local otherBox = CreateFrame("EditBox", nil, UIParent, "SearchBoxTemplate")
+            local pressed = 0
+            otherBox:HookScript("OnEnterPressed", function() pressed = pressed + 1 end)
+            JourneyOverviewPage.SetSearchBox(otherBox)
+            local otherPage = JourneyPage.Create({list = {contentArea = listArea}, details = {contentArea = detailsArea}},
+                function() end, function() end)
+            JourneyPage.SetContent(otherPage, JourneyOverviewPage)
+            JourneyPage.SetShown(otherPage, true)
+            JourneyPage.Refresh(otherPage)
+
+            otherBox:SetText("wolf")
+            otherBox:PressEnter()
+            ui.RunUntilIdle()
+
+            assert.are.equal(1, pressed)
             assert.are_same({"wolf"}, searches)
         end)
 
@@ -949,7 +965,7 @@ describe("JourneyOverviewPage", function()
 
                 assert.are.equal(page.detailsFrame, searchFrame:GetParent())
                 assert.is_true(searchFrame:IsVisible())
-                assert.are.equal("tiles: Search | Overview", Categories()[1])
+                assert.are.equal("tiles: Overview", Categories()[1])
                 assert.are_same({}, ui.SelectedRowTexts(searchFrame, 1))
             end)
 
@@ -971,7 +987,7 @@ describe("JourneyOverviewPage", function()
         it("should not be shown with another category", function()
             Select(keys.KALIMDOR)
 
-            assert.is_false(box:IsVisible())
+            assert.is_false(searchFrame:IsVisible())
             assert.is_false(JourneyOverviewPage.IsSearchShown(page))
         end)
     end)
