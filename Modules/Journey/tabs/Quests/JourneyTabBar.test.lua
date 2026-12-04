@@ -332,16 +332,13 @@ describe("JourneyTabBar", function()
             assert.is_true(GetX(bar.findTab) < secondRight)
         end)
 
-        it("should light up the plus while the overview is shown, and look selected while the overview or the search is", function()
+        it("should light up the plus and look selected while the overview is shown", function()
             local findTab = bar.findTab
             local function Shown()
                 return {findTab.Left.atlas, findTab.Plus.Icon.alpha == 1}
             end
 
-            JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest")}, "search")
-            assert.are_same({"Options_Tab_Active_Left", false}, Shown())
-
-            JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest")}, "overview")
+            JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest")}, true)
             assert.are_same({"Options_Tab_Active_Left", true}, Shown())
 
             JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest", {isSelected = true})}, nil)
