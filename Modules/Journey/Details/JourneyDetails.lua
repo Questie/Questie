@@ -32,7 +32,6 @@ local BADGE_SIZE, BADGE_ONLY_SIZE = 22, 30
 local SINGLE_BADGE = {x = -4, y = 6, degrees = 0}
 local TWO_BADGES = {{x = -12, y = 8, degrees = 16}, {x = -3, y = 8.3, degrees = -8}}
 local ITEM_TOOLTIP_PADDING = 4
-local UNKNOWN_ITEM_TOOLTIP_HEIGHT = 60
 local ITEM_TOOLTIP_UPDATES, ITEM_TOOLTIP_UPDATE_SECONDS = 10, 0.5
 local UNKNOWN_ICON = 134400 -- Interface\Icons\INV_Misc_QuestionMark
 local PORTRAIT_ATTEMPTS = 50
@@ -217,6 +216,32 @@ local itemTooltipTicker
 
 ---@type table<ItemId, number>
 local itemTooltipHeights = {}
+---Of the items the client was still loading when they were measured, which are measured again once it knows them
+---@type table<ItemId, true>
+local isMeasuredWhileLoading = {}
+---Lays out the tooltips of items before their rows are, which then are as high as them from the start
+---@type GameTooltip?
+local measuringTooltip
+
+---How high the row of an item's tooltip is. The client lays out the tooltip of an item it knows right away, also off the
+---screen (checked in the client of Forever). One it is still loading grows later, which its row then follows.
+---@param itemId ItemId
+---@return number height With the space above and below the tooltip
+local function _MeasureItemTooltip(itemId)
+    if not measuringTooltip then
+        measuringTooltip = CreateFrame("GameTooltip", "QuestieJourneyMeasuringTooltip", UIParent, "GameTooltipTemplate")
+        measuringTooltip:SetAlpha(0)
+    end
+    -- It has to be shown to be laid out
+    measuringTooltip:SetOwner(UIParent, "ANCHOR_NONE")
+    measuringTooltip:ClearAllPoints()
+    measuringTooltip:SetPoint("BOTTOMRIGHT", UIParent, "TOPLEFT")
+    measuringTooltip:SetItemByID(itemId)
+    measuringTooltip:Show()
+    local height = math.ceil(measuringTooltip:GetHeight()) + 2 * ITEM_TOOLTIP_PADDING
+    measuringTooltip:Hide()
+    return height
+end
 
 ---The icon of an item goes in front of its tooltip while both fit next to each other. Otherwise the tooltip gets the whole row,
 ---as the details cut off what reaches over their edge.
@@ -655,7 +680,15 @@ local ROW_TYPES = {
             _ShowItemTooltip(part)
         end,
         GetHeight = function(data)
-            local height = itemTooltipHeights[data.itemId] or UNKNOWN_ITEM_TOOLTIP_HEIGHT
+            local itemId = data.itemId
+            local height = itemTooltipHeights[itemId]
+            -- The page is shown again once the client knows the item (see JourneyNameColors), which then has the height the
+            -- tooltip grew to, instead of growing once more after
+            if not height or (isMeasuredWhileLoading[itemId] and C_Item.IsItemDataCachedByID(itemId)) then
+                height = _MeasureItemTooltip(itemId)
+                itemTooltipHeights[itemId] = height
+                isMeasuredWhileLoading[itemId] = not C_Item.IsItemDataCachedByID(itemId) or nil
+            end
             return data.icon and math.max(height, PICTURE_SIZE + 2 * ITEM_TOOLTIP_PADDING) or height
         end,
     },

@@ -122,6 +122,7 @@ _G.QuestLogListScrollFrame = {
 _G.C_Item = {
     GetItemCount = function() return 0 end,
     GetItemSpell = function() return nil end,
+    IsItemDataCachedByID = function() return true end,
 }
 _G.ItemRefTooltip = {}
 _G.GetNumQuestWatches = function() return 0 end

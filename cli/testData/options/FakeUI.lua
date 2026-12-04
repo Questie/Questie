@@ -134,6 +134,8 @@ function FakeUI.Install()
         stringHeight = nil,
         visibleRows = 20, -- Of every list
         rowsReleased = 0, -- Of all lists, when they got other data
+        -- How high the client lays out the tooltip of an item as soon as it is set, for those it knows
+        itemTooltipHeights = {},
     }
 
     local originals = {}
@@ -558,7 +560,12 @@ function FakeUI.Install()
     function methods:GetDisplayInfo() return self.displayInfo or 0 end
 
     -- Tooltips
-    function methods:SetItemByID(itemId) self.itemId = itemId end
+    function methods:SetItemByID(itemId)
+        self.itemId = itemId
+        if ui.itemTooltipHeights[itemId] then
+            self:SetSize(self.width, ui.itemTooltipHeights[itemId])
+        end
+    end
 
     -- Lists
     function methods:IsTruncated() return ui.isTextTruncated == true end

@@ -655,6 +655,37 @@ describe("JourneyDetails", function()
             assert.are.equal(128, RowHeight(1))
         end)
 
+        -- The client lays out the tooltip of an item it knows right away. Otherwise everything below it jumps once it is shown.
+        it("should be as high as the tooltip from the start, and not be laid out again", function()
+            ui.itemTooltipHeights[725] = 120
+
+            JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}, {type = "text", text = "Below it"}})
+            assert.are.equal(128, RowHeight(1))
+            ui.rowsReleased = 0
+            ui.RunUntilIdle()
+
+            assert.are.equal(0, ui.rowsReleased)
+            assert.are.equal(128, RowHeight(1))
+        end)
+
+        -- Like one that wasn't seen before, of which the client only has a part. The page is shown again once all of it
+        -- is there (see JourneyNameColors), which then has the height it grew to, instead of growing once more.
+        it("should be measured again once the client knows the item it was still loading", function()
+            local originalIsCached = C_Item.IsItemDataCachedByID
+            local isLoading = true
+            C_Item.IsItemDataCachedByID = function() return not isLoading end
+            ui.itemTooltipHeights[725] = 35
+            JourneyDetails.SetRows(details, {{type = "heading", text = "Gnoll Paw"}, {type = "itemTooltip", itemId = 725}})
+            assert.are.equal(43, RowHeight(2))
+
+            isLoading = false
+            ui.itemTooltipHeights[725] = 120
+            JourneyDetails.SetRows(details, {{type = "heading", text = "<white>Gnoll Paw"}, {type = "itemTooltip", itemId = 725}}, true)
+            C_Item.IsItemDataCachedByID = originalIsCached
+
+            assert.are.equal(128, RowHeight(2))
+        end)
+
         it("should grow without scrolling", function()
             local rows = {{type = "itemTooltip", itemId = 725}}
             for index = 2, 50 do rows[index] = {type = "text", text = "Line " .. index} end
