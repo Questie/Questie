@@ -227,13 +227,19 @@ describe("JourneyItemDetails", function()
         assert.are.equal("Gnoll Runt | Westfall   4.5%", Section(GetRows(725), "NPCs")[2])
     end)
 
-    it("should say so when none of those it comes from is known to spawn anywhere", function()
+    -- Below its tooltip, like the card of an NPC says it, and not below the quests, which it isn't about
+    it("should say so below its tooltip when none of those it comes from is known to spawn anywhere", function()
         items[5].npcDrops = {302}
+        neededFor[5] = {8}
 
-        local rows = GetRows(5)
-
-        assert.is_not_nil(Find(rows, "No spawn data available."))
-        assert.are_same({}, Section(rows, "NPCs"))
+        assert.are_same({
+            "page: Nothing | Item ID: 5",
+            "gap: nil",
+            "itemTooltip: 5",
+            "text: No spawn data available.",
+            "caption: Needed for",
+            "step: Quest 8",
+        }, Describe(GetRows(5)))
     end)
 
     it("should not say so when it only comes from NPCs of the other faction", function()
@@ -297,6 +303,17 @@ describe("JourneyItemDetails", function()
         assert.are_same({{"quest", 8}}, openedLinks)
     end)
 
+    -- Like a letter that starts the quest it is delivered for
+    it("should not list the quest it starts as needing it as well", function()
+        items[5].startQuest = 7
+        neededFor[5] = {7, 8}
+
+        local rows = GetRows(5)
+
+        assert.are_same({"Quest 7"}, Section(rows, "Starts this quest"))
+        assert.are_same({"Quest 8"}, Section(rows, "Needed for"))
+    end)
+
     it("should lead to the NPCs and objects it comes from", function()
         local rows = GetRows(725)
 
@@ -306,16 +323,22 @@ describe("JourneyItemDetails", function()
         assert.are_same({{"npc", 301}, {"object", 55}}, openedLinks)
     end)
 
+    -- It says why there are no sources below its tooltip, and not below the quests that need it, which it isn't about
     it("should not list the sources of one with too many, but still its quests", function()
         QuestieCorrections.questItemBlacklist[725] = true
         items[725].questRewards = {8}
+        neededFor[725] = {7}
 
-        local rows = GetRows(725)
-
-        assert.is_not_nil(Find(rows, "This item is blacklisted because it has too many sources"))
-        assert.is_nil(Find(rows, "Young Wolf"))
-        assert.is_nil(Footer(rows))
-        assert.is_not_nil(Find(rows, "Quest 8"))
+        assert.are_same({
+            "page: Gnoll Paw | Item ID: 725",
+            "gap: nil",
+            "itemTooltip: 725",
+            "text: This item is blacklisted because it has too many sources",
+            "caption: Needed for",
+            "step: Quest 7",
+            "caption: Reward from",
+            "step: Quest 8",
+        }, Describe(GetRows(725)))
     end)
 
     it("should be empty for an item that isn't in the database", function()

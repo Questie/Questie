@@ -431,16 +431,29 @@ describe("JourneyEntityDetails", function()
 
         describe("what quests need", function()
             it("should list the quests that need it, and the items it drops that quests need, each leading to its page", function()
-                neededFor.npc[299] = {7}
+                neededFor.npc[299] = {9}
+                categories[9] = {"available", "200 xp"}
                 questItems.npc[299] = {727, 725}
                 neededFor.item = {[725] = {7}, [727] = {8}}
 
                 local rows = GetRows("npc", 299)
 
-                assert.are_same({"step: Quest 7 | 100 xp"}, Describe(Section(rows, "Needed for")))
+                assert.are_same({"step: Quest 9 | 200 xp"}, Describe(Section(rows, "Needed for")))
                 assert.are_same({"step: Gnoll Paw", "step: Wolf Fang"}, Describe(Section(rows, "Drops quest items")))
                 Section(rows, "Drops quest items")[1].onClick()
                 assert.are_same({{"item", 725}}, openedLinks)
+            end)
+
+            -- Like one that has to be talked to and that ends it, which the page shows already
+            it("should not list a quest it starts or ends as needing it as well", function()
+                neededFor.npc[299] = {7, 8, 9}
+                categories[9] = {"available", "200 xp"}
+
+                local rows = GetRows("npc", 299)
+
+                assert.are_same({"step: Quest 9 | 200 xp"}, Describe(Section(rows, "Needed for")))
+                assert.are_same({"step: Quest 7 | 100 xp"}, Describe(Section(rows, "Starts the following quests")))
+                assert.are_same({"step: Quest 8 | Nov 7"}, Describe(Section(rows, "Ends the following quests")))
             end)
 
             it("should leave out an item that only quests the list leaves out need, like those of the other faction", function()

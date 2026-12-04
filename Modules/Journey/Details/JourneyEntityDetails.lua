@@ -331,7 +331,14 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
     _AddZones(rows, kind, id, _GetZones(entity.spawns), onChanged)
     JourneyDetails.AddSection(rows, l10n("Starts the following quests"), starts)
     JourneyDetails.AddSection(rows, l10n("Ends the following quests"), ends)
-    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(JourneyNeededFor.GetQuestIds(kind, id))))
+    -- Not those it starts or ends, like one that has to be talked to and that ends it, which are listed above already
+    local isListed, neededFor = {}, {}
+    for _, questId in ipairs(entity.questStarts or {}) do isListed[questId] = true end
+    for _, questId in ipairs(entity.questEnds or {}) do isListed[questId] = true end
+    for _, questId in ipairs(JourneyNeededFor.GetQuestIds(kind, id)) do
+        if not isListed[questId] then table.insert(neededFor, questId) end
+    end
+    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(neededFor)))
     JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id, onChanged))
     JourneyRawData.AddRows(rows, entity, isNpc and QuestieDB.npcKeys or QuestieDB.objectKeys)
     if entity.spawns then

@@ -182,18 +182,12 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
         return {}
     end
 
+    -- Where to get it, or why that isn't listed
     ---@type JourneyDetails.Row[]
-    local rows = {
-        {type = "page", text = JourneyNameColors.Item(itemId, name, onChanged), tag = l10n("Item ID") .. l10n(": ") .. itemId},
-        {type = "gap", height = 6},
-        {type = "itemTooltip", itemId = itemId, icon = QuestieCompat.GetItemIcon(itemId), onClick = function() _OnIconClick(itemId) end},
-    }
-    JourneyDetails.AddSection(rows, l10n("Starts this quest"), (JourneyLinks.GetQuestSteps({QuestieDB.QueryItemSingle(itemId, "startQuest")})))
-    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(JourneyNeededFor.GetQuestIds("item", itemId))))
-
-    local footer
+    local sourceRows = {}
+    local note, footer
     if QuestieCorrections.questItemBlacklist[itemId] then
-        table.insert(rows, {type = "text", text = l10n("This item is blacklisted because it has too many sources")})
+        note = l10n("This item is blacklisted because it has too many sources")
     else
         local idsByKind = {npc = {}, object = {}}
         local isListed = {npc = {}, object = {}}
@@ -202,22 +196,41 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
             local entries, isSomeWithoutSpawns = _GetEntries(itemId, source, QuestieDB.QueryItemSingle(itemId, source.field))
             isAnyListed = isAnyListed or #entries > 0
             isAnyWithoutSpawns = isAnyWithoutSpawns or isSomeWithoutSpawns
-            local sourceRows = {}
+            local entryRows = {}
             for _, entry in ipairs(entries) do
-                table.insert(sourceRows, _GetSourceRow(source, entry, onChanged))
+                table.insert(entryRows, _GetSourceRow(source, entry, onChanged))
                 if not isListed[source.kind][entry.id] then
                     isListed[source.kind][entry.id] = true
                     table.insert(idsByKind[source.kind], entry.id)
                 end
             end
-            JourneyDetails.AddSection(rows, l10n(source.caption) .. Questie:Colorize("   " .. #entries, "gray"), sourceRows)
+            JourneyDetails.AddSection(sourceRows, l10n(source.caption) .. Questie:Colorize("   " .. #entries, "gray"), entryRows)
         end
         footer = _GetFooter(itemId, idsByKind, onChanged)
         if isAnyWithoutSpawns and not isAnyListed then
-            table.insert(rows, {type = "text", text = l10n("No spawn data available.")})
+            note = l10n("No spawn data available.")
         end
     end
 
+    ---@type JourneyDetails.Row[]
+    local rows = {
+        {type = "page", text = JourneyNameColors.Item(itemId, name, onChanged), tag = l10n("Item ID") .. l10n(": ") .. itemId},
+        {type = "gap", height = 6},
+        {type = "itemTooltip", itemId = itemId, icon = QuestieCompat.GetItemIcon(itemId), onClick = function() _OnIconClick(itemId) end},
+    }
+    -- Below its tooltip, like the card of an NPC says it. Further down it would look like it is about the section above it.
+    if note then
+        table.insert(rows, {type = "text", text = note})
+    end
+    local startQuest = QuestieDB.QueryItemSingle(itemId, "startQuest")
+    JourneyDetails.AddSection(rows, l10n("Starts this quest"), (JourneyLinks.GetQuestSteps({startQuest})))
+    -- Not the one it starts, like a letter that is delivered for it, which is listed above already
+    local neededFor = {}
+    for _, questId in ipairs(JourneyNeededFor.GetQuestIds("item", itemId)) do
+        if questId ~= startQuest then table.insert(neededFor, questId) end
+    end
+    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(neededFor)))
+    for _, row in ipairs(sourceRows) do table.insert(rows, row) end
     JourneyDetails.AddSection(rows, l10n("Contained in"), JourneyLinks.GetItemSteps(QuestieDB.QueryItemSingle(itemId, "itemDrops"), onChanged))
     JourneyDetails.AddSection(rows, l10n("Reward from"), (JourneyLinks.GetQuestSteps(QuestieDB.QueryItemSingle(itemId, "questRewards"))))
     JourneyRawData.AddRows(rows, QuestieDB:GetItem(itemId), QuestieDB.itemKeys)
