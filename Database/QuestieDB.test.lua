@@ -280,6 +280,7 @@ describe("QuestieDB", function()
                 After = function(_, cb) callback = cb end
             }
             local isFirstCall = true
+            _G.HaveQuestData = function() return true end
             _G.GetQuestTagInfo = spy.new(function()
                 if isFirstCall then
                     isFirstCall = false
@@ -299,6 +300,51 @@ describe("QuestieDB", function()
             assert.are_same("Dungeon", questTagName2)
 
             assert.spy(_G.GetQuestTagInfo).was.called(2)
+        end)
+
+        it("should cache a nil tag when the quest data is loaded", function()
+            _G.C_Timer = {After = function() end}
+            _G.HaveQuestData = function() return true end
+            _G.GetQuestTagInfo = spy.new(function() return nil, nil end)
+
+            QuestieDB.GetQuestTagInfo(800)
+            QuestieDB.GetQuestTagInfo(800)
+
+            assert.spy(_G.GetQuestTagInfo).was.called(1)
+        end)
+
+        it("should not cache a nil tag while the quest data is not loaded", function()
+            _G.C_Timer = {After = function() end}
+            _G.HaveQuestData = function() return false end
+            local tagLoaded = false
+            _G.GetQuestTagInfo = spy.new(function()
+                if tagLoaded then
+                    return 81, "Dungeon"
+                end
+                return nil, nil
+            end)
+
+            local questTagId = QuestieDB.GetQuestTagInfo(900)
+            tagLoaded = true
+            local questTagId2, questTagName2 = QuestieDB.GetQuestTagInfo(900)
+
+            assert.is_nil(questTagId)
+            assert.are_same(81, questTagId2)
+            assert.are_same("Dungeon", questTagName2)
+            assert.spy(_G.GetQuestTagInfo).was.called(2)
+        end)
+
+        it("should not cache a nil tag from the retry while the quest data is not loaded", function()
+            local callback
+            _G.C_Timer = {After = function(_, cb) callback = cb end}
+            _G.HaveQuestData = function() return false end
+            _G.GetQuestTagInfo = spy.new(function() return nil, nil end)
+
+            QuestieDB.GetQuestTagInfo(901)
+            callback()
+            QuestieDB.GetQuestTagInfo(901)
+
+            assert.spy(_G.GetQuestTagInfo).was.called(3)
         end)
     end)
 
