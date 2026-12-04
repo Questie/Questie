@@ -112,7 +112,7 @@ describe("QuestieCommsData", function()
 
         QuestieComms.data = {}
         mockItemDb({})
-        QuestieLoader:ImportModule("QuestieTooltips").InvalidateSecretUnitCandidates = spy.new(function() end)
+        QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate = spy.new(function() end)
 
         -- Loading the file gives it fresh lookup tables, so each test starts with empty tooltip data
         dofile("Modules/Network/QuestieCommsData.lua")
@@ -430,7 +430,7 @@ describe("QuestieCommsData", function()
 
     describe("secret unit candidates", function()
         it("should be invalidated when a party member's quest is registered, removed or reset", function()
-            local invalidate = QuestieLoader:ImportModule("QuestieTooltips").InvalidateSecretUnitCandidates
+            local invalidate = QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate
 
             QuestieComms.data:RegisterTooltip(questId, playerName, {objective("m", 2002)})
             assert.spy(invalidate).was.called(1)

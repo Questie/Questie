@@ -24,6 +24,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type Forever
 local Forever = QuestieLoader:ImportModule("Forever")
+---@type SecretUnitTooltipCache
+local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
 
 local tinsert = table.insert
 QuestieTooltips.lastGametooltip = ""
@@ -76,7 +78,7 @@ function QuestieTooltips:RegisterObjectiveTooltip(questId, key, objective)
     };
     QuestieTooltips.lookupByKey[key][tostring(questId) .. " " .. objective.Index] = tooltip
     tinsert(QuestieTooltips.lookupKeysByQuestId[questId], key)
-    QuestieTooltips.InvalidateSecretUnitCandidates()
+    SecretUnitTooltipCache.Invalidate()
 end
 
 ---@param questId number
@@ -103,7 +105,7 @@ function QuestieTooltips:RegisterQuestStartTooltip(questId, name, starterId, key
     };
     QuestieTooltips.lookupByKey[key][tostring(questId) .. " " .. name .. " " .. starterId] = tooltip
     tinsert(QuestieTooltips.lookupKeysByQuestId[questId], key)
-    QuestieTooltips.InvalidateSecretUnitCandidates()
+    SecretUnitTooltipCache.Invalidate()
     return name
 end
 
@@ -153,7 +155,7 @@ function QuestieTooltips:RemoveQuest(questId)
     end
 
     QuestieTooltips.lookupKeysByQuestId[questId] = nil
-    QuestieTooltips.InvalidateSecretUnitCandidates()
+    SecretUnitTooltipCache.Invalidate()
 end
 
 -- This function contains the rules for formatting text for drop rate tooltips.
@@ -609,151 +611,9 @@ end
 
 local initialized = false
 
--- Built on the next hover after anything changes Questie's NPC tooltip lines, see InvalidateSecretUnitCandidates.
-local secretUnitCandidates, secretUnitCandidatesZone, secretUnitCandidatesRendering
--- Spawns do not change, so whether an NPC spawns in the current zone is kept until the zone changes.
-local spawnsInZone, spawnsInZoneId = {}, nil
-
----@param npcId NpcId
----@param playerZone AreaId
----@return boolean
-local function _SpawnsInZone(npcId, playerZone)
-    if spawnsInZoneId ~= playerZone then
-        spawnsInZone, spawnsInZoneId = {}, playerZone
-    end
-    local cached = spawnsInZone[npcId]
-    if cached ~= nil then return cached end
-    local found = false
-    local spawns = QuestieDB.QueryNPCSingle(npcId, "spawns")
-    if spawns then
-        -- Dungeon floors report their own AreaId while NPCs are listed under the dungeon, like objects in GetTooltip.
-        local parentZone = ZoneDB:GetParentZoneId(playerZone)
-        for zoneId in pairs(spawns) do
-            if zoneId == playerZone or zoneId == parentZone then
-                found = true
-                break
-            end
-        end
-    end
-    spawnsInZone[npcId] = found
-    return found
-end
-
----Questie's tooltip text for every NPC with quest lines in the current zone, merged by NPC name, which is all a
----secret unit can match on.
----@param playerZone AreaId
----@return {name: string, text: string}[]
-local function _BuildSecretUnitCandidates(playerZone)
-    local candidates, byName = {}, {}
-    -- Party members' quests are registered by Comms, apart from the player's own.
-    local keys = {}
-    for key in pairs(QuestieTooltips.lookupByKey) do
-        keys[key] = true
-    end
-    for _, key in ipairs(QuestieComms.data:GetKeys()) do
-        keys[key] = true
-    end
-    for key in pairs(keys) do
-        local npcId = key:sub(1, 2) == "m_" and tonumber(key:sub(3))
-        local name = npcId and _SpawnsInZone(npcId, playerZone) and QuestieDB.QueryNPCSingle(npcId, "name")
-        local tooltipLines = name and QuestieTooltips.GetTooltip(key)
-        if tooltipLines then
-            local lines = {}
-            for _, line in pairs(tooltipLines) do
-                lines[#lines + 1] = line
-            end
-            if #lines > 0 then
-                local text = table.concat(lines, "\n")
-                local candidate = byName[name]
-                if candidate then
-                    candidate.text = candidate.text .. "\n" .. text
-                else
-                    candidate = {name = name, text = text}
-                    byName[name] = candidate
-                    candidates[#candidates + 1] = candidate
-                end
-            end
-        end
-    end
-    return candidates
-end
-
----Drops the prepared secret unit text. Call it whenever Questie's NPC tooltip lines or their progress change.
----@return nil
-function QuestieTooltips.InvalidateSecretUnitCandidates()
-    secretUnitCandidates = nil
-end
-
----Everything besides quest data that changes GetTooltip's text. Profile switches swap the profile table itself.
----@return table
-local function _GetSecretUnitRendering()
-    local profile = Questie.db.profile
-    return {
-        n = 9,
-        profile, profile.showQuestsInNpcTooltip, profile.enableTooltipsQuestLevel, profile.enableTooltipsQuestID,
-        profile.enableTooltipDroprates, profile.trackerColorObjectives, profile.onlyPartyShared, profile.debugEnabled,
-        QuestiePlayer.GetPlayerLevel(),
-    }
-end
-
----@param rendering table
----@return boolean
-local function _IsSecretUnitRenderingCurrent(rendering)
-    local current = _GetSecretUnitRendering()
-    for index = 1, current.n do
-        if rendering[index] ~= current[index] then
-            return false
-        end
-    end
-    return true
-end
-
----@return {name: string, text: string}[]
-local function _GetSecretUnitCandidates()
-    local playerZone = QuestiePlayer:GetCurrentZoneId()
-    if not secretUnitCandidates or secretUnitCandidatesZone ~= playerZone
-        or not _IsSecretUnitRenderingCurrent(secretUnitCandidatesRendering) then
-        secretUnitCandidates = _BuildSecretUnitCandidates(playerZone)
-        secretUnitCandidatesZone = playerZone
-        secretUnitCandidatesRendering = _GetSecretUnitRendering()
-    end
-    return secretUnitCandidates
-end
-
----@return boolean
-local function _IsReadablePlayer()
-    local isPlayer = UnitIsPlayer("mouseover")
-    return not (issecretvalue and issecretvalue(isPlayer)) and isPlayer == true
-end
-
----Adds Questie's NPC lines to a unit whose GUID is secret. The native helpers pick the candidate named like the
----unit, so Lua never learns which NPC it is. The added line count must not depend on the secret: always one line.
----@param tooltip GameTooltip
----@return nil
-local function _AddSecretUnitData(tooltip)
-    if tooltip ~= GameTooltip or nativeQuestFallback or tooltip:IsForbidden() or not Questie.db.profile.enableTooltips
-        or QuestiePlayer.numberOfGroupMembers > MAX_GROUP_MEMBER_COUNT then
-        return
-    end
-    -- Mythic+ keeps tooltips light; every hover would compare against all candidates.
-    if C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive and C_ChallengeMode.IsChallengeModeActive() then return end
-    if not (TooltipUtil and TooltipUtil.GetDisplayedUnit) then return end
-    -- Players, e.g. party members, never carry Questie's NPC lines.
-    if _IsReadablePlayer() then return end
-
-    -- ATT reads secret units the same way. Should it fail, the hovered unit's name still is the tooltip's unit.
-    local ok, unitName = pcall(TooltipUtil.GetDisplayedUnit, tooltip)
-    if not ok then
-        ok, unitName = pcall(UnitName, "mouseover")
-    end
-    if not ok or (not (issecretvalue and issecretvalue(unitName)) and type(unitName) ~= "string") then return end
-
-    local built, candidates = pcall(_GetSecretUnitCandidates)
-    if not built or #candidates == 0 then return end
-    local text = Forever.SelectUnitText(unitName, candidates)
-    if text then
-        tooltip:AddLine(text, 1, 1, 1, false)
-    end
+---@return boolean @True while Blizzard's quest rows of the current tooltip are styled instead of replaced
+function _QuestieTooltips.IsNativeQuestFallback()
+    return nativeQuestFallback
 end
 
 ---@return nil
@@ -804,18 +664,13 @@ function QuestieTooltips:Initialize()
             ---@return nil
             function(tooltip, data)
                 -- Inside Forever instances tooltip data is restricted, effectively all secret: Blizzard's quest
-                -- rows are styled and Questie's other NPC lines are selected by the secret unit name.
-                if Questie.IsForever and IsInInstance() then
-                    _AddSecretUnitData(tooltip)
-                    return
-                end
+                -- rows are styled and SecretUnitTooltip adds Questie's other NPC lines.
+                if Questie.IsForever and IsInInstance() then return end
                 -- Outside instances NPC data is mostly readable. When Forever still hides the GUID (e.g. in combat),
-                -- Questie's lookup cannot run and Blizzard's GetUnit would test it in our context, so the lines are
-                -- selected by the secret unit name instead.
+                -- Questie's lookup cannot run and Blizzard's GetUnit would test it in our context; SecretUnitTooltip
+                -- takes over then.
                 if _IsPublicTooltipTable(data) and not (issecretvalue and issecretvalue(data.guid)) then
                     AddUnitData(tooltip, data)
-                elseif Questie.IsForever then
-                    _AddSecretUnitData(tooltip)
                 end
             end)
         if Enum.TooltipDataType.Object then

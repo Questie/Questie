@@ -46,7 +46,7 @@ describe("QuestieQuest", function()
         JourneyWindow.Refresh = function() end
         l10n = QuestieLoader:ImportModule("l10n")
         setmetatable(l10n, {__call = function(_, key, ...) return key end})
-        QuestieLoader:ImportModule("QuestieTooltips").InvalidateSecretUnitCandidates = function() end
+        QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate = function() end
 
         dofile("Modules/Map/MapIconVisibility.lua")
         dofile("Modules/Quest/QuestieQuest.lua")
@@ -165,12 +165,12 @@ describe("QuestieQuest", function()
         it("should invalidate the secret unit candidates after reading the quest's progress", function()
             local calls = {}
             QuestieQuest.PopulateQuestLogInfo = function() calls[#calls + 1] = "populate" end
-            local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
-            local original = QuestieTooltips.InvalidateSecretUnitCandidates
-            QuestieTooltips.InvalidateSecretUnitCandidates = function() calls[#calls + 1] = "invalidate" end
+            local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
+            local original = SecretUnitTooltipCache.Invalidate
+            SecretUnitTooltipCache.Invalidate = function() calls[#calls + 1] = "invalidate" end
 
             local ok, err = pcall(QuestieQuest.UpdateQuest, QuestieQuest, 93927)
-            QuestieTooltips.InvalidateSecretUnitCandidates = original
+            SecretUnitTooltipCache.Invalidate = original
 
             assert.is_true(ok, err)
             assert.are.same({"populate", "invalidate"}, calls)
