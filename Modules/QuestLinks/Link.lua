@@ -42,6 +42,7 @@ end
 --- This is used for manual linking (shift-click in Tracker/Journey, etc.) where
 --- we want a predictable representation that works in chat regardless of whether
 --- the quest is in the player's quest log.
+--- On Forever the client supports Blizzard quest links, so a native link is returned there instead.
 ---@param questId QuestId
 ---@return string|nil @nil if the quest is not in the database
 function QuestieLink.GetQuestLinkStringById(questId)
@@ -51,11 +52,23 @@ function QuestieLink.GetQuestLinkStringById(questId)
     end
     local questLevel, _ = QuestieLib.GetEffectiveQuestLevel(questId)
 
-    if Questie.db.profile.trackerShowQuestLevel then
+    if Questie.IsForever then
+        return QuestieLink.GetForeverQuestLink(questId, questName, questLevel)
+    elseif Questie.db.profile.trackerShowQuestLevel then
         return "[[" .. tostring(questLevel) .. "] " .. questName .. " (" .. tostring(questId) .. ")]"
     else
         return "[" .. questName .. " (" .. tostring(questId) .. ")]"
     end
+end
+
+--- Builds a Blizzard quest link. Forever renders it for any quest, even outside the quest log,
+--- where GetQuestLink returns nothing.
+---@param questId QuestId
+---@param questName string
+---@param questLevel number
+---@return string
+function QuestieLink.GetForeverQuestLink(questId, questName, questLevel)
+    return "|cffffff00|Hquest:" .. questId .. ":" .. questLevel .. "|h[" .. questName .. "]|h|r"
 end
 
 --- Prefers the native Blizzard quest link (works for any player, addon or not),

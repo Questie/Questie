@@ -67,6 +67,7 @@ describe("TrackerData", function()
         compat.GetQuestLogIndexByID = originalGetIndex
         _G.GetQuestSortIndex = originalGetQuestSortIndex
         C_QuestLog.GetInfo = originalGetInfo
+        Questie.IsForever = nil
     end)
 
     describe("modern native headers", function()
@@ -907,6 +908,15 @@ describe("TrackerData", function()
 
         assert.are.equal("|cFFFFFF00[2] Nibbled-On Book|r", TrackerData.GetColoredQuestName(displayQuest, true, false))
         assert.are.equal("[[2] Nibbled-On Book (91741)]", TrackerData.GetQuestLink(displayQuest))
+    end)
+
+    it("formats chat links as Blizzard quest links on Forever", function()
+        local displayQuest = TrackerData.RefreshQuest(91741)
+        Questie.db.profile.trackerShowQuestLevel = true
+        Questie.IsForever = true
+        dofile("Modules/QuestLinks/Link.lua")
+
+        assert.are.equal("|cffffff00|Hquest:91741:2|h[Nibbled-On Book]|h|r", TrackerData.GetQuestLink(displayQuest))
     end)
 
     describe("layout revision", function()

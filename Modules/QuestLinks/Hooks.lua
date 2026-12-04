@@ -10,6 +10,8 @@ local Hooks = QuestieLoader:CreateModule("Hooks")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type QuestieLink
+local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
 function Hooks:HookQuestLogTitle()
     -- The modern quest log handles links itself and tracks through C_QuestLog, not these title buttons.
@@ -37,7 +39,9 @@ function Hooks:HookQuestLogTitle()
 
         if (IsModifiedClick("CHATLINK") and ChatEdit_GetActiveWindow()) then
             local questId = QuestieCompat.GetQuestIDFromLogIndex(questLogLineIndex)
-            ChatEdit_InsertLink("[" .. string.gsub(self:GetText(), " *(.*)", "%1") .. " (" .. questId .. ")]")
+            -- Forever renders Blizzard quest links, so link the quest natively there.
+            local questLink = Questie.IsForever and QuestieLink.GetNativeQuestLinkStringById(questId)
+            ChatEdit_InsertLink(questLink or ("[" .. string.gsub(self:GetText(), " *(.*)", "%1") .. " (" .. questId .. ")]"))
         else
             -- only call if we actually want to fix this quest (normal quests already call AQW_insert)
             if Questie.db.profile.trackerEnabled and QuestieCompat.GetNumQuestLeaderBoards(questLogLineIndex) == 0 and (not QuestieCompat.IsQuestWatched(questLogLineIndex)) then
