@@ -33,6 +33,15 @@ function QuestieComms.data:KeyExists(tooltipKey)
     end
 end
 
+---@return string[] @Every key with party tooltip data, like "m_1337"
+function QuestieComms.data:GetKeys()
+    local keys = {}
+    for tooltipKey in pairs(commsTooltipLookup) do
+        keys[#keys + 1] = tooltipKey
+    end
+    return keys
+end
+
 ---Builds remote objective rows for an entity key; callers must check KeyExists first.
 ---Returns available wording immediately. Loading callbacks can update the returned rows later,
 ---but do not refresh strings a tooltip has already rendered. Rows retain counter-free text for fallback

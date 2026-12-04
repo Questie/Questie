@@ -645,7 +645,15 @@ end
 ---@return {name: string, text: string}[]
 local function _BuildSecretUnitCandidates(playerZone)
     local candidates, byName = {}, {}
+    -- Party members' quests are registered by Comms, apart from the player's own.
+    local keys = {}
     for key in pairs(QuestieTooltips.lookupByKey) do
+        keys[key] = true
+    end
+    for _, key in ipairs(QuestieComms.data:GetKeys()) do
+        keys[key] = true
+    end
+    for key in pairs(keys) do
         local npcId = key:sub(1, 2) == "m_" and tonumber(key:sub(3))
         local name = npcId and _SpawnsInZone(npcId, playerZone) and QuestieDB.QueryNPCSingle(npcId, "name")
         local tooltipLines = name and QuestieTooltips.GetTooltip(key)

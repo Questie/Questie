@@ -57,6 +57,7 @@ describe("Tooltip", function()
         QuestieComms.remotePlayerEnabled = {}
         QuestieComms.data = {
             KeyExists = function() return false end,
+            GetKeys = function() return {} end,
             GetTooltip = function() return {} end
         }
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
@@ -339,6 +340,16 @@ describe("Tooltip", function()
                 callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
 
                 assert.spy(GameTooltip.AddLine).was.not_called()
+            end)
+
+            it("should include NPCs that only party members have quest lines for", function()
+                QuestieTooltips.lookupByKey = {}
+                QuestieComms.data.GetKeys = function() return {"m_1", "i_9"} end
+                QuestieTooltips:Initialize()
+                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
+
+                local candidates = QuestieLoader:ImportModule("Forever").SelectUnitText.calls[1].vals[2]
+                assert.are.same({{name = "Hogger", text = "Hogger quest"}}, candidates)
             end)
 
             it("should reuse the candidates in the same zone until they are invalidated", function()
