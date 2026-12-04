@@ -3,7 +3,14 @@
 -- A zone sort orders the groups but does not form them: whenever a zone sort is chosen, TrackerUtils.GetQuestGroupName
 -- groups the quests by zone or category, and without one all quests share one group. Groups only hold the quests the
 -- tracker shows. The player's position is shared with the quest sorts, so a sort asks for it with `usesPlayerPosition`;
--- anything else it needs, it can work out in its order function, which runs once per tracker update. A saved name this
+-- anything else it needs, it can work out in its order function, which runs once per tracker update.
+--
+-- A sort that needs more can give two functions. `evaluateQuests` runs before anything is sorted, with every quest the
+-- tracker knows, also hidden ones; unlike the `prepare` of a quest sort, which only sees the shown quests. `arrangeQuests`
+-- runs after the groups are ordered and arranges the quests inside them instead of the quest sort, which it is handed. The lazy mode uses both: TrackerLazyMode rates every quest, then puts the
+-- quests with nothing left to do near the player behind a bar at the end of their group.
+--
+-- Settings of a sort go in its pane in NativeOptionsTracker.lua, shown while the sort is chosen. A saved name this
 -- version does not know lists all quests under one group, so a new sort needs no migration.
 --
 -- To add a zone sort:
@@ -16,10 +23,14 @@
 ---@class ZoneSort
 local ZoneSort = QuestieLoader:CreateModule("ZoneSort")
 
+---@type TrackerLazyMode
+local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
+
 ---A tracker header and the quests listed under it.
 ---@class QuestGroup
----@field name string Header text, which is also the group's key in `collapsedZones`.
+---@field name string Header text, which is also the name TrackerCollapse knows the group by.
 ---@field questIds QuestId[]
+---@field questIdsBehindBar QuestId[] Listed after a bar that counts them, and shown only while the player opens it.
 
 ---@alias GroupOrder fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>) Sorts the groups in place.
 
@@ -28,6 +39,10 @@ local ZoneSort = QuestieLoader:CreateModule("ZoneSort")
 ---@field order GroupOrder
 ---@field usesPlayerPosition boolean? The sort reads `distance`. TrackerUtils sets it only when the zone sort or the
 ---quest sort asks for the player's position.
+---@field evaluateQuests fun(questDetails: table<QuestId, QuestSortDetails>)? Runs once per tracker update before
+---anything is sorted, with every quest the tracker knows, also hidden ones.
+---@field arrangeQuests fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>, questSort: QuestSortDefinition?)?
+---Arranges the quests inside the ordered groups instead of the quest sort, which it is handed already prepared.
 
 ---A group is as near as its nearest quest.
 ---@param groups QuestGroup[]
@@ -78,6 +93,8 @@ end
 ---@field forward GroupOrder
 ---@field reversed GroupOrder
 ---@field usesPlayerPosition boolean?
+---@field evaluateQuests fun(questDetails: table<QuestId, QuestSortDetails>)?
+---@field arrangeQuests fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>, questSort: QuestSortDefinition?)?
 
 -- By the value of the trackerZoneSort setting.
 ---@type table<string, ZoneSortEntry>
@@ -106,6 +123,27 @@ local sorts = {
         end,
     },
 }
+
+-- The lazy mode has one order, the nearest groups first, so both directions are the same.
+local function _OrderLazily(groups)
+    TrackerLazyMode.OrderGroups(groups)
+end
+---@type ZoneSortEntry
+local lazySort = {
+    -- TrackerLazyMode rates every quest and arranges the quests inside the groups, with the bar
+    evaluateQuests = function(questDetails)
+        TrackerLazyMode.Evaluate(questDetails)
+    end,
+    arrangeQuests = function(groups, questDetails, questSort)
+        TrackerLazyMode.ArrangeQuests(groups, questDetails, questSort)
+    end,
+
+    forward = _OrderLazily,
+    reversed = _OrderLazily,
+}
+-- The lazy variants share the order function; TrackerLazyMode reads which one is chosen.
+sorts.lazyScoreOpen = lazySort
+sorts.lazyScoreBar = lazySort
 
 ---Everything a sort sets applies to both directions; only the order function differs.
 ---@param sort ZoneSortEntry

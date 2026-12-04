@@ -43,9 +43,10 @@ describe("native tracker options", function()
         isSpokenLoadedStub = stub(trackerUtils, "IsSpokenLoaded", function() return false end)
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")
-        -- The sort panes ask the sorts which of their settings to show, also when a test lays them out
+        -- The sort panes ask the sorts and the lazy mode which of their settings to show, also when a test lays them out
         dofile("Modules/Tracker/Sorter/QuestSort.lua")
         dofile("Modules/Tracker/Sorter/ZoneSort.lua")
+        dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
     end)
 
     after_each(function()
@@ -183,8 +184,8 @@ describe("native tracker options", function()
             local items = _SortItems()
 
             -- The dropdown only shows options that are listed in sortOrder
-            assert.are.same({"none", "alphabetical", "proximity"}, items.zoneSort.sortOrder)
-            assert.are.equal(3, _CountKeys(items.zoneSort.options()))
+            assert.are.same({"none", "alphabetical", "proximity", "lazyScoreOpen", "lazyScoreBar"}, items.zoneSort.sortOrder)
+            assert.are.equal(5, _CountKeys(items.zoneSort.options()))
             for _, sortName in ipairs(items.zoneSort.sortOrder) do
                 assert.is_string(items.zoneSort.options()[sortName])
                 if sortName ~= "none" then
@@ -193,8 +194,8 @@ describe("native tracker options", function()
             end
             assert.is_nil(ZoneSort.Get("none", false))
 
-            assert.are.same({"level", "complete", "latest", "proximity"}, items.questSort.sortOrder)
-            assert.are.equal(4, _CountKeys(items.questSort.options()))
+            assert.are.same({"level", "complete", "latest", "proximity", "proximitySteady"}, items.questSort.sortOrder)
+            assert.are.equal(5, _CountKeys(items.questSort.options()))
             for _, sortName in ipairs(items.questSort.sortOrder) do
                 assert.is_string(items.questSort.options()[sortName])
                 assert.is_table(QuestSort.Get(sortName, false))
@@ -262,9 +263,39 @@ describe("native tracker options", function()
             assert.is_false(items.zoneSortReversed.shown())
             assert.is_true(items.questSortReversed.shown())
 
+            -- The lazy modes have one order.
+            for _, zoneSort in ipairs({"lazyScoreOpen", "lazyScoreBar"}) do
+                Questie.db.profile.trackerZoneSort = zoneSort
+
+                assert.is_false(items.zoneSortReversed.shown())
+            end
+
             Questie.db.profile.trackerZoneSort = "alphabetical"
 
             assert.is_true(items.zoneSortReversed.shown())
+        end)
+
+        it("should offer the order behind the bar only while a zone sort with a bar is chosen", function()
+            local setting = _SortItems().behindBarOrder
+
+            for zoneSort, isShown in pairs({lazyScoreBar = true, lazyScoreOpen = false, lazy = false, alphabetical = false, none = false}) do
+                Questie.db.profile.trackerZoneSort = zoneSort
+
+                assert.are.equal(isShown, setting.shown(), zoneSort)
+            end
+        end)
+
+        it("should save the order behind the bar and update the tracker", function()
+            local setting = _SortItems().behindBarOrder
+
+            setting.set("questSort")
+
+            assert.are.equal("questSort", Questie.db.profile.trackerLazyBehindBarOrder)
+            assert.are.equal("questSort", setting.get())
+            assert.spy(tracker.Update).was.called_with(tracker)
+            for _, order in ipairs(setting.sortOrder) do
+                assert.is_string(setting.options()[order])
+            end
         end)
 
         it("should disable the sort settings while the tracker is off", function()

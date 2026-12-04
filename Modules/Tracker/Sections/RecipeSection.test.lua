@@ -1,4 +1,6 @@
 dofile("setupTests.lua")
+dofile("Modules/Tracker/TrackerCollapse.lua")
+dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 
 describe("RecipeSection", function()
     ---@type RecipeSection

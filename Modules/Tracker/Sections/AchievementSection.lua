@@ -5,6 +5,8 @@ local AchievementSection = QuestieLoader:CreateModule("AchievementSection")
 local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 ---@type LineBuilder
 local LineBuilder = QuestieLoader:ImportModule("LineBuilder")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 ---@type TrackerAchievements
 local TrackerAchievements = QuestieLoader:ImportModule("TrackerAchievements")
 ---@type QuestieLib
@@ -44,7 +46,7 @@ function AchievementSection.Draw()
         end
 
         -- Add Achievements
-        if (not Questie.db.char.collapsedZones[ZONE_NAME]) then
+        if (not TrackerCollapse.IsGroupCollapsed(ZONE_NAME)) then
             local title = achieve.Name
             if Questie.db.profile.enableTooltipsQuestID then
                 title = title .. " (" .. achieve.Id .. ")"

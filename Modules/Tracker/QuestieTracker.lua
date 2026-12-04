@@ -938,7 +938,7 @@ function QuestieTracker:Update(onlyIfChanged)
     -- This is needed so the Tracker can also decrease its width
     TrackerLayout.ResetLineWidth()
 
-    local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
+    local questGroups, questDetails = TrackerUtils.GetShownQuestGroups()
 
     if isChallengeMode then
         -- Challenge Mode is active, so we only show the Challenge Mode objectives
@@ -954,12 +954,12 @@ function QuestieTracker:Update(onlyIfChanged)
 
         -- Populate Achievements first then Quests
         local showAchievements = Expansions.Current >= Expansions.Wotlk
-        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails))
+        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(questGroups, questDetails))
         if Questie.db.profile.listAchievementsFirst and showAchievements then
             AchievementSection.Draw()
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
         else
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
             if showAchievements then
                 AchievementSection.Draw()
             end
@@ -1066,6 +1066,10 @@ function QuestieTracker:UpdateFormatting()
             line:SetWidth(line.label:GetWidth() + questMarginLeft)
 
             TrackerLayout.TrackLineWidth(line.label:GetUnboundedStringWidth() + questMarginLeft)
+        end)
+        -- The bar of a group reaches as far as the quest titles, with its dots in the middle.
+        TrackerLinePool.ForEachBarLine(function(line)
+            line:SetWidth(trackerBaseFrame:GetWidth() - trackerMarginRight)
         end)
         QuestieTracker:UpdateHeight()
         TrackerQuestFrame:Update()

@@ -523,7 +523,7 @@ describe("TrackerData", function()
         local spawn = DistanceUtils.GetNearestSpawnForQuest(displayQuest)
 
         assert.are.same({10, 20}, spawn)
-        assert.spy(DistanceUtils.GetNearestObjective).was.called_with(original.spawnList)
+        assert.spy(DistanceUtils.GetNearestObjective).was.called_with(original.spawnList, nil)
     end)
 
     it("keeps native wording and progress when the indexed database objective has different wording", function()
@@ -907,6 +907,15 @@ describe("TrackerData", function()
 
         assert.are.equal("|cFFFFFF00[2] Nibbled-On Book|r", TrackerData.GetColoredQuestName(displayQuest, true, false))
         assert.are.equal("[[2] Nibbled-On Book (91741)]", TrackerData.GetQuestLink(displayQuest))
+    end)
+
+    it("gives the color a quest's title has, for drawing in it", function()
+        local displayQuest = TrackerData.RefreshQuest(91741)
+
+        local color = TrackerData.GetQuestColor(displayQuest)
+
+        assert.are.equal(TrackerData.GetColoredQuestName(displayQuest, false, false):sub(1, 10), color.hex)
+        assert.are.same({1, 1, 0}, {color.r, color.g, color.b})
     end)
 
     describe("layout revision", function()

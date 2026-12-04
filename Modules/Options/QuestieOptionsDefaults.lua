@@ -129,6 +129,7 @@ function QuestieOptionsDefaults:Load()
             trackerZoneSortReversed = false,
             trackerQuestSort = "level",
             trackerQuestSortReversed = false,
+            trackerLazyBehindBarOrder = "level",
             trackerbindSetTomTom = "ctrlleft",
             trackerbindOpenQuestLog = "left",
             trackerbindUntrack = "disabled",
@@ -266,6 +267,7 @@ function QuestieOptionsDefaults:Load()
             collapsedZones = {},
             minAllQuestsInZone = {},
             collapsedQuests = {},
+            trackerLazyZones = {},
         },
         global = {
             questieLocale = "enUS",

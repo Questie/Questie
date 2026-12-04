@@ -20,6 +20,8 @@ local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 ---@type TrackerQuestTimers
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 ---@type QuestSection
@@ -723,7 +725,7 @@ local function _GetZoneName(zoneOrSort, questId, nativeHeader)
     return zoneName or l10n("Unknown Zone")
 end
 
----Returns the tracker group a quest is listed under; `collapsedZones` is keyed by this name.
+---Returns the tracker group a quest is listed under; TrackerCollapse knows the group by this name.
 ---@param quest TrackerQuest
 ---@return string groupName The zone or category when a zone sort is chosen, otherwise the one group that all quests share.
 function TrackerUtils.GetQuestGroupName(quest)
@@ -769,13 +771,13 @@ end
 
 ---Redraws the tracker every five seconds while the player is moving, so sorts that use the player's position stay current.
 local function _StartMovementTicker()
-    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Started!")
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Started!")
 
     local lastPosition
     movementTicker = C_Timer.NewTicker(5.0, function()
         -- Instances have no distances to follow. The first sort after leaving starts a new ticker.
         if IsInInstance() then
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
+            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Stopped!")
             movementTicker:Cancel()
             movementTicker = nil
             return
@@ -791,7 +793,7 @@ local function _StartMovementTicker()
             return
         end
 
-        Questie.Debug(Questie.DEBUG_SPAM, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Updated!")
+        Questie.Debug(Questie.DEBUG_SPAM, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Updated!")
         lastPosition = position
 
         QuestieCombatQueue:Queue(function()
@@ -806,9 +808,9 @@ local function _StartMovementTicker()
     end)
 end
 
----@return QuestId[] sortedQuestIds The quests the tracker shows, group by group, in the order chosen in the tracker options.
+---@return QuestGroup[] groups The quests the tracker shows, in the order chosen in the tracker options.
 ---@return table<QuestId, QuestSortDetails> questDetails Every tracker quest: display records, completion fractions and grouping labels.
-function TrackerUtils:GetSortedQuestIds()
+function TrackerUtils.GetShownQuestGroups()
     ---@type table<QuestId, QuestSortDetails>
     local questDetails = {}
 
@@ -853,6 +855,11 @@ function TrackerUtils:GetSortedQuestIds()
     if usesPlayerPosition then
         _AddProximityDetails(shownQuestDetails)
     end
+    -- The zone sort evaluates every quest, also hidden ones: the lazy mode would otherwise take a quest that is tracked
+    -- again for one just accepted
+    if zoneSort and zoneSort.evaluateQuests then
+        zoneSort.evaluateQuests(questDetails)
+    end
 
     -- Follow the player only while a sort depends on their position
     if usesPlayerPosition then
@@ -860,22 +867,13 @@ function TrackerUtils:GetSortedQuestIds()
             _StartMovementTicker()
         end
     elseif movementTicker then
-        Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
+        Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils.GetShownQuestGroups] - Proximity Timer Stopped!")
         movementTicker:Cancel()
         movementTicker = nil
         TrackerUtils.FilterProximityTimer = nil
     end
 
-    -- QuestSection draws a header whenever the group name changes, so it takes the groups as one list.
-    ---@type QuestId[]
-    local sortedQuestIds = {}
-    for _, group in ipairs(Sorter.Sort(shownQuestDetails, questSort, zoneSort)) do
-        for _, questId in ipairs(group.questIds) do
-            sortedQuestIds[#sortedQuestIds + 1] = questId
-        end
-    end
-
-    return sortedQuestIds, questDetails
+    return Sorter.Sort(shownQuestDetails, questSort, zoneSort), questDetails
 end
 
 -- Spoken disables AI_VoiceOver and takes over the VoiceOver global when both are installed
@@ -1008,7 +1006,7 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
             end
 
             -- If the Quest is minimized show the Expand Quest button
-            if Questie.db.char.collapsedQuests[questId] then
+            if TrackerCollapse.IsQuestCollapsed(questId) then
                 if Questie.db.profile.collapseCompletedQuests and isMinimizable then
                     line.expandQuest:Hide()
                 else
@@ -1027,7 +1025,7 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
             -- If the Quest Zone or Quest is minimized then set UIParent and hide buttons since the buttons are normally attached to the Quest frame.
             -- If buttons are left attached to the Quest frame and if the Tracker frame is hidden in combat, then it would also try and hide the
             -- buttons which you can't do in combat. This helps avoid violating the Blizzard SecureActionButtonTemplate restrictions relating to combat.
-            if Questie.db.char.collapsedZones[line.expandZone.zoneId] or Questie.db.char.collapsedQuests[questId] then
+            if TrackerCollapse.IsGroupCollapsed(line.expandZone.zoneId) or TrackerCollapse.IsQuestCollapsed(questId) then
                 button:SetParent(UIParent)
                 button:Hide()
             end
@@ -1062,7 +1060,7 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
                     secondaryButton:SetParent(line)
                     secondaryButton:Show()
 
-                    if Questie.db.char.collapsedZones[line.expandZone.zoneId] or Questie.db.char.collapsedQuests[questId] then
+                    if TrackerCollapse.IsGroupCollapsed(line.expandZone.zoneId) or TrackerCollapse.IsQuestCollapsed(questId) then
                         secondaryButton:SetParent(UIParent)
                         secondaryButton:Hide()
                     end
