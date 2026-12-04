@@ -62,6 +62,23 @@ If you change the way the tooltip keys are structured and/or the return value of
 we need to let the Plater addon devs know about it.
 --]]
 
+---An item that starts a quest and is also one of its objectives (Tattered Journal): while the quest is in the log, its tooltip
+---shows the objective like that of any other quest item, instead of the line for the quest it starts.
+---@param key string
+---@param tooltip table The registered entry that starts or finishes a quest
+---@return boolean
+local function _IsStartItemShownAsObjective(key, tooltip)
+    if tooltip.type == "Finisher" or key:sub(1, 2) ~= "i_" or (not ActiveQuests.Get(tooltip.questId)) then
+        return false
+    end
+    for _, other in pairs(QuestieTooltips.lookupByKey[key]) do
+        if other.objective and (not other.objective.IsSourceItem) and (not other.objective.IsRequiredSourceItem) and other.questId == tooltip.questId then
+            return true
+        end
+    end
+    return false
+end
+
 ---@param questId number
 ---@param key string monster: m_, items: i_, objects: o_ + string name of the objective
 ---@param objective table
@@ -355,7 +372,7 @@ function QuestieTooltips.GetTooltip(key, playerZone)
             -- We built a table of all quests in the tooltip that can be accepted or turned in, to not show the objectives for those
             -- and also don't add the quest title twice.
             for _, tooltip in pairs(QuestieTooltips.lookupByKey[key]) do
-                if tooltip.name then
+                if tooltip.name and (not _IsStartItemShownAsObjective(key, tooltip)) then
                     finishedAndUnacceptedQuests[tooltip.questId] = true
                 end
             end
@@ -368,7 +385,7 @@ function QuestieTooltips.GetTooltip(key, playerZone)
             local questId = tooltip.questId
 
             if tooltip.name then
-                if Questie.db.profile.showQuestsInNpcTooltip then
+                if Questie.db.profile.showQuestsInNpcTooltip and (not _IsStartItemShownAsObjective(key, tooltip)) then
                     local questString = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
                     if tooltip.type then
                         local level, _ = QuestieLib.GetEffectiveQuestLevel(questId)
