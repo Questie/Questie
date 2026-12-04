@@ -208,11 +208,8 @@ local function _AddTooltip(frame, part, anchor)
     QuestieOptionsUtils.HideTooltipOnHide(frame)
 end
 
--- There is only one, because nothing shows the details of several items
----@type GameTooltip
-local itemTooltip
----@type Ticker?
-local itemTooltipTicker
+-- Each row of an item's tooltip has its own, which needs a name of its own for its lines, like Blizzard's tooltips
+local itemTooltipCount = 0
 
 ---@type table<ItemId, number>
 local itemTooltipHeights = {}
@@ -250,22 +247,17 @@ end
 ---@param part Frame
 local function _PlaceItemTooltip(part)
     local x = _GetEntityTextX(part.data)
-    local isBesideIcon = x > 0 and x + (itemTooltip:GetWidth() or 0) <= part.width
+    local isBesideIcon = x > 0 and x + (part.Tooltip:GetWidth() or 0) <= part.width
     part.IconButton:SetShown(isBesideIcon)
-    itemTooltip:ClearAllPoints()
-    itemTooltip:SetPoint("TOPLEFT", part, "TOPLEFT", isBesideIcon and x or 0, -ITEM_TOOLTIP_PADDING)
+    part.Tooltip:ClearAllPoints()
+    part.Tooltip:SetPoint("TOPLEFT", part, "TOPLEFT", isBesideIcon and x or 0, -ITEM_TOOLTIP_PADDING)
 end
 
 ---Shows the tooltip of an item inside its row, which becomes as high as it.
 ---@param part Frame
 local function _ShowItemTooltip(part)
     local itemId = part.data.itemId
-    if not itemTooltip then
-        itemTooltip = CreateFrame("GameTooltip", "QuestieJourneyItemTooltip", part, "GameTooltipTemplate")
-        -- Otherwise it moves over other rows while its own is only partly on the screen
-        itemTooltip:SetClampedToScreen(false)
-    end
-    itemTooltip:SetParent(part)
+    local itemTooltip = part.Tooltip
     itemTooltip:SetOwner(part, "ANCHOR_NONE")
 
     local function UpdateHeight()
@@ -288,10 +280,10 @@ local function _ShowItemTooltip(part)
 
     -- The client loads what it doesn't know yet about the item, and then about its spells. Like for Blizzard's own tooltips,
     -- it has to be asked again and again, because no event tells every client that all of it arrived.
-    if itemTooltipTicker then
-        itemTooltipTicker:Cancel()
+    if part.tooltipTicker then
+        part.tooltipTicker:Cancel()
     end
-    itemTooltipTicker = C_Timer.NewTicker(ITEM_TOOLTIP_UPDATE_SECONDS, function()
+    part.tooltipTicker = C_Timer.NewTicker(ITEM_TOOLTIP_UPDATE_SECONDS, function()
         if part:IsVisible() then
             UpdateText()
         end
@@ -674,8 +666,14 @@ local ROW_TYPES = {
             highlight:SetBlendMode("ADD")
             highlight:SetAllPoints(button)
             part.IconButton = button
-            -- All details share one tooltip of an item, which other details can have taken. Details that are shown again,
-            -- like on the tab that is selected again, keep their rows when they didn't change, so the row takes it back.
+            -- Its own, so that details that are hidden or shown again, like those of tabs, never take it from others
+            itemTooltipCount = itemTooltipCount + 1
+            part.Tooltip = CreateFrame("GameTooltip", "QuestieJourneyItemTooltip" .. itemTooltipCount, part, "GameTooltipTemplate")
+            -- Otherwise it moves over other rows while its own is only partly on the screen
+            part.Tooltip:SetClampedToScreen(false)
+            -- A tooltip is hidden once its owner is, and isn't shown again with it, so the row shows it again, like on the
+            -- tab that is selected again (checked in the client of Forever). A row the ScrollBox reuses is shown before it is
+            -- filled, which shows the item it had before for a moment, in its own tooltip.
             part:SetScript("OnShow", function() _ShowItemTooltip(part) end)
         end,
         Update = function(part, data, width)

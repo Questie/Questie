@@ -639,9 +639,17 @@ describe("JourneyDetails", function()
     end)
 
     describe("an item tooltip", function()
-        ---@return table tooltip
-        local function Tooltip()
-            return ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyItemTooltip" end)[1]
+        ---@param ofParent Frame? Of the details, the first ones when nil
+        ---@return table tooltip Of the row of an item's tooltip, the one that is shown if there is one. One that was scrolled
+        ---away is kept with its row.
+        local function Tooltip(ofParent)
+            local tooltips = ui.FindAll(ofParent or parent, function(frame)
+                return frame.name ~= nil and frame.name:find("^QuestieJourneyItemTooltip%d+$") ~= nil
+            end)
+            for _, tooltip in ipairs(tooltips) do
+                if tooltip:IsVisible() then return tooltip end
+            end
+            return assert(tooltips[1], "There is no tooltip of an item")
         end
 
         ---Like the client, once more of the item arrived: the tooltip grows, and is as high the next time it is shown
@@ -663,8 +671,9 @@ describe("JourneyDetails", function()
             assert.are.equal(128, RowHeight(1))
         end)
 
-        -- Like the tabs of the Journey. The one that is selected again keeps its rows, as they didn't change.
-        it("should be shown again in details that are shown again, after other details showed one", function()
+        -- Like the tabs of the Journey, which can each show an item. The one that is selected again keeps its rows, as they didn't
+        -- change.
+        it("should be its own in each details, also when other details showed one meanwhile", function()
             JourneyDetails.SetRows(details, {{type = "itemTooltip", itemId = 725}})
             local otherParent = CreateFrame("Frame", nil, UIParent)
             otherParent:SetSize(500, 400)
@@ -674,9 +683,10 @@ describe("JourneyDetails", function()
 
             otherParent:Hide()
             parent:Show()
+            assert.are_same({true, 725}, {Tooltip():IsVisible(), Tooltip().itemId})
 
-            assert.is_true(Tooltip():IsVisible())
-            assert.are.equal(725, Tooltip().itemId)
+            otherParent:Show()
+            assert.are_same({true, 2589}, {Tooltip(otherParent):IsVisible(), Tooltip(otherParent).itemId})
         end)
 
         -- The client lays out the tooltip of an item it knows right away. Otherwise everything below it jumps once it is shown.
@@ -708,18 +718,21 @@ describe("JourneyDetails", function()
             assert.are.equal(128, RowHeight(2))
         end)
 
-        it("should grow without scrolling", function()
+        -- While it is scrolled away, its tooltip is hidden with its row, like in the client, and doesn't grow
+        it("should be shown as high as it grew once it is scrolled back, without moving what is shown meanwhile", function()
             local rows = {{type = "itemTooltip", itemId = 725}}
             for index = 2, 50 do rows[index] = {type = "text", text = "Line " .. index} end
             JourneyDetails.SetRows(details, rows)
             details.scrollBox:ScrollToElementDataIndex(40)
             local firstText = Part(1).Text.text
 
-            Grow(200, 150)
+            ui.itemTooltipHeights[725] = 150 -- More of the item arrived meanwhile
             ui.RunUntilIdle()
-
             assert.are.equal(firstText, Part(1).Text.text)
-            assert.are.equal(158, RowHeight(1))
+
+            details.scrollBox:ScrollToElementDataIndex(1)
+            ui.RunUntilIdle()
+            assert.are_same({true, 158}, {Tooltip():IsVisible(), RowHeight(1)})
         end)
 
         it("should still have its height the next time the item is shown", function()

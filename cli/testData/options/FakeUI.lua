@@ -121,6 +121,8 @@ function FakeUI.Install()
         categories = {},
         addOnCategories = {},
         tickers = {},
+        -- Tooltips that were given an owner, which the client hides once the owner is hidden
+        ownedTooltips = {},
         frameCount = 0,
         timerCount = 0,
         runsLatestTimersFirst = false, -- The client runs the timers of a frame in no particular order
@@ -262,6 +264,10 @@ function FakeUI.Install()
         self.shown = false
         if wasVisible then FireShown(self, "OnHide") end
         if ui.focus and not ui.focus:IsVisible() then ui.focus:ClearFocus() end
+        -- Like the client, which hides a tooltip once its owner is hidden, and doesn't show it again with its owner
+        for tooltip in pairs(ui.ownedTooltips) do
+            if tooltip.shown and not tooltip.owner:IsVisible() then tooltip:Hide() end
+        end
     end
     function methods:SetShown(shown)
         if shown then self:Show() else self:Hide() end
@@ -398,6 +404,7 @@ function FakeUI.Install()
     -- Like the real one, which is empty until something is added and hidden until it is shown
     function methods:SetOwner(owner)
         self.owner, self.text, self.lines = owner, nil, nil
+        ui.ownedTooltips[self] = owner and true or nil
         -- Empty again, which an item's tooltip is laid out from anew. Without telling what it was the tooltip of.
         self.height = 20
         self:Hide()
