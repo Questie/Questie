@@ -1011,6 +1011,43 @@ describe("The Quests tab", function()
                 assert.is_true(Magnifier():IsVisible())
             end)
 
+            it("should show again what was opened from its results", function()
+                JourneyWindow.OpenLink("npc", 299)
+                ui.RunUntilIdle()
+                ClickTab("Elwynn Forest")
+
+                ClickTab("wolf")
+
+                assert.are.equal("wolf", SelectedTab())
+                assert.are_same({"npc 299"}, Details())
+            end)
+
+            it("should only show what was opened from its own results", function()
+                JourneyWindow.OpenLink("npc", 299)
+                ui.RunUntilIdle()
+                ClickTab("Elwynn Forest")
+                TypeAgain("boar")
+                Leave()
+                ClickTab("wolf")
+
+                ClickTab("boar")
+
+                assert.are.equal("boar", SelectedTab())
+                assert.are_same({}, Details())
+            end)
+
+            it("should remember what was opened from its results before it was kept", function()
+                TypeAgain("boar")
+                JourneyWindow.OpenLink("npc", 448)
+                ui.RunUntilIdle()
+                Leave()
+                ClickTab("Elwynn Forest")
+
+                ClickTab("boar")
+
+                assert.are_same({"npc 448"}, Details())
+            end)
+
             it("should take the place of the tab before it when there was no room for it", function()
                 local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
                 local sorts = QuestieLoader:ImportModule("QuestieDB").sortKeys
