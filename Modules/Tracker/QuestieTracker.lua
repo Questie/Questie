@@ -383,9 +383,9 @@ function QuestieTracker.SyncNativeUntrackedQuests()
     end
 
     if untrackedAny then
-        -- Quest icons are drawn before the tracker starts.
+        -- Quest icons are drawn before the tracker starts. The combat queue does not run this in a coroutine.
         if Questie.db.profile.hideUntrackedQuestsMapIcons then
-            MapIconVisibility.HideQuestIcons()
+            ThreadLib.ThreadInstant(MapIconVisibility.HideQuestIcons)
         end
         CommsVisibility:ScheduleSnapshot("SYNC_NATIVE_UNTRACKED")
     end
