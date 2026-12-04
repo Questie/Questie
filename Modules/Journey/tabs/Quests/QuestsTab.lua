@@ -1,5 +1,6 @@
 ---The quests of the Journey, in tabs like those of a browser. The first one is always the zone the player is in. The plus leads
----to all the other zones and factions, which get a tab of their own. The search is in the header, in front of the tabs.
+---to all the other zones and factions, which get a tab of their own. The search is in the header, in front of the tabs, behind a
+---magnifier.
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:CreateModule("QuestieJourney")
 local _QuestieJourney = QuestieJourney.private
@@ -35,6 +36,13 @@ local BAR_HEIGHT = 18
 local HISTORY_BUTTON_SIZE = 24
 local TITLE_GAP, TAB_BAR_RIGHT_INSET = 18, 16
 local SEARCH_BOX_WIDTH, SEARCH_BOX_HEIGHT = 170, 22
+local MAGNIFIER_SIZE, MAGNIFIER_BUTTON_SIZE = 20, 28
+-- The magnifier is bright while the mouse is over it, and dim otherwise
+local DIM_MAGNIFIER_ALPHA = 0.75
+-- The gold magnifier of the Who list, common-icon-search, is only in Forever. This white one is in every supported client, so
+-- it is colored like that one. Checked in UiTextureAtlasMember of every client's build.
+local MAGNIFIER_ATLAS = "common-search-magnifyingglass"
+local GOLD = {1, 0.82, 0}
 -- Where the title of the window would be, which the search box is instead of. From the left of the inset of the header, and above
 -- the canvas.
 local SEARCH_BOX_X, SEARCH_BOX_Y = 4, 19
@@ -112,6 +120,8 @@ local forwardButton
 local title
 ---@type EditBox
 local searchBox
+---@type Button Instead of the search box, until it is clicked
+local magnifier
 
 -------------------------
 -- Tabs
@@ -343,9 +353,19 @@ local function _ShowSearchResults()
     searchBox:SetText(text)
 end
 
+---The search box is only there while it is used. Otherwise the magnifier is, and the tabs move up to it.
+---@param isOpen boolean
+local function _SetSearchOpen(isOpen)
+    searchBox:SetShown(isOpen)
+    magnifier:SetShown(not isOpen)
+    local width = isOpen and SEARCH_BOX_WIDTH or MAGNIFIER_BUTTON_SIZE
+    tabBar:SetPoint("BOTTOMLEFT", tabBar:GetParent(), "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + width + TITLE_GAP, 1)
+end
+
 ---Puts the cursor into the search box. What is below it only changes once something is typed.
 ---@param text string? Searched for instead of what was typed
 function _QuestieJourney.quests.ShowSearch(text)
+    _SetSearchOpen(true)
     if text then
         searchBox:SetText(text)
     end
@@ -372,7 +392,33 @@ local function _CreateSearchBox(canvas)
             _ShowSearchResults()
         end
     end)
+    -- Left empty, it turns back into the magnifier
+    searchBox:HookScript("OnEditFocusLost", function()
+        if searchBox:GetText() == "" then
+            _SetSearchOpen(false)
+        end
+    end)
+    -- Also while the cursor isn't in it, when emptying it doesn't leave it
+    searchBox.clearButton:HookScript("OnClick", function()
+        _SetSearchOpen(false)
+    end)
     JourneyOverviewPage.SetSearchBox(searchBox)
+
+    magnifier = CreateFrame("Button", nil, canvas)
+    magnifier:SetSize(MAGNIFIER_BUTTON_SIZE, MAGNIFIER_BUTTON_SIZE)
+    magnifier:SetPoint("LEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X, SEARCH_BOX_Y)
+    magnifier.Icon = magnifier:CreateTexture(nil, "OVERLAY")
+    magnifier.Icon:SetSize(MAGNIFIER_SIZE, MAGNIFIER_SIZE)
+    magnifier.Icon:SetPoint("CENTER")
+    magnifier.Icon:SetAtlas(MAGNIFIER_ATLAS)
+    magnifier.Icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    magnifier.Icon:SetAlpha(DIM_MAGNIFIER_ALPHA)
+    magnifier:SetScript("OnEnter", function() magnifier.Icon:SetAlpha(1) end)
+    magnifier:SetScript("OnLeave", function() magnifier.Icon:SetAlpha(DIM_MAGNIFIER_ALPHA) end)
+    magnifier:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+        _QuestieJourney.quests.ShowSearch()
+    end)
 end
 
 ---The title belongs to the window, because it is there whichever of its tabs is shown.
@@ -450,9 +496,9 @@ end
 
 ---@param canvas Frame
 function _QuestieJourney.quests.Build(canvas)
-    _CreateSearchBox(canvas)
     tabBar = JourneyTabBar.Create(canvas, _ResetOverview)
-    tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + SEARCH_BOX_WIDTH + TITLE_GAP, 1)
+    _CreateSearchBox(canvas)
+    _SetSearchOpen(false)
     tabBar:SetPoint("BOTTOMRIGHT", canvas, "TOPRIGHT", -TAB_BAR_RIGHT_INSET, 1)
     _CreateHistoryButtons(canvas)
     _CreateProgressBar(canvas)
@@ -460,7 +506,7 @@ function _QuestieJourney.quests.Build(canvas)
 end
 
 function _QuestieJourney.quests.OnSelected()
-    title:Hide() -- The search box is where it is
+    title:Hide() -- The search is where it is
     -- In the background, so that the overview shows them right away when it is shown the first time
     JourneyOverviewPage.StartCounting()
     _MoveHere()

@@ -256,10 +256,31 @@ describe("The Quests tab", function()
         return ui.FindByTemplate(Window(), "SearchBoxTemplate")[1]
     end
 
+    ---@return table magnifier That opens the search box
+    local function Magnifier()
+        return ui.FindAll(Window(), function(frame) return frame.Icon and frame.Icon.atlas == "common-search-magnifyingglass" end)[1]
+    end
+
+    local function ClickMagnifier()
+        Magnifier():Click()
+        ui.RunUntilIdle()
+    end
+
+    ---Into the search box, which is opened for it.
     ---@param text string
     local function Type(text)
+        if not SearchBox():IsShown() then
+            ClickMagnifier()
+        end
         SearchBox():SetText(text)
         ui.RunUntilIdle()
+    end
+
+    ---@return number x Where the tabs start
+    local function TabsX()
+        for _, point in ipairs(Bar().points) do
+            if point[1] == "BOTTOMLEFT" then return point[4] end
+        end
     end
 
     ---@param name string
@@ -750,19 +771,70 @@ describe("The Quests tab", function()
             Open()
         end)
 
-        it("should be where the title of the window is, which is hidden", function()
+        it("should be a magnifier where the title of the window is, which is hidden", function()
             local titles = ui.FindAll(Window(), function(frame) return frame.frameType == "FontString" and frame.text == "Quests" end)
 
-            assert.is_true(SearchBox():IsVisible())
+            assert.is_true(Magnifier():IsVisible())
+            assert.is_false(SearchBox():IsVisible())
             assert.is_false(titles[1]:IsVisible())
         end)
 
-        it("should get the cursor when the search is asked for, and leave what is shown", function()
-            Open("search")
+        it("should open from the magnifier with the cursor in it, moving the tabs to the right, and leave what is shown", function()
+            local magnifierTabsX = TabsX()
 
+            ClickMagnifier()
+
+            assert.is_true(SearchBox():IsVisible())
+            assert.is_false(Magnifier():IsVisible())
             assert.are.equal(SearchBox(), ui.focus)
+            assert.is_true(TabsX() > magnifierTabsX)
             assert.are.equal("Elwynn Forest", SelectedTab())
             assert.is_nil(ShownFind())
+        end)
+
+        it("should light up the magnifier while the mouse is over it", function()
+            Magnifier().scripts.OnEnter(Magnifier())
+            assert.are.equal(1, Magnifier().Icon.alpha)
+
+            Magnifier().scripts.OnLeave(Magnifier())
+            assert.is_true(Magnifier().Icon.alpha < 1)
+        end)
+
+        it("should open with the cursor in it when the search is asked for, and leave what is shown", function()
+            Open("search")
+
+            assert.is_true(SearchBox():IsVisible())
+            assert.are.equal(SearchBox(), ui.focus)
+            assert.are.equal("Elwynn Forest", SelectedTab())
+        end)
+
+        it("should turn back into the magnifier when it is left empty, moving the tabs back", function()
+            local magnifierTabsX = TabsX()
+            ClickMagnifier()
+
+            SearchBox():ClearFocus()
+
+            assert.is_true(Magnifier():IsVisible())
+            assert.is_false(SearchBox():IsVisible())
+            assert.are.equal(magnifierTabsX, TabsX())
+        end)
+
+        it("should stay open when it is left with something typed into it", function()
+            Type("wolf")
+
+            SearchBox():ClearFocus()
+
+            assert.is_true(SearchBox():IsVisible())
+        end)
+
+        it("should turn back into the magnifier when it is emptied with its X, also without the cursor in it", function()
+            Type("wolf")
+            SearchBox():ClearFocus()
+
+            SearchBox().clearButton:Click()
+
+            assert.is_true(Magnifier():IsVisible())
+            assert.are.equal("", SearchBox():GetText())
         end)
 
         it("should show the search in the overview once something is typed, with what was typed", function()
