@@ -158,11 +158,11 @@ _AddQuestTitle = function(tooltip, quest)
     local questLevelString = QuestieLib:GetLevelString(questId, questLevel)
     local titleColor = string.sub(QuestieLib:PrintDifficultyColor(questLevel, "", isRepeatableQuest, isEventQuest, isPvPQuest, questId), 5, 10)
 
-    if Questie.db.profile.trackerShowQuestLevel and Questie.db.profile.enableTooltipsQuestID then
+    if Questie.db.profile.trackerShowQuestLevel and Questie.db.profile.showQuestIDs.tooltip then
         _AddColoredTooltipLine(tooltip, questLevelString .. questName .. " (" .. questId .. ")", titleColor)
-    elseif Questie.db.profile.trackerShowQuestLevel and (not Questie.db.profile.enableTooltipsQuestID) then
+    elseif Questie.db.profile.trackerShowQuestLevel and (not Questie.db.profile.showQuestIDs.tooltip) then
         _AddColoredTooltipLine(tooltip, questLevelString .. questName, titleColor)
-    elseif Questie.db.profile.enableTooltipsQuestID and (not Questie.db.profile.trackerShowQuestLevel) then
+    elseif Questie.db.profile.showQuestIDs.tooltip and (not Questie.db.profile.trackerShowQuestLevel) then
         _AddColoredTooltipLine(tooltip, questName .. " (" .. questId .. ")", titleColor)
     else
         _AddColoredTooltipLine(tooltip, questName, titleColor)

@@ -17,7 +17,7 @@ describe("TrackerData", function()
         originalGetInfo = C_QuestLog.GetInfo
         _G.GetQuestSortIndex = nil
         C_QuestLog.GetInfo = nil
-        Questie.db.profile = {trackerColorObjectives = "minimal"}
+        Questie.db.profile = WithIdSettings({trackerColorObjectives = "minimal"})
         entries = {
             {title = "Northshire Abbey", isHeader = true},
             {title = "Nibbled-On Book", id = 91741, level = 2},

@@ -41,7 +41,7 @@ function _QuestieTooltips:AddUnitDataToTooltip()
         lastGuid ~= guid
     ) then
         QuestieTooltips.lastGametooltipUnit = name
-        if Questie.db.profile.enableTooltipsNPCID then
+        if Questie.db.profile.showNPCIDs.tooltip then
             GameTooltip:AddDoubleLine(l10n("NPC ID"), "|cFFFFFFFF" .. npcId .. "|r")
         end
 
@@ -86,7 +86,7 @@ function _QuestieTooltips:AddItemDataToTooltip()
         QuestieTooltips.lastFrameName ~= self:GetName()
     ) then
         QuestieTooltips.lastGametooltipItem = name
-        if Questie.db.profile.enableTooltipsItemID then
+        if Questie.db.profile.showItemIDs.tooltip then
             -- A clicked item link shows in ItemRefTooltip; its ID belongs there, not on the hover tooltip.
             self:AddDoubleLine(l10n("Item ID"), "|cFFFFFFFF" .. itemId .. "|r")
         end
@@ -123,7 +123,7 @@ end
 ---@return nil
 function _QuestieTooltips.AddSpellIdToTooltip(tooltip, spellId)
     if (tooltip.IsForbidden and tooltip:IsForbidden()) or (not Questie.db.profile.enableTooltips)
-        or (not Questie.db.profile.enableTooltipsSpellID) then
+        or (not Questie.db.profile.showSpellIDs.tooltip) then
         return
     end
 
@@ -162,7 +162,7 @@ function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone)
     -- Login Initialization warms the provider index.
     local ids = LibQuestieDB.Object.IdsByName(name)
     local count = ids and #ids or 0
-    if Questie.db.profile.enableTooltipsObjectID then
+    if Questie.db.profile.showObjectIDs.tooltip then
         if count == 1 then
             GameTooltip:AddDoubleLine(l10n("Object ID"), "|cFFFFFFFF" .. ids[1] .. "|r")
         elseif count > 10 and (not Questie.db.profile.debugEnabled) then
