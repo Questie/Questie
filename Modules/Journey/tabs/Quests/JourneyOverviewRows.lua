@@ -29,6 +29,7 @@ local NAME_GAP = 8
 ---@field text string
 ---@field picture JourneyOverviewRows.Picture? Without it, the text starts at the left
 ---@field width number? Without it, the tile shares what the others leave of the row. Not while the tiles are below each other.
+---@field isFullWidth boolean? Takes the whole row when it is the only tile in it
 ---@field note string? Instead of the bar
 ---@field value number? For the bar
 ---@field maximum number?
@@ -228,7 +229,7 @@ function JourneyOverviewRows.GetTiles(tiles, isTop)
     local state = {}
     for _, tile in ipairs(tiles) do
         table.insert(state, table.concat({
-            tile.text, tile.note or "", tile.value or "", tile.maximum or "", tostring(tile.isSelected), tile.width or "",
+            tile.text, tile.note or "", tile.value or "", tile.maximum or "", tostring(tile.isSelected), tile.width or "", tostring(tile.isFullWidth),
         }, "\001"))
     end
     return {type = "tiles", tiles = tiles, isTop = isTop, state = table.concat(state, "\002")}
@@ -249,6 +250,9 @@ JourneyDetails.AddRowType("tiles", {
             end
         end
         local sharedWidth = (width - TILE_GAP - fixedWidth) / math.max(1, 2 - fixedCount)
+        if #data.tiles == 1 and data.tiles[1].isFullWidth then
+            sharedWidth = width
+        end
 
         local x, y = 0, 0
         for index, tile in ipairs(part.Tiles) do
