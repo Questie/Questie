@@ -304,10 +304,19 @@ _IsGossipQuestTrivial = function(quest)
     return QuestieDB.IsTrivial(questLevel)
 end
 
----@param questId number
+--- Dungeon, raid and heroic quests are filtered. A quest whose data is not loaded yet can't be classified
+--- (a missing tag looks like an untagged quest), so it is filtered too and left for the player to accept manually.
+---@param questId number?
 ---@return boolean
 _IsDungeonOrRaidQuest = function(questId)
-    return QuestieDB.IsDungeonQuest(questId) or QuestieDB.IsRaidQuest(questId)
+    if (not questId) or questId == 0 then
+        return false
+    end
+    if (not HaveQuestData(questId)) then
+        return true
+    end
+
+    return QuestieDB.IsDungeonQuest(questId) or QuestieDB.IsRaidQuest(questId) or QuestieDB.IsHeroicQuest(questId)
 end
 
 _IsQuestAllowedToAccept = function()

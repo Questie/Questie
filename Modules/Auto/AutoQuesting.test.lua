@@ -88,6 +88,8 @@ describe("AutoQuesting", function()
         QuestieDB.GetQuestTagInfo = function() end
         QuestieDB.IsDungeonQuest = function() return false end
         QuestieDB.IsRaidQuest = function() return false end
+        QuestieDB.IsHeroicQuest = function() return false end
+        _G.HaveQuestData = function() return true end
         dofile("Localization/l10n.lua")
 
         dofile("Modules/Auto/AutoQuesting.lua")
@@ -496,6 +498,49 @@ describe("AutoQuesting", function()
             assert.spy(_G.AcceptQuest).was.called()
         end)
 
+        it("should not accept heroic quest when dungeon setting is disabled", function()
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = false
+            _G.GetQuestID = function() return 123 end
+            QuestieDB.IsHeroicQuest = function() return true end
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.AcceptQuest).was.not_called()
+        end)
+
+        it("should not accept quest with unloaded data when dungeon setting is disabled", function()
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = false
+            _G.GetQuestID = function() return 123 end
+            _G.HaveQuestData = function() return false end
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.AcceptQuest).was.not_called()
+        end)
+
+        it("should accept untagged quest with loaded data when dungeon setting is disabled", function()
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = false
+            _G.GetQuestID = function() return 123 end
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.AcceptQuest).was.called()
+        end)
+
+        it("should accept quest with unloaded data when dungeon setting is enabled", function()
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = true
+            _G.GetQuestID = function() return 123 end
+            _G.HaveQuestData = function() return false end
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.AcceptQuest).was.called()
+        end)
+
         it("should not accept PvP quests when setting is enabled but questId is 0 - happens when some other addon is faster", function()
             Questie.db.profile.autoAccept.pvp = false
             _G.GetQuestID = function() return 0 end
@@ -767,6 +812,28 @@ describe("AutoQuesting", function()
 
             assert.spy(_G.SelectAvailableQuest).was.called_with(1)
             assert.spy(QuestieDB.IsDungeonQuest).was.not_called()
+        end)
+
+        it("should skip a heroic quest when dungeon quests are not accepted", function()
+            Questie.db.profile.autocomplete = false
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = false
+            QuestieDB.IsHeroicQuest = function(questId) return questId == 1001 end
+
+            AutoQuesting.OnQuestGreeting()
+
+            assert.spy(_G.SelectAvailableQuest).was.called_with(2)
+        end)
+
+        it("should skip a quest with unloaded data when dungeon quests are not accepted", function()
+            Questie.db.profile.autocomplete = false
+            Questie.db.profile.autoAccept.trivial = true
+            Questie.db.profile.autoAccept.dungeon = false
+            _G.HaveQuestData = function(questId) return questId ~= 1001 end
+
+            AutoQuesting.OnQuestGreeting()
+
+            assert.spy(_G.SelectAvailableQuest).was.called_with(2)
         end)
 
         it("should treat quests missing from the database as not trivial", function()
@@ -1121,6 +1188,42 @@ describe("AutoQuesting", function()
             AutoQuesting.OnGossipShow()
 
             assert.spy(QuestieCompat.SelectAvailableQuest).was.called_with(2)
+        end)
+
+        it("should skip heroic quest when dungeon setting is disabled and accept other quest", function()
+            Questie.db.profile.autoAccept.dungeon = false
+            QuestieCompat.GetAvailableQuests = function()
+                return {getAvailableTestQuest({questID = 1}), getAvailableTestQuest({questID = 2})}
+            end
+            QuestieDB.IsHeroicQuest = function(questId) return questId == 1 end
+
+            AutoQuesting.OnGossipShow()
+
+            assert.spy(QuestieCompat.SelectAvailableQuest).was.called_with(2)
+        end)
+
+        it("should skip quest with unloaded data when dungeon setting is disabled and accept other quest", function()
+            Questie.db.profile.autoAccept.dungeon = false
+            QuestieCompat.GetAvailableQuests = function()
+                return {getAvailableTestQuest({questID = 1}), getAvailableTestQuest({questID = 2})}
+            end
+            _G.HaveQuestData = function(questId) return questId ~= 1 end
+
+            AutoQuesting.OnGossipShow()
+
+            assert.spy(QuestieCompat.SelectAvailableQuest).was.called_with(2)
+        end)
+
+        it("should accept gossip quest without questId when dungeon setting is disabled", function()
+            Questie.db.profile.autoAccept.dungeon = false
+            QuestieCompat.GetAvailableQuests = function()
+                return {getAvailableTestQuest({})}
+            end
+            _G.HaveQuestData = function() return false end
+
+            AutoQuesting.OnGossipShow()
+
+            assert.spy(QuestieCompat.SelectAvailableQuest).was.called_with(1)
         end)
 
         it("should not turn in quest when no quest is complete", function()
