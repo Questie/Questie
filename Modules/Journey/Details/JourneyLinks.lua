@@ -25,13 +25,13 @@ local WrappedText = QuestieLoader:ImportModule("WrappedText")
 local l10n = QuestieLoader:ImportModule("l10n")
 
 -- The settings that show IDs in tooltips. Quest names come with theirs, from QuestieLib:GetColoredQuestName.
-local ID_SETTINGS = {npc = "enableTooltipsNPCID", object = "enableTooltipsObjectID", item = "enableTooltipsItemID"}
+local ID_SETTINGS = {npc = "showNPCIDs", object = "showObjectIDs", item = "showItemIDs"}
 
 ---@param kind JourneyKind
 ---@param id number
 ---@return string text Like " (299)" while the settings show the IDs of its kind, otherwise empty. Quests have their own.
 function JourneyLinks.GetIdText(kind, id)
-    return Questie.db.profile[ID_SETTINGS[kind]] and " " .. l10n("(") .. id .. l10n(")") or ""
+    return Questie.db.profile[ID_SETTINGS[kind]].tooltip and " " .. l10n("(") .. id .. l10n(")") or ""
 end
 
 ---@param questId QuestId

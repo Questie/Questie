@@ -14,7 +14,7 @@ describe("JourneyResultsPage", function()
 
     before_each(function()
         originalQuestie = _G.Questie
-        _G.Questie = {db = {profile = {enableTooltipsQuestID = false}}}
+        _G.Questie = {db = {profile = WithIdSettings({})}}
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -113,10 +113,10 @@ describe("JourneyResultsPage", function()
         end)
 
         it("should show the ID of each kind only while its tooltip setting does", function()
-            Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.showQuestIDs.tooltip = true
             assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
 
-            Questie.db.profile.enableTooltipsNPCID, Questie.db.profile.enableTooltipsItemID = true, true
+            Questie.db.profile.showNPCIDs.tooltip, Questie.db.profile.showItemIDs.tooltip = true, true
             assert.are_same({"<hostility of 448>Hogger (448)", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth (2589)"}, Texts())
         end)
 

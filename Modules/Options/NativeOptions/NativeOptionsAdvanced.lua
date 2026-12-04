@@ -47,6 +47,77 @@ local function _GetAutomaticLocale()
     return l10n:GetFallbackLocale(GetLocale())
 end
 
+---Adds a row with the places to show the IDs of a type in
+---@param items table Items of the container to add the row to
+---@param order number
+---@param typeName string
+---@param pluralName string Lowercase unless a proper noun, like "NPCs"
+---@param settingKey string Profile key of the places showing the IDs
+---@param onTooltipToggle fun(value: boolean)?
+---@return table tooltipOption
+local function _AddIdOptions(items, order, typeName, pluralName, settingKey, onTooltipToggle)
+    local function _Location(locationOrder, location)
+        local place = string.lower(location)
+        return {
+            type = "checkbox",
+            order = locationOrder,
+            title = location,
+            tooltip = "If checked, the IDs of " .. pluralName .. " will be shown in the " .. place .. ".",
+            width = "quarter",
+            get = function()
+                return Questie.db.profile[settingKey][place]
+            end,
+            set = function(self, value)
+                Questie.db.profile[settingKey][place] = value
+            end,
+        }
+    end
+
+    items[settingKey] = {
+        type = "text",
+        order = order,
+        title = typeName .. " IDs",
+        width = "quarter",
+        newline = true,
+    }
+
+    local tooltipOption = _Location(order + 0.1, "Tooltip")
+    tooltipOption.enabled = function()
+        return Questie.db.profile.enableTooltips
+    end
+    tooltipOption.set = function(self, value)
+        Questie.db.profile[settingKey].tooltip = value
+        if onTooltipToggle then
+            onTooltipToggle(value)
+        end
+    end
+    items[settingKey .. "InTooltip"] = tooltipOption
+    items[settingKey .. "InJourney"] = _Location(order + 0.2, "Journey")
+    items[settingKey .. "InTracker"] = _Location(order + 0.3, "Tracker")
+    return tooltipOption
+end
+
+---@return table
+local function _IdOptions()
+    local items = {}
+    _AddIdOptions(items, 1, "Quest", "quests", "showQuestIDs", function()
+        QuestieTracker:Update()
+    end)
+    _AddIdOptions(items, 2, "NPC", "NPCs", "showNPCIDs")
+    local objectTooltipOption = _AddIdOptions(items, 3, "Object", "objects", "showObjectIDs", function(value)
+        if value then
+            LibQuestieDB.Object.BuildNameIndex()
+        end
+    end)
+    objectTooltipOption.tooltip = "If checked, the IDs of objects will be shown in the tooltip. These are guesses and only show the first matching ID in the QuestieDB."
+    _AddIdOptions(items, 4, "Item", "items", "showItemIDs")
+    _AddIdOptions(items, 5, "Spell", "spells", "showSpellIDs")
+    -- Spells only appear in tooltips
+    items.showSpellIDsInJourney = nil
+    items.showSpellIDsInTracker = nil
+    return items
+end
+
 function QuestieOptionsEngine.tabs.advanced:Initialize()
     return {
         title = "Advanced",
@@ -369,93 +440,15 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                     Questie.db.profile.bugWorkarounds = value
                 end,
             },
-            showItemIDs = {
-                type = "checkbox",
+            showIDs = {
+                type = "container",
                 order = 5.02,
-                title = "Show Item IDs",
-                tooltip = "If checked, the ID of items will shown in tooltips.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsItemID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsItemID = value
-                end,
-            },
-            showNPCIDs = {
-                type = "checkbox",
-                order = 5.03,
-                title = "Show NPC IDs",
-                tooltip = "If checked, the ID of NPCs will be shown in tooltips.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsNPCID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsNPCID = value
-                end,
-            },
-            showObjectIDs = {
-                type = "checkbox",
-                order = 5.04,
-                title = "Show Object IDs",
-                tooltip = "If checked, the ID of objects will be shown in tooltips. These are guesses and only show the first matching ID in the QuestieDB.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsObjectID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsObjectID = value
-                    if value then
-                        LibQuestieDB.Object.BuildNameIndex()
-                    end
-                end,
-            },
-            showSpellIDs = {
-                type = "checkbox",
-                order = 5.045,
-                title = "Show Spell IDs",
-                tooltip = "If checked, the ID of spells will be shown in tooltips.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsSpellID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsSpellID = value
-                end,
-            },
-            showQuestIDs = {
-                type = "checkbox",
-                order = 5.05,
-                title = "Show Quest IDs",
-                tooltip = "If checked, the ID of quests will show in tooltips and the tracker.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsQuestID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsQuestID = value
-                    QuestieTracker:Update()
-                end,
+                title = "Show IDs",
+                items = _IdOptions(),
             },
             waypointDebugHover = {
                 type = "checkbox",
-                order = 5.055,
+                order = 5.015,
                 title = "Show waypoint hover area",
                 tooltip = "Draws the area around each patrol path on the world map where hovering shows its NPC.",
                 width = "half",

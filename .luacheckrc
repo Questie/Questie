@@ -3055,4 +3055,5 @@ globals = {
     "teardown",
     "spy",
     "mock",
+    "WithIdSettings",
 }
