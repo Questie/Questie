@@ -28,7 +28,6 @@ local NAME_GAP = 8
 ---@class JourneyOverviewRows.Tile
 ---@field text string
 ---@field picture JourneyOverviewRows.Picture? Without it, the text starts at the left
----@field width number? Without it, the tile shares what the others leave of the row. Not while the tiles are below each other.
 ---@field isFullWidth boolean? Takes the whole row when it is the only tile in it
 ---@field note string? Instead of the bar
 ---@field value number? For the bar
@@ -229,7 +228,7 @@ function JourneyOverviewRows.GetTiles(tiles, isTop)
     local state = {}
     for _, tile in ipairs(tiles) do
         table.insert(state, table.concat({
-            tile.text, tile.note or "", tile.value or "", tile.maximum or "", tostring(tile.isSelected), tile.width or "", tostring(tile.isFullWidth),
+            tile.text, tile.note or "", tile.value or "", tile.maximum or "", tostring(tile.isSelected), tostring(tile.isFullWidth),
         }, "\001"))
     end
     return {type = "tiles", tiles = tiles, isTop = isTop, state = table.concat(state, "\002")}
@@ -242,16 +241,10 @@ JourneyDetails.AddRowType("tiles", {
     Update = function(part, data, width)
         local height = data.isTop and TOP_TILE_HEIGHT or TILE_HEIGHT
         local isStacked = _AreTilesStacked(width)
-        -- There is room for two. A tile with a width takes that much of it.
-        local fixedWidth, fixedCount = 0, 0
-        for _, tile in ipairs(data.tiles) do
-            if tile.width then
-                fixedWidth, fixedCount = fixedWidth + tile.width, fixedCount + 1
-            end
-        end
-        local sharedWidth = (width - TILE_GAP - fixedWidth) / math.max(1, 2 - fixedCount)
-        if #data.tiles == 1 and data.tiles[1].isFullWidth then
-            sharedWidth = width
+        -- There is room for two
+        local tileWidth = (width - TILE_GAP) / 2
+        if isStacked or (#data.tiles == 1 and data.tiles[1].isFullWidth) then
+            tileWidth = width
         end
 
         local x, y = 0, 0
@@ -259,7 +252,6 @@ JourneyDetails.AddRowType("tiles", {
             local tileData = data.tiles[index]
             tile:SetShown(tileData ~= nil)
             if tileData then
-                local tileWidth = isStacked and width or tileData.width or sharedWidth
                 tile:SetPoint("TOPLEFT", part, "TOPLEFT", x, -y)
                 tile:SetSize(tileWidth, height)
                 _UpdateTile(tile, tileData)
