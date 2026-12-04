@@ -87,6 +87,6 @@ describe("Hooks", function()
 
         QuestLogTitleButton_OnClick(titleButton, "LeftButton")
 
-        assert.spy(ChatEdit_InsertLink).was.called_with("|Hquest:1234:0|h[Test Quest]|h")
+        assert.spy(ChatEdit_InsertLink).was.called_with("|cffffff00|Hquest:1234:0|h[Test Quest]|h|r")
     end)
 end)

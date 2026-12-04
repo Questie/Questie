@@ -40,8 +40,9 @@ end
 
 --- Builds Blizzard's own quest link, which players without Questie can click too.
 --- Checked in game:
---- - Forever handles only level 0 properly: Blizzard colors the link itself, it can be re-linked and it
+--- - Forever handles only level 0 properly: Blizzard colors the link, it can be re-linked and it
 ---   survives General and Trade. With any other level it stays yellow and those channels strip it.
+---   Blizzard replaces the color, but the client refuses to send a link without one ("Invalid escape code").
 --- - The other clients check the level, so it has to be the quest's real level, and the link yellow.
 ---   They strip native quest links in General and Trade.
 ---@param questId QuestId
@@ -49,10 +50,8 @@ end
 ---@param questLevel number @The quest's real level. Forever ignores it.
 ---@return string
 function QuestieLink.BuildNativeLink(questId, questName, questLevel)
-    if Questie.IsForever then
-        return "|Hquest:" .. questId .. ":0|h[" .. questName .. "]|h"
-    end
-    return "|cffffff00|Hquest:" .. questId .. ":" .. questLevel .. "|h[" .. questName .. "]|h|r"
+    local linkLevel = Questie.IsForever and 0 or questLevel
+    return "|cffffff00|Hquest:" .. questId .. ":" .. linkLevel .. "|h[" .. questName .. "]|h|r"
 end
 
 --- Builds Questie's own quest link: "[Name (ID)]", or "[[Level] Name (ID)]" with trackerShowQuestLevel.

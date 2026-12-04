@@ -136,7 +136,7 @@ describe("QuestieLink", function()
 
             local result = QuestieLink.GetQuestLinkStringById(1234)
 
-            assert.are_same("|Hquest:1234:0|h[Test Quest]|h", result)
+            assert.are_same("|cffffff00|Hquest:1234:0|h[Test Quest]|h|r", result)
         end)
     end)
 
@@ -148,7 +148,7 @@ describe("QuestieLink", function()
         it("should link level 0 on Forever, the only level Forever handles properly", function()
             Questie.IsForever = true
 
-            assert.are_same("|Hquest:74:0|h[The Legend of Stalvan]|h", QuestieLink.BuildNativeLink(74, "The Legend of Stalvan", 28))
+            assert.are_same("|cffffff00|Hquest:74:0|h[The Legend of Stalvan]|h|r", QuestieLink.BuildNativeLink(74, "The Legend of Stalvan", 28))
         end)
     end)
 
@@ -231,7 +231,7 @@ describe("QuestieLink", function()
 
             local result = QuestieLink.GetNativeQuestLinkStringById(1234)
 
-            assert.are_same("|Hquest:1234:0|h[Test Quest]|h", result)
+            assert.are_same("|cffffff00|Hquest:1234:0|h[Test Quest]|h|r", result)
         end)
 
         it("should fall back to GetQuestLink on Forever when the quest is not in the database", function()
