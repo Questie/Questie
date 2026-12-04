@@ -7,7 +7,7 @@ describe("ManualNotes", function()
     local ManualNotes
     local ui
     local originalQuestie
-    local notes, openedMap, canOpenMap, messages
+    local notes
 
     local ELWYNN, DEADMINES, WESTFALL = 12, 1581, 40
     local ELWYNN_MAP, WESTFALL_MAP = 1429, 1436
@@ -30,8 +30,8 @@ describe("ManualNotes", function()
 
     before_each(function()
         ui = FakeUI.Install()
-        originalQuestie, messages = _G.Questie, {}
-        _G.Questie = {Print = function(_, message) table.insert(messages, message) end, db = {profile = {}}}
+        originalQuestie = _G.Questie
+        _G.Questie = {db = {profile = {}}}
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Modules/Libs/ThreadLib.lua")
@@ -56,11 +56,6 @@ describe("ManualNotes", function()
         end
         ZoneDB.GetUiMapIdByAreaId = function(_, zoneId)
             return ({[ELWYNN] = ELWYNN_MAP, [WESTFALL] = WESTFALL_MAP})[zoneId]
-        end
-        openedMap, canOpenMap = nil, true
-        QuestieLoader:ImportModule("QuestieCompat").OpenWorldMap = function(uiMapId)
-            if canOpenMap then openedMap = uiMapId end
-            return canOpenMap
         end
 
         dofile("Modules/Journey/Details/ManualNotes.lua")
@@ -270,22 +265,6 @@ describe("ManualNotes", function()
             assert.are.equal(ELWYNN_MAP, ManualNotes.GetMap(ELWYNN))
             assert.are.equal(WESTFALL_MAP, ManualNotes.GetMap(DEADMINES))
             assert.is_nil(ManualNotes.GetMap(9999))
-        end)
-
-        it("should be opened with a note for what is looked for", function()
-            assert.is_true(ManualNotes.OpenMap("npc", 197, ELWYNN_MAP))
-
-            assert.are_same({197}, ShownNotes())
-            assert.are.equal(ELWYNN_MAP, openedMap)
-        end)
-
-        it("should say so when combat prevents it", function()
-            canOpenMap = false
-
-            assert.is_false(ManualNotes.OpenMap("npc", 197, ELWYNN_MAP))
-
-            assert.are_same({"Can't open the map while in combat. Open it manually."}, messages)
-            assert.are_same({197}, ShownNotes())
         end)
     end)
 end)

@@ -95,6 +95,7 @@ describe("JourneyQuestDetails", function()
         QuestieQuest.UnhideQuest = function(_, id) hidden[id] = nil end
         QuestieLoader:ImportModule("JourneyWindow").MAP_ICON = 137195
         QuestieLoader:ImportModule("JourneyWindow").OpenLink = function(kind, id) table.insert(opened, {kind, id}) end
+        QuestieLoader:ImportModule("QuestieMap").manualFrames = {} -- Nothing is on the map yet
 
         dofile("Modules/Journey/Window/JourneyIcon.lua")
         dofile("Modules/Journey/Details/JourneyDetails.lua")
@@ -150,7 +151,7 @@ describe("JourneyQuestDetails", function()
         for key, value in pairs(fields or {}) do
             quest[key] = value
         end
-        return JourneyQuestDetails.GetRows(quest)
+        return JourneyQuestDetails.GetRows(quest, function() end) -- Like the pages, which show it again then
     end
 
     ---@param rows JourneyDetails.Row[]
@@ -170,7 +171,7 @@ describe("JourneyQuestDetails", function()
     local function Section(rows, caption)
         local texts
         for _, row in ipairs(rows) do
-            if row.type == "caption" or row.type == "footer" then
+            if row.type == "caption" or row.type == "header" then
                 if texts then
                     return texts
                 end
@@ -511,7 +512,7 @@ describe("JourneyQuestDetails", function()
 
             for index, row in ipairs(rows) do
                 if row.type == "caption" then
-                    assert.is_truthy(rows[index + 1].type ~= "caption" and rows[index + 1].type ~= "footer", row.text)
+                    assert.is_truthy(rows[index + 1].type ~= "caption" and rows[index + 1].type ~= "header", row.text)
                 end
             end
             assert.is_nil(Section(rows, "Chain"))
@@ -592,20 +593,14 @@ describe("JourneyQuestDetails", function()
         }, Section(GetRows({Starts = {GameObject = {55, 56}}}), "Where"))
     end)
 
-    it("should open the map at an object, and not at the NPC with the same ID", function()
+    it("should put an object on the map, and not the NPC with the same ID", function()
         local shown, QuestieMap = {}, QuestieLoader:ImportModule("QuestieMap")
-        QuestieMap.manualFrames = {}
         QuestieMap.ShowNPC = function(_, id) table.insert(shown, "npc " .. id) end
         QuestieMap.ShowObject = function(_, id) table.insert(shown, "object " .. id) end
-        QuestieLoader:ImportModule("QuestieCompat").OpenWorldMap = function(uiMapId)
-            table.insert(shown, "map " .. uiMapId)
-            return true
-        end
-        QuestieLoader:ImportModule("JourneyWindow").Hide = function() end
 
         Entities(GetRows({Starts = {GameObject = {55}}}))["Half-eaten body"].action.onClick()
 
-        assert.are_same({"object 55", "map 1429"}, shown)
+        assert.are_same({"object 55"}, shown)
     end)
 
     it("should be shown again once the item that starts it is loaded, to show it in its color", function()
@@ -682,7 +677,6 @@ describe("JourneyQuestDetails", function()
             if buttons[2] then buttons[2].onClick() end
             _G.TomTom = originalTomTom
 
-            assert.is_not_nil(rows[3].onShowMap)
             assert.are_same({"Half-eaten body"}, targets)
         end)
     end

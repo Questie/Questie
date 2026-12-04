@@ -10,8 +10,6 @@ local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
 local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 ---@type JourneyIcon
 local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
----@type JourneyWindow
-local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type ManualNotes
 local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
 ---@type JourneyQuestCategories
@@ -95,27 +93,12 @@ local function _FormatCoordinate(coordinate)
     return #text < 4 and "  " .. text or text
 end
 
----@param kind ManualNoteKind
----@param id number
----@param zoneId AreaId
----@return fun()? showOnMap Nil when there is no map of the zone
-local function _GetShowOnMap(kind, id, zoneId)
-    local uiMapId = ManualNotes.GetMap(zoneId)
-    return uiMapId and function()
-        if ManualNotes.OpenMap(kind, id, uiMapId) then
-            JourneyWindow.Hide() -- It would cover the map
-        end
-    end
-end
-
 ---Where an NPC or object is: the zone _ChooseZone chooses. Its coordinates only with one spawn, which they lead to. TomTom
 ---leads to the first spawn in the zone either way.
----@param kind ManualNoteKind
 ---@param entity NPC|Object
 ---@return string? text
----@return fun()? showOnMap
 ---@return fun()? setTomTomTarget
-function JourneyEntityDetails.GetPlace(kind, entity)
+function JourneyEntityDetails.GetPlace(entity)
     local zones = _GetZones(entity.spawns)
     local zone = _ChooseZone(zones)
     if not zone then
@@ -132,7 +115,7 @@ function JourneyEntityDetails.GetPlace(kind, entity)
     local setTomTomTarget = x and TomTom and TomTom.AddWaypoint and function()
         TrackerUtils:SetTomTomTarget(entity.name, zone.zoneId, x, y)
     end
-    return text, _GetShowOnMap(kind, entity.id, zone.zoneId), setTomTomTarget
+    return text, setTomTomTarget
 end
 
 ---A small map at the right edge of a row, which puts something on the map or removes it again.
@@ -216,28 +199,19 @@ local function _GetStatus(starts, ends)
     return #parts > 0 and table.concat(parts, "     ") or nil
 end
 
----Each zone it spawns in, when there are several, leading to the map there.
+---Each zone it spawns in, when there are several.
 ---@param rows JourneyDetails.Row[]
----@param kind ManualNoteKind
----@param id number
 ---@param zones JourneyEntityZone[]
----@param onChanged fun()
-local function _AddZones(rows, kind, id, zones, onChanged)
+local function _AddZones(rows, zones)
     if #zones < 2 then
         return
     end
     table.insert(rows, {type = "caption", text = l10n("Where")})
     for _, zone in ipairs(zones) do
-        local showOnMap = _GetShowOnMap(kind, id, zone.zoneId)
         table.insert(rows, {
             type = "step",
             text = QuestieJourneyUtils:GetZoneName(zone.zoneId),
             tag = zone.count > 1 and tostring(zone.count) or nil, -- How many spawns, like the zones of a faction say how many quests
-            onClick = showOnMap and function()
-                showOnMap()
-                onChanged() -- It is on the map now, also when the map can't be opened in combat
-            end,
-            showTooltip = showOnMap and function() GameTooltip:AddLine(l10n("Show on Map")) end,
         })
     end
 end
@@ -270,13 +244,13 @@ end
 ---@param setTomTomTarget fun()?
 ---@param onChanged fun()
 ---@return JourneyDetails.Row
-local function _GetFooter(kind, id, setTomTomTarget, onChanged)
+local function _GetHeader(kind, id, setTomTomTarget, onChanged)
     local action, state = JourneyEntityDetails.GetMapAction(kind, id, onChanged)
     local buttons = {{text = action.tooltip, icon = JourneyIcon.MAP, onClick = action.onClick}}
     if setTomTomTarget then
         table.insert(buttons, {text = "TomTom", icon = JourneyIcon.ARROW, onClick = setTomTomTarget})
     end
-    return {type = "footer", buttons = buttons, state = state .. " " .. tostring(setTomTomTarget ~= nil)}
+    return {type = "header", buttons = buttons, state = state .. " " .. tostring(setTomTomTarget ~= nil)}
 end
 
 ---@param kind ManualNoteKind
@@ -295,7 +269,7 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
         return {}
     end
 
-    local place, showOnMap, setTomTomTarget = JourneyEntityDetails.GetPlace(kind, entity)
+    local place, setTomTomTarget = JourneyEntityDetails.GetPlace(entity)
     local lines = isNpc and _GetNpcLines(entity) or {}
     if place then
         table.insert(lines, place)
@@ -314,10 +288,6 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
             -- Objects have no face, so they have the icon of their objectives
             icon = not isNpc and Questie.icons["object"] or nil,
             text = table.concat(lines, "\n"),
-            onShowMap = showOnMap and function()
-                showOnMap()
-                onChanged() -- It is on the map now, also when the map can't be opened in combat
-            end,
         },
     }
     if not entity.spawns then
@@ -332,7 +302,7 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
         table.insert(rows, {type = "status", text = status})
     end
 
-    _AddZones(rows, kind, id, _GetZones(entity.spawns), onChanged)
+    _AddZones(rows, _GetZones(entity.spawns))
     JourneyDetails.AddSection(rows, l10n("Starts the following quests"), starts)
     JourneyDetails.AddSection(rows, l10n("Ends the following quests"), ends)
     -- Not those it starts or ends, like one that has to be talked to and that ends it, which are listed above already
@@ -346,7 +316,7 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
     JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id, onChanged))
     JourneyRawData.AddRows(rows, entity, isNpc and QuestieDB.npcKeys or QuestieDB.objectKeys)
     if entity.spawns then
-        table.insert(rows, _GetFooter(kind, id, setTomTomTarget, onChanged))
+        table.insert(rows, _GetHeader(kind, id, setTomTomTarget, onChanged))
     end
     return rows
 end

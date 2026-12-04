@@ -159,10 +159,10 @@ describe("JourneyItemDetails", function()
     end
 
     ---@param rows JourneyDetails.Row[]
-    ---@return JourneyDetails.Row? footer
-    local function Footer(rows)
+    ---@return JourneyDetails.Row? header
+    local function Header(rows)
         for _, row in ipairs(rows) do
-            if row.type == "footer" then return row end
+            if row.type == "header" then return row end
         end
     end
 
@@ -196,7 +196,7 @@ describe("JourneyItemDetails", function()
             "step: Half-eaten body | Elwynn Forest",
             "caption: Vendors   1",
             "step: Young Wolf | Elwynn Forest",
-            "footer: Show on Map",
+            "header: Show on Map",
         }, Describe(GetRows(725)))
     end)
 
@@ -412,35 +412,35 @@ describe("JourneyItemDetails", function()
         end)
 
         it("should show all sources that are listed together, and remove them again", function()
-            Footer(GetRows(725)).buttons[1].onClick()
+            Header(GetRows(725)).buttons[1].onClick()
             -- At once, so that its button says what a second click does
             assert.are.equal(1, changes)
-            assert.are.equal("Remove from Map", Footer(GetRows(725)).buttons[1].text)
+            assert.are.equal("Remove from Map", Header(GetRows(725)).buttons[1].text)
             ui.RunUntilIdle()
 
             assert.are_same({[299] = {}, [300] = {}, [301] = {}, [-55] = {}}, notes)
             local rows = GetRows(725)
-            assert.are.equal("Remove from Map", Footer(rows).buttons[1].text)
+            assert.are.equal("Remove from Map", Header(rows).buttons[1].text)
             assert.is_true(Find(rows, "Half-eaten body").action.isOn)
 
-            Footer(rows).buttons[1].onClick()
+            Header(rows).buttons[1].onClick()
             ui.RunUntilIdle()
             assert.are_same({}, notes)
-            assert.are.equal("Show on Map", Footer(GetRows(725)).buttons[1].text)
+            assert.are.equal("Show on Map", Header(GetRows(725)).buttons[1].text)
         end)
 
         -- Shift-click on the map removes them, and the button was made before
         it("should show the sources again with one click, when they were removed from the map another way", function()
-            Footer(GetRows(725)).buttons[1].onClick()
+            Header(GetRows(725)).buttons[1].onClick()
             ui.RunUntilIdle()
-            local shownButton = Footer(GetRows(725)).buttons[1]
+            local shownButton = Header(GetRows(725)).buttons[1]
             for id in pairs(notes) do notes[id] = nil end
 
             shownButton.onClick()
             ui.RunUntilIdle()
 
             assert.are_same({[299] = {}, [300] = {}, [301] = {}, [-55] = {}}, notes)
-            assert.are.equal("Remove from Map", Footer(GetRows(725)).buttons[1].text)
+            assert.are.equal("Remove from Map", Header(GetRows(725)).buttons[1].text)
         end)
 
         it("should tell the page once all of them are there, so that their small maps are right", function()
@@ -451,25 +451,25 @@ describe("JourneyItemDetails", function()
                 table.insert(notesWhenChanged, count)
             end)
 
-            Footer(rows).buttons[1].onClick()
+            Header(rows).buttons[1].onClick()
             ui.RunUntilIdle()
             assert.are.equal(4, notesWhenChanged[#notesWhenChanged])
         end)
 
         -- Its NPCs and its object are a group each, which are put on the map in their own time
         it("should tell the page once when all of them are there, and not for each kind of them", function()
-            Footer(GetRows(725)).buttons[1].onClick()
+            Header(GetRows(725)).buttons[1].onClick()
             ui.RunUntilIdle()
 
             assert.are.equal(2, changes) -- At once, so that its button says what a second click does, and once they are there
         end)
 
         it("should tell the page once all of them are gone again", function()
-            Footer(GetRows(725)).buttons[1].onClick()
+            Header(GetRows(725)).buttons[1].onClick()
             ui.RunUntilIdle()
             local notesWhenChanged = {}
 
-            Footer(JourneyItemDetails.GetRows(725, function()
+            Header(JourneyItemDetails.GetRows(725, function()
                 local count = 0
                 for _ in pairs(notes) do count = count + 1 end
                 table.insert(notesWhenChanged, count)

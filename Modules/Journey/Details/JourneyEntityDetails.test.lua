@@ -9,7 +9,7 @@ describe("JourneyEntityDetails", function()
     local originalQuestie, originalTomTom
     local QuestieDB
     local npcs, categories, completion, neededFor, questItems, itemsWaitedFor, isNeededForBuilt
-    local notes, openedMaps, canOpenMap, windowHidden, changes, tomTomTargets, openedLinks
+    local notes, changes, tomTomTargets, openedLinks
 
     local ELWYNN, WESTFALL, STORMWIND, DEADMINES, ZONE_WITHOUT_MAP = 12, 40, 1519, 1581, 9999
     local GOLD_DRAGON = "|A:nameplates-icon-elite-gold:14:14:0:0|a"
@@ -25,7 +25,7 @@ describe("JourneyEntityDetails", function()
             Debug = function() end,
         }
         _G.TomTom = nil
-        notes, openedMaps, canOpenMap, windowHidden, changes, tomTomTargets, openedLinks = {}, {}, true, false, 0, {}, {}
+        notes, changes, tomTomTargets, openedLinks = {}, 0, {}, {}
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -65,11 +65,6 @@ describe("JourneyEntityDetails", function()
         local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         ZoneDB.GetDungeonLocation = function() end
         ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId ~= ZONE_WITHOUT_MAP and 1000 + zoneId or nil end
-        local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
-        QuestieCompat.OpenWorldMap = function(uiMapId)
-            table.insert(openedMaps, uiMapId)
-            return canOpenMap
-        end
         local l10n = QuestieLoader:ImportModule("l10n")
         l10n.zoneLookup = {[0] = {
             [ELWYNN] = "Elwynn Forest", [WESTFALL] = "Westfall", [STORMWIND] = "Stormwind City", [ZONE_WITHOUT_MAP] = "Nowhere",
@@ -77,7 +72,6 @@ describe("JourneyEntityDetails", function()
         l10n.zoneCategoryLookup = {[9] = {[DEADMINES] = "The Deadmines"}}
         QuestieLoader:ImportModule("TrackerUtils").SetTomTomTarget = function(_, ...) table.insert(tomTomTargets, {...}) end
         local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
-        JourneyWindow.Hide = function() windowHidden = true end
         JourneyWindow.OpenLink = function(kind, id) table.insert(openedLinks, {kind, id}) end
 
         dofile("Modules/Journey/Data/JourneyThread.lua")
@@ -124,7 +118,7 @@ describe("JourneyEntityDetails", function()
             itemsWaitedFor[id] = onLoaded
             return name
         end
-        QuestieCompat.GetItemIcon = function(id) return "icon of " .. id end
+        QuestieLoader:ImportModule("QuestieCompat").GetItemIcon = function(id) return "icon of " .. id end
         dofile("Modules/Journey/Details/JourneyEntityDetails.lua")
         JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
     end)
@@ -209,7 +203,7 @@ describe("JourneyEntityDetails", function()
                 "step: Quest 7 | 100 xp",
                 "caption: Ends the following quests",
                 "step: Quest 8 | Nov 7",
-                "footer: Show on Map",
+                "header: Show on Map",
             }, Describe(rows))
             assert.are.equal(299, rows[3].npcId)
         end)
@@ -284,7 +278,7 @@ describe("JourneyEntityDetails", function()
                 _G.TomTom = {AddWaypoint = function() end}
 
                 local rows = GetRows("npc", 299)
-                FindType(rows, "footer").buttons[2].onClick()
+                FindType(rows, "header").buttons[2].onClick()
 
                 assert.are.equal("Level: 1 - 2\nFriendly to: Horde\nElwynn Forest", rows[3].text)
                 assert.are_same({{"Young Wolf", ELWYNN, 48.92, 41.6}}, tomTomTargets)
@@ -295,7 +289,7 @@ describe("JourneyEntityDetails", function()
                 _G.TomTom = {AddWaypoint = function() end}
 
                 local rows = GetRows("npc", 299)
-                FindType(rows, "footer").buttons[2].onClick()
+                FindType(rows, "header").buttons[2].onClick()
 
                 assert.are.equal("Level: 1 - 2\nFriendly to: Horde\nElwynn Forest", rows[3].text)
                 assert.are_same({{"Young Wolf", ELWYNN, 48.92, 41.6}}, tomTomTargets)
@@ -308,24 +302,6 @@ describe("JourneyEntityDetails", function()
 
                 assert.are.equal("Level: 1 - 2\nFriendly to: Horde\nWestfall", rows[3].text)
                 assert.are_same({"step: Westfall | 3", "step: Nowhere | 2", "step: Elwynn Forest"}, Describe(Section(rows, "Where")))
-            end)
-
-            it("should open the map of a zone it spawns in, unless there is none", function()
-                npcs[299].spawns = {[ELWYNN] = {{1, 1}}, [ZONE_WITHOUT_MAP] = {{5, 5}, {6, 6}}}
-
-                local where = Section(GetRows("npc", 299), "Where")
-                assert.are_same({"Nowhere", "Elwynn Forest"}, {where[1].text, where[2].text})
-                assert.is_nil(where[1].onClick)
-
-                where[2].showTooltip()
-                assert.are_same({"Show on Map"}, GameTooltip.lines)
-                where[2].onClick()
-
-                assert.are_same({1000 + ELWYNN}, openedMaps)
-                assert.are_same({[299] = {}}, notes)
-                assert.is_true(windowHidden)
-                -- Also when the map can't be opened in combat, the page shows that it is on the map
-                assert.are.equal(1, changes)
             end)
 
             it("should not list the zone when there is only one", function()
@@ -346,51 +322,24 @@ describe("JourneyEntityDetails", function()
                 assert.are.equal("Level: 1 - 2\nFriendly to: Horde\nThe Deadmines", Card(299))
             end)
 
-            it("should name the zone with the most spawns that the map can be opened at, and open it there", function()
+            it("should name the zone with the most spawns that has a map", function()
                 npcs[299].spawns = {[ZONE_WITHOUT_MAP] = {{5, 5}, {6, 6}}, [ELWYNN] = {{1, 1}}}
 
-                local rows = GetRows("npc", 299)
-
-                assert.are.equal("Level: 1 - 2\nFriendly to: Horde\nElwynn Forest", rows[3].text)
-                assert.is_not_nil(rows[3].onShowMap)
-                rows[3].onShowMap()
-                assert.are_same({1000 + ELWYNN}, openedMaps)
+                assert.are.equal("Level: 1 - 2\nFriendly to: Horde\nElwynn Forest", GetRows("npc", 299)[3].text)
             end)
 
-            it("should not lead to a map that doesn't exist", function()
+            it("should name its place in a zone without a map as well", function()
                 npcs[299].spawns = {[ZONE_WITHOUT_MAP] = {{1, 2}}}
 
-                local rows = GetRows("npc", 299)
-
-                assert.is_not_nil(Find(rows, "Nowhere    1.0,   2.0"))
-                assert.is_nil(rows[3].onShowMap)
+                assert.is_not_nil(Find(GetRows("npc", 299), "Nowhere    1.0,   2.0"))
             end)
         end)
 
-        it("should open the map at its place, instead of the window that would cover it", function()
-            GetRows("npc", 299)[3].onShowMap()
-
-            assert.are_same({1000 + ELWYNN}, openedMaps)
+        it("should be put on the map, and removed again", function()
+            FindType(GetRows("npc", 299), "header").buttons[1].onClick()
             assert.are_same({[299] = {}}, notes)
-            assert.is_true(windowHidden)
-        end)
 
-        it("should leave the window open when the map can't be opened, and show that it is on the map", function()
-            canOpenMap = false
-
-            GetRows("npc", 299)[3].onShowMap()
-
-            assert.is_false(windowHidden)
-            assert.are.equal(1, changes)
-            assert.are.equal("Remove from Map", FindType(GetRows("npc", 299), "footer").buttons[1].text)
-        end)
-
-        it("should be put on the map without opening it, and removed again", function()
-            FindType(GetRows("npc", 299), "footer").buttons[1].onClick()
-            assert.are_same({[299] = {}}, notes)
-            assert.is_false(windowHidden)
-
-            local button = FindType(GetRows("npc", 299), "footer").buttons[1]
+            local button = FindType(GetRows("npc", 299), "header").buttons[1]
             assert.are.equal("Remove from Map", button.text)
             button.onClick()
 
@@ -401,22 +350,22 @@ describe("JourneyEntityDetails", function()
         it("should be put on the map also where the map can't be opened at it", function()
             npcs[299].spawns = {[ZONE_WITHOUT_MAP] = {{1, 2}}}
 
-            FindType(GetRows("npc", 299), "footer").buttons[1].onClick()
+            FindType(GetRows("npc", 299), "header").buttons[1].onClick()
 
             assert.are_same({[299] = {}}, notes)
         end)
 
         it("should offer TomTom only with the addon, and only where there are coordinates", function()
-            assert.are.equal(1, #FindType(GetRows("npc", 299), "footer").buttons)
+            assert.are.equal(1, #FindType(GetRows("npc", 299), "header").buttons)
 
             _G.TomTom = {AddWaypoint = function() end}
-            local footer = FindType(GetRows("npc", 299), "footer")
-            assert.are.equal("TomTom", footer.buttons[2].text)
-            footer.buttons[2].onClick()
+            local header = FindType(GetRows("npc", 299), "header")
+            assert.are.equal("TomTom", header.buttons[2].text)
+            header.buttons[2].onClick()
             assert.are_same({{"Young Wolf", ELWYNN, 48.92, 41.6}}, tomTomTargets)
 
             npcs[299].spawns = {[DEADMINES] = {{-1, -1}}}
-            assert.are.equal(1, #FindType(GetRows("npc", 299), "footer").buttons)
+            assert.are.equal(1, #FindType(GetRows("npc", 299), "header").buttons)
         end)
 
         it("should say so when it isn't known where it is, and offer nothing for the map", function()
@@ -424,7 +373,7 @@ describe("JourneyEntityDetails", function()
 
             assert.is_not_nil(Find(rows, "No spawn data available."))
             assert.is_nil(rows[3].onShowMap)
-            assert.is_nil(FindType(rows, "footer"))
+            assert.is_nil(FindType(rows, "header"))
         end)
 
         it("should show its raw data while debugging", function()
@@ -507,11 +456,11 @@ describe("JourneyEntityDetails", function()
             "page: Half-eaten body | Object ID: 55",
             "gap: nil",
             "entity: Elwynn Forest  72.6, 60.3",
-            "footer: Show on Map",
+            "header: Show on Map",
         }, Describe(rows))
         assert.are_same({"object"}, {rows[3].icon, rows[3].npcId})
 
-        rows[3].onShowMap()
+        FindType(rows, "header").buttons[1].onClick()
         assert.are_same({[-55] = {}}, notes)
     end)
 

@@ -4,14 +4,10 @@ local ManualNotes = QuestieLoader:CreateModule("ManualNotes")
 
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
----@type QuestieCompat
-local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type ZoneDB
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type JourneyThread
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
----@type l10n
-local l10n = QuestieLoader:ImportModule("l10n")
 
 ---@alias ManualNoteKind "npc"|"object"
 
@@ -133,18 +129,5 @@ function ManualNotes.GetMap(zoneId)
     return ZoneDB:GetUiMapIdByAreaId(entrances and entrances[1][1] or zoneId)
 end
 
----Shows something and opens the map at it.
----@param kind ManualNoteKind
----@param id number
----@param uiMapId UiMapId
----@return boolean isOpen
-function ManualNotes.OpenMap(kind, id, uiMapId)
-    ManualNotes.Show(kind, id)
-    if not QuestieCompat.OpenWorldMap(uiMapId) then
-        Questie:Print(l10n("Can't open the map while in combat. Open it manually."))
-        return false
-    end
-    return true
-end
 
 return ManualNotes

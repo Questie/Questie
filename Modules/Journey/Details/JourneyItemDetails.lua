@@ -130,8 +130,8 @@ end
 ---@param itemId ItemId
 ---@param idsByKind table<ManualNoteKind, number[]>
 ---@param onChanged fun()
----@return JourneyDetails.Row? footer Nil when nothing is listed
-local function _GetFooter(itemId, idsByKind, onChanged)
+---@return JourneyDetails.Row? header Nil when nothing is listed
+local function _GetHeader(itemId, idsByKind, onChanged)
     local groups = {}
     for kind, ids in pairs(idsByKind) do
         if #ids > 0 then
@@ -151,7 +151,7 @@ local function _GetFooter(itemId, idsByKind, onChanged)
     end
     local isShown = IsShown()
     return {
-        type = "footer",
+        type = "header",
         state = tostring(isShown),
         buttons = {{
             text = isShown and l10n("Remove from Map") or l10n("Show on Map"),
@@ -205,7 +205,7 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
     -- Where to get it, or why that isn't listed
     ---@type JourneyDetails.Row[]
     local sourceRows = {}
-    local note, footer
+    local note, header
     if QuestieCorrections.questItemBlacklist[itemId] then
         note = l10n("This item is blacklisted because it has too many sources")
     else
@@ -226,7 +226,7 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
             end
             JourneyDetails.AddSection(sourceRows, l10n(source.caption) .. Questie:Colorize("   " .. #entries, "gray"), entryRows)
         end
-        footer = _GetFooter(itemId, idsByKind, onChanged)
+        header = _GetHeader(itemId, idsByKind, onChanged)
         if isAnyWithoutSpawns and not isAnyListed then
             note = l10n("No spawn data available.")
         end
@@ -252,8 +252,8 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
     if JourneyRawData.IsShown() then
         JourneyRawData.AddRows(rows, QuestieDB:GetItem(itemId), QuestieDB.itemKeys)
     end
-    if footer then
-        table.insert(rows, footer)
+    if header then
+        table.insert(rows, header)
     end
     return rows
 end

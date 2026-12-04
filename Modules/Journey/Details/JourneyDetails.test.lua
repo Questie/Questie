@@ -188,16 +188,16 @@ describe("JourneyDetails", function()
             local clicked = {}
             local rows = CreateRows()
             table.insert(rows, {type = "step", text = "Membership Benefits", onClick = function() table.insert(clicked, 9884) end})
-            table.insert(rows, {type = "footer", buttons = {{text = "Open", onClick = function() table.insert(clicked, "old") end}}})
+            table.insert(rows, {type = "header", buttons = {{text = "Open", onClick = function() table.insert(clicked, "old") end}}})
             JourneyDetails.SetRows(details, rows)
             rows = CreateRows()
             table.insert(rows, {type = "step", text = "Membership Benefits", onClick = function() table.insert(clicked, 9885) end})
-            table.insert(rows, {type = "footer", buttons = {{text = "Open", onClick = function() table.insert(clicked, "new") end}}})
+            table.insert(rows, {type = "header", buttons = {{text = "Open", onClick = function() table.insert(clicked, "new") end}}})
             ui.rowsReleased = 0
 
             JourneyDetails.SetRows(details, rows, true)
             Part(7).Button:Click()
-            details.footer.buttons[1]:Click()
+            details.header.buttons[1]:Click()
 
             assert.are.equal(0, ui.rowsReleased)
             assert.are_same({9885, "new"}, clicked)
@@ -435,21 +435,6 @@ describe("JourneyDetails", function()
         assert.are.equal(1, clicks)
     end)
 
-    for _, rowType in ipairs({"status", "entity"}) do
-        it("should offer Blizzard's map button in a " .. rowType .. " that has a place to show, and leave room for it", function()
-            local shown = 0
-            JourneyDetails.SetRows(details, {{type = rowType, text = "Elwynn Forest"}})
-            assert.is_false(Part(1).ShowMap:IsShown())
-            local fullWidth = Part(1).Text:GetWidth()
-
-            JourneyDetails.SetRows(details, {{type = rowType, text = "Elwynn Forest", onShowMap = function() shown = shown + 1 end}})
-            Part(1).ShowMap:Click()
-
-            assert.is_true(Part(1).ShowMap:IsShown())
-            assert.are.equal(1, shown)
-            assert.is_true(Part(1).Text:GetWidth() < fullWidth)
-        end)
-    end
 
     describe("an entity", function()
         local UNKNOWN_ICON = 134400
