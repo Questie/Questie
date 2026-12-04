@@ -148,6 +148,8 @@ describe("The Quests tab", function()
         QuestieLoader:ImportModule("QuestieOptionsEngine").ShowFrame = function() end
         local _QuestieJourney = QuestieLoader:ImportModule("QuestieJourney").private
         _QuestieJourney.myJourney = {Build = function() end, Refresh = function() end}
+        -- What quests need is tested with JourneyNeededFor
+        QuestieLoader:ImportModule("JourneyNeededFor").Start = function() end
         for _, path in ipairs({
             "Libs/ThreadLib", "Options/QuestieOptionsUtils", "Options/QuestieOptionsControls", "Options/QuestieOptionsWindow",
             "Journey/QuestieJourney", "Journey/Data/JourneyThread", "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox",

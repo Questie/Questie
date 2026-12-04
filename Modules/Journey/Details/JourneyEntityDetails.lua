@@ -343,15 +343,18 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
     _AddZones(rows, kind, id, _GetZones(entity.spawns), onChanged)
     JourneyDetails.AddSection(rows, l10n("Starts the following quests"), starts)
     JourneyDetails.AddSection(rows, l10n("Ends the following quests"), ends)
-    -- Not those it starts or ends, like one that has to be talked to and that ends it, which are listed above already
-    local isListed, neededFor = {}, {}
-    for _, questId in ipairs(entity.questStarts or {}) do isListed[questId] = true end
-    for _, questId in ipairs(entity.questEnds or {}) do isListed[questId] = true end
-    for _, questId in ipairs(JourneyNeededFor.GetQuestIds(kind, id)) do
-        if not isListed[questId] then table.insert(neededFor, questId) end
+    -- Once what quests need is worked out, the first time the Journey is opened, when the page is shown again
+    if JourneyNeededFor.IsBuilt() then
+        -- Not those it starts or ends, like one that has to be talked to and that ends it, which are listed above already
+        local isListed, neededFor = {}, {}
+        for _, questId in ipairs(entity.questStarts or {}) do isListed[questId] = true end
+        for _, questId in ipairs(entity.questEnds or {}) do isListed[questId] = true end
+        for _, questId in ipairs(JourneyNeededFor.GetQuestIds(kind, id)) do
+            if not isListed[questId] then table.insert(neededFor, questId) end
+        end
+        JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(neededFor)))
+        JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id, onChanged))
     end
-    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(neededFor)))
-    JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id, onChanged))
     JourneyRawData.AddRows(rows, entity, isNpc and QuestieDB.npcKeys or QuestieDB.objectKeys)
     if entity.spawns then
         table.insert(rows, _GetFooter(kind, id, setTomTomTarget, onChanged))

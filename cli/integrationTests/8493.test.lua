@@ -171,7 +171,8 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             "Libs/utf8", "Libs/ThreadLib", "Quest/ActiveQuests", "Options/QuestieOptionsUtils", "Options/QuestieOptionsWindow",
             "Options/QuestieOptionsControls",
             -- The Journey, in the order of the TOC files
-            "Journey/Data/JourneyData", "Journey/Data/JourneyPrerequisites", "Journey/QuestieJourney", "Journey/Data/JourneyThread",
+            "Journey/Data/JourneyData", "Journey/Data/JourneyNeededFor", "Journey/Data/JourneyPrerequisites", "Journey/QuestieJourney",
+            "Journey/Data/JourneyThread",
             "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox", "Journey/Window/JourneyIcon", "Journey/Details/JourneyNameColors",
             "Journey/Window/JourneyList", "Journey/Window/JourneyTree", "Journey/Details/JourneyDetails", "Journey/Details/JourneyLinks", "Journey/Details/JourneyLinkInput",
             "Journey/Details/ManualNotes", "Journey/Details/JourneyRawData", "Journey/Details/JourneyEntityDetails", "Journey/Details/JourneyItemDetails",

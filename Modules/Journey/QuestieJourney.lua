@@ -95,7 +95,6 @@ function QuestieJourney:Initialize()
         end
     end
     coroutine.yield()
-    JourneyNeededFor.Build()
     QuestieJourneyFactions.Initialize()
 
     -- Set up default keybinding for Journey window
@@ -134,6 +133,9 @@ function QuestieJourney.OpenTab(tabKey)
         -- Some quests are completed without any quest event
         CompletedQuests.Update()
     end
+    -- What quests need, which only the pages of items, NPCs and objects show. Not before the Journey is opened the first time,
+    -- for whoever never opens it. Those pages are shown again once it is there.
+    JourneyNeededFor.Start(function() JourneyWindow.Refresh() end)
     JourneyWindow.Show(tabKey)
     return true
 end

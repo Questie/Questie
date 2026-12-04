@@ -10,7 +10,7 @@ describe("JourneyItemDetails", function()
     local originals
     local QuestieDB, QuestieCorrections
     local items, npcs, dropRates
-    local notes, changes, openedLinks, neededFor, itemsWaitedFor
+    local notes, changes, openedLinks, neededFor, itemsWaitedFor, isNeededForBuilt
 
     local ELWYNN, WESTFALL, ZONE_WITHOUT_MAP = 12, 40, 9999
 
@@ -113,6 +113,8 @@ describe("JourneyItemDetails", function()
         end
         JourneyQuestCategories.GetIcon = function(_, category) return "icon of " .. category end
         -- Which quests need an item is tested with JourneyNeededFor
+        isNeededForBuilt = true
+        QuestieLoader:ImportModule("JourneyNeededFor").IsBuilt = function() return isNeededForBuilt end
         QuestieLoader:ImportModule("JourneyNeededFor").GetQuestIds = function(kind, id) return kind == "item" and neededFor[id] or {} end
         dofile("Modules/Journey/Details/JourneyItemDetails.lua")
         JourneyItemDetails = QuestieLoader:ImportModule("JourneyItemDetails")
@@ -315,6 +317,14 @@ describe("JourneyItemDetails", function()
         JourneyItemDetails.GetRows(5, OnChanged)
 
         assert.are_same({[5] = OnChanged, [2589] = OnChanged}, itemsWaitedFor)
+    end)
+
+    -- It is worked out the first time the Journey is opened, which shows the page again once it is done
+    it("should leave out the quests that need it until what quests need is worked out", function()
+        neededFor[5] = {8}
+        isNeededForBuilt = false
+
+        assert.are_same({"page: Nothing | Item ID: 5", "gap: nil", "itemTooltip: 5"}, Describe(GetRows(5)))
     end)
 
     -- Like a letter that starts the quest it is delivered for

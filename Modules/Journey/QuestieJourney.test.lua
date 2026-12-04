@@ -10,7 +10,9 @@ describe("QuestieJourney", function()
     ---@type CompletedQuests
     local CompletedQuests
     local originalQuestie, originalPrint
-    local isShown, openedTabs, printed
+    local isShown, openedTabs, printed, refreshes
+    ---@type fun()[] What each start of JourneyNeededFor is to call once it is built
+    local neededForStarts
     -- Globals replaced by a test, with what they were before
     local stubbed
 
@@ -48,6 +50,10 @@ describe("QuestieJourney", function()
         end
         JourneyWindow.Hide = function() isShown = false end
         JourneyWindow.IsShown = function() return isShown end
+        refreshes = 0
+        JourneyWindow.Refresh = function() refreshes = refreshes + 1 end
+        neededForStarts = {}
+        QuestieLoader:ImportModule("JourneyNeededFor").Start = function(onBuilt) table.insert(neededForStarts, onBuilt) end
 
         dofile("Modules/Journey/QuestieJourney.lua")
         QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
@@ -91,6 +97,17 @@ describe("QuestieJourney", function()
             assert.is_true(wasUpdatedBeforeShowing)
         end)
 
+        -- Only the pages of items, NPCs and objects show it, and not before Questie started, see JourneyNeededFor
+        it("should start working out what quests need, and show the window again once that is done", function()
+            QuestieJourney.OpenTab("search")
+            assert.are.equal(1, #neededForStarts)
+            assert.are.equal(0, refreshes)
+
+            neededForStarts[1]()
+
+            assert.are.equal(1, refreshes)
+        end)
+
         it("should not look for them when it closes the window, or shows another tab of it", function()
             QuestieJourney:ToggleJourneyWindow()
             QuestieJourney.OpenTab("journey")
@@ -115,6 +132,7 @@ describe("QuestieJourney", function()
 
                 assert.is_false(QuestieJourney:IsShown())
                 assert.are_same({LOADING_MESSAGE}, printed)
+                assert.are_same({}, neededForStarts)
             end)
         end
     end)
@@ -242,9 +260,8 @@ describe("QuestieJourney", function()
             QuestieLoader:ImportModule("QuestiePlayer").GetLocalizedClassName = function() return "Warrior" end
             local zoneMap, zones = {[12] = {[1] = true}}, {[1] = {[12] = "Elwynn Forest"}, [11] = {[-81] = "Warrior", [-161] = "Mage"}}
             QuestieLoader:ImportModule("JourneyData").Build = function() return zoneMap, zones end
-            local factionsPrepared, neededForBuilt = false, false
+            local factionsPrepared = false
             QuestieLoader:ImportModule("QuestieJourneyFactions").Initialize = function() factionsPrepared = true end
-            QuestieLoader:ImportModule("JourneyNeededFor").Build = function() neededForBuilt = true end
 
             Stub("UnitClass", function() return "Warrior", "WARRIOR", 1 end)
             QuestieLoader:ImportModule("QuestieDB").GetZoneOrSortForClass = function(_, class) return ({WARRIOR = -81})[class] end
@@ -261,7 +278,8 @@ describe("QuestieJourney", function()
             -- Only the player's class, the quests of others can't be done
             assert.are_same({[-81] = "Warrior"}, QuestieJourney.zones[QuestieJourney.questCategoryKeys.CLASS])
             assert.is_true(factionsPrepared)
-            assert.is_true(neededForBuilt)
+            -- Only once the Journey is opened, for whoever never opens it
+            assert.are_same({}, neededForStarts)
             assert.are_same({}, openedTabs)
         end)
     end)

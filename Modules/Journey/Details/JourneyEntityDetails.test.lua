@@ -8,7 +8,7 @@ describe("JourneyEntityDetails", function()
     local ui
     local originalQuestie, originalTomTom
     local QuestieDB
-    local npcs, categories, completion, neededFor, questItems, itemsWaitedFor
+    local npcs, categories, completion, neededFor, questItems, itemsWaitedFor, isNeededForBuilt
     local notes, openedMaps, canOpenMap, windowHidden, changes, tomTomTargets, openedLinks
 
     local ELWYNN, WESTFALL, STORMWIND, DEADMINES, ZONE_WITHOUT_MAP = 12, 40, 1519, 1581, 9999
@@ -109,6 +109,8 @@ describe("JourneyEntityDetails", function()
         -- What quests need is tested with JourneyNeededFor
         neededFor, questItems = {npc = {}, object = {}, item = {}}, {npc = {}, object = {}}
         local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+        isNeededForBuilt = true
+        JourneyNeededFor.IsBuilt = function() return isNeededForBuilt end
         JourneyNeededFor.GetQuestIds = function(kind, id) return neededFor[kind][id] or {} end
         JourneyNeededFor.GetQuestItemIds = function(kind, id) return questItems[kind][id] or {} end
         local itemNames = {[725] = "Gnoll Paw", [726] = "Gnoll Collar", [727] = "Wolf Fang"}
@@ -459,6 +461,21 @@ describe("JourneyEntityDetails", function()
                 assert.are_same({"step: Quest 9 | 200 xp"}, Describe(Section(rows, "Needed for")))
                 assert.are_same({"step: Quest 7 | 100 xp"}, Describe(Section(rows, "Starts the following quests")))
                 assert.are_same({"step: Quest 8 | Nov 7"}, Describe(Section(rows, "Ends the following quests")))
+            end)
+
+            -- It is worked out the first time the Journey is opened, which shows the page again once it is done
+            it("should leave out what quests need of it until that is worked out", function()
+                neededFor.npc[299] = {9}
+                categories[9] = {"available", "200 xp"}
+                questItems.npc[299] = {725}
+                neededFor.item = {[725] = {7}}
+                isNeededForBuilt = false
+
+                local rows = GetRows("npc", 299)
+
+                assert.are_same({}, Section(rows, "Needed for"))
+                assert.are_same({}, Section(rows, "Drops quest items"))
+                assert.are_same({"step: Quest 7 | 100 xp"}, Describe(Section(rows, "Starts the following quests")))
             end)
 
             it("should be shown again once an item it drops is loaded, to show it in its color", function()

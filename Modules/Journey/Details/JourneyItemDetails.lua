@@ -173,6 +173,22 @@ local function _GetFooter(itemId, idsByKind, onChanged)
     }
 end
 
+---The quests that need the item, without the one it starts, like a letter that is delivered for it, which is listed above
+---already. None until what quests need is worked out, the first time the Journey is opened, when the page is shown again.
+---@param itemId ItemId
+---@param startQuest QuestId?
+---@return QuestId[]
+local function _GetNeededFor(itemId, startQuest)
+    if not JourneyNeededFor.IsBuilt() then
+        return {}
+    end
+    local questIds = {}
+    for _, questId in ipairs(JourneyNeededFor.GetQuestIds("item", itemId)) do
+        if questId ~= startQuest then table.insert(questIds, questId) end
+    end
+    return questIds
+end
+
 ---@param itemId ItemId
 ---@param onChanged fun() Called after the user changed something the rows show
 ---@return JourneyDetails.Row[] rows Empty when it isn't in the database
@@ -224,12 +240,7 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
     end
     local startQuest = QuestieDB.QueryItemSingle(itemId, "startQuest")
     JourneyDetails.AddSection(rows, l10n("Starts this quest"), (JourneyLinks.GetQuestSteps({startQuest})))
-    -- Not the one it starts, like a letter that is delivered for it, which is listed above already
-    local neededFor = {}
-    for _, questId in ipairs(JourneyNeededFor.GetQuestIds("item", itemId)) do
-        if questId ~= startQuest then table.insert(neededFor, questId) end
-    end
-    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(neededFor)))
+    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(_GetNeededFor(itemId, startQuest))))
     for _, row in ipairs(sourceRows) do table.insert(rows, row) end
     JourneyDetails.AddSection(rows, l10n("Contained in"), JourneyLinks.GetItemSteps(QuestieDB.QueryItemSingle(itemId, "itemDrops"), onChanged))
     JourneyDetails.AddSection(rows, l10n("Reward from"), (JourneyLinks.GetQuestSteps(QuestieDB.QueryItemSingle(itemId, "questRewards"))))

@@ -1,6 +1,7 @@
 ---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
 ---items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
----of them once, when the Journey is initialized, before it can be opened. That takes about 70 ms on Era.
+---of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
+---it: about 70 ms on Era, over several frames. The pages leave out what needs it until then.
 ---@class JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 
@@ -19,10 +20,13 @@ local questIdsByKind
 ---Nil until Build is done
 ---@type table<"npc"|"object", table<number, ItemId[]>>?
 local questItemIdsByKind
+---Whether it was started building already
+---@type boolean
+local isStarted = false
 
 local function _CheckBuilt()
     if not questIdsByKind then
-        error("JourneyNeededFor is asked before QuestieJourney:Initialize built it", 3)
+        error("JourneyNeededFor is asked before it is built: check IsBuilt first", 3)
     end
 end
 
@@ -84,6 +88,24 @@ function JourneyNeededFor.Build()
         JourneyThread.YieldIfNeeded()
     end
     questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
+end
+
+---Builds it in a thread, the first time it is called.
+---@param onBuilt fun() Called once it is built, to show again what leaves it out until then
+function JourneyNeededFor.Start(onBuilt)
+    if isStarted then
+        return
+    end
+    isStarted = true
+    JourneyThread.Start("JourneyNeededFor", function()
+        JourneyNeededFor.Build()
+        onBuilt()
+    end)
+end
+
+---@return boolean
+function JourneyNeededFor.IsBuilt()
+    return questIdsByKind ~= nil
 end
 
 ---The quests that need an item, NPC or object. For an item also those QuestieDB relates to it (relatedQuests, which only a

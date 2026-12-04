@@ -121,6 +121,26 @@ describe("JourneyNeededFor", function()
 
     end)
 
+    -- The first time the Journey is opened
+    describe("Start", function()
+        it("should build it in a thread the first time, and say so once it is built", function()
+            local threads, built = {}, 0
+            QuestieLoader:ImportModule("JourneyThread").Start = function(_, work) table.insert(threads, work) end
+            quests[102] = {objectives = {nil, nil, {{725}}}}
+
+            JourneyNeededFor.Start(function() built = built + 1 end)
+            JourneyNeededFor.Start(function() built = built + 1 end)
+            assert.are.equal(1, #threads)
+            assert.is_false(JourneyNeededFor.IsBuilt())
+
+            threads[1]()
+
+            assert.are.equal(1, built)
+            assert.is_true(JourneyNeededFor.IsBuilt())
+            assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 725))
+        end)
+    end)
+
     describe("Build", function()
         -- It runs in the thread of QuestieInit, which a long build would hold up for longer than a frame
         it("should yield while it goes through the quests, and only give what it found once it is done", function()
@@ -137,8 +157,7 @@ describe("JourneyNeededFor", function()
             assert.are_same({102, 103}, Sorted(JourneyNeededFor.GetQuestIds("item", 725)))
         end)
 
-        -- The Journey can only be opened once Questie is started, after QuestieJourney:Initialize built it. Asked before,
-        -- something would show what quests need as nothing.
+        -- Pages that show what quests need check IsBuilt, and are shown again once it is
         it("should not be asked before it is built", function()
             assert.has_error(function() JourneyNeededFor.GetQuestIds("item", 725) end)
             assert.has_error(function() JourneyNeededFor.GetQuestItemIds("npc", 299) end)
