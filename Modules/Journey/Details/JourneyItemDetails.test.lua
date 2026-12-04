@@ -20,7 +20,7 @@ describe("JourneyItemDetails", function()
         originals = {}
         for _, name in ipairs({"ChatEdit_GetActiveWindow", "ChatEdit_InsertLink", "ChatFrame_OpenChat", "IsShiftKeyDown",
             "IsControlKeyDown", "DressUpItemLink"}) do
-            originals[name] = _G[name]
+            originals[name] = {value = _G[name]} -- Also those that don't exist, which are removed again
         end
         _G.Questie = {
             db = {profile = {}},
@@ -123,7 +123,7 @@ describe("JourneyItemDetails", function()
     after_each(function()
         _G.Questie = originalQuestie
         for name, original in pairs(originals) do
-            _G[name] = original
+            _G[name] = original.value
         end
         ui.Restore()
     end)
@@ -255,6 +255,14 @@ describe("JourneyItemDetails", function()
         assert.is_nil(Find(GetRows(5), "No spawn data available."))
     end)
 
+    -- Vendors of the other faction aren't listed at all, so where they are doesn't matter
+    it("should not say so for a vendor of the other faction that isn't known to spawn anywhere", function()
+        npcs[306] = {name = "Horde trader", friendlyToFaction = "H"}
+        items[5].vendors = {306}
+
+        assert.is_nil(Find(GetRows(5), "No spawn data available."))
+    end)
+
     it("should only say how likely NPCs drop it, not how likely an object has it or a vendor sells it", function()
         dropRates[299], dropRates[55] = 10, 50
 
@@ -376,6 +384,19 @@ describe("JourneyItemDetails", function()
         assert.is_not_nil(Find(GetRows(725), "name: Gnoll Paw"))
     end)
 
+    -- QuestieDB's item goes through all its sources, which only the raw data needs
+    it("should not get all of the item from the database while it doesn't show its raw data", function()
+        local gotten = 0
+        QuestieDB.GetItem = function(_, id)
+            gotten = gotten + 1
+            return items[id]
+        end
+
+        GetRows(725)
+
+        assert.are.equal(0, gotten)
+    end)
+
     describe("on the map", function()
         it("should show each source with its small map", function()
             local runt = Find(GetRows(725), "Gnoll Runt")
@@ -431,6 +452,14 @@ describe("JourneyItemDetails", function()
             Footer(rows).buttons[1].onClick()
             ui.RunUntilIdle()
             assert.are.equal(4, notesWhenChanged[#notesWhenChanged])
+        end)
+
+        -- Its NPCs and its object are a group each, which are put on the map in their own time
+        it("should tell the page once when all of them are there, and not for each kind of them", function()
+            Footer(GetRows(725)).buttons[1].onClick()
+            ui.RunUntilIdle()
+
+            assert.are.equal(2, changes) -- At once, so that its button says what a second click does, and once they are there
         end)
 
         it("should tell the page once all of them are gone again", function()

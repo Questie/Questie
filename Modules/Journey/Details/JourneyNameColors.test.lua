@@ -13,8 +13,8 @@ describe("JourneyNameColors", function()
 
     before_each(function()
         originals = {}
-        for _, key in ipairs({"RED_FONT_COLOR", "GREEN_FONT_COLOR", "YELLOW_FONT_COLOR", "NORMAL_FONT_COLOR", "ITEM_QUALITY_COLORS", "Item", "C_Timer", "CreateFrame"}) do
-            originals[key] = _G[key]
+        for _, key in ipairs({"RED_FONT_COLOR", "GREEN_FONT_COLOR", "YELLOW_FONT_COLOR", "NORMAL_FONT_COLOR", "ITEM_QUALITY_COLORS", "Item", "C_Timer", "CreateFrame", "CallErrorHandler"}) do
+            originals[key] = {value = _G[key]} -- Wrapped, so the ones that aren't set are set back to nil as well
         end
         _G.RED_FONT_COLOR, _G.GREEN_FONT_COLOR, _G.YELLOW_FONT_COLOR = Color("red"), Color("green"), Color("yellow")
         _G.NORMAL_FONT_COLOR = Color("gold")
@@ -34,8 +34,8 @@ describe("JourneyNameColors", function()
     end)
 
     after_each(function()
-        for key, value in pairs(originals) do
-            _G[key] = value
+        for key, original in pairs(originals) do
+            _G[key] = original.value
         end
     end)
 
@@ -164,6 +164,20 @@ describe("JourneyNameColors", function()
                 RunNextFrame()
 
                 assert.are.equal(1, refreshes)
+            end)
+
+            it("should call back the others when one of them fails, and say that it did", function()
+                local reported, refreshes = {}, 0
+                _G.CallErrorHandler = function(message) table.insert(reported, message) end
+                JourneyNameColors.Item(3, "Unknown", function() error("a broken page") end)
+                JourneyNameColors.Item(3, "Unknown", function() refreshes = refreshes + 1 end)
+
+                Load(3)
+                RunNextFrame()
+
+                assert.are.equal(1, refreshes)
+                assert.are.equal(1, #reported)
+                assert.is_truthy(tostring(reported[1]):find("a broken page", 1, true))
             end)
 
             -- Like one of a later phase. Blizzard drops what waits for it without calling it.

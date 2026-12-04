@@ -84,7 +84,7 @@ local function _GetEntries(itemId, source, ids)
         end
         local isHostileVendor = source.field == "vendors"
             and not QuestieDB.IsFriendlyToPlayer(QuestieDB.QueryNPCSingle(id, "friendlyToFaction"))
-        isAnyWithoutSpawns = isAnyWithoutSpawns or (name ~= nil and spawns == nil)
+        isAnyWithoutSpawns = isAnyWithoutSpawns or (name ~= nil and spawns == nil and not isHostileVendor)
         if name and spawns and not isHostileVendor then
             -- Only NPCs have drop rates
             local dropRate = source.field == "npcDrops" and QuestieDB.GetItemDroprate(itemId, id)
@@ -159,12 +159,19 @@ local function _GetFooter(itemId, idsByKind, onChanged)
             onClick = function()
                 -- Its notes can be gone since the button was shown
                 local hides = IsShown()
+                -- Once all of them are there, so the small maps of the rows are right, and once for all the groups
+                local unfinishedGroups = #groups
+                local function OnGroupDone()
+                    unfinishedGroups = unfinishedGroups - 1
+                    if unfinishedGroups == 0 then
+                        onChanged()
+                    end
+                end
                 for _, group in ipairs(groups) do
-                    -- Once all of them are there, so the small maps of the rows are right
                     if hides then
-                        ManualNotes.HideGroup(group.name, group.kind, group.ids, onChanged)
+                        ManualNotes.HideGroup(group.name, group.kind, group.ids, OnGroupDone)
                     else
-                        ManualNotes.ShowGroup(group.name, group.kind, group.ids, onChanged)
+                        ManualNotes.ShowGroup(group.name, group.kind, group.ids, OnGroupDone)
                     end
                 end
                 onChanged()
@@ -244,7 +251,10 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
     for _, row in ipairs(sourceRows) do table.insert(rows, row) end
     JourneyDetails.AddSection(rows, l10n("Contained in"), JourneyLinks.GetItemSteps(QuestieDB.QueryItemSingle(itemId, "itemDrops"), onChanged))
     JourneyDetails.AddSection(rows, l10n("Reward from"), (JourneyLinks.GetQuestSteps(QuestieDB.QueryItemSingle(itemId, "questRewards"))))
-    JourneyRawData.AddRows(rows, QuestieDB:GetItem(itemId), QuestieDB.itemKeys)
+    -- QuestieDB's item goes through all its sources, which only the raw data needs
+    if JourneyRawData.IsShown() then
+        JourneyRawData.AddRows(rows, QuestieDB:GetItem(itemId), QuestieDB.itemKeys)
+    end
     if footer then
         table.insert(rows, footer)
     end

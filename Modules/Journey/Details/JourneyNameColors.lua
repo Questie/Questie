@@ -54,7 +54,8 @@ local function _CallDue()
     isCallScheduled = false
     local callbacks = dueCallbacks
     dueCallbacks = {}
-    for callback in pairs(callbacks) do callback() end
+    -- One that fails doesn't keep the others from being called
+    for callback in pairs(callbacks) do xpcall(callback, CallErrorHandler) end
 end
 
 ---@param itemId ItemId

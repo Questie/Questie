@@ -34,6 +34,7 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@field GetIcon nil|fun(node: JourneyTreeNode): JourneyIcon.Icon? For entries of the list that don't have their own
 ---@field GetText nil|fun(node: JourneyTreeNode): string
 ---@field GetNote nil|fun(node: JourneyTreeNode): string?
+---@field GetTooltip JourneyTree.GetTooltip?
 
 ---@class JourneyPage.Instance
 ---@field content JourneyPage.Content

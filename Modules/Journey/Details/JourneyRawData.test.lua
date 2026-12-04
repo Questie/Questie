@@ -31,6 +31,9 @@ describe("JourneyRawData", function()
         Questie.db.profile.debugEnabled = false
 
         assert.are.equal("", GetText({name = "Young Wolf"}, {name = 1}))
+        assert.is_false(JourneyRawData.IsShown())
+        Questie.db.profile.debugEnabled = true
+        assert.is_true(JourneyRawData.IsShown())
     end)
 
     it("should show nested tables, missing values and values that aren't text", function()
