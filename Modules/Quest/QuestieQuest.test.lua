@@ -396,8 +396,7 @@ describe("QuestieQuest", function()
             originalThreadInstant = ThreadLib.ThreadInstant
             ThreadLib.ThreadCallbackInstant = function(_, callback) callback() end
             QuestLogCache.TestGameCache = function() return true end
-            QuestieMap._mapDrawQueue = {}
-            QuestieMap._minimapDrawQueue = {}
+            replace(QuestieLoader:ImportModule("MapDrawQueue"), "IsEmpty", function() return true end)
             QuestieLoader:ImportModule("QuestieDBMIntegration").ClearAll = function() end
             QuestieLoader:ImportModule("QuestieMenu").OnLogin = function() end
             QuestieLoader:ImportModule("QuestieCompat").GetQuestsCompleted = function() return {} end

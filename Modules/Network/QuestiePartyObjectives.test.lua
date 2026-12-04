@@ -291,7 +291,7 @@ describe("QuestiePartyObjectives", function()
 
             -- The second quest must be abandoned before anything is drawn. Reaching PopulateObjective
             -- would allocate frames only to release them, and a frame unloaded while still queued
-            -- merely sets _needsUnload, so ProcessQueue publishes it to HBD for a tick first.
+            -- merely sets _needsUnload, so the draw queue publishes it to HBD for a tick first.
             QuestiePartyObjectives:ScheduleUpdate(otherQuest)
             runPendingThreads()
 
