@@ -301,6 +301,21 @@ describe("JourneyTabBar", function()
             JourneyTabBar.SetTabs(bar, tabs)
             assert.is_true(Buttons()[1]:GetWidth() < ROOM_PER_TAB)
         end)
+
+        it("should be overfull only with more tabs than there is room for", function()
+            local tabs = {}
+            for _ = 1, 20 do
+                if not JourneyTabBar.HasRoom(bar) then break end
+                table.insert(tabs, Tab(LONG_NAME .. " " .. #tabs))
+                JourneyTabBar.SetTabs(bar, tabs)
+            end
+            assert.is_false(JourneyTabBar.IsOverfull(bar))
+
+            table.insert(tabs, Tab(LONG_NAME .. " " .. #tabs))
+            JourneyTabBar.SetTabs(bar, tabs)
+
+            assert.is_true(JourneyTabBar.IsOverfull(bar))
+        end)
     end)
 
     describe("the find tab", function()

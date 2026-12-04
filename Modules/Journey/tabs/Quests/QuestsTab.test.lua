@@ -911,6 +911,123 @@ describe("The Quests tab", function()
             assert.are_same({"Elwynn Forest"}, TabNames())
             assert.are.equal("overview", ShownFind())
         end)
+
+        describe("that is kept", function()
+            local function Leave()
+                SearchBox():ClearFocus()
+                ui.RunUntilIdle()
+            end
+
+            ---Into the search box again, after it was left.
+            ---@param text string
+            local function TypeAgain(text)
+                SearchBox():SetFocus()
+                Type(text)
+            end
+
+            before_each(function()
+                Leave()
+            end)
+
+            it("should stay when something else is searched for, which gets a tab of its own", function()
+                TypeAgain("boar")
+
+                assert.are_same({"Elwynn Forest", "wolf", "boar"}, TabNames())
+                assert.are.equal("boar", SelectedTab())
+            end)
+
+            it("should only be kept once", function()
+                TypeAgain("wolf")
+                Leave()
+
+                assert.are_same({"Elwynn Forest", "wolf"}, TabNames())
+            end)
+
+            it("should show its search again when it is clicked", function()
+                TypeAgain("boar")
+                Leave()
+                ClickTab("Elwynn Forest")
+
+                ClickTab("wolf")
+
+                assert.are.equal("wolf", SelectedTab())
+                assert.are.equal("wolf", SearchBox():GetText())
+                assert.is_true(SearchBox():IsVisible())
+            end)
+
+            it("should leave the search that is shown when another one is closed", function()
+                TypeAgain("boar")
+
+                TabButton("wolf").Close:Click()
+                ui.RunUntilIdle()
+
+                assert.are_same({"Elwynn Forest", "boar"}, TabNames())
+                assert.are.equal("boar", SearchBox():GetText())
+                assert.are.equal("boar", SelectedTab())
+            end)
+
+            it("should be closed by the X of the search box", function()
+                SearchBox().clearButton:Click()
+                ui.RunUntilIdle()
+
+                assert.are_same({"Elwynn Forest"}, TabNames())
+            end)
+
+            it("should be shown when the tab in front of it is closed while that is shown", function()
+                OpenSource("zone:" .. WESTFALL)
+                ClickTab("Elwynn Forest")
+                ClickTab("Westfall")
+                -- Westfall is in front of the search, which is behind all the tabs that were there when it was kept
+                assert.are_same({"Elwynn Forest", "wolf", "Westfall"}, TabNames())
+                ClickTab("wolf")
+                ClickTab("Westfall")
+
+                TabButton("Westfall").Close:Click()
+                ui.RunUntilIdle()
+
+                assert.are.equal("wolf", SelectedTab())
+                assert.are.equal("wolf", SearchBox():GetText())
+            end)
+
+            it("should count towards the tabs there is room for", function()
+                local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
+                Bar():SetWidth(600)
+                local count = 0
+                -- Bounded, so that room that never ends fails instead of running forever
+                while JourneyTabBar.HasRoom(Bar()) and count < 20 do
+                    count = count + 1
+                    TypeAgain("search " .. count)
+                    Leave()
+                end
+                local names = TabNames()
+                assert.is_true(#names > 2, "the last one isn't the only one that can be closed")
+
+                OpenSource("zone:" .. WESTFALL)
+
+                names[#names] = "Westfall"
+                assert.are_same(names, TabNames())
+                -- What is typed was of the tab that made room, and would get a tab again otherwise
+                assert.are.equal("", SearchBox():GetText())
+                assert.is_true(Magnifier():IsVisible())
+            end)
+
+            it("should take the place of the tab before it when there was no room for it", function()
+                local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
+                local sorts = QuestieLoader:ImportModule("QuestieDB").sortKeys
+                Bar():SetWidth(600)
+                for _, zoneId in ipairs({WESTFALL, STORMWIND_CITY, WARSONG, sorts.MAGE, sorts.ALCHEMY}) do
+                    if not JourneyTabBar.HasRoom(Bar()) then break end
+                    OpenSource("zone:" .. zoneId)
+                end
+                local names = TabNames()
+
+                TypeAgain("boar")
+                Leave()
+
+                names[#names] = "boar"
+                assert.are_same(names, TabNames())
+            end)
+        end)
     end)
 
     describe("the faction that is asked for", function()
