@@ -1,6 +1,6 @@
----Tabs like those of a browser, with a tab behind them to find something new: a magnifier for the search, and a plus for the
----overview. A tab shows a picture of what it is about, and below its name what kind of place that is. When there are more tabs
----than fit, the long names are cut off first.
+---Tabs like those of a browser, with a tab behind them to find something new: a plus for the overview. A tab shows a picture of
+---what it is about, and below its name what kind of place that is. When there are more tabs than fit, the long names are cut off
+---first.
 ---@class JourneyTabBar
 local JourneyTabBar = QuestieLoader:CreateModule("JourneyTabBar")
 
@@ -14,7 +14,7 @@ local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 -- Another tab is only added when each of them can be this wide. One with a short name can still be narrower.
 local ROOM_PER_TAB = 120
 local MAX_TAB_WIDTH = 200
-local FIND_TAB_WIDTH = 88
+local FIND_TAB_WIDTH = 44
 -- Between tabs, so they don't run into each other
 local TAB_GAP = 2
 -- The selected tab is taller, like in Blizzard's template the art is from
@@ -25,19 +25,13 @@ local TEXT_X = PICTURE_X + PICTURE_SIZE + PICTURE_GAP
 local RIGHT_INSET, CLOSE_WIDTH = 9, 15
 -- The name is above the middle and the label under it, this far apart
 local LINE_GAP = 3
-local SEARCH_SIZE, PLUS_SIZE, CLOSE_SIZE, HERE_SIZE = 20, 16, 15, 14
--- The glass of the magnifier is above the middle of its picture. The plus is as high, so they are on one line.
-local GLASS_ABOVE_MIDDLE = 2
--- An icon of the find tab is bright while what it leads to is shown, and dim otherwise
+local PLUS_SIZE, CLOSE_SIZE, HERE_SIZE = 16, 15, 14
+-- The plus is bright while the overview is shown, and dim otherwise
 local DIM_ICON_ALPHA = 0.75
 
 -- The same on every supported client. Checked in UiTextureAtlasMember and in Blizzard's source (see AGENTS.md).
 local PLUS_ATLAS = "bags-icon-addslots"
 local CLOSE_TEXTURE = "Interface\\FriendsFrame\\ClearBroadcastIcon"
--- The gold magnifier of the Who list, common-icon-search, is only in Forever. This white one is in every supported client, so
--- it is colored like that one. Checked in UiTextureAtlasMember of every client's build.
-local SEARCH_ATLAS = "common-search-magnifyingglass"
-local GOLD = {1, 0.82, 0}
 
 ---@class JourneyTabBar.Tab
 ---@field name string
@@ -214,66 +208,36 @@ end
 -- Find tab
 -------------------------
 
----@param half Button
-local function _UpdateIconAlpha(half)
-    half.Icon:SetAlpha((half.isLit or half.isHovered) and 1 or DIM_ICON_ALPHA)
-end
-
----One half of the find tab.
----@param tab Button
----@param point string Of the tab, where the half is
----@param onClick fun()
----@return Button half
-local function _CreateHalf(tab, point, onClick)
-    local half = CreateFrame("Button", nil, tab)
-    half:SetPoint("TOP" .. point, tab, "TOP" .. point, 0, 0)
-    half:SetPoint("BOTTOM" .. point, tab, "BOTTOM" .. point, 0, 0)
-    half:SetWidth(FIND_TAB_WIDTH / 2)
-    half.Icon = half:CreateTexture(nil, "OVERLAY")
-    half:SetScript("OnEnter", function()
-        half.isHovered = true
-        _UpdateIconAlpha(half)
-    end)
-    half:SetScript("OnLeave", function()
-        half.isHovered = false
-        _UpdateIconAlpha(half)
-    end)
-    half:SetScript("OnClick", function()
-        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
-        onClick()
-    end)
-    return half
+---@param plus Button
+local function _UpdateIconAlpha(plus)
+    plus.Icon:SetAlpha((plus.isLit or plus.isHovered) and 1 or DIM_ICON_ALPHA)
 end
 
 ---@param bar Frame
----@param onSearch fun(itemLink: string?)
 ---@param onAdd fun()
-local function _CreateFindTab(bar, onSearch, onAdd)
+local function _CreateFindTab(bar, onAdd)
     local tab = _CreateTabFrame(bar)
     tab:SetWidth(FIND_TAB_WIDTH)
-    tab:EnableMouse(false) -- Its halves are clicked
+    tab:EnableMouse(false) -- Its plus is clicked
 
-    tab.Search = _CreateHalf(tab, "LEFT", function() onSearch() end)
-    tab.Search.Icon:SetSize(SEARCH_SIZE, SEARCH_SIZE)
-    tab.Search.Icon:SetAtlas(SEARCH_ATLAS)
-    tab.Search.Icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-    -- An item dropped on it is searched for
-    tab.Search:SetScript("OnReceiveDrag", function()
-        local cursorType, _, itemLink = GetCursorInfo()
-        if cursorType == "item" then
-            ClearCursor()
-            onSearch(itemLink)
-        end
+    local plus = CreateFrame("Button", nil, tab)
+    plus:SetAllPoints(tab)
+    plus.Icon = plus:CreateTexture(nil, "OVERLAY")
+    plus.Icon:SetSize(PLUS_SIZE, PLUS_SIZE)
+    plus.Icon:SetAtlas(PLUS_ATLAS)
+    plus:SetScript("OnEnter", function()
+        plus.isHovered = true
+        _UpdateIconAlpha(plus)
     end)
-
-    tab.Plus = _CreateHalf(tab, "RIGHT", onAdd)
-    tab.Plus.Icon:SetSize(PLUS_SIZE, PLUS_SIZE)
-    tab.Plus.Icon:SetAtlas(PLUS_ATLAS)
-
-    local line = tab:CreateTexture(nil, "OVERLAY")
-    line:SetColorTexture(0.6, 0.5, 0.3, 0.6)
-    line:SetSize(1, PLUS_SIZE + 2)
-    tab.Line = line
+    plus:SetScript("OnLeave", function()
+        plus.isHovered = false
+        _UpdateIconAlpha(plus)
+    end)
+    plus:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+        onAdd()
+    end)
+    tab.Plus = plus
     bar.findTab = tab
 end
 
@@ -283,12 +247,8 @@ local function _ShowFindTab(bar, x)
     local findTab, shownFind = bar.findTab, bar.shownFind
     local middle = _SetArt(findTab, shownFind ~= nil)
     findTab:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x, 0)
-    findTab.Search.Icon:SetPoint("CENTER", findTab.Search, "BOTTOM", 0, middle)
-    findTab.Plus.Icon:SetPoint("CENTER", findTab.Plus, "BOTTOM", 0, middle + GLASS_ABOVE_MIDDLE)
-    findTab.Line:SetPoint("CENTER", findTab, "BOTTOM", 0, middle + GLASS_ABOVE_MIDDLE)
-    findTab.Search.isLit = shownFind == "search"
+    findTab.Plus.Icon:SetPoint("CENTER", findTab.Plus, "BOTTOM", 0, middle)
     findTab.Plus.isLit = shownFind == "overview"
-    _UpdateIconAlpha(findTab.Search)
     _UpdateIconAlpha(findTab.Plus)
 end
 
@@ -344,14 +304,13 @@ local function _Update(bar)
 end
 
 ---@param parent Frame
----@param onSearch fun(itemLink: string?) The magnifier was clicked, or an item dropped on it
 ---@param onAdd fun() The plus was clicked
 ---@return Frame bar Its tabs stand on its lower edge
-function JourneyTabBar.Create(parent, onSearch, onAdd)
+function JourneyTabBar.Create(parent, onAdd)
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetHeight(1)
     bar.tabs, bar.buttons = {}, {}
-    _CreateFindTab(bar, onSearch, onAdd)
+    _CreateFindTab(bar, onAdd)
     bar:SetScript("OnSizeChanged", function() _Update(bar) end)
     return bar
 end

@@ -6,22 +6,12 @@ describe("JourneyTabBar", function()
     ---@type JourneyTabBar
     local JourneyTabBar
     local ui
-    local originals
-    local bar, searched, added, events, cursor
+    local bar, added, events
 
     local LONG_NAME = "The Ruins of an Old Keep That Has a Very Long Name"
 
     before_each(function()
         ui = FakeUI.Install()
-        originals = {}
-        for _, name in ipairs({"GetCursorInfo", "ClearCursor"}) do
-            originals[name] = {value = _G[name]}
-        end
-        cursor = nil
-        _G.GetCursorInfo = function()
-            if cursor then return cursor.type, cursor.id, cursor.link end
-        end
-        _G.ClearCursor = function() cursor = nil end
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -34,17 +24,12 @@ describe("JourneyTabBar", function()
         dofile("Modules/Journey/tabs/Quests/JourneyTabBar.lua")
         JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
 
-        searched, added, events = {}, 0, {}
-        bar = JourneyTabBar.Create(CreateFrame("Frame", nil, UIParent), function(itemLink)
-            table.insert(searched, itemLink or "nothing")
-        end, function() added = added + 1 end)
+        added, events = 0, {}
+        bar = JourneyTabBar.Create(CreateFrame("Frame", nil, UIParent), function() added = added + 1 end)
         bar:SetWidth(1000)
     end)
 
     after_each(function()
-        for name, original in pairs(originals) do
-            _G[name] = original.value
-        end
         ui.Restore()
     end)
 
@@ -319,48 +304,21 @@ describe("JourneyTabBar", function()
     end)
 
     describe("the find tab", function()
-        it("should open the search with its magnifier", function()
-            bar.findTab.Search:Click()
-
-            assert.are_same({"nothing"}, searched)
-            assert.are.equal(0, added)
-        end)
-
         it("should open the overview with its plus", function()
             bar.findTab.Plus:Click()
 
-            assert.are_same({}, searched)
             assert.are.equal(1, added)
         end)
 
-        it("should search for an item that is dropped on the magnifier, which leaves the cursor", function()
-            cursor = {type = "item", id = 2589, link = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r"}
-
-            bar.findTab.Search.scripts.OnReceiveDrag(bar.findTab.Search)
-
-            assert.are_same({"|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r"}, searched)
-            assert.is_nil(cursor)
-        end)
-
-        it("should leave anything else that is dropped on the magnifier on the cursor", function()
-            cursor = {type = "spell", id = 133}
-
-            bar.findTab.Search.scripts.OnReceiveDrag(bar.findTab.Search)
-
-            assert.are_same({}, searched)
-            assert.are_same({type = "spell", id = 133}, cursor)
-        end)
-
-        it("should light up an icon while the mouse is over it, and dim it again after", function()
+        it("should light up the plus while the mouse is over it, and dim it again after", function()
             JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest", {isSelected = true})}, nil)
+            local plus = bar.findTab.Plus
 
-            for _, half in ipairs({bar.findTab.Search, bar.findTab.Plus}) do
-                half.scripts.OnEnter(half)
-                assert.are.equal(1, half.Icon.alpha)
+            plus.scripts.OnEnter(plus)
+            assert.are.equal(1, plus.Icon.alpha)
 
-                half.scripts.OnLeave(half)
-                assert.is_true(half.Icon.alpha < 1)
-            end
+            plus.scripts.OnLeave(plus)
+            assert.is_true(plus.Icon.alpha < 1)
         end)
 
         it("should stand right behind the last tab, wherever that is", function()
@@ -374,20 +332,20 @@ describe("JourneyTabBar", function()
             assert.is_true(GetX(bar.findTab) < secondRight)
         end)
 
-        it("should light up what is shown, and look selected while either is", function()
+        it("should light up the plus while the overview is shown, and look selected while the overview or the search is", function()
             local findTab = bar.findTab
             local function Shown()
-                return {findTab.Left.atlas, findTab.Search.Icon.alpha == 1, findTab.Plus.Icon.alpha == 1}
+                return {findTab.Left.atlas, findTab.Plus.Icon.alpha == 1}
             end
 
             JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest")}, "search")
-            assert.are_same({"Options_Tab_Active_Left", true, false}, Shown())
+            assert.are_same({"Options_Tab_Active_Left", false}, Shown())
 
             JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest")}, "overview")
-            assert.are_same({"Options_Tab_Active_Left", false, true}, Shown())
+            assert.are_same({"Options_Tab_Active_Left", true}, Shown())
 
             JourneyTabBar.SetTabs(bar, {Tab("Elwynn Forest", {isSelected = true})}, nil)
-            assert.are_same({"Options_Tab_Left", false, false}, Shown())
+            assert.are_same({"Options_Tab_Left", false}, Shown())
         end)
     end)
 end)

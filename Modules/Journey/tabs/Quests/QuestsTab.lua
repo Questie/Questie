@@ -407,7 +407,7 @@ end
 
 ---@param canvas Frame
 function _QuestieJourney.quests.Build(canvas)
-    tabBar = JourneyTabBar.Create(canvas, _QuestieJourney.quests.ShowSearch, _ResetOverview)
+    tabBar = JourneyTabBar.Create(canvas, _ResetOverview)
     tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + title:GetStringWidth() + TITLE_GAP, 1)
     tabBar:SetPoint("BOTTOMRIGHT", canvas, "TOPRIGHT", -TAB_BAR_RIGHT_INSET, 1)
     _CreateHistoryButtons(canvas)

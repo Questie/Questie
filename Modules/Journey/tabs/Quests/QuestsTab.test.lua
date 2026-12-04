@@ -11,7 +11,7 @@ describe("The Quests tab", function()
     local QuestieJourney
     local ui
     local originals
-    local playerZone, barWidth, focusedSearches, factions, cursor, loads
+    local playerZone, barWidth, focusedSearches, factions, loads
     local keys, places
 
     local ELWYNN, WESTFALL, STORMWIND_CITY, DEADMINES, WARSONG = 12, 40, 1519, 1581, 3277
@@ -19,7 +19,7 @@ describe("The Quests tab", function()
     local WOLVES, KOBOLDS, BOARS, DEFIAS, VANCLEEF = 7, 8, 9, 10, 11
     local NAMES = {[WOLVES] = "Wolves", [KOBOLDS] = "Kobolds", [BOARS] = "Boars", [DEFIAS] = "Defias", [VANCLEEF] = "VanCleef"}
     local GLOBALS = {
-        "Questie", "GetUnitName", "GetCursorInfo", "ClearCursor",
+        "Questie", "GetUnitName",
         "HISTORY", "OVERVIEW", "ZONE", "FACTION", "LFG_TYPE_DUNGEON", "BATTLEGROUND",
     }
 
@@ -128,11 +128,6 @@ describe("The Quests tab", function()
         _G.HISTORY, _G.OVERVIEW, _G.ZONE, _G.FACTION = "History", "Overview", "Zone", "Faction"
         _G.LFG_TYPE_DUNGEON, _G.BATTLEGROUND = "Dungeon", "Battleground"
         _G.GetUnitName = function() return "Thrall" end
-        cursor = nil
-        _G.GetCursorInfo = function()
-            if cursor then return cursor.type, cursor.id, cursor.link end
-        end
-        _G.ClearCursor = function() cursor = nil end
         _G.Questie = {
             started = true,
             IsForever = true,
@@ -247,10 +242,13 @@ describe("The Quests tab", function()
         end
     end
 
-    ---@return string? shown "search" or "overview" while the find tab is lit up for either
+    ---@return string? shown "overview" while the plus is lit up, "search" while the find tab only looks selected
     local function ShownFind()
         local findTab = Bar().findTab
-        return findTab.Search.Icon.alpha == 1 and "search" or findTab.Plus.Icon.alpha == 1 and "overview" or nil
+        if findTab.Plus.Icon.alpha == 1 then
+            return "overview"
+        end
+        return findTab.Left.atlas == "Options_Tab_Active_Left" and "search" or nil
     end
 
     ---@param name string
@@ -703,30 +701,11 @@ describe("The Quests tab", function()
             Open()
         end)
 
-        it("should open the search with its magnifier, with the cursor in it", function()
-            Bar().findTab.Search:Click()
-            ui.RunUntilIdle()
-
-            assert.are.equal("search", ShownFind())
-            assert.is_nil(SelectedTab())
-            assert.are_same({""}, focusedSearches)
-            assert.are_same({}, ListTexts())
-        end)
-
         it("should open the search when it is asked for", function()
             Open("search")
 
             assert.are.equal("search", ShownFind())
             assert.are_same({""}, focusedSearches)
-        end)
-
-        it("should search for an item that is dropped on the magnifier", function()
-            cursor = {type = "item", id = 2589, link = "[Linen Cloth]"}
-
-            Bar().findTab.Search.scripts.OnReceiveDrag(Bar().findTab.Search)
-
-            assert.are.equal("search", ShownFind())
-            assert.are_same({"[Linen Cloth]"}, focusedSearches)
         end)
 
         it("should open the overview with its plus", function()
@@ -739,7 +718,7 @@ describe("The Quests tab", function()
         end)
 
         it("should start the overview anew with its plus, like a new tab of a browser", function()
-            Bar().findTab.Search:Click()
+            Open("search")
             JourneyWindow.OpenLink("npc", 299)
             assert.are_same({"npc 299"}, Details())
 
