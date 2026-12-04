@@ -32,8 +32,6 @@ local JourneyTree = QuestieLoader:ImportModule("JourneyTree")
 local JourneyZoneLevels = QuestieLoader:ImportModule("JourneyZoneLevels")
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
----@type QuestieOptionsUtils
-local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type utf8
@@ -48,8 +46,6 @@ local CITIES = BUG_CATEGORY4 -- Blizzard's only string that is just "Cities"
 
 -- Icons of every supported client, checked in the files of each build
 local ALL_PICTURE, DEFAULT_PICTURE = 133741, 134269
-local SEARCH_PICTURE = "Interface\\Icons\\INV_Misc_Spyglass_03"
-local SEARCH_TILE_WIDTH = 116
 local ALLIANCE_BANNER, HORDE_BANNER = 132486, 132485
 
 -- Copies of Blizzard's pictures, because not every client has them. The icons of the achievements for exploring the continents and
@@ -252,21 +248,11 @@ local function _ShowCategories(page)
         onClick = function() page.onOpenSource(JourneyPlaces.ALL) end,
     })
 
-    -- The search is also behind the magnifier of the tabs. Both ways are there, so the tabs don't have to be used.
     local rows = {{type = "gap", height = 4}, JourneyOverviewRows.GetTiles({
-        {
-            text = l10n("Search"),
-            picture = SEARCH_PICTURE,
-            width = SEARCH_TILE_WIDTH,
-            isSelected = _IsSelected(page, SEARCH),
-            onClick = function()
-                _SelectCategory(page, SEARCH)
-                JourneyOverviewPage.FocusSearch(page)
-            end,
-        },
         {
             text = OVERVIEW,
             note = l10n("Good for your level"),
+            isFullWidth = true,
             isSelected = _IsSelected(page, GOOD),
             onClick = function() _SelectCategory(page, GOOD) end,
         },
@@ -497,13 +483,14 @@ local MIN_SEARCH_LENGTH = 3
 local MIN_SEARCH_LENGTHS = {koKR = 2, zhCN = 2, zhTW = 2}
 -- Kinds with more results than this start collapsed, unless what is shown is one of them
 local MAX_EXPANDED_RESULTS = 30
-local SEARCH_AREA_HEIGHT = 34
+---@type EditBox The box in the header of the window. The tab of the quests makes it, see SetSearchBox.
+local searchBox
 
----The box, and the list of what was found, like the lists of the other tabs. While something that was found is shown, they
----move into the list, so that it is next to them. The box isn't in the list, as that is shown again while the user types.
+---The list of what was found, like the lists of the other tabs. While something that was found is shown, it moves into the list,
+---so that it is next to that. What is searched for is typed into the box in the header of the window.
 ---@class JourneyOverviewPage.Search
 ---@field frame Frame In the details, or in the list while something that was found is shown
----@field box EditBox
+---@field box EditBox The one in the header
 ---@field tree JourneyTree.Instance
 ---@field emptyText FontString
 ---@field query string What was searched for
@@ -604,22 +591,10 @@ local function _CreateSearch(page)
     frame:SetAllPoints(page.detailsFrame)
     frame:Hide()
 
-    local box = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
-    box:SetHeight(22)
-    box:SetPoint("LEFT", frame, "TOPLEFT", 20, -4 - SEARCH_AREA_HEIGHT / 2)
-    box:SetPoint("RIGHT", frame, "TOPRIGHT", -14, -4 - SEARCH_AREA_HEIGHT / 2)
-
-    -- Under the box, which stays while the list below it changes. Like the line under the header of the window.
-    local line = frame:CreateTexture(nil, "ARTWORK")
-    line:SetAtlas("Options_HorizontalDivider")
-    line:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, -4 - SEARCH_AREA_HEIGHT)
-    line:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -4, -4 - SEARCH_AREA_HEIGHT - 1.5)
-    QuestieOptionsUtils.DisableSnapping(line)
-    box:SetAutoFocus(false)
-    box.Instructions:SetText(table.concat({l10n("Quests"), l10n("NPCs"), l10n("Objects"), l10n("Items")}, ", "))
+    local box = searchBox
 
     local listArea = CreateFrame("Frame", nil, frame)
-    listArea:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -4 - SEARCH_AREA_HEIGHT)
+    listArea:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -4)
     listArea:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
 
     ---@type JourneyOverviewPage.Search
@@ -656,8 +631,8 @@ local function _CreateSearch(page)
         end
         _Search(page, search, SEARCH_DELAY_SECONDS)
     end)
-    -- Enter means the typing is done: what was typed is searched for at once
-    box:SetScript("OnEnterPressed", function()
+    -- Enter means the typing is done: what was typed is searched for at once. Hooked, as the tab of the quests also uses it.
+    box:HookScript("OnEnterPressed", function()
         box:ClearFocus()
         _Search(page, search)
     end)
@@ -671,8 +646,6 @@ local function _CreateSearch(page)
     box:SetScript("OnReceiveDrag", TakeItem)
     box:HookScript("OnMouseDown", TakeItem)
     JourneyLinkInput.Enable(box)
-    -- Otherwise the keys would still type into it
-    frame:SetScript("OnHide", function() box:ClearFocus() end)
     return search
 end
 
@@ -683,15 +656,10 @@ function JourneyOverviewPage.IsSearchShown(page)
     return selection ~= nil and (selection.kind ~= "category" or selection.id == SEARCH)
 end
 
----Shows the search, with the cursor in its box.
----@param page JourneyPage.Instance The search has to be selected in it
----@param text string? Searched for instead of what was typed
-function JourneyOverviewPage.FocusSearch(page, text)
-    local box = page.search.box
-    if text then
-        box:SetText(text)
-    end
-    box:SetFocus()
+---What is typed into it is searched for. Before the overview is shown the first time.
+---@param box EditBox
+function JourneyOverviewPage.SetSearchBox(box)
+    searchBox = box
 end
 
 -------------------------

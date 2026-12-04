@@ -1,5 +1,5 @@
 ---The quests of the Journey, in tabs like those of a browser. The first one is always the zone the player is in. The plus leads
----to the search and to all the other zones and factions, which get a tab of their own.
+---to all the other zones and factions, which get a tab of their own. The search is in the header, in front of the tabs.
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:CreateModule("QuestieJourney")
 local _QuestieJourney = QuestieJourney.private
@@ -34,6 +34,10 @@ local TOOLBAR_HEIGHT = 40
 local BAR_HEIGHT = 18
 local HISTORY_BUTTON_SIZE = 24
 local TITLE_GAP, TAB_BAR_RIGHT_INSET = 18, 16
+local SEARCH_BOX_WIDTH, SEARCH_BOX_HEIGHT = 170, 22
+-- Where the title of the window would be, which the search box is instead of. From the left of the inset of the header, and above
+-- the canvas.
+local SEARCH_BOX_X, SEARCH_BOX_Y = 4, 19
 
 -- A capital city has the icon of the spell that teleports there. The other zones have the picture of their continent. From SpellMisc of
 -- Mists. Every client with the city has its icon, checked in the files of each build.
@@ -106,6 +110,8 @@ local backButton
 local forwardButton
 ---@type FontString
 local title
+---@type EditBox
+local searchBox
 
 -------------------------
 -- Tabs
@@ -325,11 +331,48 @@ end
 -- Search
 -------------------------
 
----Shows the search, which is in the overview, with the cursor in its box.
+---Shows the results of what is typed, in the overview, which holds the search. The overview has no page until it is shown.
+---Opening it makes one, which then searches for what was typed.
+local function _ShowSearchResults()
+    local page = overviewTab.page
+    if selectedTab == overviewTab and page and JourneyOverviewPage.IsSearchShown(page) then
+        return
+    end
+    local text = searchBox:GetText()
+    _OpenSource("overview:" .. JourneyOverviewPage.SEARCH)
+    searchBox:SetText(text)
+end
+
+---Puts the cursor into the search box. What is below it only changes once something is typed.
 ---@param text string? Searched for instead of what was typed
 function _QuestieJourney.quests.ShowSearch(text)
-    _OpenSource("overview:" .. JourneyOverviewPage.SEARCH)
-    JourneyOverviewPage.FocusSearch(overviewTab.page, text)
+    if text then
+        searchBox:SetText(text)
+    end
+    searchBox:SetFocus()
+end
+
+---@param canvas Frame
+local function _CreateSearchBox(canvas)
+    searchBox = CreateFrame("EditBox", nil, canvas, "SearchBoxTemplate")
+    searchBox:SetSize(SEARCH_BOX_WIDTH, SEARCH_BOX_HEIGHT)
+    searchBox:SetPoint("LEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X, SEARCH_BOX_Y)
+    searchBox:SetAutoFocus(false)
+    searchBox.Instructions:SetText(l10n("Search"))
+    -- Otherwise the keys would still type into it, while the window or the quests aren't shown
+    searchBox:HookScript("OnHide", function() searchBox:ClearFocus() end)
+    searchBox:HookScript("OnTextChanged", function()
+        if searchBox:GetText() ~= "" then
+            _ShowSearchResults()
+        end
+    end)
+    -- Also after something else was shown since
+    searchBox:HookScript("OnEnterPressed", function()
+        if searchBox:GetText() ~= "" then
+            _ShowSearchResults()
+        end
+    end)
+    JourneyOverviewPage.SetSearchBox(searchBox)
 end
 
 ---The title belongs to the window, because it is there whichever of its tabs is shown.
@@ -407,8 +450,9 @@ end
 
 ---@param canvas Frame
 function _QuestieJourney.quests.Build(canvas)
+    _CreateSearchBox(canvas)
     tabBar = JourneyTabBar.Create(canvas, _ResetOverview)
-    tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + title:GetStringWidth() + TITLE_GAP, 1)
+    tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + SEARCH_BOX_WIDTH + TITLE_GAP, 1)
     tabBar:SetPoint("BOTTOMRIGHT", canvas, "TOPRIGHT", -TAB_BAR_RIGHT_INSET, 1)
     _CreateHistoryButtons(canvas)
     _CreateProgressBar(canvas)
@@ -416,6 +460,7 @@ function _QuestieJourney.quests.Build(canvas)
 end
 
 function _QuestieJourney.quests.OnSelected()
+    title:Hide() -- The search box is where it is
     -- In the background, so that the overview shows them right away when it is shown the first time
     JourneyOverviewPage.StartCounting()
     _MoveHere()

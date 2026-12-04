@@ -11,7 +11,7 @@ describe("The Quests tab", function()
     local QuestieJourney
     local ui
     local originals
-    local playerZone, barWidth, focusedSearches, factions, loads
+    local playerZone, barWidth, factions, loads
     local keys, places
 
     local ELWYNN, WESTFALL, STORMWIND_CITY, DEADMINES, WARSONG = 12, 40, 1519, 1581, 3277
@@ -115,7 +115,7 @@ describe("The Quests tab", function()
         JourneyOverviewPage.IsSearchShown = function(page)
             return page.selection ~= nil and (page.selection.kind ~= "category" or page.selection.id == "search")
         end
-        JourneyOverviewPage.FocusSearch = function(_, text) table.insert(focusedSearches, text or "") end
+        JourneyOverviewPage.SetSearchBox = function() end
         JourneyOverviewPage.StartCounting = spy.new(function() end)
     end
 
@@ -135,7 +135,7 @@ describe("The Quests tab", function()
             Error = function(prefix, message) error(tostring(prefix) .. " " .. tostring(message)) end,
             Colorize = function(_, text) return text end,
         }
-        playerZone, barWidth, focusedSearches, factions, loads = ELWYNN, 1500, {}, {}, {}
+        playerZone, barWidth, factions, loads = ELWYNN, 1500, {}, {}
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -249,6 +249,17 @@ describe("The Quests tab", function()
             return "overview"
         end
         return findTab.Left.atlas == "Options_Tab_Active_Left" and "search" or nil
+    end
+
+    ---@return table box The search box in the header
+    local function SearchBox()
+        return ui.FindByTemplate(Window(), "SearchBoxTemplate")[1]
+    end
+
+    ---@param text string
+    local function Type(text)
+        SearchBox():SetText(text)
+        ui.RunUntilIdle()
     end
 
     ---@param name string
@@ -701,13 +712,6 @@ describe("The Quests tab", function()
             Open()
         end)
 
-        it("should open the search when it is asked for", function()
-            Open("search")
-
-            assert.are.equal("search", ShownFind())
-            assert.are_same({""}, focusedSearches)
-        end)
-
         it("should open the overview with its plus", function()
             Bar().findTab.Plus:Click()
             ui.RunUntilIdle()
@@ -718,7 +722,7 @@ describe("The Quests tab", function()
         end)
 
         it("should start the overview anew with its plus, like a new tab of a browser", function()
-            Open("search")
+            Type("wolf")
             JourneyWindow.OpenLink("npc", 299)
             assert.are_same({"npc 299"}, Details())
 
@@ -738,6 +742,52 @@ describe("The Quests tab", function()
             assert.is_nil(ShownFind())
             assert.are.equal("Elwynn Forest", SelectedTab())
             assert.are_same({"Quest 7"}, Details())
+        end)
+    end)
+
+    describe("the search box", function()
+        before_each(function()
+            Open()
+        end)
+
+        it("should be where the title of the window is, which is hidden", function()
+            local titles = ui.FindAll(Window(), function(frame) return frame.frameType == "FontString" and frame.text == "Quests" end)
+
+            assert.is_true(SearchBox():IsVisible())
+            assert.is_false(titles[1]:IsVisible())
+        end)
+
+        it("should get the cursor when the search is asked for, and leave what is shown", function()
+            Open("search")
+
+            assert.are.equal(SearchBox(), ui.focus)
+            assert.are.equal("Elwynn Forest", SelectedTab())
+            assert.is_nil(ShownFind())
+        end)
+
+        it("should show the search in the overview once something is typed, with what was typed", function()
+            Type("wolf")
+
+            assert.are.equal("search", ShownFind())
+            assert.is_nil(SelectedTab())
+            assert.are.equal("wolf", SearchBox():GetText())
+        end)
+
+        it("should show the search again when Enter is pressed after another tab was shown", function()
+            Type("wolf")
+            ClickTab("Elwynn Forest")
+
+            SearchBox():PressEnter()
+            ui.RunUntilIdle()
+
+            assert.are.equal("search", ShownFind())
+        end)
+
+        it("should leave what is shown when Enter is pressed while it is empty", function()
+            SearchBox():PressEnter()
+            ui.RunUntilIdle()
+
+            assert.are.equal("Elwynn Forest", SelectedTab())
         end)
     end)
 
