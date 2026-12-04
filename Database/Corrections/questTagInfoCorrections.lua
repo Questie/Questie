@@ -2850,6 +2850,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [97198] = {81, l10n("Dungeon")}, -- Blackmaw Magic
         [97250] = {1, l10n("Elite")}, -- Wrongly Blamed, Justly Corrected
         [97270] = {41, l10n("PvP")}, -- Brawl at the Maul
+        [97271] = {41, l10n("PvP")}, -- Maul or Nothing!
         [97288] = {81, l10n("Dungeon")}, -- Unending Torment
         [97327] = {81, l10n("Dungeon")}, -- Blackmaw Pouches
         [97386] = {1, l10n("Elite")}, -- The Offense of Grom'gol
