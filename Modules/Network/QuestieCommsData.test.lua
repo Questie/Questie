@@ -176,11 +176,15 @@ describe("QuestieCommsData", function()
 
             assert.equals("Goliathon", firstResult[questId][playerName][1].text)
             assert.is_nil(firstResult[questId][playerName][1].nativeText)
+            local invalidate = QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate
+            local invalidations = #invalidate.calls
 
             _G.HaveQuestData = function() return true end
             apiObjectives = {{text = "Fallen Sky Ridge Revitalized: 1/1", type = "monster"}}
             local ok, err = coroutine.resume(loadThread)
             assert.is_true(ok, err)
+            -- Secret unit tooltips were prepared with the interim wording.
+            assert.spy(invalidate).was.called(invalidations + 1)
             local loadedResult = QuestieComms.data:GetTooltip("m_19305")
 
             assert.equals("Fallen Sky Ridge Revitalized", loadedResult[questId][playerName][1].text)

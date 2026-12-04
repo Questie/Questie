@@ -118,6 +118,8 @@ function QuestieComms.data:GetTooltip(tooltipKey)
                                 end
                                 row.text = text
                                 row.nativeText = questObjective.text
+                                -- Prepared secret unit text still holds the interim wording.
+                                SecretUnitTooltipCache.Invalidate()
                             end
                         end
                     end)
