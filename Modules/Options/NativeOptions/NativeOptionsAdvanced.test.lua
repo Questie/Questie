@@ -161,6 +161,22 @@ describe("native advanced options", function()
         end)
     end)
 
+    describe("Reset Questie", function()
+        it("should give the profile copies of the default tables, so changing them later keeps the defaults", function()
+            _G.ReloadUI = function() end
+            local QuestieOptionsDefaults = QuestieLoader:ImportModule("QuestieOptionsDefaults")
+            local Popup = QuestieLoader:ImportModule("QuestiePopup")
+            Questie.db.profile.minimap = {}
+
+            Popup.Dialogs["QUESTIE_RESET_CONFIRM_NATIVE"].OnAccept()
+            Questie.db.profile.showNPCIDs.tooltip = true
+            Popup.Dialogs["QUESTIE_RESET_CONFIRM_NATIVE"].OnAccept()
+
+            assert.is_false(Questie.db.profile.showNPCIDs.tooltip)
+            assert.are_same(QuestieOptionsDefaults:Load().profile.showNPCIDs, Questie.db.profile.showNPCIDs)
+        end)
+    end)
+
     describe("Disable Phase reminder toggle", function()
         it("is enabled on TBC", function()
             local Expansions = QuestieLoader:ImportModule("Expansions")

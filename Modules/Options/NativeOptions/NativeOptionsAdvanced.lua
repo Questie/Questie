@@ -597,7 +597,7 @@ Popup.Dialogs["QUESTIE_RESET_CONFIRM_NATIVE"] = {
     button2 = NO,
     OnAccept = function(self)
         for k, v in pairs(optionsDefaults.profile) do
-            Questie.db.profile[k] = v
+            Questie.db.profile[k] = type(v) == "table" and CopyTable(v) or v
         end
 
         if not Questie.db.profile.enabled then
