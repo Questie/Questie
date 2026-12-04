@@ -128,9 +128,7 @@ function QuestieJourney.OpenTab(tabKey)
         -- Some quests are completed without any quest event
         CompletedQuests.Update()
     end
-    -- What quests need, which only the pages of items, NPCs and objects show. Not before the Journey is opened the first time,
-    -- for whoever never opens it. Those pages are shown again once it is there: only the details, as reloading the list
-    -- would start counting again what the tab shows, like the overview does.
+    -- Only the details are shown again once it is built: loading the list again would count again what the tab shows
     JourneyNeededFor.Start(function() JourneyWindow.ShowDetailsAgain() end)
     JourneyWindow.Show(tabKey)
     return true

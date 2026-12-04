@@ -104,15 +104,18 @@ describe("JourneyEntityDetails", function()
             end
             return entries
         end
+        -- The quests Arrange keeps, one at a time
+        JourneyQuestCategories.IsListed = function(questId) return categories[questId] ~= nil end
+        JourneyQuestCategories.Get = function(questId) return categories[questId] and categories[questId][1] end
         JourneyQuestCategories.GetIcon = function(_, category) return "icon of " .. category end
         JourneyQuestCategories.GetLogState = function(questId) return completion[questId] or "active" end
         -- What quests need is tested with JourneyNeededFor
         neededFor, questItems = {npc = {}, object = {}, item = {}}, {npc = {}, object = {}}
         local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
         isNeededForBuilt = true
-        JourneyNeededFor.IsBuilt = function() return isNeededForBuilt end
-        JourneyNeededFor.GetQuestIds = function(kind, id) return neededFor[kind][id] or {} end
-        JourneyNeededFor.GetQuestItemIds = function(kind, id) return questItems[kind][id] or {} end
+        -- Like JourneyNeededFor, which knows of nothing until it is built
+        JourneyNeededFor.GetQuestIds = function(kind, id) return isNeededForBuilt and neededFor[kind][id] or {} end
+        JourneyNeededFor.GetQuestItemIds = function(kind, id) return isNeededForBuilt and questItems[kind][id] or {} end
         local itemNames = {[725] = "Gnoll Paw", [726] = "Gnoll Collar", [727] = "Wolf Fang"}
         QuestieDB.QueryItemSingle = function(id, field) return field == "name" and itemNames[id] or nil end
         -- What waits for each item, which the page is shown again with once it is loaded (see JourneyNameColors)

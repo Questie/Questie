@@ -114,8 +114,10 @@ describe("JourneyItemDetails", function()
         JourneyQuestCategories.GetIcon = function(_, category) return "icon of " .. category end
         -- Which quests need an item is tested with JourneyNeededFor
         isNeededForBuilt = true
-        QuestieLoader:ImportModule("JourneyNeededFor").IsBuilt = function() return isNeededForBuilt end
-        QuestieLoader:ImportModule("JourneyNeededFor").GetQuestIds = function(kind, id) return kind == "item" and neededFor[id] or {} end
+        -- Like JourneyNeededFor, which knows of nothing until it is built
+        QuestieLoader:ImportModule("JourneyNeededFor").GetQuestIds = function(kind, id)
+            return isNeededForBuilt and kind == "item" and neededFor[id] or {}
+        end
         dofile("Modules/Journey/Details/JourneyItemDetails.lua")
         JourneyItemDetails = QuestieLoader:ImportModule("JourneyItemDetails")
     end)

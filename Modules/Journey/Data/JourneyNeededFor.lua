@@ -1,7 +1,8 @@
 ---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
 ---items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
 ---of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
----it: about half a second on Era, in a small share of each frame. The pages leave out what needs it until then.
+---it: about half a second on Era, in a small share of each frame. Until then it knows of nothing, and the pages are shown
+---again once it is built.
 ---@class JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 
@@ -14,21 +15,15 @@ local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 
 ---@alias JourneyNeededFor.Kind "item"|"npc"|"object"
 
----Nil until Build is done. A quest can be there twice for one, when it needs it in two ways.
----@type table<JourneyNeededFor.Kind, table<number, QuestId[]>>?
-local questIdsByKind
----Nil until Build is done
----@type table<"npc"|"object", table<number, ItemId[]>>?
-local questItemIdsByKind
+---Empty until Build is done. A quest can be there twice for one, when it needs it in two ways.
+---@type table<JourneyNeededFor.Kind, table<number, QuestId[]>>
+local questIdsByKind = {item = {}, npc = {}, object = {}}
+---Empty until Build is done
+---@type table<"npc"|"object", table<number, ItemId[]>>
+local questItemIdsByKind = {npc = {}, object = {}}
 ---Whether it was started building already
 ---@type boolean
 local isStarted = false
-
-local function _CheckBuilt()
-    if not questIdsByKind then
-        error("JourneyNeededFor is asked before it is built: check IsBuilt first", 3)
-    end
-end
 
 ---@param byId table<number, number[]>
 ---@param id number
@@ -125,18 +120,12 @@ function JourneyNeededFor.Start(onBuilt)
     end)
 end
 
----@return boolean
-function JourneyNeededFor.IsBuilt()
-    return questIdsByKind ~= nil
-end
-
 ---The quests that need an item, NPC or object. For an item also those QuestieDB relates to it (relatedQuests, which only a
 ---few have).
 ---@param kind JourneyNeededFor.Kind
 ---@param id number
 ---@return QuestId[] questIds In no order, each once
 function JourneyNeededFor.GetQuestIds(kind, id)
-    _CheckBuilt()
     local related = kind == "item" and QuestieDB.QueryItemSingle(id, "relatedQuests") or {}
     return _Unique(questIdsByKind[kind][id] or {}, related)
 end
@@ -147,7 +136,6 @@ end
 ---@param id number
 ---@return ItemId[] itemIds In no order
 function JourneyNeededFor.GetQuestItemIds(kind, id)
-    _CheckBuilt()
     return _Unique(questItemIdsByKind[kind][id] or {})
 end
 

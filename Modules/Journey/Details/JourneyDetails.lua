@@ -220,10 +220,8 @@ local isMeasuredWhileLoading = {}
 ---@type GameTooltip?
 local measuringTooltip
 
----How high the row of an item's tooltip is. The client lays out the tooltip of an item it knows right away, also off the
----screen. That is the client's own doing, which Blizzard's UI source doesn't show, so it was checked in the client of Forever
----only. One that didn't would only have the row grow once it is shown, like before. A tooltip still grows later for an item
----the client is still loading, or the text of whose spell ("Use: ...") it doesn't know yet, which its row then follows.
+---How high the row of an item's tooltip is, from a tooltip laid out off the screen, which the client does right away for an
+---item it knows (checked in the client of Forever). One the client is still loading grows later, and its row with it.
 ---@param itemId ItemId
 ---@return number height With the space above and below the tooltip
 local function _MeasureItemTooltip(itemId)

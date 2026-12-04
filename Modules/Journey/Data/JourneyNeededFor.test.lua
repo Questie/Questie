@@ -151,20 +151,19 @@ describe("JourneyNeededFor", function()
     -- The first time the Journey is opened
     describe("Start", function()
         it("should build it in a thread the first time, and say so once it is built", function()
-            local threads, isBuiltWhenSaid = {}, {}
+            local threads, knownWhenSaid = {}, {}
             QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) table.insert(threads, work) end
             quests[102] = {objectives = {nil, nil, {{725}}}}
-            local function OnBuilt() table.insert(isBuiltWhenSaid, JourneyNeededFor.IsBuilt()) end
+            local function OnBuilt() table.insert(knownWhenSaid, JourneyNeededFor.GetQuestIds("item", 725)) end
 
             JourneyNeededFor.Start(OnBuilt)
             JourneyNeededFor.Start(OnBuilt)
             assert.are.equal(1, #threads)
-            assert.is_false(JourneyNeededFor.IsBuilt())
+            assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 725))
 
             threads[1](NoYield)
 
-            assert.are_same({true}, isBuiltWhenSaid)
-            assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 725))
+            assert.are_same({{102}}, knownWhenSaid)
         end)
     end)
 
@@ -177,16 +176,20 @@ describe("JourneyNeededFor", function()
 
             assert.is_true(coroutine.resume(thread, coroutine.yield))
             assert.are.equal("suspended", coroutine.status(thread))
-            assert.has_error(function() JourneyNeededFor.GetQuestIds("item", 725) end)
+            assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 725))
             while coroutine.status(thread) ~= "dead" do assert(coroutine.resume(thread)) end
 
             assert.are_same({102, 103}, Sorted(JourneyNeededFor.GetQuestIds("item", 725)))
         end)
 
-        -- Pages that show what quests need check IsBuilt, and are shown again once it is
-        it("should not be asked before it is built", function()
-            assert.has_error(function() JourneyNeededFor.GetQuestIds("item", 725) end)
-            assert.has_error(function() JourneyNeededFor.GetQuestItemIds("npc", 299) end)
+        -- The pages leave it out until then, and are shown again once it is built
+        it("should know of nothing before it is built, but what QuestieDB relates to an item", function()
+            quests[102] = {objectives = {nil, nil, {{725}}, nil, nil}}
+            items[725] = {relatedQuests = {116}}
+
+            assert.are_same({116}, JourneyNeededFor.GetQuestIds("item", 725))
+            assert.are_same({}, JourneyNeededFor.GetQuestIds("npc", 299))
+            assert.are_same({}, JourneyNeededFor.GetQuestItemIds("npc", 299))
         end)
     end)
 end)

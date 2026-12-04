@@ -249,19 +249,11 @@ end
 ---@param onChanged fun()
 ---@return JourneyDetails.Row[] steps
 local function _GetQuestItemSteps(kind, id, onChanged)
-    local questIdsByItem, allQuestIds = {}, {}
-    for _, itemId in ipairs(JourneyNeededFor.GetQuestItemIds(kind, id)) do
-        questIdsByItem[itemId] = JourneyNeededFor.GetQuestIds("item", itemId)
-        for _, questId in ipairs(questIdsByItem[itemId]) do table.insert(allQuestIds, questId) end
-    end
-    -- Once for all of them, as it goes through the journey of the player each time
-    local isListed = {}
-    for _, entry in ipairs(JourneyQuestCategories.Arrange(allQuestIds)) do isListed[entry.questId] = true end
-
     local itemIds, names = {}, {}
-    for itemId, questIds in pairs(questIdsByItem) do
-        for _, questId in ipairs(questIds) do
-            if isListed[questId] then
+    for _, itemId in ipairs(JourneyNeededFor.GetQuestItemIds(kind, id)) do
+        for _, questId in ipairs(JourneyNeededFor.GetQuestIds("item", itemId)) do
+            -- Like the list of quests leaves out those of the other faction, for example (see JourneyQuestCategories.Arrange)
+            if JourneyQuestCategories.IsListed(questId) and JourneyQuestCategories.Get(questId) then
                 table.insert(itemIds, itemId)
                 names[itemId] = QuestieDB.QueryItemSingle(itemId, "name") or ""
                 break
@@ -343,18 +335,15 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
     _AddZones(rows, kind, id, _GetZones(entity.spawns), onChanged)
     JourneyDetails.AddSection(rows, l10n("Starts the following quests"), starts)
     JourneyDetails.AddSection(rows, l10n("Ends the following quests"), ends)
-    -- Once what quests need is worked out, the first time the Journey is opened, when the page is shown again
-    if JourneyNeededFor.IsBuilt() then
-        -- Not those it starts or ends, like one that has to be talked to and that ends it, which are listed above already
-        local isListed, neededFor = {}, {}
-        for _, questId in ipairs(entity.questStarts or {}) do isListed[questId] = true end
-        for _, questId in ipairs(entity.questEnds or {}) do isListed[questId] = true end
-        for _, questId in ipairs(JourneyNeededFor.GetQuestIds(kind, id)) do
-            if not isListed[questId] then table.insert(neededFor, questId) end
-        end
-        JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(neededFor)))
-        JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id, onChanged))
+    -- Not those it starts or ends, like one that has to be talked to and that ends it, which are listed above already
+    local isListed, neededFor = {}, {}
+    for _, questId in ipairs(entity.questStarts or {}) do isListed[questId] = true end
+    for _, questId in ipairs(entity.questEnds or {}) do isListed[questId] = true end
+    for _, questId in ipairs(JourneyNeededFor.GetQuestIds(kind, id)) do
+        if not isListed[questId] then table.insert(neededFor, questId) end
     end
+    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(neededFor)))
+    JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id, onChanged))
     JourneyRawData.AddRows(rows, entity, isNpc and QuestieDB.npcKeys or QuestieDB.objectKeys)
     if entity.spawns then
         table.insert(rows, _GetFooter(kind, id, setTomTomTarget, onChanged))

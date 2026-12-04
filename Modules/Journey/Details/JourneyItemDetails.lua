@@ -181,14 +181,11 @@ local function _GetFooter(itemId, idsByKind, onChanged)
 end
 
 ---The quests that need the item, without the one it starts, like a letter that is delivered for it, which is listed above
----already. None until what quests need is worked out, the first time the Journey is opened, when the page is shown again.
+---already.
 ---@param itemId ItemId
 ---@param startQuest QuestId?
 ---@return QuestId[]
 local function _GetNeededFor(itemId, startQuest)
-    if not JourneyNeededFor.IsBuilt() then
-        return {}
-    end
     local questIds = {}
     for _, questId in ipairs(JourneyNeededFor.GetQuestIds("item", itemId)) do
         if questId ~= startQuest then table.insert(questIds, questId) end
