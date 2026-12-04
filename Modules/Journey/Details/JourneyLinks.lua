@@ -112,15 +112,16 @@ end
 ---Rows that lead to items, with their names in the color of their quality and their icons. Those that aren't in the
 ---database are left out.
 ---@param itemIds ItemId[]?
+---@param onItemLoaded fun()? Called once the client knows an item it didn't yet, to show the rows again in its color
 ---@return JourneyDetails.Row[] steps
-function JourneyLinks.GetItemSteps(itemIds)
+function JourneyLinks.GetItemSteps(itemIds, onItemLoaded)
     local steps = {}
     for _, id in ipairs(itemIds or {}) do
         local name = QuestieDB.QueryItemSingle(id, "name")
         if name then
             table.insert(steps, JourneyLinks.Link({
                 type = "step",
-                text = JourneyNameColors.Item(id, name),
+                text = JourneyNameColors.Item(id, name, onItemLoaded),
                 trailingIcon = QuestieCompat.GetItemIcon(id),
             }, "item", id))
         end

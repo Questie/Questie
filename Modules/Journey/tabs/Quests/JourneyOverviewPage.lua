@@ -605,6 +605,8 @@ local function _CreateSearch(page)
 
     ---@type JourneyOverviewPage.Search
     local search = {frame = frame, box = box, query = ""}
+    -- The same for each item, so that each that is loading draws the list once more
+    local function Redraw() JourneyTree.Update(search.tree) end
     search.tree = JourneyTree.Create(listArea, function(node)
         if node.source then
             -- It leads to a tab, so what is shown here stays selected
@@ -616,7 +618,7 @@ local function _CreateSearch(page)
             JourneyLinks.TryInsertIntoChat(node.value)
         end
         JourneyPage.Open(page, node.kind, node.value)
-    end, JourneyResultsPage.GetIcon, JourneyResultsPage.GetText, JourneyResultsPage.GetNote)
+    end, JourneyResultsPage.GetIcon, function(node) return JourneyResultsPage.GetText(node, Redraw) end, JourneyResultsPage.GetNote)
 
     search.emptyText = frame:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     search.emptyText:SetPoint("TOP", listArea, "TOP", 0, -12)

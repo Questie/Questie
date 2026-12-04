@@ -13,7 +13,7 @@ describe("JourneyNameColors", function()
 
     before_each(function()
         originals = {}
-        for _, key in ipairs({"RED_FONT_COLOR", "GREEN_FONT_COLOR", "YELLOW_FONT_COLOR", "NORMAL_FONT_COLOR", "ITEM_QUALITY_COLORS"}) do
+        for _, key in ipairs({"RED_FONT_COLOR", "GREEN_FONT_COLOR", "YELLOW_FONT_COLOR", "NORMAL_FONT_COLOR", "ITEM_QUALITY_COLORS", "Item"}) do
             originals[key] = _G[key]
         end
         _G.RED_FONT_COLOR, _G.GREEN_FONT_COLOR, _G.YELLOW_FONT_COLOR = Color("red"), Color("green"), Color("yellow")
@@ -82,6 +82,66 @@ describe("JourneyNameColors", function()
 
         it("should be as it is while the client doesn't know it yet", function()
             assert.are.equal("Unknown", JourneyNameColors.Item(3, "Unknown"))
+        end)
+
+        describe("that the client doesn't know yet", function()
+            ---@type table<ItemId, fun()> What waits for the client, like Blizzard's ItemMixin keeps it
+            local waiting
+            local requests
+
+            before_each(function()
+                waiting, requests = {}, 0
+                _G.Item = {CreateFromItemID = function(_, itemId)
+                    return {
+                        IsItemEmpty = function() return itemId == 404 end,
+                        ContinueOnItemLoad = function(_, callback)
+                            requests = requests + 1
+                            waiting[itemId] = callback
+                        end,
+                    }
+                end}
+            end)
+
+            it("should call back once the client knows it, to be shown again in its color", function()
+                local loaded = 0
+                JourneyNameColors.Item(3, "Unknown", function() loaded = loaded + 1 end)
+                assert.are.equal(0, loaded)
+
+                items[3] = 4
+                waiting[3]()
+
+                assert.are.equal(1, loaded)
+                assert.are.equal("<epic>Unknown", JourneyNameColors.Item(3, "Unknown"))
+            end)
+
+            -- A list that is drawn again asks again for each item that is still loading
+            it("should ask the client once, and call back each that waits once", function()
+                local redraws, refreshes = 0, 0
+                local function Redraw() redraws = redraws + 1 end
+                JourneyNameColors.Item(3, "Unknown", Redraw)
+                JourneyNameColors.Item(3, "Unknown", Redraw)
+                JourneyNameColors.Item(3, "Unknown", function() refreshes = refreshes + 1 end)
+
+                items[3] = 4
+                waiting[3]()
+
+                assert.are_same({1, 1, 1}, {requests, redraws, refreshes})
+            end)
+
+            -- ContinueOnItemLoad raises an error for those
+            it("should not wait for an item the client doesn't have at all", function()
+                JourneyNameColors.Item(404, "Removed", function() error("called back") end)
+
+                assert.are.equal(0, requests)
+            end)
+
+            it("should not wait for one it knows already", function()
+                items[1] = 4
+
+                JourneyNameColors.Item(1, "Thunderfury", function() error("called back") end)
+
+                assert.are.equal(0, requests)
+            end)
         end)
     end)
 end)

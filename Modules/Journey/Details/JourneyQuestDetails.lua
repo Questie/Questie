@@ -462,7 +462,7 @@ local function _AddObjectives(rows, quest, category, onChanged)
             spawns = QuestieDB.QueryObjectSingle(id, "spawns")
         elseif kind == "item" then
             name = QuestieDB.QueryItemSingle(id, "name")
-            name = name and JourneyNameColors.Item(id, name)
+            name = name and JourneyNameColors.Item(id, name, onChanged)
         end
         if name then
             local row = {
@@ -615,7 +615,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
             icon = QuestieCompat.GetItemIcon(startItem.Id),
             badges = badges,
             state = state,
-            title = JourneyNameColors.Item(startItem.Id, startItem.name),
+            title = JourneyNameColors.Item(startItem.Id, startItem.name, onChanged),
             text = Questie:Colorize(l10n("Starts this quest"), "gray"),
             onClick = function() JourneyWindow.OpenLink("item", startItem.Id) end,
             showTooltip = function() GameTooltip:SetItemByID(startItem.Id) end,

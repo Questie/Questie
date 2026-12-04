@@ -4,7 +4,7 @@ describe("JourneyResultsPage", function()
     ---@type JourneyResultsPage
     local JourneyResultsPage
     local originalQuestie
-    local found, names, questZones, npcZones, objectZones
+    local found, names, questZones, npcZones, objectZones, itemsLoading
 
     local STORMWIND_CITY, ELWYNN_FOREST, WESTFALL, DARNASSUS_CITY, DUROTAR, THE_STOCKADE = 1519, 12, 40, 1657, 14, 717
     local MAGE = -161 -- A quest sort, which the class quests are listed by
@@ -46,6 +46,16 @@ describe("JourneyResultsPage", function()
         QuestieDB.QueryObjectSingle = function(id, field) return field == "zoneID" and objectZones[id] or nil end
         -- Like the zone names, which have a name for anything
         QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function(_, zoneId) return ZONE_NAMES[zoneId] or "Unknown Zone" end
+
+        -- The colors of names are tested with JourneyNameColors
+        local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
+        JourneyNameColors.Npc = function(id, name) return "<hostility of " .. id .. ">" .. name end
+        JourneyNameColors.Object = function(name) return "<gold>" .. name end
+        itemsLoading = {}
+        JourneyNameColors.Item = function(id, name, onLoaded)
+            itemsLoading[id] = onLoaded
+            return "<quality of " .. id .. ">" .. name
+        end
 
         dofile("Modules/Journey/Details/JourneyLinks.lua")
         dofile("Modules/Journey/tabs/Quests/JourneyResultsPage.lua")
@@ -98,16 +108,24 @@ describe("JourneyResultsPage", function()
             }
         end
 
-        it("should name an NPC, an object or an item", function()
-            assert.are_same({"Hogger", "Half-eaten body", "Linen Cloth"}, Texts())
+        it("should name an NPC, an object or an item in its color, like their pages do", function()
+            assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
         end)
 
         it("should show the ID of each kind only while its tooltip setting does", function()
             Questie.db.profile.enableTooltipsQuestID = true
-            assert.are_same({"Hogger", "Half-eaten body", "Linen Cloth"}, Texts())
+            assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
 
             Questie.db.profile.enableTooltipsNPCID, Questie.db.profile.enableTooltipsItemID = true, true
-            assert.are_same({"Hogger (448)", "Half-eaten body", "Linen Cloth (2589)"}, Texts())
+            assert.are_same({"<hostility of 448>Hogger (448)", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth (2589)"}, Texts())
+        end)
+
+        it("should be drawn again with the color of an item once the client knows it", function()
+            local function Redraw() end
+
+            JourneyResultsPage.GetText({value = 2589, kind = "item"}, Redraw)
+
+            assert.are.equal(Redraw, itemsLoading[2589])
         end)
     end)
 

@@ -184,7 +184,7 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
 
     ---@type JourneyDetails.Row[]
     local rows = {
-        {type = "page", text = JourneyNameColors.Item(itemId, name), tag = l10n("Item ID") .. l10n(": ") .. itemId},
+        {type = "page", text = JourneyNameColors.Item(itemId, name, onChanged), tag = l10n("Item ID") .. l10n(": ") .. itemId},
         {type = "gap", height = 6},
         {type = "itemTooltip", itemId = itemId, icon = QuestieCompat.GetItemIcon(itemId), onClick = function() _OnIconClick(itemId) end},
     }
@@ -218,7 +218,7 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
         end
     end
 
-    JourneyDetails.AddSection(rows, l10n("Contained in"), JourneyLinks.GetItemSteps(QuestieDB.QueryItemSingle(itemId, "itemDrops")))
+    JourneyDetails.AddSection(rows, l10n("Contained in"), JourneyLinks.GetItemSteps(QuestieDB.QueryItemSingle(itemId, "itemDrops"), onChanged))
     JourneyDetails.AddSection(rows, l10n("Reward from"), (JourneyLinks.GetQuestSteps(QuestieDB.QueryItemSingle(itemId, "questRewards"))))
     JourneyRawData.AddRows(rows, QuestieDB:GetItem(itemId), QuestieDB.itemKeys)
     if footer then

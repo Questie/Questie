@@ -4,6 +4,8 @@ local JourneyResultsPage = QuestieLoader:CreateModule("JourneyResultsPage")
 
 ---@type JourneyLinks
 local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
+---@type JourneyNameColors
+local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
 ---@type JourneyPlaces
 local JourneyPlaces = QuestieLoader:ImportModule("JourneyPlaces")
 ---@type JourneyQuestCategories
@@ -56,13 +58,24 @@ function JourneyResultsPage.Find(query)
     return groups
 end
 
+---The name in its color, like the details show it: a quest by how hard it is, an NPC by how it reacts to the player, an item
+---by its quality.
 ---@param node JourneyTreeNode
+---@param onItemLoaded fun()? Called once the client knows an item it didn't yet, to show the list again in its color
 ---@return string
-function JourneyResultsPage.GetText(node)
+function JourneyResultsPage.GetText(node, onItemLoaded)
     if node.kind == "quest" then
         return QuestieLib:GetColoredQuestName(node.value, true, false)
     end
-    return (QuestieSearch.GetName(node.kind, node.value) or "") .. JourneyLinks.GetIdText(node.kind, node.value)
+    local name = QuestieSearch.GetName(node.kind, node.value) or ""
+    if node.kind == "npc" then
+        name = JourneyNameColors.Npc(node.value, name)
+    elseif node.kind == "object" then
+        name = JourneyNameColors.Object(name)
+    elseif node.kind == "item" then
+        name = JourneyNameColors.Item(node.value, name, onItemLoaded)
+    end
+    return name .. JourneyLinks.GetIdText(node.kind, node.value)
 end
 
 ---@param node JourneyTreeNode

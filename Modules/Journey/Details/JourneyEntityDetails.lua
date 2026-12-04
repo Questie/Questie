@@ -246,8 +246,9 @@ end
 ---Needed for of the item, which leaves out those of the other faction. By name.
 ---@param kind ManualNoteKind
 ---@param id number
+---@param onChanged fun()
 ---@return JourneyDetails.Row[] steps
-local function _GetQuestItemSteps(kind, id)
+local function _GetQuestItemSteps(kind, id, onChanged)
     local itemIds, names = {}, {}
     for _, itemId in ipairs(JourneyNeededFor.GetQuestItemIds(kind, id)) do
         if #JourneyQuestCategories.Arrange(JourneyNeededFor.GetQuestIds("item", itemId)) > 0 then
@@ -256,7 +257,7 @@ local function _GetQuestItemSteps(kind, id)
         end
     end
     table.sort(itemIds, function(a, b) return names[a] < names[b] end)
-    return JourneyLinks.GetItemSteps(itemIds)
+    return JourneyLinks.GetItemSteps(itemIds, onChanged)
 end
 
 ---Puts it on the map or removes it again, and leads TomTom there.
@@ -331,7 +332,7 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
     JourneyDetails.AddSection(rows, l10n("Starts the following quests"), starts)
     JourneyDetails.AddSection(rows, l10n("Ends the following quests"), ends)
     JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(JourneyNeededFor.GetQuestIds(kind, id))))
-    JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id))
+    JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id, onChanged))
     JourneyRawData.AddRows(rows, entity, isNpc and QuestieDB.npcKeys or QuestieDB.objectKeys)
     if entity.spawns then
         table.insert(rows, _GetFooter(kind, id, setTomTomTarget, onChanged))

@@ -38,12 +38,46 @@ function JourneyNameColors.Object(name)
     return NORMAL_FONT_COLOR:WrapTextInColorCode(name)
 end
 
+---What is called once the client knows an item, by item
+---@type table<ItemId, table<fun(), true>>
+local waitingForItem = {}
+
+---Asks the client only once for an item, however often it is waited for, and calls each that waits for it once.
+---@param itemId ItemId
+---@param onLoaded fun()
+local function _WaitForItem(itemId, onLoaded)
+    local waiting = waitingForItem[itemId]
+    if waiting then
+        waiting[onLoaded] = true
+        return
+    end
+    local item = Item:CreateFromItemID(itemId)
+    -- ContinueOnItemLoad raises an error for an item the client doesn't have at all, which never loads (checked in
+    -- Blizzard_ObjectAPI's Item.lua of Era, Anniversary, Titan, Cata, Mists and Forever)
+    if item:IsItemEmpty() then
+        return
+    end
+    waitingForItem[itemId] = {[onLoaded] = true}
+    item:ContinueOnItemLoad(function()
+        local callbacks = waitingForItem[itemId]
+        waitingForItem[itemId] = nil
+        for callback in pairs(callbacks) do callback() end
+    end)
+end
+
 ---@param itemId ItemId
 ---@param name string
+---@param onLoaded fun()? Called once the client knows the item, when it doesn't yet, so it can be shown again in its color
 ---@return string text The name in the color of the quality of the item. As it is while the client doesn't know the item yet.
-function JourneyNameColors.Item(itemId, name)
+function JourneyNameColors.Item(itemId, name, onLoaded)
     local _, _, quality = QuestieCompat.GetItemInfo(itemId)
-    local qualityColor = quality and ITEM_QUALITY_COLORS[quality]
+    if not quality then
+        if onLoaded then
+            _WaitForItem(itemId, onLoaded)
+        end
+        return name
+    end
+    local qualityColor = ITEM_QUALITY_COLORS[quality]
     return qualityColor and qualityColor.color:WrapTextInColorCode(name) or name
 end
 
