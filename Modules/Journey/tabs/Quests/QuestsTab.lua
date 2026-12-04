@@ -546,7 +546,7 @@ local function _CreateSearchBox(canvas)
     -- Left empty, it turns back into the magnifier. Otherwise what was typed is kept in a tab.
     searchBox:HookScript("OnEditFocusLost", function()
         if searchBox:GetText() == "" then
-            _SetSearchOpen(false)
+            _EndSearch()
         else
             _KeepSearch()
         end
