@@ -15,7 +15,7 @@ describe("JourneyLinks", function()
         originalQuestie, originalIsModifiedClick = _G.Questie, _G.IsModifiedClick
         originalGetActiveWindow, originalInsertLink = _G.ChatEdit_GetActiveWindow, _G.ChatEdit_InsertLink
         originalUnitLevel = _G.TOOLTIP_UNIT_LEVEL
-        _G.Questie = {db = {profile = {}}}
+        _G.Questie = {db = {profile = WithIdSettings({})}}
         _G.TOOLTIP_UNIT_LEVEL = "Level %s"
         opened, insertedLinks = {}, {}
         _G.ChatEdit_InsertLink = function(link) table.insert(insertedLinks, link) end
@@ -108,11 +108,11 @@ describe("JourneyLinks", function()
         end)
 
         it("should show the ID of each kind only while its setting does", function()
-            Questie.db.profile.enableTooltipsNPCID = true
+            Questie.db.profile.showNPCIDs.tooltip = true
             assert.are.equal("<reaction>Young Wolf (299)", TooltipLines("npc", 299)[1])
             assert.are.equal("<gold>Half-eaten body", TooltipLines("object", 55)[1])
 
-            Questie.db.profile.enableTooltipsNPCID, Questie.db.profile.enableTooltipsObjectID = false, true
+            Questie.db.profile.showNPCIDs.tooltip, Questie.db.profile.showObjectIDs.tooltip = false, true
             assert.are.equal("<reaction>Young Wolf", TooltipLines("npc", 299)[1])
             assert.are.equal("<gold>Half-eaten body (55)", TooltipLines("object", 55)[1])
         end)
@@ -161,7 +161,7 @@ describe("JourneyLinks", function()
 
     describe("GetIdText", function()
         it("should only give the ID while the setting of its kind shows IDs", function()
-            Questie.db.profile.enableTooltipsItemID = true
+            Questie.db.profile.showItemIDs.tooltip = true
 
             assert.are_same({" (725)", "", ""}, {
                 JourneyLinks.GetIdText("item", 725), JourneyLinks.GetIdText("npc", 299), JourneyLinks.GetIdText("object", 55),

@@ -419,7 +419,7 @@ function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemov
     if not body then
         -- Without health, which the database no longer has
         body = {{l10n("Level") .. l10n(": "), level}}
-        if Questie.db.profile.enableTooltipsNPCID then
+        if Questie.db.profile.showNPCIDs.tooltip then
             table.insert(body, 1, {l10n("ID") .. l10n(": "), tostring(npc.id)})
         end
     end
@@ -492,7 +492,7 @@ function QuestieMap:ShowObject(objectID, icon, scale, title, body, disableShiftT
     data.ManualTooltipData.Title = title or (object.name .. " " .. l10n("(") .. l10n("Object") .. l10n(")"))
     if not body then
         body = {}
-        if Questie.db.profile.enableTooltipsObjectID then
+        if Questie.db.profile.showObjectIDs.tooltip then
             table.insert(body, {"ID:", tostring(object.id)})
         end
     end

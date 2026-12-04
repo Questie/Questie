@@ -35,7 +35,7 @@ describe("SecretUnitTooltip", function()
         _G.IsInInstance = function() return true end
         _G.UnitIsPlayer = function() return false end
         Questie.IsForever = true
-        Questie.db.profile = {enableTooltips = true}
+        Questie.db.profile = WithIdSettings({enableTooltips = true})
         QuestiePlayer.numberOfGroupMembers = 0
 
         nativeQuestFallback = false
@@ -253,7 +253,7 @@ describe("SecretUnitTooltip", function()
             assert.is_true(stateChanged(state))
 
             state = getState()
-            Questie.db.profile = {enableTooltips = true, showQuestsInNpcTooltip = true}
+            Questie.db.profile = WithIdSettings({enableTooltips = true, showQuestsInNpcTooltip = true})
             assert.is_true(stateChanged(state))
         end)
     end)

@@ -308,6 +308,16 @@ setmetatable(_G.LibStub, {
     end
 })
 
+---Adds the settings of where to show IDs, which are tables in the real profile, all off
+---@param profile table
+---@return table profile
+function _G.WithIdSettings(profile)
+    for _, key in ipairs({"showItemIDs", "showNPCIDs", "showObjectIDs", "showSpellIDs", "showQuestIDs"}) do
+        profile[key] = profile[key] or {}
+    end
+    return profile
+end
+
 local registeredEvents = {}
 _G["Questie"] = {
     API = {
@@ -315,7 +325,7 @@ _G["Questie"] = {
     },
     db = {
         char = {},
-        profile = {},
+        profile = WithIdSettings({}),
         global = {},
     },
     Print = EMTPY_FUNC,
