@@ -474,6 +474,7 @@ describe("QuestieInit", function()
 
         it("keeps DropDB in stage 3 and stops before timers, tracker and readiness", function()
             QuestieLoader:ImportModule("QuestieTooltips").Initialize = _Record("Tooltips")
+            QuestieLoader:ImportModule("SecretUnitTooltip").Initialize = function() end
             QuestieLoader:ImportModule("QuestieLink").Initialize = _Record("QuestieLink")
             QuestieLoader:ImportModule("DropDB").Initialize = function()
                 table.insert(callOrder, "DropDB")
@@ -525,7 +526,8 @@ describe("QuestieInit", function()
                 -- Keep the real final stage and scheduler; stub unrelated consumers, not readiness transitions.
                 QuestieInit.Stages = {QuestieInit.Stages[3]}
                 local consumers = {
-                    QuestieTooltips = "Initialize", QuestieLink = "Initialize", DropDB = "Initialize",
+                    QuestieTooltips = "Initialize", SecretUnitTooltip = "Initialize", QuestieLink = "Initialize",
+                    DropDB = "Initialize",
                     TrackerQuestTimers = "Initialize", ChallengeModeTimer = "Initialize", QuestieMap = "InitializeQueue",
                     QuestieCombatQueue = "Initialize", QuestieTracker = "Initialize", Hooks = "HookQuestLogTitle",
                     BreadcrumbQuests = "CheckAllQuestBreadcrumbs", CommsEncoding = "Init", CommsVisibility = "Initialize",

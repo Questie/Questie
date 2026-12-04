@@ -15,6 +15,8 @@ local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type QuestieTooltips
 local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
+---@type SecretUnitTooltipCache
+local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type QuestieDBMIntegration
@@ -236,7 +238,7 @@ function QuestieQuest:ClearAllToolTips()
 
     QuestieTooltips.lookupByKey = {}
     QuestieTooltips.lookupKeyByQuestId = {}
-    QuestieTooltips.InvalidateSecretUnitCandidates()
+    SecretUnitTooltipCache.Invalidate()
 end
 
 -- This is only needed for SmoothReset(), normally special objectives don't need to update
@@ -521,7 +523,7 @@ function QuestieQuest:UpdateQuest(questId)
     if quest and (not Questie.db.char.complete[questId]) then
         QuestieQuest:PopulateQuestLogInfo(quest)
         -- Secret unit tooltips prepare progress text ahead of the hover.
-        QuestieTooltips.InvalidateSecretUnitCandidates()
+        SecretUnitTooltipCache.Invalidate()
 
         local isComplete = quest:IsComplete()
 

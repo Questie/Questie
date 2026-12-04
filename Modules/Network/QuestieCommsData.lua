@@ -10,8 +10,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB");
 local QuestieComms = QuestieLoader:ImportModule("QuestieComms");
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib");
----@type QuestieTooltips
-local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips");
+---@type SecretUnitTooltipCache
+local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
 
 local GetItemInfo = QuestieCompat.GetItemInfo
 
@@ -165,7 +165,7 @@ function QuestieComms.data:RegisterTooltip(questId, playerName, objectives)
             end
         end
     end
-    QuestieTooltips.InvalidateSecretUnitCandidates()
+    SecretUnitTooltipCache.Invalidate()
 
     -- Prime Blizzard's cache before the first hover; GetTooltip reads and validates the result later.
     C_QuestLog.GetQuestObjectives(questId)
@@ -222,7 +222,7 @@ function QuestieComms.data:RemoveQuestFromPlayer(questId, playerName)
             end
         end
         playerRegisteredTooltips[playerName][questId] = nil;
-        QuestieTooltips.InvalidateSecretUnitCandidates()
+        SecretUnitTooltipCache.Invalidate()
     end
 end
 
@@ -230,5 +230,5 @@ end
 function QuestieComms.data:ResetAll()
     commsTooltipLookup = {}
     playerRegisteredTooltips = {}
-    QuestieTooltips.InvalidateSecretUnitCandidates()
+    SecretUnitTooltipCache.Invalidate()
 end

@@ -71,6 +71,7 @@ describe("Tooltip", function()
         dofile("Localization/l10n.lua")
         dofile("Modules/Tooltips/Forever.lua")
 
+        dofile("Modules/Tooltips/SecretUnitTooltipCache.lua")
         dofile("Modules/Tooltips/Tooltip.lua")
         QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
     end)
@@ -216,8 +217,7 @@ describe("Tooltip", function()
         end)
 
         describe("secret units on Forever", function()
-            local callbacks, savedTooltipUtil, savedSelectUnitText, savedGetTooltip, savedQueryNPCSingle
-            local savedUnitIsPlayer, savedGetPlayerLevel
+            local callbacks
 
             before_each(function()
                 callbacks = {}
@@ -228,198 +228,44 @@ describe("Tooltip", function()
                     AddTooltipPostCall = function(kind, callback) callbacks[kind] = callback end,
                 }
                 Questie.IsForever = true
+                _G.issecretvalue = function(value) return value == "Secret GUID" end
+            end)
+
+            it("should leave secret units inside instances to SecretUnitTooltip", function()
                 _G.IsInInstance = function() return true end
-                savedTooltipUtil = _G.TooltipUtil
-                savedUnitIsPlayer = _G.UnitIsPlayer
-                savedGetPlayerLevel = QuestiePlayer.GetPlayerLevel
-                QuestiePlayer.GetPlayerLevel = function() return 10 end
-                _G.UnitIsPlayer = function() return false end
-                _G.TooltipUtil = {GetDisplayedUnit = function() return "Secret name" end}
-                _G.issecretvalue = function(value) return value == "Secret name" or value == "Secret GUID" end
-
-                local Forever = QuestieLoader:ImportModule("Forever")
-                savedSelectUnitText = Forever.SelectUnitText
-                Forever.SelectUnitText = spy.new(function() return "Selected text" end)
-                savedGetTooltip = QuestieTooltips.GetTooltip
-                QuestieTooltips.GetTooltip = function(key)
-                    return ({m_1 = {"Hogger quest"}, m_2 = {"Kill quest", "   3/10 Pillager"}, m_3 = {"Other quest"},
-                        m_5 = {"Far quest"}})[key]
-                end
-                savedQueryNPCSingle = QuestieDB.QueryNPCSingle
-                -- NPC 5 has quest lines but spawns in another zone.
-                QuestieDB.QueryNPCSingle = function(id, field)
-                    if field == "spawns" then return id == 5 and {[12] = {}} or {[440] = {}} end
-                    return ({"Hogger", "Defias Pillager", "Defias Pillager", nil, "Far away"})[id]
-                end
-                QuestieTooltips.lookupByKey = {m_1 = {}, m_2 = {}, m_3 = {}, o_4 = {}, m_5 = {}}
-            end)
-
-            after_each(function()
-                _G.TooltipUtil = savedTooltipUtil
-                _G.UnitIsPlayer = savedUnitIsPlayer
-                QuestiePlayer.GetPlayerLevel = savedGetPlayerLevel
-                QuestieLoader:ImportModule("Forever").SelectUnitText = savedSelectUnitText
-                QuestieTooltips.GetTooltip = savedGetTooltip
-                QuestieDB.QueryNPCSingle = savedQueryNPCSingle
-                QuestieTooltips.lookupByKey = {}
-            end)
-
-            it("should add exactly one line selected by the secret unit name inside instances", function()
                 QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
+                callbacks[2](GameTooltip, {type = 2, guid = "Creature-0-0-0-0-1125-0"})
 
                 assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.not_called()
-                assert.spy(GameTooltip.AddLine).was.called(1)
-                assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Selected text", 1, 1, 1, false)
-                local unitName, candidates = QuestieLoader:ImportModule("Forever").SelectUnitText.calls[1].vals[1],
-                    QuestieLoader:ImportModule("Forever").SelectUnitText.calls[1].vals[2]
-                assert.are.equal("Secret name", unitName)
-                table.sort(candidates, function(a, b) return a.name < b.name end)
-                assert.are.equal(2, #candidates)
-                assert.are.equal("Defias Pillager", candidates[1].name)
-                assert.is_truthy(candidates[1].text:find("Kill quest\n   3/10 Pillager", 1, true))
-                assert.is_truthy(candidates[1].text:find("Other quest", 1, true))
-                assert.are.same({name = "Hogger", text = "Hogger quest"}, candidates[2])
+                assert.spy(GameTooltip.AddLine).was.not_called()
             end)
 
-            it("should select by unit name when the GUID is secret outside instances", function()
+            it("should leave units with a secret GUID outside instances to SecretUnitTooltip", function()
                 _G.IsInInstance = function() return false end
                 QuestieTooltips:Initialize()
                 callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
 
                 assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.not_called()
-                assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Selected text", 1, 1, 1, false)
-            end)
-
-            it("should add nothing when no NPC has Questie lines", function()
-                QuestieTooltips.lookupByKey = {o_4 = {}}
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-
                 assert.spy(GameTooltip.AddLine).was.not_called()
             end)
 
-            it("should add nothing when the unit name cannot be read", function()
-                _G.TooltipUtil.GetDisplayedUnit = function() error("Restricted") end
-                local savedUnitName = _G.UnitName
-                _G.UnitName = function() return nil end
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                _G.UnitName = savedUnitName
-
-                assert.spy(GameTooltip.AddLine).was.not_called()
-            end)
-
-            it("should fall back to the mouseover name when the displayed unit cannot be read", function()
-                _G.TooltipUtil.GetDisplayedUnit = function() error("Restricted") end
-                local savedUnitName = _G.UnitName
-                _G.UnitName = function(unit) return unit == "mouseover" and "Secret name" or nil end
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                _G.UnitName = savedUnitName
-
-                assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Selected text", 1, 1, 1, false)
-            end)
-
-            it("should add nothing when tooltips are disabled", function()
-                Questie.db.profile.enableTooltips = false
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-
-                assert.spy(GameTooltip.AddLine).was.not_called()
-            end)
-
-            it("should add nothing in a raid", function()
-                QuestiePlayer.numberOfGroupMembers = 7
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-
-                assert.spy(GameTooltip.AddLine).was.not_called()
-            end)
-
-            it("should add nothing for players such as party members", function()
-                _G.UnitIsPlayer = function(unit) return unit == "mouseover" end
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-
-                assert.spy(GameTooltip.AddLine).was.not_called()
-            end)
-
-            it("should include NPCs that only party members have quest lines for", function()
-                QuestieTooltips.lookupByKey = {}
-                QuestieComms.data.GetKeys = function() return {"m_1", "i_9"} end
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-
-                local candidates = QuestieLoader:ImportModule("Forever").SelectUnitText.calls[1].vals[2]
-                assert.are.same({{name = "Hogger", text = "Hogger quest"}}, candidates)
-            end)
-
-            it("should reuse the candidates in the same zone until they are invalidated", function()
-                local getTooltip = spy.new(QuestieTooltips.GetTooltip)
-                QuestieTooltips.GetTooltip = getTooltip
-                QuestieTooltips:Initialize()
-
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(3)
-
-                QuestieTooltips.InvalidateSecretUnitCandidates()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(6)
-
-                QuestiePlayer.GetCurrentZoneId = function() return 12 end
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(7)
-                assert.spy(getTooltip).was.called_with("m_5")
-            end)
-
-            it("should rebuild the candidates after tooltip settings, the profile or the player level change", function()
-                local getTooltip = spy.new(QuestieTooltips.GetTooltip)
-                QuestieTooltips.GetTooltip = getTooltip
-                local savedProfile = Questie.db.profile
-                local level = 10
-                QuestiePlayer.GetPlayerLevel = function() return level end
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(3)
-
-                Questie.db.profile.showQuestsInNpcTooltip = not Questie.db.profile.showQuestsInNpcTooltip
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(6)
-
-                level = 11
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(9)
-
-                Questie.db.profile = setmetatable({}, {__index = savedProfile})
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                Questie.db.profile = savedProfile
-                assert.spy(getTooltip).was.called(12)
-            end)
-
-            it("should rebuild the candidates after a tooltip is registered or a quest is removed", function()
-                local getTooltip = spy.new(QuestieTooltips.GetTooltip)
-                QuestieTooltips.GetTooltip = getTooltip
-                QuestieTooltips:Initialize()
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(3)
+            it("should invalidate the cache after a tooltip is registered or a quest is removed", function()
+                local cache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
+                local originalInvalidate = cache.Invalidate
+                local invalidate = spy.new(function() end)
+                cache.Invalidate = invalidate
 
                 QuestieTooltips:RegisterObjectiveTooltip(1, "m_1", {Index = 1})
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(6)
-
+                local afterObjective = #invalidate.calls
                 QuestieTooltips:RegisterQuestStartTooltip(2, "Hogger", 1, "m_1", "NPC")
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(9)
-
+                local afterStart = #invalidate.calls
                 QuestieTooltips:RemoveQuest(3)
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(9)
+                local afterUnknownQuest = #invalidate.calls
                 QuestieTooltips.lookupKeysByQuestId[3] = {}
                 QuestieTooltips:RemoveQuest(3)
-                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
-                assert.spy(getTooltip).was.called(12)
+                cache.Invalidate = originalInvalidate
+
+                assert.are.same({1, 2, 2, 3}, {afterObjective, afterStart, afterUnknownQuest, #invalidate.calls})
             end)
         end)
 

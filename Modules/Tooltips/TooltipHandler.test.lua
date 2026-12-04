@@ -99,6 +99,7 @@ describe("TooltipHandler", function()
 
             -- Exercise both registries and the real rendering path, not a stubbed GetTooltip.
             dofile("Modules/Network/QuestieCommsData.lua")
+            dofile("Modules/Tooltips/SecretUnitTooltipCache.lua")
             dofile("Modules/Tooltips/Tooltip.lua")
             QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
             dofile("Modules/Tooltips/TooltipHandler.lua")
