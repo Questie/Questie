@@ -405,5 +405,27 @@ describe("JourneyPage", function()
             assert.are_same({"Kobolds"}, SelectedTexts())
             assert.are_same({"Quest 8 is available"}, Details())
         end)
+
+        -- All pages share one tooltip of an item, which goes to the details that show it last
+        it("should not show its details again, which would take the tooltip of an item from the page that is shown", function()
+            QuestieLoader:ImportModule("JourneyItemDetails").GetRows = function(id, update)
+                updateOtherDetails = update
+                return {{type = "page", text = otherPageText .. id}, {type = "itemTooltip", itemId = id}}
+            end
+            Load()
+            JourneyPage.Select(page, {kind = "item", id = 725})
+            -- Like once the client knows the item, to show its name in its color
+            local showHiddenAgain = updateOtherDetails
+            local otherPage = CreatePage()
+            JourneyPage.SetShown(page, false)
+            JourneyPage.Select(otherPage, {kind = "item", id = 2589})
+
+            otherPageText = "In its color: "
+            showHiddenAgain()
+            ui.RunUntilIdle()
+
+            local tooltip = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyItemTooltip" end)[1]
+            assert.is_true(tooltip:IsVisible())
+        end)
     end)
 end)

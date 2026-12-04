@@ -54,7 +54,7 @@ local function _Unique(...)
 end
 
 ---Goes through the objectives of every quest, {creatures, objects, items, reputation, kill credits, spells}, and the items it
----needs otherwise (requiredSourceItems). Yields, so it runs in a thread.
+---needs otherwise (requiredSourceItems), or gives to be used or delivered (sourceItemId). Yields, so it runs in a thread.
 ---@async
 function JourneyNeededFor.Build()
     local byKind = {item = {}, npc = {}, object = {}}
@@ -75,6 +75,9 @@ function JourneyNeededFor.Build()
         for _, itemId in ipairs(QuestieDB.QueryQuestSingle(questId, "requiredSourceItems") or {}) do
             _Add(byKind.item, itemId, questId)
         end
+        -- 0 for most quests, which give nothing
+        local sourceItemId = QuestieDB.QueryQuestSingle(questId, "sourceItemId")
+        if sourceItemId and sourceItemId > 0 then _Add(byKind.item, sourceItemId, questId) end
         JourneyThread.YieldIfNeeded()
     end
 

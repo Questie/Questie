@@ -54,7 +54,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@field detailsFrame Frame
 ---@field onOpenSource fun(source: string)
 ---@field onChange fun() When the progress changes, or what is shown
----@field showDetailsAgain fun() The same for as long as the page is there, as it waits for items to load (see JourneyNameColors)
+---@field showDetailsAgain fun() The same for as long as the page is there, as it waits for items to load (see JourneyNameColors).
+---Does nothing while the page is hidden.
 
 -------------------------
 -- Details
@@ -241,7 +242,13 @@ function JourneyPage.Create(panes, onOpenSource, onChange)
     }
     page.listFrame = _CreateFrame(panes.list.contentArea)
     page.detailsFrame = _CreateFrame(panes.details.contentArea)
-    page.showDetailsAgain = function() JourneyPage.ShowDetails(page, true) end
+    page.showDetailsAgain = function()
+        -- A hidden page would take the one tooltip of an item from the page that is shown. Its content shows its details
+        -- again when it is loaded, which it is each time its tab is selected.
+        if page.detailsFrame:IsShown() then
+            JourneyPage.ShowDetails(page, true)
+        end
+    end
 
     local function GetFrom(name)
         return function(node)

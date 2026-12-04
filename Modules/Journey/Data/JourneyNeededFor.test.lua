@@ -65,8 +65,19 @@ describe("JourneyNeededFor", function()
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 206168))
         end)
 
+        -- Like the Taming Rod of Taming the Beast, which QuestieDB only knows as the item the quest gives
+        it("should be the quests that give the item they need", function()
+            quests[6084] = {objectives = {}, sourceItemId = 15913}
+            quests[102] = {objectives = {}, sourceItemId = 0}
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({6084}, JourneyNeededFor.GetQuestIds("item", 15913))
+            assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 0))
+        end)
+
         it("should name a quest once that needs an item both as an objective and otherwise", function()
-            quests[102] = {objectives = {nil, nil, {{725}}}, requiredSourceItems = {725}}
+            quests[102] = {objectives = {nil, nil, {{725}}}, requiredSourceItems = {725}, sourceItemId = 725}
 
             JourneyNeededFor.Build()
 
