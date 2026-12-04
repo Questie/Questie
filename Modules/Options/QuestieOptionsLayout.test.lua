@@ -88,6 +88,17 @@ describe("QuestieOptionsLayout", function()
         assert.are.equal(0, select(2, PositionOf(created.c)))
     end)
 
+    it("should fit four controls of a quarter on one row", function()
+        Build({
+            a = {type = "spacer", title = "a", order = 1, width = "quarter"},
+            b = {type = "spacer", title = "b", order = 2, width = "quarter"},
+            c = {type = "spacer", title = "c", order = 3, width = "quarter"},
+            d = {type = "spacer", title = "d", order = 4, width = "quarter"},
+        })
+
+        assert.are.equal(0, select(2, PositionOf(created.d)))
+    end)
+
     it("should start a new row for a control asking for one", function()
         Build({
             left = {type = "spacer", title = "left", order = 1, width = "quarter"},
