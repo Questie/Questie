@@ -57,6 +57,29 @@ describe("JourneyThread", function()
         assert.are_same({"first", "second"}, done)
     end)
 
+    -- Work that started first spends the budget of a frame first
+    it("should do work in the background next to other work, without either waiting for the other", function()
+        ui.clockStep = 0.0001
+        local inBackground, shown = 0, 0
+        JourneyThread.StartInBackground("JourneyTest", function(yieldIfNeeded)
+            for _ = 1, 100 do
+                yieldIfNeeded()
+                inBackground = inBackground + 1
+            end
+        end)
+        JourneyThread.Start("JourneyTest", function()
+            for _ = 1, 100 do
+                JourneyThread.YieldIfNeeded()
+                shown = shown + 1
+            end
+        end)
+
+        ui.RunFrame()
+
+        assert.is_true(shown > 0, "the work that is shown waits")
+        assert.is_true(inBackground > 0 and inBackground < shown, "the work in the background waits, or doesn't take less")
+    end)
+
     it("should be possible to stop", function()
         local hasRun = false
         local timer = JourneyThread.Start("JourneyTest", function() hasRun = true end)

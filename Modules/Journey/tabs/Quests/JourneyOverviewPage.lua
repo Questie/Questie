@@ -107,10 +107,15 @@ JourneyOverviewPage.FACTIONS_PICTURE, JourneyOverviewPage.ALL_PICTURE = FACTIONS
 -- Counts
 -------------------------
 
+---Whether all zones were counted, so that the overview can show them right away
+local areZonesCounted = false
+local isCountingStarted = false
+
 ---@param zone JourneyPlace
----@return JourneySummary.Summary? summary Nil until it is counted
+---@return JourneySummary.Summary? summary Nil until all zones are counted, so that the bars don't fill up one zone after
+---another while they are shown
 local function _GetSummary(zone)
-    return JourneySummary.Get("zone:" .. zone.id)
+    return areZonesCounted and JourneySummary.Get("zone:" .. zone.id) or nil
 end
 
 ---@param zones JourneyPlace[]
@@ -136,6 +141,20 @@ local function _CountAll()
         completed, total = completed + groupCompleted, total + groupTotal
     end
     return completed, total
+end
+
+---Reads the levels of the zones and counts their quests, all that the overview shows. Yields, so it runs in a thread.
+---@async
+---@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
+local function _CountQuestsOfZones(yieldIfNeeded)
+    JourneyZoneLevels.Read(yieldIfNeeded)
+    for _, group in ipairs(JourneyPlaces.GetGroups()) do
+        for _, zone in ipairs(JourneyPlaces.GetZones(group.id)) do
+            local source = "zone:" .. zone.id
+            JourneySummary.Count(source, JourneyPlaces.GetQuestIds(source), yieldIfNeeded)
+        end
+    end
+    areZonesCounted = true
 end
 
 ---@param zone JourneyPlace
@@ -730,17 +749,23 @@ end
 function JourneyOverviewPage.Load(page)
     _CreateFrames(page)
     page.selection = page.selection or {kind = "category", id = GOOD}
-    if page.isLoaded then
-        _Show(page) -- With what was counted before
+    -- With what was counted before, also in the background before it was shown the first time (see StartCounting). Not with
+    -- only some of it, which would fill up the bars while they are shown.
+    if areZonesCounted then
+        _Show(page)
     end
-    JourneyZoneLevels.Read()
-    for _, group in ipairs(JourneyPlaces.GetGroups()) do
-        for _, zone in ipairs(JourneyPlaces.GetZones(group.id)) do
-            local source = "zone:" .. zone.id
-            JourneySummary.Count(source, JourneyPlaces.GetQuestIds(source))
-        end
-    end
+    _CountQuestsOfZones(JourneyThread.YieldIfNeeded)
     _Show(page)
+end
+
+---Counts what the overview shows in the background, once, so that it shows it right away the first time instead of after
+---counting it. It counts again each time it is shown.
+function JourneyOverviewPage.StartCounting()
+    if isCountingStarted then
+        return
+    end
+    isCountingStarted = true
+    JourneyThread.StartInBackground("JourneyOverviewPage", _CountQuestsOfZones)
 end
 
 ---@param page JourneyPage.Instance

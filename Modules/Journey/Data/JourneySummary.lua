@@ -6,8 +6,6 @@ local JourneySummary = QuestieLoader:CreateModule("JourneySummary")
 
 ---@type JourneyQuestCategories
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
----@type JourneyThread
-local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieLib
@@ -49,13 +47,14 @@ end
 ---@async
 ---@param source string
 ---@param questIds table<QuestId, any>
+---@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
 ---@return JourneySummary.Summary
-function JourneySummary.Count(source, questIds)
+function JourneySummary.Count(source, questIds, yieldIfNeeded)
     local summary = {
         log = 0, complete = 0, available = 0, repeatable = 0, later = 0, completed = 0, unobtainable = 0, suited = 0, total = 0, completedOfTotal = 0,
     }
     for questId in pairs(questIds) do
-        JourneyThread.YieldIfNeeded()
+        yieldIfNeeded()
         local category = JourneyQuestCategories.IsListed(questId) and JourneyQuestCategories.Get(questId)
         if category then
             summary[category] = summary[category] + 1

@@ -356,6 +356,51 @@ describe("JourneyOverviewPage", function()
             assert.are_same({31, 38}, {Tile("All Quests").value, Tile("All Quests").maximum})
         end)
 
+        describe("counted in the background", function()
+            ---Counting a zone takes until the next frame, so that a frame of counting ends with only some of the zones
+            local function CountZonesOverFrames()
+                local JourneySummary = QuestieLoader:ImportModule("JourneySummary")
+                local count = JourneySummary.Count
+                JourneySummary.Count = function(...)
+                    coroutine.yield()
+                    return count(...)
+                end
+            end
+
+            it("should be shown right away the first time, while they are counted again", function()
+                Count("Elwynn Forest", {completed = 10, available = 3})
+                JourneyOverviewPage.StartCounting()
+                ui.RunUntilIdle()
+                CountZonesOverFrames()
+
+                JourneyPage.SetShown(page, true)
+                JourneyPage.Refresh(page)
+                ui.RunFrame()
+
+                assert.are_same({10, 13}, {Tile("Eastern Kingdoms").value, Tile("Eastern Kingdoms").maximum})
+            end)
+
+            -- The bars would fill up one zone after another while they are shown
+            it("should not be shown while only some of the zones are counted", function()
+                for name in pairs(ID) do Count(name, {completed = 1}) end
+                local JourneySummary = QuestieLoader:ImportModule("JourneySummary")
+                local count = JourneySummary.Count
+                -- Counts one zone, and never gets to the next
+                JourneySummary.Count = function(...)
+                    count(...)
+                    while true do coroutine.yield() end
+                end
+                JourneyOverviewPage.StartCounting()
+                ui.RunFrame()
+                ui.RunFrame()
+
+                JourneyPage.SetShown(page, true)
+                Select(JourneyOverviewPage.GOOD)
+
+                assert.are_same({0, 0}, {Tile("All Quests").value, Tile("All Quests").maximum})
+            end)
+        end)
+
         it("should count the completed quests on the tiles without the repeatable ones, like the total", function()
             -- Two completed dailies don't count towards the total
             Count("Elwynn Forest", {completed = 3})

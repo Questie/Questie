@@ -116,6 +116,7 @@ describe("The Quests tab", function()
             return page.selection ~= nil and (page.selection.kind ~= "category" or page.selection.id == "search")
         end
         JourneyOverviewPage.FocusSearch = function(_, text) table.insert(focusedSearches, text or "") end
+        JourneyOverviewPage.StartCounting = spy.new(function() end)
     end
 
     before_each(function()
@@ -354,6 +355,13 @@ describe("The Quests tab", function()
             assert.are_same({"Available Quests", "Wolves", "Kobolds", "Completed Quests"}, ListTexts())
             assert.are_same({"Wolves"}, SelectedTexts())
             assert.are_same({"Quest 7"}, Details())
+        end)
+
+        -- So that the overview shows them right away when it is shown the first time
+        it("should have the overview count its zones in the background", function()
+            Open()
+
+            assert.spy(QuestieLoader:ImportModule("JourneyOverviewPage").StartCounting).was.called()
         end)
 
         it("should show how many quests of the shown tab were completed", function()

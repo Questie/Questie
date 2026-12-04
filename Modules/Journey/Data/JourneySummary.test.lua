@@ -3,6 +3,7 @@ dofile("setupTests.lua")
 describe("JourneySummary", function()
     ---@type JourneySummary
     local JourneySummary
+    local function NoYield() end
     local originalUnitLevel
     ---@type table<QuestId, JourneyQuestCategory> What the quests are, tested with JourneyQuestCategories
     local categories
@@ -13,7 +14,6 @@ describe("JourneySummary", function()
         _G.UnitLevel = function() return 10 end
         categories, unlisted, completeQuests, levels, repeatable = {}, {}, {}, {}, {}
 
-        QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = function() end
         -- Its rule of which categories count towards the total is used as it is
         dofile("Modules/Journey/Data/JourneyQuestCategories.lua")
         local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
@@ -49,7 +49,7 @@ describe("JourneySummary", function()
         local questIds = AllQuests()
         questIds[10] = true
 
-        local summary = JourneySummary.Count("zone:12", questIds)
+        local summary = JourneySummary.Count("zone:12", questIds, NoYield)
 
         assert.are_same(
             {log = 2, complete = 1, available = 1, later = 1, completed = 2, total = 6},
@@ -65,7 +65,7 @@ describe("JourneySummary", function()
         categories = {"log", "completed", "later", "completed"}
         repeatable[1], repeatable[2], repeatable[3] = true, true, true
 
-        local summary = JourneySummary.Count("zone:12", AllQuests())
+        local summary = JourneySummary.Count("zone:12", AllQuests(), NoYield)
 
         assert.are_same({log = 1, later = 1, completed = 2, total = 1, completedOfTotal = 1}, {
             log = summary.log, later = summary.later, completed = summary.completed, total = summary.total,
@@ -82,21 +82,21 @@ describe("JourneySummary", function()
         levels[4] = 10
         levels[5] = 10 -- Can't be done yet
 
-        assert.are.equal(2, JourneySummary.Count("zone:12", AllQuests()).suited)
+        assert.are.equal(2, JourneySummary.Count("zone:12", AllQuests(), NoYield).suited)
     end)
 
     it("should keep the last count of each source until it is counted again", function()
         assert.is_nil(JourneySummary.Get("zone:12"))
         categories = {"available"}
-        JourneySummary.Count("zone:12", AllQuests())
+        JourneySummary.Count("zone:12", AllQuests(), NoYield)
         categories = {"completed", "completed"}
-        JourneySummary.Count("faction:72", AllQuests())
+        JourneySummary.Count("faction:72", AllQuests(), NoYield)
 
         assert.are.equal(1, JourneySummary.Get("zone:12").available)
         assert.are.equal(2, JourneySummary.Get("faction:72").completed)
 
         categories = {"completed"}
-        JourneySummary.Count("zone:12", AllQuests())
+        JourneySummary.Count("zone:12", AllQuests(), NoYield)
 
         assert.are_same({0, 1}, {JourneySummary.Get("zone:12").available, JourneySummary.Get("zone:12").completed})
     end)
@@ -105,21 +105,21 @@ describe("JourneySummary", function()
         it("should be finished when the quests that aren't completed can't be done any more, or again", function()
             categories = {"completed", "completed", "unobtainable", "repeatable"}
 
-            assert.is_true(JourneySummary.IsFinished(JourneySummary.Count("zone:12", AllQuests())))
+            assert.is_true(JourneySummary.IsFinished(JourneySummary.Count("zone:12", AllQuests(), NoYield)))
         end)
 
         it("should not be finished while a quest can still be done once", function()
             for _, category in ipairs({"log", "available", "later"}) do
                 categories = {"completed", category}
 
-                assert.is_false(JourneySummary.IsFinished(JourneySummary.Count("zone:12", AllQuests())), category)
+                assert.is_false(JourneySummary.IsFinished(JourneySummary.Count("zone:12", AllQuests(), NoYield)), category)
             end
         end)
 
         it("should not be finished without anything to do, or before it is counted", function()
             categories = {"repeatable", "unobtainable"}
 
-            assert.is_false(JourneySummary.IsFinished(JourneySummary.Count("zone:12", AllQuests())))
+            assert.is_false(JourneySummary.IsFinished(JourneySummary.Count("zone:12", AllQuests(), NoYield)))
             assert.is_false(JourneySummary.IsFinished(JourneySummary.EMPTY))
         end)
     end)

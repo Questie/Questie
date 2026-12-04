@@ -7,8 +7,7 @@ describe("JourneyNeededFor", function()
     local quests
     ---@type table<ItemId, table>
     local items
-    ---@type fun() What Build does between steps, when its share of the frame is spent
-    local yieldIfSpent
+    local function NoYield() end
 
     before_each(function()
         quests, items = {}, {}
@@ -17,8 +16,6 @@ describe("JourneyNeededFor", function()
         QuestieDB.QueryQuestSingle = function(questId, field) return quests[questId][field] end
         QuestieDB.QueryItemSingle = function(itemId, field) return items[itemId] and items[itemId][field] end
         QuestieLoader:ImportModule("QuestieCorrections").questItemBlacklist = {}
-        yieldIfSpent = function() end
-        QuestieLoader:ImportModule("ThreadLib").CreateFrameBudget = function() return {YieldIfSpent = function() yieldIfSpent() end} end
 
         dofile("Modules/Journey/Data/JourneyNeededFor.lua")
         JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
@@ -40,7 +37,7 @@ describe("JourneyNeededFor", function()
             quests[103] = {objectives = {{{299, "Young Wolf"}}}, requiredSourceItems = {725}}
             quests[104] = {objectives = {nil, nil, {{727}}}}
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({102, 103}, Sorted(JourneyNeededFor.GetQuestIds("item", 725)))
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 726))
@@ -50,7 +47,7 @@ describe("JourneyNeededFor", function()
             quests[102] = {objectives = {{{299}}, {{55, "Examine the body"}}}}
             quests[103] = {objectives = {nil, nil, nil, nil, {{{300, 301}, 302, "Gnolls slain"}}}}
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("npc", 299))
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("object", 55))
@@ -63,7 +60,7 @@ describe("JourneyNeededFor", function()
         it("should be the quests that need an item to cast a spell", function()
             quests[102] = {objectives = {nil, nil, nil, nil, nil, {{410121, nil, 206168}, {410122}}}}
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 206168))
         end)
@@ -73,7 +70,7 @@ describe("JourneyNeededFor", function()
             quests[6084] = {objectives = {}, sourceItemId = 15913}
             quests[102] = {objectives = {}, sourceItemId = 0}
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({6084}, JourneyNeededFor.GetQuestIds("item", 15913))
             assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 0))
@@ -82,7 +79,7 @@ describe("JourneyNeededFor", function()
         it("should name a quest once that needs an item both as an objective and otherwise", function()
             quests[102] = {objectives = {nil, nil, {{725}}}, requiredSourceItems = {725}, sourceItemId = 725}
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 725))
         end)
@@ -91,7 +88,7 @@ describe("JourneyNeededFor", function()
             quests[102] = {objectives = {nil, nil, {{725}}}}
             items[725] = {relatedQuests = {102, 116}}
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({102, 116}, Sorted(JourneyNeededFor.GetQuestIds("item", 725)))
         end)
@@ -99,7 +96,7 @@ describe("JourneyNeededFor", function()
         it("should be none for what no quest needs", function()
             quests[102] = {objectives = {nil, nil, {{726}}}}
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 725))
         end)
@@ -114,7 +111,7 @@ describe("JourneyNeededFor", function()
             items[726] = {npcDrops = {300}}
             items[727] = {npcDrops = {300}} -- That no quest needs
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({725}, JourneyNeededFor.GetQuestItemIds("npc", 299))
             assert.are_same({725, 726}, Sorted(JourneyNeededFor.GetQuestItemIds("npc", 300)))
@@ -127,7 +124,7 @@ describe("JourneyNeededFor", function()
             items[2589] = {npcDrops = {299}}
             QuestieLoader:ImportModule("QuestieCorrections").questItemBlacklist[2589] = true
 
-            JourneyNeededFor.Build()
+            JourneyNeededFor.Build(NoYield)
 
             assert.are_same({}, JourneyNeededFor.GetQuestItemIds("npc", 299))
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 2589))
@@ -139,7 +136,7 @@ describe("JourneyNeededFor", function()
     describe("Start", function()
         it("should build it in a thread the first time, and say so once it is built", function()
             local threads, built = {}, 0
-            QuestieLoader:ImportModule("JourneyThread").Start = function(_, work) table.insert(threads, work) end
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) table.insert(threads, work) end
             quests[102] = {objectives = {nil, nil, {{725}}}}
 
             JourneyNeededFor.Start(function() built = built + 1 end)
@@ -147,7 +144,7 @@ describe("JourneyNeededFor", function()
             assert.are.equal(1, #threads)
             assert.is_false(JourneyNeededFor.IsBuilt())
 
-            threads[1]()
+            threads[1](NoYield)
 
             assert.are.equal(1, built)
             assert.is_true(JourneyNeededFor.IsBuilt())
@@ -158,12 +155,11 @@ describe("JourneyNeededFor", function()
     describe("Build", function()
         -- Otherwise it would hold up the frame it is in for all of the time it takes
         it("should yield while it goes through the quests, and only give what it found once it is done", function()
-            yieldIfSpent = coroutine.yield
             quests[102] = {objectives = {nil, nil, {{725}}}}
             quests[103] = {objectives = {nil, nil, {{725}}}}
             local thread = coroutine.create(JourneyNeededFor.Build)
 
-            assert.is_true(coroutine.resume(thread))
+            assert.is_true(coroutine.resume(thread, coroutine.yield))
             assert.are.equal("suspended", coroutine.status(thread))
             assert.has_error(function() JourneyNeededFor.GetQuestIds("item", 725) end)
             while coroutine.status(thread) ~= "dead" do assert(coroutine.resume(thread)) end

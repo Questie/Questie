@@ -11,12 +11,6 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type JourneyThread
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
----@type ThreadLib
-local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
-
--- Next to the budget of JourneyThread, instead of from it. Otherwise the page that the Journey opens on waits until this is
--- built, as the work that started first spends the budget of each frame first.
-local budget = ThreadLib.CreateFrameBudget(0.002)
 
 ---@alias JourneyNeededFor.Kind "item"|"npc"|"object"
 
@@ -62,7 +56,8 @@ end
 ---Goes through the objectives of every quest, {creatures, objects, items, reputation, kill credits, spells}, and the items it
 ---needs otherwise (requiredSourceItems), or gives to be used or delivered (sourceItemId). Yields, so it runs in a thread.
 ---@async
-function JourneyNeededFor.Build()
+---@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
+function JourneyNeededFor.Build(yieldIfNeeded)
     local byKind = {item = {}, npc = {}, object = {}}
     for questId in pairs(QuestieDB.QuestPointers) do
         local objectives = QuestieDB.QueryQuestSingle(questId, "objectives") or {}
@@ -84,7 +79,7 @@ function JourneyNeededFor.Build()
         -- 0 for most quests, which give nothing
         local sourceItemId = QuestieDB.QueryQuestSingle(questId, "sourceItemId")
         if sourceItemId and sourceItemId > 0 then _Add(byKind.item, sourceItemId, questId) end
-        budget.YieldIfSpent()
+        yieldIfNeeded()
     end
 
     local itemIdsByKind = {npc = {}, object = {}}
@@ -94,7 +89,7 @@ function JourneyNeededFor.Build()
             for _, npcId in ipairs(QuestieDB.QueryItemSingle(itemId, "npcDrops") or {}) do _Add(itemIdsByKind.npc, npcId, itemId) end
             for _, objectId in ipairs(QuestieDB.QueryItemSingle(itemId, "objectDrops") or {}) do _Add(itemIdsByKind.object, objectId, itemId) end
         end
-        budget.YieldIfSpent()
+        yieldIfNeeded()
     end
     questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
 end
@@ -106,8 +101,9 @@ function JourneyNeededFor.Start(onBuilt)
         return
     end
     isStarted = true
-    JourneyThread.Start("JourneyNeededFor", function()
-        JourneyNeededFor.Build()
+    -- Next to the page that the Journey opens on, which would wait for it otherwise
+    JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
+        JourneyNeededFor.Build(yieldIfNeeded)
         onBuilt()
     end)
 end

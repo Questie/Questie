@@ -3,6 +3,7 @@ dofile("setupTests.lua")
 describe("JourneyZoneLevels", function()
     ---@type JourneyZoneLevels
     local JourneyZoneLevels
+    local function NoYield() end
     local GLOBALS = {"UnitLevel", "QuestDifficultyColors"}
     local originals
     local ELWYNN, GOLDSHIRE, WESTFALL, ORGRIMMAR = 12, 87, 40, 1637
@@ -29,7 +30,6 @@ describe("JourneyZoneLevels", function()
             impossible = "red", verydifficult = "orange", difficult = "yellow", standard = "green", trivial = "gray",
         }
 
-        QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = function() end
         QuestieLoader:ImportModule("JourneyQuestCategories").IsListed = function(questId) return not unlisted[questId] end
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QuestPointers = quests
@@ -53,7 +53,7 @@ describe("JourneyZoneLevels", function()
             -- Any six of them: 10 and 30 are left out
             AddQuests(ELWYNN, 14, 30, 11, 12, 10, 14, 13, 12)
 
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             assert.are_same({low = 11, high = 14}, JourneyZoneLevels.Get(ELWYNN))
         end)
@@ -62,7 +62,7 @@ describe("JourneyZoneLevels", function()
             AddQuests(ELWYNN, 5, 5)
             AddQuests(GOLDSHIRE, 9, 9)
 
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             assert.are_same({low = 5, high = 9}, JourneyZoneLevels.Get(ELWYNN))
             assert.is_nil(JourneyZoneLevels.Get(GOLDSHIRE))
@@ -74,7 +74,7 @@ describe("JourneyZoneLevels", function()
             quests[#quests + 1] = {zoneOrSort = WESTFALL} -- No level
             AddQuests(CLASS_QUESTS, 10)
 
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             assert.are_same({low = 18, high = 18}, JourneyZoneLevels.Get(WESTFALL))
             assert.is_nil(JourneyZoneLevels.Get(CLASS_QUESTS))
@@ -84,7 +84,7 @@ describe("JourneyZoneLevels", function()
             AddQuests(ORGRIMMAR, 10, 30, 60)
             AddQuests(ELWYNN, 5)
 
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             assert.is_nil(JourneyZoneLevels.Get(ORGRIMMAR))
             assert.are_same({true, false}, {JourneyZoneLevels.IsCity(ORGRIMMAR), JourneyZoneLevels.IsCity(ELWYNN)})
@@ -94,9 +94,9 @@ describe("JourneyZoneLevels", function()
             AddQuests(ELWYNN, 5)
             assert.is_nil(JourneyZoneLevels.Get(ELWYNN))
 
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
             AddQuests(WESTFALL, 18)
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             assert.are_same({low = 5, high = 5}, JourneyZoneLevels.Get(ELWYNN))
             assert.is_nil(JourneyZoneLevels.Get(WESTFALL))
@@ -135,7 +135,7 @@ describe("JourneyZoneLevels", function()
         it("should put zones together in steps of ten levels, up to the highest there is", function()
             AddQuests(ELWYNN, 1, 10)
             AddQuests(WESTFALL, 55, 60) -- The highest
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             local brackets = {}
             for _, low in ipairs({1, 9, 10, 19, 55}) do
@@ -149,7 +149,7 @@ describe("JourneyZoneLevels", function()
         it("should put zones of the highest level into the last step, rather than one of their own", function()
             AddQuests(WESTFALL, 60, 60)
             AddQuests(ELWYNN, 55, 58)
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             assert.are_same({low = 50, high = 60}, JourneyZoneLevels.GetBracket(JourneyZoneLevels.Get(WESTFALL)))
         end)
@@ -157,7 +157,7 @@ describe("JourneyZoneLevels", function()
         it("should end the last step at the highest level, when that isn't a ten, like in Cataclysm", function()
             AddQuests(WESTFALL, 84, 85)
             AddQuests(ELWYNN, 81, 83)
-            JourneyZoneLevels.Read()
+            JourneyZoneLevels.Read(NoYield)
 
             assert.are_same({low = 80, high = 85}, JourneyZoneLevels.GetBracket(JourneyZoneLevels.Get(ELWYNN)))
         end)
