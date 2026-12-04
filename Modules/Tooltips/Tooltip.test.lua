@@ -217,7 +217,7 @@ describe("Tooltip", function()
 
         describe("secret units on Forever", function()
             local callbacks, savedTooltipUtil, savedSelectUnitText, savedGetTooltip, savedQueryNPCSingle
-            local savedUnitIsPlayer
+            local savedUnitIsPlayer, savedGetPlayerLevel
 
             before_each(function()
                 callbacks = {}
@@ -231,6 +231,8 @@ describe("Tooltip", function()
                 _G.IsInInstance = function() return true end
                 savedTooltipUtil = _G.TooltipUtil
                 savedUnitIsPlayer = _G.UnitIsPlayer
+                savedGetPlayerLevel = QuestiePlayer.GetPlayerLevel
+                QuestiePlayer.GetPlayerLevel = function() return 10 end
                 _G.UnitIsPlayer = function() return false end
                 _G.TooltipUtil = {GetDisplayedUnit = function() return "Secret name" end}
                 _G.issecretvalue = function(value) return value == "Secret name" or value == "Secret GUID" end
@@ -255,6 +257,7 @@ describe("Tooltip", function()
             after_each(function()
                 _G.TooltipUtil = savedTooltipUtil
                 _G.UnitIsPlayer = savedUnitIsPlayer
+                QuestiePlayer.GetPlayerLevel = savedGetPlayerLevel
                 QuestieLoader:ImportModule("Forever").SelectUnitText = savedSelectUnitText
                 QuestieTooltips.GetTooltip = savedGetTooltip
                 QuestieDB.QueryNPCSingle = savedQueryNPCSingle
@@ -369,6 +372,30 @@ describe("Tooltip", function()
                 callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
                 assert.spy(getTooltip).was.called(7)
                 assert.spy(getTooltip).was.called_with("m_5")
+            end)
+
+            it("should rebuild the candidates after tooltip settings, the profile or the player level change", function()
+                local getTooltip = spy.new(QuestieTooltips.GetTooltip)
+                QuestieTooltips.GetTooltip = getTooltip
+                local savedProfile = Questie.db.profile
+                local level = 10
+                QuestiePlayer.GetPlayerLevel = function() return level end
+                QuestieTooltips:Initialize()
+                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
+                assert.spy(getTooltip).was.called(3)
+
+                Questie.db.profile.showQuestsInNpcTooltip = not Questie.db.profile.showQuestsInNpcTooltip
+                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
+                assert.spy(getTooltip).was.called(6)
+
+                level = 11
+                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
+                assert.spy(getTooltip).was.called(9)
+
+                Questie.db.profile = setmetatable({}, {__index = savedProfile})
+                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
+                Questie.db.profile = savedProfile
+                assert.spy(getTooltip).was.called(12)
             end)
 
             it("should rebuild the candidates after a tooltip is registered or a quest is removed", function()
