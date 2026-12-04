@@ -44,6 +44,19 @@ describe("JourneyZoneLevels", function()
         JourneyZoneLevels = QuestieLoader:ImportModule("JourneyZoneLevels")
     end)
 
+    -- Otherwise it would hold up the frame it is in
+    it("should yield while it reads, and only know the levels once it is done", function()
+        AddQuests(ELWYNN, 5)
+        local thread = coroutine.create(function() JourneyZoneLevels.Read(coroutine.yield) end)
+
+        assert(coroutine.resume(thread))
+        assert.are.equal("suspended", coroutine.status(thread))
+        assert.is_nil(JourneyZoneLevels.Get(ELWYNN))
+        while coroutine.status(thread) ~= "dead" do assert(coroutine.resume(thread)) end
+
+        assert.are_same({low = 5, high = 5}, JourneyZoneLevels.Get(ELWYNN))
+    end)
+
     after_each(function()
         for _, name in ipairs(GLOBALS) do _G[name] = originals[name] end
     end)

@@ -12,6 +12,13 @@ local BACKGROUND_SECONDS = 0.002
 ---Has to be called often enough for the steps in between to be short.
 JourneyThread.YieldIfNeeded = budget.YieldIfSpent
 
+---Nothing of the Journey happens in combat. The player's own combat state counts too: in a combat the player logged in
+---to, the lockdown only starts after the login.
+---@return boolean
+function JourneyThread.IsInCombat()
+    return InCombatLockdown() or UnitAffectingCombat("player")
+end
+
 ---@param name string What the profiler calls it
 ---@param yieldIfNeeded async fun() Of the budget the work runs in
 ---@param work async fun(yieldIfNeeded: async fun())
@@ -26,7 +33,7 @@ end
 
 ---Starts work that can yield. It runs from the next frame on.
 ---@param name string What the profiler calls it
----@param work fun()
+---@param work async fun(yieldIfNeeded: async fun()) Is given JourneyThread.YieldIfNeeded
 ---@return Ticker timer Cancelling it stops the work
 function JourneyThread.Start(name, work)
     return _Start(name, JourneyThread.YieldIfNeeded, work)
@@ -34,12 +41,20 @@ end
 
 ---Starts work that is done before it is asked for, in a small share of each frame of its own. Next to the budget of the other
 ---work instead of from it: otherwise what is shown waits for it, as the work that started first spends the budget of each
----frame first.
+---frame first. It waits while the player is in combat, which closes the Journey: the frames of a fight are worth more.
 ---@param name string What the profiler calls it
 ---@param work async fun(yieldIfNeeded: async fun()) Has to yield with what it is given
 ---@return Ticker timer Cancelling it stops the work
 function JourneyThread.StartInBackground(name, work)
-    return _Start(name, ThreadLib.CreateFrameBudget(BACKGROUND_SECONDS).YieldIfSpent, work)
+    local budget = ThreadLib.CreateFrameBudget(BACKGROUND_SECONDS)
+    ---@async
+    local function YieldIfNeeded()
+        budget.YieldIfSpent()
+        while JourneyThread.IsInCombat() do
+            coroutine.yield()
+        end
+    end
+    return _Start(name, YieldIfNeeded, work)
 end
 
 return JourneyThread

@@ -6,11 +6,11 @@ describe("JourneyThread", function()
     ---@type JourneyThread
     local JourneyThread
     local ui
-    local originalQuestie, errors
+    local originalQuestie, originalUnitAffectingCombat, errors
 
     before_each(function()
         ui = FakeUI.Install()
-        originalQuestie, errors = _G.Questie, {}
+        originalQuestie, originalUnitAffectingCombat, errors = _G.Questie, _G.UnitAffectingCombat, {}
         _G.Questie = {Error = function(message) table.insert(errors, message) end}
 
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -20,7 +20,7 @@ describe("JourneyThread", function()
     end)
 
     after_each(function()
-        _G.Questie = originalQuestie
+        _G.Questie, _G.UnitAffectingCombat = originalQuestie, originalUnitAffectingCombat
         ui.Restore()
     end)
 
@@ -77,7 +77,28 @@ describe("JourneyThread", function()
         ui.RunFrame()
 
         assert.is_true(shown > 0, "the work that is shown waits")
-        assert.is_true(inBackground > 0 and inBackground < shown, "the work in the background waits, or doesn't take less")
+        assert.is_true(inBackground > 0, "the work in the background waits")
+        assert.is_true(inBackground * 3 < shown, "the work in the background takes as much of the frame as the other")
+    end)
+
+    -- Combat closes the Journey, and its frames are worth more. The player's own combat state counts too, see IsInCombat.
+    it("should wait with work in the background while the player is in combat", function()
+        local isInCombat = true
+        _G.UnitAffectingCombat = function(unit) return unit == "player" and isInCombat end
+        local inBackground, shown = 0, 0
+        JourneyThread.StartInBackground("JourneyTest", function(yieldIfNeeded)
+            yieldIfNeeded()
+            inBackground = inBackground + 1
+        end)
+        JourneyThread.Start("JourneyTest", function() shown = shown + 1 end)
+
+        ui.RunFrame()
+        ui.RunFrame()
+        assert.are_same({0, 1}, {inBackground, shown})
+
+        isInCombat = false
+        ui.RunUntilIdle()
+        assert.are.equal(1, inBackground)
     end)
 
     it("should be possible to stop", function()

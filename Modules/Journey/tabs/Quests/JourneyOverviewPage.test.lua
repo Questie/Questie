@@ -380,6 +380,24 @@ describe("JourneyOverviewPage", function()
                 assert.are_same({10, 13}, {Tile("Eastern Kingdoms").value, Tile("Eastern Kingdoms").maximum})
             end)
 
+            -- The Quests tab asks for it each time it is selected
+            it("should be counted once", function()
+                local JourneySummary = QuestieLoader:ImportModule("JourneySummary")
+                local count, countsOfElwynn = JourneySummary.Count, 0
+                JourneySummary.Count = function(source, ...)
+                    if source == "zone:" .. ID["Elwynn Forest"] then countsOfElwynn = countsOfElwynn + 1 end
+                    return count(source, ...)
+                end
+
+                JourneyOverviewPage.StartCounting()
+                JourneyOverviewPage.StartCounting()
+                ui.RunUntilIdle()
+                JourneyOverviewPage.StartCounting()
+                ui.RunUntilIdle()
+
+                assert.are.equal(1, countsOfElwynn)
+            end)
+
             -- The bars would fill up one zone after another while they are shown
             it("should not be shown while only some of the zones are counted", function()
                 for name in pairs(ID) do Count(name, {completed = 1}) end

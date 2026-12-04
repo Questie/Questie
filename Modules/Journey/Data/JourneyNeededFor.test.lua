@@ -76,6 +76,22 @@ describe("JourneyNeededFor", function()
             assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 0))
         end)
 
+        -- QuestieDB names the item that starts a quest as the item the quest gives as well. Like Arena Master, which starts
+        -- the quest of that name, and which Arena Grandmaster needs.
+        it("should not be the quest that an item starts, unless the quest needs it otherwise", function()
+            quests[7810] = {objectives = {}, startedBy = {nil, nil, {18706}}, sourceItemId = 18706}
+            quests[635] = {objectives = {}, startedBy = {nil, nil, {4614}}, sourceItemId = 4614}
+            quests[7838] = {objectives = {nil, nil, {{18706}}}}
+            items[18706], items[4614] = {npcDrops = {10}}, {npcDrops = {11}}
+
+            JourneyNeededFor.Build(NoYield)
+
+            assert.are_same({7838}, JourneyNeededFor.GetQuestIds("item", 18706))
+            assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 4614))
+            assert.are_same({18706}, JourneyNeededFor.GetQuestItemIds("npc", 10))
+            assert.are_same({}, JourneyNeededFor.GetQuestItemIds("npc", 11))
+        end)
+
         it("should name a quest once that needs an item both as an objective and otherwise", function()
             quests[102] = {objectives = {nil, nil, {{725}}}, requiredSourceItems = {725}, sourceItemId = 725}
 
@@ -135,19 +151,19 @@ describe("JourneyNeededFor", function()
     -- The first time the Journey is opened
     describe("Start", function()
         it("should build it in a thread the first time, and say so once it is built", function()
-            local threads, built = {}, 0
+            local threads, isBuiltWhenSaid = {}, {}
             QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) table.insert(threads, work) end
             quests[102] = {objectives = {nil, nil, {{725}}}}
+            local function OnBuilt() table.insert(isBuiltWhenSaid, JourneyNeededFor.IsBuilt()) end
 
-            JourneyNeededFor.Start(function() built = built + 1 end)
-            JourneyNeededFor.Start(function() built = built + 1 end)
+            JourneyNeededFor.Start(OnBuilt)
+            JourneyNeededFor.Start(OnBuilt)
             assert.are.equal(1, #threads)
             assert.is_false(JourneyNeededFor.IsBuilt())
 
             threads[1](NoYield)
 
-            assert.are.equal(1, built)
-            assert.is_true(JourneyNeededFor.IsBuilt())
+            assert.are_same({true}, isBuiltWhenSaid)
             assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 725))
         end)
     end)

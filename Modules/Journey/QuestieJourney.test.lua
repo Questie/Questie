@@ -10,7 +10,7 @@ describe("QuestieJourney", function()
     ---@type CompletedQuests
     local CompletedQuests
     local originalQuestie, originalPrint
-    local isShown, openedTabs, printed, refreshes
+    local isShown, openedTabs, printed, refreshes, detailsShownAgain
     ---@type fun()[] What each start of JourneyNeededFor is to call once it is built
     local neededForStarts
     -- Globals replaced by a test, with what they were before
@@ -50,11 +50,15 @@ describe("QuestieJourney", function()
         end
         JourneyWindow.Hide = function() isShown = false end
         JourneyWindow.IsShown = function() return isShown end
-        refreshes = 0
+        refreshes, detailsShownAgain = 0, 0
         JourneyWindow.Refresh = function() refreshes = refreshes + 1 end
+        JourneyWindow.ShowDetailsAgain = function() detailsShownAgain = detailsShownAgain + 1 end
         neededForStarts = {}
         QuestieLoader:ImportModule("JourneyNeededFor").Start = function(onBuilt) table.insert(neededForStarts, onBuilt) end
 
+        -- Its rule of when the player is in combat is used as it is, without the threads
+        QuestieLoader:ImportModule("ThreadLib").CreateFrameBudget = function() return {} end
+        dofile("Modules/Journey/Data/JourneyThread.lua")
         dofile("Modules/Journey/QuestieJourney.lua")
         QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
     end)
@@ -98,14 +102,15 @@ describe("QuestieJourney", function()
         end)
 
         -- Only the pages of items, NPCs and objects show it, and not before Questie started, see JourneyNeededFor
-        it("should start working out what quests need, and show the window again once that is done", function()
+        it("should start working out what quests need, and show the details again once that is done", function()
             QuestieJourney.OpenTab("search")
             assert.are.equal(1, #neededForStarts)
-            assert.are.equal(0, refreshes)
+            assert.are.equal(0, detailsShownAgain)
 
             neededForStarts[1]()
 
-            assert.are.equal(1, refreshes)
+            -- Not the whole tab, which would load its list again
+            assert.are_same({1, 0}, {detailsShownAgain, refreshes})
         end)
 
         it("should not look for them when it closes the window, or shows another tab of it", function()

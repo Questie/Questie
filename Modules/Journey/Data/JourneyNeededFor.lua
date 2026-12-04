@@ -53,6 +53,19 @@ local function _Unique(...)
     return ids
 end
 
+---@param questId QuestId
+---@param itemId ItemId
+---@return boolean
+local function _IsStartedBy(questId, itemId)
+    local startedBy = QuestieDB.QueryQuestSingle(questId, "startedBy")
+    for _, starter in ipairs(startedBy and startedBy[3] or {}) do
+        if starter == itemId then
+            return true
+        end
+    end
+    return false
+end
+
 ---Goes through the objectives of every quest, {creatures, objects, items, reputation, kill credits, spells}, and the items it
 ---needs otherwise (requiredSourceItems), or gives to be used or delivered (sourceItemId). Yields, so it runs in a thread.
 ---@async
@@ -76,9 +89,12 @@ function JourneyNeededFor.Build(yieldIfNeeded)
         for _, itemId in ipairs(QuestieDB.QueryQuestSingle(questId, "requiredSourceItems") or {}) do
             _Add(byKind.item, itemId, questId)
         end
-        -- 0 for most quests, which give nothing
+        -- 0 for most quests, which give nothing. For a quest that an item starts it is that item, which the quest doesn't
+        -- need: the page of the item lists it as the quest it starts.
         local sourceItemId = QuestieDB.QueryQuestSingle(questId, "sourceItemId")
-        if sourceItemId and sourceItemId > 0 then _Add(byKind.item, sourceItemId, questId) end
+        if sourceItemId and sourceItemId > 0 and not _IsStartedBy(questId, sourceItemId) then
+            _Add(byKind.item, sourceItemId, questId)
+        end
         yieldIfNeeded()
     end
 
@@ -95,7 +111,8 @@ function JourneyNeededFor.Build(yieldIfNeeded)
 end
 
 ---Builds it in a thread, the first time it is called.
----@param onBuilt fun() Called once it is built, to show again what leaves it out until then
+---@param onBuilt fun() Called once it is built, to show again what leaves it out until then. Only that of the call that
+---starts it.
 function JourneyNeededFor.Start(onBuilt)
     if isStarted then
         return

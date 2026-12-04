@@ -357,6 +357,19 @@ describe("The Quests tab", function()
             assert.are_same({"Quest 7"}, Details())
         end)
 
+        -- Once what quests need is worked out. Loading the list again would count again what the tab shows.
+        it("should show the details again without loading the list again", function()
+            Open()
+            local loadsBefore = loads["zone:" .. ELWYNN]
+            QuestieLoader:ImportModule("JourneyQuestDetails").GetRows = function(quest) return {{type = "text", text = "Needed now: " .. quest.Id}} end
+
+            QuestieLoader:ImportModule("QuestieJourney").private.quests.ShowDetailsAgain()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Needed now: 7"}, Details())
+            assert.are.equal(loadsBefore, loads["zone:" .. ELWYNN])
+        end)
+
         -- So that the overview shows them right away when it is shown the first time
         it("should have the overview count its zones in the background", function()
             Open()

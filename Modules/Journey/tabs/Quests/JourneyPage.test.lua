@@ -405,5 +405,20 @@ describe("JourneyPage", function()
             assert.are_same({"Kobolds"}, SelectedTexts())
             assert.are_same({"Quest 8 is available"}, Details())
         end)
+
+        -- It would keep the budget of each frame from the page that is shown, as it started first
+        it("should stop being loaded, until it is refreshed again", function()
+            page = CreatePage()
+            JourneyPage.Refresh(page)
+
+            JourneyPage.SetShown(page, false)
+            ui.RunUntilIdle()
+            assert.are.equal(0, loads)
+
+            JourneyPage.SetShown(page, true)
+            JourneyPage.Refresh(page)
+            ui.RunUntilIdle()
+            assert.are.equal(1, loads)
+        end)
     end)
 end)

@@ -425,6 +425,10 @@ function _QuestieJourney.quests.Refresh()
     _Select(selectedTab)
 end
 
+function _QuestieJourney.quests.ShowDetailsAgain()
+    JourneyPage.ShowDetails(selectedTab.page, true)
+end
+
 -------------------------
 -- Interface
 -------------------------

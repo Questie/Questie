@@ -297,11 +297,17 @@ function JourneyPage.Refresh(page)
     end)
 end
 
+---A page that is hidden stops being loaded, so it is to be refreshed when it is shown again. Otherwise it would keep the
+---budget of each frame from the page that is shown, as the work that started first spends it first (see JourneyThread).
 ---@param page JourneyPage.Instance
 ---@param isShown boolean
 function JourneyPage.SetShown(page, isShown)
     page.listFrame:SetShown(isShown)
     page.detailsFrame:SetShown(isShown)
+    if not isShown and page.loadTimer then
+        page.loadTimer:Cancel()
+        page.loadTimer = nil
+    end
 end
 
 return JourneyPage

@@ -101,6 +101,21 @@ describe("JourneySummary", function()
         assert.are_same({0, 1}, {JourneySummary.Get("zone:12").available, JourneySummary.Get("zone:12").completed})
     end)
 
+    -- Otherwise it would hold up the frame it is in, and what is shown meanwhile would be only partly counted
+    it("should yield while it counts, and keep what was counted before until it is done", function()
+        categories = {"completed"}
+        JourneySummary.Count("zone:12", AllQuests(), NoYield)
+        categories = {"available", "available"}
+        local thread = coroutine.create(function() JourneySummary.Count("zone:12", AllQuests(), coroutine.yield) end)
+
+        assert(coroutine.resume(thread))
+        assert.are.equal("suspended", coroutine.status(thread))
+        assert.are_same({1, 0}, {JourneySummary.Get("zone:12").completed, JourneySummary.Get("zone:12").available})
+        while coroutine.status(thread) ~= "dead" do assert(coroutine.resume(thread)) end
+
+        assert.are_same({0, 2}, {JourneySummary.Get("zone:12").completed, JourneySummary.Get("zone:12").available})
+    end)
+
     describe("IsFinished", function()
         it("should be finished when the quests that aren't completed can't be done any more, or again", function()
             categories = {"completed", "completed", "unobtainable", "repeatable"}

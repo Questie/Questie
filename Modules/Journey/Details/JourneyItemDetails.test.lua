@@ -474,8 +474,8 @@ describe("JourneyItemDetails", function()
             end)).buttons[1].onClick()
             ui.RunUntilIdle()
 
-            assert.are.equal(0, notesWhenChanged[#notesWhenChanged])
-            assert.is_true(#notesWhenChanged > 1, "Only told at once, not when all were gone")
+            -- At once, and once when all are gone, not for each kind of them
+            assert.are_same({4, 0}, notesWhenChanged)
         end)
     end)
 
