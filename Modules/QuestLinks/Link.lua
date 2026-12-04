@@ -38,10 +38,49 @@ function QuestieLink.Initialize()
     _InstallHyperlinkClickHook()
 end
 
---- Returns a plain, chat-safe quest link string in Questie's own bracket format.
---- This is used for manual linking (shift-click in Tracker/Journey, etc.) where
---- we want a predictable representation that works in chat regardless of whether
---- the quest is in the player's quest log.
+--- Builds Blizzard's own quest link, which players without Questie can click too.
+--- Checked in game:
+--- - Forever handles only level 0 properly: Blizzard colors the link, it can be re-linked and it
+---   survives General and Trade. With any other level it stays yellow and those channels strip it.
+--- - The other clients check the level, so it has to be the quest's real level, and the link yellow.
+---   They strip native quest links in General and Trade.
+---@param questId QuestId
+---@param questName string
+---@param questLevel number @The quest's real level. Forever ignores it.
+---@return string
+function QuestieLink.BuildNativeLink(questId, questName, questLevel)
+    local linkLevel = Questie.IsForever and 0 or questLevel
+    return "|cffffff00|Hquest:" .. questId .. ":" .. linkLevel .. "|h[" .. questName .. "]|h|r"
+end
+
+--- Builds Questie's own quest link: "[Name (ID)]", or "[[Level] Name (ID)]" with trackerShowQuestLevel.
+--- It is plain text, so every channel keeps it. ChatFilter turns it into a clickable link for players with Questie.
+---@param questId QuestId
+---@param questName string
+---@param questLevel number
+---@return string
+function QuestieLink.BuildQuestieLink(questId, questName, questLevel)
+    if Questie.db.profile.trackerShowQuestLevel then
+        return "[[" .. tostring(questLevel) .. "] " .. questName .. " (" .. tostring(questId) .. ")]"
+    end
+    return "[" .. questName .. " (" .. tostring(questId) .. ")]"
+end
+
+--- Builds the quest link a player puts into chat by hand, e.g. by shift-clicking a quest, so it has to work in any channel.
+--- Forever keeps native quest links in every channel. The other clients strip them in General and Trade, so they get Questie's link.
+---@param questId QuestId
+---@param questName string
+---@param questLevel number
+---@return string
+function QuestieLink.BuildAnyChannelLink(questId, questName, questLevel)
+    if Questie.IsForever then
+        return QuestieLink.BuildNativeLink(questId, questName, questLevel)
+    end
+    return QuestieLink.BuildQuestieLink(questId, questName, questLevel)
+end
+
+--- Builds the any-channel link (see BuildAnyChannelLink) from Questie's database,
+--- so it works whether or not the quest is in the player's quest log.
 ---@param questId QuestId
 ---@return string|nil @nil if the quest is not in the database
 function QuestieLink.GetQuestLinkStringById(questId)
@@ -51,27 +90,28 @@ function QuestieLink.GetQuestLinkStringById(questId)
     end
     local questLevel, _ = QuestieLib.GetEffectiveQuestLevel(questId)
 
-    if Questie.db.profile.trackerShowQuestLevel then
-        return "[[" .. tostring(questLevel) .. "] " .. questName .. " (" .. tostring(questId) .. ")]"
-    else
-        return "[" .. questName .. " (" .. tostring(questId) .. ")]"
-    end
+    return QuestieLink.BuildAnyChannelLink(questId, questName, questLevel)
 end
 
---- Prefers the native Blizzard quest link (works for any player, addon or not),
---- falling back to the Questie format when the API is unavailable or the quest
---- is not in the player's quest log (GetQuestLink only works for those).
+--- Returns the quest link for Questie's announcements, which go to party, raid or instance chat.
+--- Native quest links work in those channels on every client. There are two sources for the link:
+--- - Blizzard's GetQuestLink, which only links quests in the player's quest log.
+--- - Questie's database, through GetQuestLinkStringById.
+--- Outside Forever the server checks the level of a native link, so GetQuestLink comes first.
+--- On Forever Questie's level 0 link comes first; GetQuestLink still links quests missing from Questie's database.
 ---@param questId QuestId
----@return string|nil
+---@return string|nil @nil if neither source has the quest
 function QuestieLink.GetNativeQuestLinkStringById(questId)
+    local blizzardLink
     if GetQuestLink then
-        local link = QuestieCompat.GetQuestLink(questId)
-        if link then
-            return link
-        end
+        blizzardLink = QuestieCompat.GetQuestLink(questId)
     end
+    local questieLink = QuestieLink.GetQuestLinkStringById(questId)
 
-    return QuestieLink.GetQuestLinkStringById(questId)
+    if Questie.IsForever then
+        return questieLink or blizzardLink
+    end
+    return blizzardLink or questieLink
 end
 
 ---@param questId QuestId

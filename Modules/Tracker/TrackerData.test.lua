@@ -57,6 +57,7 @@ describe("TrackerData", function()
         QuestieLib.GetLoadedQuestObjectives = spy.new(function() error("Tracker must not load objectives") end)
         QuestieLib.GetLevelString = function(_, _, level) return "[" .. level .. "] " end
         dofile("Modules/Tracker/TrackerQuestieBehavior.lua")
+        dofile("Modules/QuestLinks/Link.lua")
         dofile("Modules/Tracker/TrackerData.lua")
         TrackerData = QuestieLoader:ImportModule("TrackerData")
     end)
@@ -67,6 +68,7 @@ describe("TrackerData", function()
         compat.GetQuestLogIndexByID = originalGetIndex
         _G.GetQuestSortIndex = originalGetQuestSortIndex
         C_QuestLog.GetInfo = originalGetInfo
+        Questie.IsForever = nil
     end)
 
     describe("modern native headers", function()
@@ -907,6 +909,13 @@ describe("TrackerData", function()
 
         assert.are.equal("|cFFFFFF00[2] Nibbled-On Book|r", TrackerData.GetColoredQuestName(displayQuest, true, false))
         assert.are.equal("[[2] Nibbled-On Book (91741)]", TrackerData.GetQuestLink(displayQuest))
+    end)
+
+    it("links the live name as a level 0 native quest link on Forever", function()
+        local displayQuest = TrackerData.RefreshQuest(91741)
+        Questie.IsForever = true
+
+        assert.are.equal("|cffffff00|Hquest:91741:0|h[Nibbled-On Book]|h|r", TrackerData.GetQuestLink(displayQuest))
     end)
 
     describe("layout revision", function()

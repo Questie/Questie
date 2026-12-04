@@ -123,6 +123,33 @@ describe("QuestieLink", function()
 
             assert.is_nil(result)
         end)
+
+        it("should return a level 0 native quest link on Forever, where every channel keeps it", function()
+            Questie.IsForever = true
+            Questie.db.profile.trackerShowQuestLevel = true
+            QuestieDB.QueryQuestSingle = function()
+                return "Test Quest"
+            end
+            QuestieLib.GetEffectiveQuestLevel = function()
+                return 15
+            end
+
+            local result = QuestieLink.GetQuestLinkStringById(1234)
+
+            assert.are_same("|cffffff00|Hquest:1234:0|h[Test Quest]|h|r", result)
+        end)
+    end)
+
+    describe("BuildNativeLink", function()
+        it("should link the real quest level outside Forever, because the server checks it", function()
+            assert.are_same("|cffffff00|Hquest:74:28|h[The Legend of Stalvan]|h|r", QuestieLink.BuildNativeLink(74, "The Legend of Stalvan", 28))
+        end)
+
+        it("should link level 0 on Forever, the only level Forever handles properly", function()
+            Questie.IsForever = true
+
+            assert.are_same("|cffffff00|Hquest:74:0|h[The Legend of Stalvan]|h|r", QuestieLink.BuildNativeLink(74, "The Legend of Stalvan", 28))
+        end)
     end)
 
     describe("GetQuestHyperLink", function()
@@ -188,6 +215,37 @@ describe("QuestieLink", function()
             local result = QuestieLink.GetNativeQuestLinkStringById(1234)
 
             assert.are_same("[Test Quest (1234)]", result)
+        end)
+
+        it("should build a level 0 native link on Forever instead of asking GetQuestLink", function()
+            Questie.IsForever = true
+            _G.GetQuestLink = function()
+                return "|cffffff00|Hquest:1234:15|h[Test Quest]|h|r"
+            end
+            QuestieDB.QueryQuestSingle = function()
+                return "Test Quest"
+            end
+            QuestieLib.GetEffectiveQuestLevel = function()
+                return 15
+            end
+
+            local result = QuestieLink.GetNativeQuestLinkStringById(1234)
+
+            assert.are_same("|cffffff00|Hquest:1234:0|h[Test Quest]|h|r", result)
+        end)
+
+        it("should fall back to GetQuestLink on Forever when the quest is not in the database", function()
+            Questie.IsForever = true
+            _G.GetQuestLink = function()
+                return "|cffffff00|Hquest:91899:0|h[Unknown Quest]|h|r"
+            end
+            QuestieDB.QueryQuestSingle = function()
+                return nil
+            end
+
+            local result = QuestieLink.GetNativeQuestLinkStringById(91899)
+
+            assert.are_same("|cffffff00|Hquest:91899:0|h[Unknown Quest]|h|r", result)
         end)
 
         it("should return nil when GetQuestLink returns nil and the quest is not in the database", function()
