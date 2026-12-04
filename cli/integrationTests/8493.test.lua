@@ -99,6 +99,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         QuestieLib.GetEffectiveQuestLevel = function() return 10 end
         QuestieLib.GetRaceString = function() return "" end
         QuestieLib.GetClassString = function() return "" end
+        QuestieLib.GetAddonVersionString = function() return "v11.1.0" end
         QuestieLib.SortQuestIDsByLevel = function(_, quests)
             local sorted = {}
             for id in pairs(quests) do table.insert(sorted, {10, id}) end

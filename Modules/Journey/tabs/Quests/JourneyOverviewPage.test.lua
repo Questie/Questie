@@ -118,6 +118,7 @@ describe("JourneyOverviewPage", function()
     end
 
     local function StubCounts()
+        QuestieLoader:ImportModule("QuestieLib").GetAddonVersionString = function() return "v11.1.0" end
         local JourneySummary = QuestieLoader:ImportModule("JourneySummary")
         JourneySummary.Get = function(source) return summaries[source] end
         JourneySummary.Count = function(source)
@@ -179,7 +180,7 @@ describe("JourneyOverviewPage", function()
         _G.UnitClassBase = function() return "MAGE" end
         _G.UnitFactionGroup = function() return "Alliance" end
         _G.Questie = {
-            db = {profile = {}},
+            db = {profile = {}, char = {}},
             icons = {available = "available", complete = "complete", incomplete = "incomplete", checkmark = "checkmark"},
         }
         counts, summaries, opened, linkedQuests = {}, {}, {}, {}

@@ -107,15 +107,13 @@ JourneyOverviewPage.FACTIONS_PICTURE, JourneyOverviewPage.ALL_PICTURE = FACTIONS
 -- Counts
 -------------------------
 
----Whether all zones were counted, so that the overview can show them right away
-local areZonesCounted = false
 local isCountingStarted = false
 
 ---@param zone JourneyPlace
 ---@return JourneySummary.Summary? summary Nil until all zones are counted, so that the bars don't fill up one zone after
 ---another while they are shown
 local function _GetSummary(zone)
-    return areZonesCounted and JourneySummary.Get("zone:" .. zone.id) or nil
+    return JourneySummary.AreZonesCounted() and JourneySummary.Get("zone:" .. zone.id) or nil
 end
 
 ---@param zones JourneyPlace[]
@@ -154,7 +152,7 @@ local function _CountQuestsOfZones(yieldIfNeeded)
             JourneySummary.Count(source, JourneyPlaces.GetQuestIds(source), yieldIfNeeded)
         end
     end
-    areZonesCounted = true
+    JourneySummary.SetZonesCounted()
 end
 
 ---@param zone JourneyPlace
@@ -749,9 +747,9 @@ end
 function JourneyOverviewPage.Load(page)
     _CreateFrames(page)
     page.selection = page.selection or {kind = "category", id = GOOD}
-    -- With what was counted before, also in the background before it was shown the first time (see StartCounting). Not with
-    -- only some of it, which would fill up the bars while they are shown.
-    if areZonesCounted then
+    -- With what was counted before: in the background before it was shown the first time (see StartCounting), or in a
+    -- session before. Not with only some of it, which would fill up the bars while they are shown.
+    if JourneySummary.AreZonesCounted() then
         _Show(page)
     end
     _CountQuestsOfZones(JourneyThread.YieldIfNeeded)
@@ -759,7 +757,7 @@ function JourneyOverviewPage.Load(page)
 end
 
 ---Counts what the overview shows in the background, once, so that it shows it right away the first time instead of after
----counting it. It counts again each time it is shown.
+---counting it, or what was counted the session before. It counts again each time it is shown.
 function JourneyOverviewPage.StartCounting()
     if isCountingStarted then
         return
