@@ -43,6 +43,7 @@ local DIM_MAGNIFIER_ALPHA = 0.75
 -- it is colored like that one. Checked in UiTextureAtlasMember of every client's build.
 local MAGNIFIER_ATLAS = "common-search-magnifyingglass"
 local GOLD = {1, 0.82, 0}
+local SEARCH_PICTURE = "Interface\\Icons\\INV_Misc_Spyglass_03"
 -- Where the title of the window would be, which the search box is instead of. From the left of the inset of the header, and above
 -- the canvas.
 local SEARCH_BOX_X, SEARCH_BOX_Y = 4, 19
@@ -182,7 +183,15 @@ local function _GetLabel(tab)
     return ZONE
 end
 
+local _ShowSearchResults, _CloseSearch
+
+---@return string query What is typed into the search box
+local function _GetQuery()
+    return searchBox and strtrim(searchBox:GetText()) or ""
+end
+
 local function _ShowTabs()
+    local isSearchShown = selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page)
     local shownTabs = {}
     for index, tab in ipairs(tabs) do
         shownTabs[index] = {
@@ -195,8 +204,20 @@ local function _ShowTabs()
             onClose = tab ~= hereTab and function() _Close(tab) end or nil,
         }
     end
-    local shownFind = selectedTab == overviewTab and (JourneyOverviewPage.IsSearchShown(overviewTab.page) and "search" or "overview") or nil
-    JourneyTabBar.SetTabs(tabBar, shownTabs, shownFind)
+    -- What is typed has a tab of its own, behind the others
+    local query = _GetQuery()
+    if query ~= "" then
+        table.insert(shownTabs, {
+            name = query,
+            picture = SEARCH_PICTURE,
+            isHere = false,
+            label = l10n("Search"),
+            isSelected = isSearchShown,
+            onSelect = _ShowSearchResults,
+            onClose = _CloseSearch,
+        })
+    end
+    JourneyTabBar.SetTabs(tabBar, shownTabs, selectedTab == overviewTab and not isSearchShown)
 end
 
 -- The overview can switch between its search and its categories
@@ -343,7 +364,7 @@ end
 
 ---Shows the results of what is typed, in the overview, which holds the search. The overview has no page until it is shown.
 ---Opening it makes one, which then searches for what was typed.
-local function _ShowSearchResults()
+_ShowSearchResults = function()
     local page = overviewTab.page
     if selectedTab == overviewTab and page and JourneyOverviewPage.IsSearchShown(page) then
         return
@@ -360,6 +381,18 @@ local function _SetSearchOpen(isOpen)
     magnifier:SetShown(not isOpen)
     local width = isOpen and SEARCH_BOX_WIDTH or MAGNIFIER_BUTTON_SIZE
     tabBar:SetPoint("BOTTOMLEFT", tabBar:GetParent(), "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + width + TITLE_GAP, 1)
+end
+
+---Empties the search box, which turns back into the magnifier. The overview shows its categories again instead of the results.
+_CloseSearch = function()
+    searchBox:SetText("")
+    searchBox:ClearFocus()
+    _SetSearchOpen(false)
+    if selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page) then
+        _ResetOverview()
+    else
+        _ShowTabs()
+    end
 end
 
 ---Puts the cursor into the search box. What is below it only changes once something is typed.
@@ -385,6 +418,7 @@ local function _CreateSearchBox(canvas)
         if searchBox:GetText() ~= "" then
             _ShowSearchResults()
         end
+        _ShowTabs()
     end)
     -- Also after something else was shown since
     searchBox:HookScript("OnEnterPressed", function()
@@ -398,10 +432,8 @@ local function _CreateSearchBox(canvas)
             _SetSearchOpen(false)
         end
     end)
-    -- Also while the cursor isn't in it, when emptying it doesn't leave it
-    searchBox.clearButton:HookScript("OnClick", function()
-        _SetSearchOpen(false)
-    end)
+    -- The X ends the search, like closing its tab. Also while the cursor isn't in the box, when emptying it doesn't leave it.
+    searchBox.clearButton:HookScript("OnClick", _CloseSearch)
     JourneyOverviewPage.SetSearchBox(searchBox)
 
     magnifier = CreateFrame("Button", nil, canvas)
