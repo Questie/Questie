@@ -129,6 +129,26 @@ describe("JourneyResultsPage", function()
         end)
     end)
 
+    describe("GetTooltip", function()
+        it("should show the tooltip of what was found, like its links in the details do", function()
+            local shown = {}
+            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = function(kind, id) table.insert(shown, {kind, id}) end
+
+            for _, node in ipairs({{value = 176, kind = "quest"}, {value = 448, kind = "npc"}, {value = 55, kind = "object"}, {value = 2589, kind = "item"}}) do
+                JourneyResultsPage.GetTooltip(node)()
+            end
+
+            assert.are_same({{"quest", 176}, {"npc", 448}, {"object", 55}, {"item", 2589}}, shown)
+        end)
+
+        -- It only says what doesn't fit, like elsewhere
+        it("should have none for a zone or a faction, which leads to a tab of its own", function()
+            local zones = JourneyResultsPage.Find("storm")[1].children
+
+            assert.is_nil(JourneyResultsPage.GetTooltip(zones[1]))
+        end)
+    end)
+
     describe("GetNote", function()
         it("should say in which zone a quest, an NPC or an object is", function()
             questZones[176] = WESTFALL

@@ -64,9 +64,11 @@ local function _FillNpcTooltip(npcId)
     end
 end
 
+---Fills the tooltip that was opened at something that leads to a quest, NPC, object or item, like its link in the details or
+---its entry in a list. For an item it is the game's own, which also has the client load what it doesn't know yet of it.
 ---@param kind JourneyKind
 ---@param id number
-local function _FillTooltip(kind, id)
+function JourneyLinks.FillTooltip(kind, id)
     if kind == "quest" then
         _FillQuestTooltip(id)
     elseif kind == "item" then
@@ -87,7 +89,7 @@ end
 ---@return JourneyDetails.Row row
 function JourneyLinks.Link(row, kind, id)
     row.onClick = function() JourneyWindow.OpenLink(kind, id) end
-    row.showTooltip = function() _FillTooltip(kind, id) end
+    row.showTooltip = function() JourneyLinks.FillTooltip(kind, id) end
     return row
 end
 

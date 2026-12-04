@@ -78,6 +78,16 @@ function JourneyResultsPage.GetText(node, onItemLoaded)
     return name .. JourneyLinks.GetIdText(node.kind, node.value)
 end
 
+---The tooltip of a quest, NPC, object or item that was found, like its links in the details have. For an item it also has the
+---client load what it doesn't know yet of it, before it is clicked.
+---@param node JourneyTreeNode
+---@return fun()? fillTooltip None for a zone or faction, which leads to a tab of its own
+function JourneyResultsPage.GetTooltip(node)
+    if not node.source then
+        return function() JourneyLinks.FillTooltip(node.kind, node.value) end
+    end
+end
+
 ---@param node JourneyTreeNode
 ---@return JourneyIcon.Icon?
 function JourneyResultsPage.GetIcon(node)

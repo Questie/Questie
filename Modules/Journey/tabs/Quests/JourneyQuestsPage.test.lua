@@ -171,6 +171,22 @@ describe("JourneyQuestsPage", function()
             }, ListTexts())
         end)
 
+        -- Which also loads what the client doesn't know yet of it, before it is clicked
+        it("should show the tooltip of a quest the mouse is over, like its links in the details do", function()
+            local shown = {}
+            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = function(kind, id) table.insert(shown, {kind, id}) end
+            Open("zone:12")
+
+            for _, row in ipairs(ui.Rows(listArea, 1)) do
+                if row.Label.text == "Kobolds" or row.Label.text == "Available Quests" then
+                    row.scripts.OnEnter(row)
+                    row.scripts.OnLeave(row)
+                end
+            end
+
+            assert.are_same({{"quest", KOBOLDS}}, shown)
+        end)
+
         it("should show the first quest at first", function()
             Open("zone:12")
 

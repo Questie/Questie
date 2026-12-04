@@ -154,6 +154,7 @@ describe("JourneyOverviewPage", function()
         JourneyResultsPage.GetText = function(node) return node.kind .. " " .. node.value end
         JourneyResultsPage.GetIcon = function() end
         JourneyResultsPage.GetNote = function() end
+        JourneyResultsPage.GetTooltip = function(node) return function() GameTooltip:AddLine("Tooltip of " .. node.kind .. " " .. node.value) end end
         QuestieLoader:ImportModule("JourneyLinkInput").Enable = function() end
         QuestieLoader:ImportModule("JourneyLinks").TryInsertIntoChat = function(questId) table.insert(linkedQuests, questId) end
         -- The details of what was found are tested with JourneyQuestDetails
@@ -800,6 +801,19 @@ describe("JourneyOverviewPage", function()
             ui.RunUntilIdle()
 
             assert.are_same({"quests", "npcs", "npc 1", "npc 2"}, ResultTexts())
+        end)
+
+        -- Which also loads what the client doesn't know yet of an item, before it is clicked
+        it("should show the tooltip of what was found when the mouse is over it", function()
+            found = {Results("item", 2)}
+            box:SetText("wolf")
+            ui.RunUntilIdle()
+
+            for _, row in ipairs(ui.Rows(searchFrame, 1)) do
+                if row.Label.text == "item 2" then row.scripts.OnEnter(row) end
+            end
+
+            assert.are_same({"Tooltip of item 2"}, GameTooltip.lines)
         end)
 
         it("should keep the kind of what is shown expanded, also when a new search finds many of it", function()

@@ -67,6 +67,7 @@ describe("My Journey", function()
         dofile("Modules/Journey/Window/JourneyPicker.lua")
         dofile("Modules/Journey/Details/JourneyDetails.lua")
         dofile("Modules/Journey/Details/QuestieJourneyUtils.lua")
+        dofile("Modules/Journey/Details/JourneyLinks.lua")
         dofile("Modules/Journey/tabs/MyJourney/History.lua")
         dofile("Modules/Journey/tabs/MyJourney/MyJourney.lua")
         dofile("Modules/Journey/tabs/MyJourney/MyJourneyTab.lua")
@@ -357,9 +358,10 @@ describe("My Journey", function()
             assert.are.equal("32 days after level 2", Details()[3])
         end)
 
-        it("should lead to the quests completed on the way", function()
-            local opened = {}
+        it("should lead to the quests completed on the way, which have the tooltip of their links elsewhere", function()
+            local opened, shown = {}, {}
             QuestieLoader:ImportModule("JourneyWindow").OpenLink = function(kind, id) table.insert(opened, {kind, id}) end
+            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = function(kind, id) table.insert(shown, {kind, id}) end
             Questie.db.char.journey = {
                 {Event = "Quest", SubType = "Complete", Quest = 7, Timestamp = FEBRUARY},
                 {Event = "Level", NewLevel = 3, Timestamp = FEBRUARY + 60},
@@ -368,8 +370,10 @@ describe("My Journey", function()
 
             local rows = ui.Rows(canvas, 2)
             rows[#rows].elementData.onClick()
+            rows[#rows].elementData.showTooltip()
 
             assert.are_same({{"quest", 7}}, opened)
+            assert.are_same({{"quest", 7}}, shown)
         end)
     end)
 

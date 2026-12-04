@@ -35,6 +35,7 @@ local COLLAPSED_TEXTURE = "Interface\\Buttons\\UI-PlusButton-Up"
 ---@field isCollapsed boolean? Nil for a row that can't be collapsed
 ---@field depth number? How far the row is indented
 ---@field note string? At the right edge, while the whole text fits next to it
+---@field fillTooltip fun()? Fills the tooltip of what the row is, like a quest, instead of it showing what doesn't fit
 
 ---@param row Button
 local function _UpdateBackground(row)
@@ -42,10 +43,14 @@ local function _UpdateBackground(row)
     row.Background:SetAtlas(row.isSelected and SELECTED_ATLAS or HOVER_ATLAS)
 end
 
----Shows what doesn't fit into the row, while it doesn't.
+---Shows the tooltip of what the row is, if it has one, else what doesn't fit into the row, while it doesn't.
 ---@param row Button
 local function _ShowTooltip(row)
-    if row.Label:IsTruncated() or row.isNoteHidden then
+    if row.fillTooltip then
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+        row.fillTooltip()
+        GameTooltip:Show()
+    elseif row.Label:IsTruncated() or row.isNoteHidden then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
         GameTooltip:SetText(row.Label:GetText(), 1, 1, 1, 1, true)
         if row.Note:GetText() then
@@ -138,6 +143,7 @@ local function _UpdateRow(row, content, width)
     row.Label:SetPoint("RIGHT", row, "RIGHT", -NOTE_INSET - (showsNote and noteSpace or 0), 0)
 
     row.isSelected = content.isSelected
+    row.fillTooltip = content.fillTooltip
     row.isHovered = row:IsMouseMotionFocus() -- Unlike IsMouseOver not when something covers the row
     _UpdateBackground(row)
     -- Rows are updated where they are, like while the progress of a quest changes, so a tooltip would stay as it was

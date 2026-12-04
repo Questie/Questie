@@ -160,6 +160,17 @@ describe("JourneyList", function()
             assert.is_false(GameTooltip:IsShown())
         end)
 
+        -- Like a quest or an item, with the tooltip its links in the details have
+        it("should show the tooltip of what it is when it has one, also while its text fits", function()
+            local row = ShowRow({text = "Gnoll Paw", isSelected = false, fillTooltip = function() GameTooltip:AddLine("Quest Item") end})
+
+            row.scripts.OnEnter(row)
+
+            assert.is_true(GameTooltip:IsShown())
+            assert.are.equal(row, GameTooltip.owner)
+            assert.are_same({"Quest Item"}, GameTooltip.lines)
+        end)
+
         -- Like the progress of a quest, while the mouse is over its row
         it("should show what it shows now in its tooltip, when it is brought up to date", function()
             ui.isTextTruncated = true

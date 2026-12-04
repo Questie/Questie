@@ -247,7 +247,9 @@ function JourneyPage.Create(panes, onOpenSource, onChange)
             return get and get(node) or nil
         end
     end
-    page.tree = JourneyTree.Create(page.listFrame, function(node) _OnClick(page, node) end, GetFrom("GetIcon"), GetFrom("GetText"), GetFrom("GetNote"))
+    page.tree = JourneyTree.Create(
+        page.listFrame, function(node) _OnClick(page, node) end, GetFrom("GetIcon"), GetFrom("GetText"), GetFrom("GetNote"), GetFrom("GetTooltip")
+    )
     page.details = JourneyDetails.Create(page.detailsFrame)
 
     page.emptyText = page.listFrame:CreateFontString(nil, "ARTWORK", "GameFontDisable")

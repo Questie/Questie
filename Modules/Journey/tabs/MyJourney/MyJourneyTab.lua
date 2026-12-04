@@ -6,6 +6,8 @@ local _QuestieJourney = QuestieJourney.private
 -------------------------
 ---@type JourneyDetails
 local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
+---@type JourneyLinks
+local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
 ---@type JourneyPanes
 local JourneyPanes = QuestieLoader:ImportModule("JourneyPanes")
 ---@type JourneyPicker
@@ -14,8 +16,6 @@ local JourneyPicker = QuestieLoader:ImportModule("JourneyPicker")
 local JourneyQuestDetails = QuestieLoader:ImportModule("JourneyQuestDetails")
 ---@type JourneyTree
 local JourneyTree = QuestieLoader:ImportModule("JourneyTree")
----@type JourneyWindow
-local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieLib
@@ -100,13 +100,12 @@ local function _GetLevelRows(entry)
         table.insert(rows, {type = "caption", text = l10n("Quests completed on the way") .. Questie:Colorize("   " .. #quests, "gray")})
         for index = #quests, 1, -1 do
             local questId = quests[index].Quest
-            table.insert(rows, {
+            table.insert(rows, JourneyLinks.Link({
                 type = "step",
                 text = QuestieDB.QuestPointers[questId] and QuestieLib:GetColoredQuestName(questId, true, false) or tostring(questId),
                 tag = date("%H:%M", quests[index].Timestamp),
                 trailingIcon = Questie.icons["checkmark"],
-                onClick = function() JourneyWindow.OpenLink("quest", questId) end,
-            })
+            }, "quest", questId))
         end
     end
     return rows

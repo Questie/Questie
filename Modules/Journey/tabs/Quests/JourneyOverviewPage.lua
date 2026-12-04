@@ -618,7 +618,8 @@ local function _CreateSearch(page)
             JourneyLinks.TryInsertIntoChat(node.value)
         end
         JourneyPage.Open(page, node.kind, node.value)
-    end, JourneyResultsPage.GetIcon, function(node) return JourneyResultsPage.GetText(node, Redraw) end, JourneyResultsPage.GetNote)
+    end, JourneyResultsPage.GetIcon, function(node) return JourneyResultsPage.GetText(node, Redraw) end, JourneyResultsPage.GetNote,
+        JourneyResultsPage.GetTooltip)
 
     search.emptyText = frame:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     search.emptyText:SetPoint("TOP", listArea, "TOP", 0, -12)
