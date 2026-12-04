@@ -8,6 +8,8 @@ local _QuestieJourney = QuestieJourney.private
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type JourneyData
 local JourneyData = QuestieLoader:ImportModule("JourneyData")
+---@type JourneyNeededFor
+local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type Expansions
@@ -93,6 +95,7 @@ function QuestieJourney:Initialize()
         end
     end
     coroutine.yield()
+    JourneyNeededFor.Build()
     QuestieJourneyFactions.Initialize()
 
     -- Set up default keybinding for Journey window

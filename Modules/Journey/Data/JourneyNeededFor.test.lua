@@ -1,0 +1,137 @@
+dofile("setupTests.lua")
+
+local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
+
+describe("JourneyNeededFor", function()
+    ---@type JourneyNeededFor
+    local JourneyNeededFor
+    ---@type table<QuestId, table>
+    local quests
+    ---@type table<ItemId, table>
+    local items
+    local originalLibQuestieDB
+
+    before_each(function()
+        originalLibQuestieDB = _G.LibQuestieDB
+        LoadQuestieDBMock()
+
+        quests, items = {}, {}
+        local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+        QuestieDB.QuestPointers = quests
+        QuestieDB.QueryQuestSingle = function(questId, field) return quests[questId][field] end
+        QuestieDB.QueryItemSingle = function(itemId, field) return items[itemId] and items[itemId][field] end
+        QuestieLoader:ImportModule("QuestieCorrections").questItemBlacklist = {}
+        QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = function() end
+
+        dofile("Modules/Journey/Data/JourneyNeededFor.lua")
+        JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+    end)
+
+    after_each(function()
+        _G.LibQuestieDB = originalLibQuestieDB
+    end)
+
+    ---The order is up to Lua
+    ---@param ids number[]
+    ---@return number[]
+    local function Sorted(ids)
+        table.sort(ids)
+        return ids
+    end
+
+    -- objectives: {creatures, objects, items, reputation, kill credits, spells}. One of the first three is {id, text}, a kill
+    -- credit {{creatures}, base creature, text}.
+    describe("GetQuestIds", function()
+        it("should be the quests that need an item as an objective, or otherwise to be done", function()
+            quests[102] = {objectives = {nil, nil, {{725}, {726, "Gnoll Collar"}}}}
+            quests[103] = {objectives = {{{299, "Young Wolf"}}}, requiredSourceItems = {725}}
+            quests[104] = {objectives = {nil, nil, {{727}}}}
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({102, 103}, Sorted(JourneyNeededFor.GetQuestIds("item", 725)))
+            assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 726))
+        end)
+
+        it("should be the quests that need an NPC or an object, also for kill credit", function()
+            quests[102] = {objectives = {{{299}}, {{55, "Examine the body"}}}}
+            quests[103] = {objectives = {nil, nil, nil, nil, {{{300, 301}, 302, "Gnolls slain"}}}}
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({102}, JourneyNeededFor.GetQuestIds("npc", 299))
+            assert.are_same({102}, JourneyNeededFor.GetQuestIds("object", 55))
+            assert.are_same({103}, JourneyNeededFor.GetQuestIds("npc", 301))
+            assert.are_same({103}, JourneyNeededFor.GetQuestIds("npc", 302))
+            assert.are_same({}, JourneyNeededFor.GetQuestIds("npc", 55))
+        end)
+
+        it("should name a quest once that needs an item both as an objective and otherwise", function()
+            quests[102] = {objectives = {nil, nil, {{725}}}, requiredSourceItems = {725}}
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 725))
+        end)
+
+        it("should add the quests QuestieDB relates to an item, once", function()
+            quests[102] = {objectives = {nil, nil, {{725}}}}
+            items[725] = {relatedQuests = {102, 116}}
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({102, 116}, Sorted(JourneyNeededFor.GetQuestIds("item", 725)))
+        end)
+
+        it("should be none for what no quest needs", function()
+            quests[102] = {objectives = {nil, nil, {{726}}}}
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 725))
+        end)
+
+        -- The Journey can be opened at login, before QuestieJourney:Initialize got to Build
+        it("should only be the related quests of an item while it isn't built yet", function()
+            quests[102] = {objectives = {nil, nil, {{725}}}}
+            items[725] = {relatedQuests = {116}}
+
+            assert.are_same({116}, JourneyNeededFor.GetQuestIds("item", 725))
+        end)
+    end)
+
+    describe("GetQuestItemIds", function()
+        it("should be the items quests need that an NPC drops or an object contains", function()
+            quests[102] = {objectives = {nil, nil, {{725}}}}
+            quests[103] = {requiredSourceItems = {726}}
+            items[725] = {npcDrops = {299, 300}, objectDrops = {55}}
+            items[726] = {npcDrops = {300}}
+            items[727] = {npcDrops = {300}} -- That no quest needs
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({725}, JourneyNeededFor.GetQuestItemIds("npc", 299))
+            assert.are_same({725, 726}, Sorted(JourneyNeededFor.GetQuestItemIds("npc", 300)))
+            assert.are_same({725}, JourneyNeededFor.GetQuestItemIds("object", 55))
+        end)
+
+        -- Like cloth, which every humanoid drops
+        it("should leave out the items that have too many sources", function()
+            quests[102] = {objectives = {nil, nil, {{2589}}}}
+            items[2589] = {npcDrops = {299}}
+            QuestieLoader:ImportModule("QuestieCorrections").questItemBlacklist[2589] = true
+
+            JourneyNeededFor.Build()
+
+            assert.are_same({}, JourneyNeededFor.GetQuestItemIds("npc", 299))
+            assert.are_same({102}, JourneyNeededFor.GetQuestIds("item", 2589))
+        end)
+
+        it("should be none while it isn't built yet", function()
+            quests[102] = {objectives = {nil, nil, {{725}}}}
+            items[725] = {npcDrops = {299}}
+
+            assert.are_same({}, JourneyNeededFor.GetQuestItemIds("npc", 299))
+        end)
+    end)
+end)

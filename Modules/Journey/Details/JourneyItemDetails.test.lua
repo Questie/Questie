@@ -10,7 +10,7 @@ describe("JourneyItemDetails", function()
     local originals
     local QuestieDB, QuestieCorrections
     local items, npcs, dropRates
-    local notes, changes, openedLinks
+    local notes, changes, openedLinks, neededFor
 
     local ELWYNN, WESTFALL, ZONE_WITHOUT_MAP = 12, 40, 9999
 
@@ -28,7 +28,7 @@ describe("JourneyItemDetails", function()
             Print = function() end,
             Debug = function() end,
         }
-        notes, changes, openedLinks = {}, 0, {}
+        notes, changes, openedLinks, neededFor = {}, 0, {}, {}
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -107,6 +107,8 @@ describe("JourneyItemDetails", function()
             return entries
         end
         JourneyQuestCategories.GetIcon = function(_, category) return "icon of " .. category end
+        -- Which quests need an item is tested with JourneyNeededFor
+        QuestieLoader:ImportModule("JourneyNeededFor").GetQuestIds = function(kind, id) return kind == "item" and neededFor[id] or {} end
         dofile("Modules/Journey/Details/JourneyItemDetails.lua")
         JourneyItemDetails = QuestieLoader:ImportModule("JourneyItemDetails")
     end)
@@ -274,6 +276,25 @@ describe("JourneyItemDetails", function()
         rows[5].onClick()
         rows[7].onClick()
         assert.are_same({{"quest", 7}, {"item", 2589}}, openedLinks)
+    end)
+
+    it("should lead to the quests that need it, below the quest it starts", function()
+        items[5].startQuest = 7
+        neededFor[5] = {8}
+
+        local rows = GetRows(5)
+
+        assert.are_same({
+            "page: Nothing | Item ID: 5",
+            "gap: nil",
+            "itemTooltip: 5",
+            "caption: Starts this quest",
+            "step: Quest 7",
+            "caption: Needed for",
+            "step: Quest 8",
+        }, Describe(rows))
+        rows[7].onClick()
+        assert.are_same({{"quest", 8}}, openedLinks)
     end)
 
     it("should lead to the NPCs and objects it comes from", function()

@@ -8,7 +8,7 @@ describe("JourneyEntityDetails", function()
     local ui
     local originalQuestie, originalTomTom
     local QuestieDB
-    local npcs, categories, completion
+    local npcs, categories, completion, neededFor, questItems
     local notes, openedMaps, canOpenMap, windowHidden, changes, tomTomTargets, openedLinks
 
     local ELWYNN, WESTFALL, STORMWIND, DEADMINES, ZONE_WITHOUT_MAP = 12, 40, 1519, 1581, 9999
@@ -106,6 +106,15 @@ describe("JourneyEntityDetails", function()
         end
         JourneyQuestCategories.GetIcon = function(_, category) return "icon of " .. category end
         JourneyQuestCategories.GetLogState = function(questId) return completion[questId] or "active" end
+        -- What quests need is tested with JourneyNeededFor
+        neededFor, questItems = {npc = {}, object = {}, item = {}}, {npc = {}, object = {}}
+        local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+        JourneyNeededFor.GetQuestIds = function(kind, id) return neededFor[kind][id] or {} end
+        JourneyNeededFor.GetQuestItemIds = function(kind, id) return questItems[kind][id] or {} end
+        local itemNames = {[725] = "Gnoll Paw", [726] = "Gnoll Collar", [727] = "Wolf Fang"}
+        QuestieDB.QueryItemSingle = function(id, field) return field == "name" and itemNames[id] or nil end
+        JourneyNameColors.Item = function(_, name) return name end
+        QuestieCompat.GetItemIcon = function(id) return "icon of " .. id end
         dofile("Modules/Journey/Details/JourneyEntityDetails.lua")
         JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
     end)
@@ -419,6 +428,28 @@ describe("JourneyEntityDetails", function()
         it("should show nothing when it isn't in the database", function()
             assert.are_same({}, GetRows("npc", 404))
         end)
+
+        describe("what quests need", function()
+            it("should list the quests that need it, and the items it drops that quests need, each leading to its page", function()
+                neededFor.npc[299] = {7}
+                questItems.npc[299] = {727, 725}
+                neededFor.item = {[725] = {7}, [727] = {8}}
+
+                local rows = GetRows("npc", 299)
+
+                assert.are_same({"step: Quest 7 | 100 xp"}, Describe(Section(rows, "Needed for")))
+                assert.are_same({"step: Gnoll Paw", "step: Wolf Fang"}, Describe(Section(rows, "Drops quest items")))
+                Section(rows, "Drops quest items")[1].onClick()
+                assert.are_same({{"item", 725}}, openedLinks)
+            end)
+
+            it("should leave out an item that only quests the list leaves out need, like those of the other faction", function()
+                questItems.npc[299] = {725, 726}
+                neededFor.item = {[725] = {7}, [726] = {404}}
+
+                assert.are_same({"step: Gnoll Paw"}, Describe(Section(GetRows("npc", 299), "Drops quest items")))
+            end)
+        end)
     end)
 
     it("should show an object with the icon of objectives instead of a face, and without a level", function()
@@ -444,6 +475,16 @@ describe("JourneyEntityDetails", function()
         local status = FindType(GetRows("object", 55), "status")
 
         assert.are.equal("|Tcomplete:14|t Complete: 1", status.text)
+    end)
+
+    it("should say that an object contains the items quests need, rather than drops them", function()
+        questItems.object[55] = {725}
+        neededFor.item = {[725] = {7}}
+
+        local rows = GetRows("object", 55)
+
+        assert.are_same({"step: Gnoll Paw"}, Describe(Section(rows, "Contains quest items")))
+        assert.are_same({}, Section(rows, "Drops quest items"))
     end)
 
     describe("GetMapAction", function()

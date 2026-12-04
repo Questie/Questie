@@ -16,6 +16,8 @@ local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
 ---@type JourneyQuestCategories
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
+---@type JourneyNeededFor
+local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieLib
@@ -240,6 +242,23 @@ local function _AddZones(rows, kind, id, zones, onChanged)
     end
 end
 
+---The items quests need that an NPC drops or an object contains. Only those for quests the list of quests shows, like
+---Needed for of the item, which leaves out those of the other faction. By name.
+---@param kind ManualNoteKind
+---@param id number
+---@return JourneyDetails.Row[] steps
+local function _GetQuestItemSteps(kind, id)
+    local itemIds, names = {}, {}
+    for _, itemId in ipairs(JourneyNeededFor.GetQuestItemIds(kind, id)) do
+        if #JourneyQuestCategories.Arrange(JourneyNeededFor.GetQuestIds("item", itemId)) > 0 then
+            table.insert(itemIds, itemId)
+            names[itemId] = QuestieDB.QueryItemSingle(itemId, "name") or ""
+        end
+    end
+    table.sort(itemIds, function(a, b) return names[a] < names[b] end)
+    return JourneyLinks.GetItemSteps(itemIds)
+end
+
 ---Puts it on the map or removes it again, and leads TomTom there.
 ---@param kind ManualNoteKind
 ---@param id number
@@ -311,6 +330,8 @@ function JourneyEntityDetails.GetRows(kind, id, onChanged)
     _AddZones(rows, kind, id, _GetZones(entity.spawns), onChanged)
     JourneyDetails.AddSection(rows, l10n("Starts the following quests"), starts)
     JourneyDetails.AddSection(rows, l10n("Ends the following quests"), ends)
+    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(JourneyNeededFor.GetQuestIds(kind, id))))
+    JourneyDetails.AddSection(rows, l10n(isNpc and "Drops quest items" or "Contains quest items"), _GetQuestItemSteps(kind, id))
     JourneyRawData.AddRows(rows, entity, isNpc and QuestieDB.npcKeys or QuestieDB.objectKeys)
     if entity.spawns then
         table.insert(rows, _GetFooter(kind, id, setTomTomTarget, onChanged))

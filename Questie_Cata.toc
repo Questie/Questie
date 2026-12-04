@@ -241,6 +241,7 @@ Modules\Network\QuestiePartyObjectives.lua
 
 # Journey
 Modules\Journey\Data\JourneyData.lua
+Modules\Journey\Data\JourneyNeededFor.lua
 Modules\Journey\Data\JourneyPrerequisites.lua
 Modules\Journey\QuestieJourney.lua
 Modules\Journey\Data\JourneyThread.lua

@@ -10,6 +10,8 @@ local JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
 local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 ---@type JourneyLinks
 local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
+---@type JourneyNeededFor
+local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
 ---@type JourneyNameColors
 local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
 ---@type JourneyRawData
@@ -124,23 +126,6 @@ local function _GetSourceRow(source, entry, onChanged)
     return JourneyLinks.Link(row, source.kind, entry.id)
 end
 
----@param ids ItemId[]?
----@return JourneyDetails.Row[]
-local function _GetItemSteps(ids)
-    local steps = {}
-    for _, id in ipairs(ids or {}) do
-        local name = QuestieDB.QueryItemSingle(id, "name")
-        if name then
-            table.insert(steps, JourneyLinks.Link({
-                type = "step",
-                text = JourneyNameColors.Item(id, name),
-                trailingIcon = QuestieCompat.GetItemIcon(id),
-            }, "item", id))
-        end
-    end
-    return steps
-end
-
 ---Puts all the places on the map that the details list, or removes them again.
 ---@param itemId ItemId
 ---@param idsByKind table<ManualNoteKind, number[]>
@@ -204,6 +189,7 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
         {type = "itemTooltip", itemId = itemId, icon = QuestieCompat.GetItemIcon(itemId), onClick = function() _OnIconClick(itemId) end},
     }
     JourneyDetails.AddSection(rows, l10n("Starts this quest"), (JourneyLinks.GetQuestSteps({QuestieDB.QueryItemSingle(itemId, "startQuest")})))
+    JourneyDetails.AddSection(rows, l10n("Needed for"), (JourneyLinks.GetQuestSteps(JourneyNeededFor.GetQuestIds("item", itemId))))
 
     local footer
     if QuestieCorrections.questItemBlacklist[itemId] then
@@ -232,7 +218,7 @@ function JourneyItemDetails.GetRows(itemId, onChanged)
         end
     end
 
-    JourneyDetails.AddSection(rows, l10n("Contained in"), _GetItemSteps(QuestieDB.QueryItemSingle(itemId, "itemDrops")))
+    JourneyDetails.AddSection(rows, l10n("Contained in"), JourneyLinks.GetItemSteps(QuestieDB.QueryItemSingle(itemId, "itemDrops")))
     JourneyDetails.AddSection(rows, l10n("Reward from"), (JourneyLinks.GetQuestSteps(QuestieDB.QueryItemSingle(itemId, "questRewards"))))
     JourneyRawData.AddRows(rows, QuestieDB:GetItem(itemId), QuestieDB.itemKeys)
     if footer then

@@ -11,6 +11,8 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
 ---@type JourneyNameColors
 local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
+---@type QuestieCompat
+local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieLink
@@ -105,6 +107,25 @@ function JourneyLinks.GetQuestSteps(questIds)
         }, "quest", entry.questId)
     end
     return steps, entries
+end
+
+---Rows that lead to items, with their names in the color of their quality and their icons. Those that aren't in the
+---database are left out.
+---@param itemIds ItemId[]?
+---@return JourneyDetails.Row[] steps
+function JourneyLinks.GetItemSteps(itemIds)
+    local steps = {}
+    for _, id in ipairs(itemIds or {}) do
+        local name = QuestieDB.QueryItemSingle(id, "name")
+        if name then
+            table.insert(steps, JourneyLinks.Link({
+                type = "step",
+                text = JourneyNameColors.Item(id, name),
+                trailingIcon = QuestieCompat.GetItemIcon(id),
+            }, "item", id))
+        end
+    end
+    return steps
 end
 
 ---Puts a link to a quest into the chat if the user is typing there and clicked with the keys for links.

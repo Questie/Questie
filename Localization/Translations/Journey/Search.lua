@@ -374,6 +374,42 @@ local searchLocales = {
         ["zhCN"] = "包含于", -- AI 🤖
         ["zhTW"] = "包含於", -- AI 🤖
     },
+    ["Drops quest items"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Lässt Questgegenstände fallen", -- AI 🤖
+        ["esES"] = "Suelta objetos de misión", -- AI 🤖
+        ["esMX"] = "Suelta objetos de misión", -- AI 🤖
+        ["frFR"] = "Laisse tomber des objets de quête", -- AI 🤖
+        ["koKR"] = "퀘스트 아이템 획득처", -- AI 🤖
+        ["ptBR"] = "Derruba itens de missão", -- AI 🤖
+        ["ruRU"] = "Добыча для заданий", -- AI 🤖
+        ["zhCN"] = "掉落任务物品", -- AI 🤖
+        ["zhTW"] = "掉落任務物品", -- AI 🤖
+    },
+    ["Contains quest items"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Enthält Questgegenstände", -- AI 🤖
+        ["esES"] = "Contiene objetos de misión", -- AI 🤖
+        ["esMX"] = "Contiene objetos de misión", -- AI 🤖
+        ["frFR"] = "Contient des objets de quête", -- AI 🤖
+        ["koKR"] = "퀘스트 아이템 포함", -- AI 🤖
+        ["ptBR"] = "Contém itens de missão", -- AI 🤖
+        ["ruRU"] = "Содержит предметы для заданий", -- AI 🤖
+        ["zhCN"] = "包含任务物品", -- AI 🤖
+        ["zhTW"] = "包含任務物品", -- AI 🤖
+    },
+    ["Needed for"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Benötigt für", -- AI 🤖
+        ["esES"] = "Necesario para", -- AI 🤖
+        ["esMX"] = "Necesario para", -- AI 🤖
+        ["frFR"] = "Nécessaire pour", -- AI 🤖
+        ["koKR"] = "필요한 퀘스트", -- AI 🤖
+        ["ptBR"] = "Necessário para", -- AI 🤖
+        ["ruRU"] = "Требуется для", -- AI 🤖
+        ["zhCN"] = "所需任务", -- AI 🤖
+        ["zhTW"] = "所需任務", -- AI 🤖
+    },
     ["Reward from"] = {
         ["enUS"] = true,
         ["deDE"] = "Belohnung von", -- AI 🤖

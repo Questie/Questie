@@ -242,8 +242,9 @@ describe("QuestieJourney", function()
             QuestieLoader:ImportModule("QuestiePlayer").GetLocalizedClassName = function() return "Warrior" end
             local zoneMap, zones = {[12] = {[1] = true}}, {[1] = {[12] = "Elwynn Forest"}, [11] = {[-81] = "Warrior", [-161] = "Mage"}}
             QuestieLoader:ImportModule("JourneyData").Build = function() return zoneMap, zones end
-            local factionsPrepared = false
+            local factionsPrepared, neededForBuilt = false, false
             QuestieLoader:ImportModule("QuestieJourneyFactions").Initialize = function() factionsPrepared = true end
+            QuestieLoader:ImportModule("JourneyNeededFor").Build = function() neededForBuilt = true end
 
             Stub("UnitClass", function() return "Warrior", "WARRIOR", 1 end)
             QuestieLoader:ImportModule("QuestieDB").GetZoneOrSortForClass = function(_, class) return ({WARRIOR = -81})[class] end
@@ -260,6 +261,7 @@ describe("QuestieJourney", function()
             -- Only the player's class, the quests of others can't be done
             assert.are_same({[-81] = "Warrior"}, QuestieJourney.zones[QuestieJourney.questCategoryKeys.CLASS])
             assert.is_true(factionsPrepared)
+            assert.is_true(neededForBuilt)
             assert.are_same({}, openedTabs)
         end)
     end)
