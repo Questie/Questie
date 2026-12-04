@@ -1467,7 +1467,8 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
                         _lastUpdate = 0,
                         -- Counter-free fallback wording for consumers that supply their own progress.
                         Description = QuestieLib.GetFullObjectiveText(objective.text) or objective.text,
-                        spawnList = {},
+                        -- Only a row described by an extra objective comes with its spawns, see QuestieDB.GetQuest
+                        spawnList = quest.ObjectiveData[objectiveIndex].spawnList or {},
                         AlreadySpawned = {},
                         Update = _QuestieQuest.ObjectiveUpdate,
                         Coordinates = quest.ObjectiveData[objectiveIndex].Coordinates, -- Only for type "event"
@@ -1499,7 +1500,9 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
                 -- This specialObjective is an extraObjective and has a RealObjectiveIndex set
                 specialObjective.Completed = quest.Objectives[specialObjective.RealObjectiveIndex].Completed
                 specialObjective.Update = function(self)
-                    self.Completed = quest.Objectives[self.RealObjectiveIndex].Completed
+                    -- Resetting a quest's progress empties quest.Objectives until the next population
+                    local linkedObjective = quest.Objectives[self.RealObjectiveIndex]
+                    self.Completed = linkedObjective and linkedObjective.Completed
                 end
             else
                 specialObjective.Update = NOP_FUNCTION

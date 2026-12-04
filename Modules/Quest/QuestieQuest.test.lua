@@ -1350,6 +1350,66 @@ describe("QuestieQuest", function()
             assert.is_false(quest.Objectives[2].Completed)
         end)
 
+        it("creates a row described by an extra objective once the quest log shows it, with the extra objective's spawns", function()
+            local native = {
+                {type = "event", text = "Scout the camp: 0/1", numFulfilled = 0, numRequired = 1, finished = false},
+            }
+            QuestieQuest.GetAllLeaderBoardDetails = function() return native end
+            local towerSpawns = {{Spawns = {[1519] = {{40.5, 60.5}}}}}
+            local quest = {
+                Id = 42,
+                ObjectiveData = {
+                    {Type = "event", Coordinates = {[1519] = {{10.5, 20.5}}}},
+                    {Type = "event", Icon = 3, spawnList = towerSpawns},
+                },
+                Objectives = {}, SpecialObjectives = {},
+            }
+            QuestieDB.GetQuest = function() return quest end
+
+            QuestieQuest:PopulateQuestLogInfo(quest)
+
+            -- Some quests add rows while they are being done
+            assert.are_same({}, quest.Objectives[1].spawnList)
+            assert.is_nil(quest.Objectives[2])
+
+            native[2] = {type = "event", text = "Scout the tower: 0/1", numFulfilled = 0, numRequired = 1, finished = false}
+            QuestieQuest:SetObjectivesDirty(42)
+            QuestieQuest:PopulateQuestLogInfo(quest)
+
+            local tower = quest.Objectives[2]
+            assert.are.equal(towerSpawns, tower.spawnList)
+            assert.are.equal(3, tower.Icon)
+            assert.are.equal("Scout the tower", tower.Description)
+            assert.is_false(tower.Completed)
+
+            native[2].finished = true
+            native[2].numFulfilled = 1
+            QuestieQuest:SetObjectivesDirty(42)
+            tower:Update()
+
+            assert.is_true(tower.Completed)
+        end)
+
+        it("treats a linked extra objective as not done while the progress of its quest is reset", function()
+            QuestieQuest.GetAllLeaderBoardDetails = function()
+                return {{type = "monster", text = "Wolf slain: 5/5", numFulfilled = 5, numRequired = 5, finished = true}}
+            end
+            local special = {RealObjectiveIndex = 1}
+            local quest = {
+                Id = 42, ObjectiveData = {{Id = 101, Type = "monster"}},
+                Objectives = {}, SpecialObjectives = {special},
+            }
+            QuestieDB.GetQuest = function() return quest end
+            QuestieQuest:PopulateQuestLogInfo(quest)
+            assert.is_true(special.Completed)
+
+            -- As QuestLifecycle does before populating the quest again
+            quest.Objectives = {}
+            special:Update()
+
+            assert.is_falsy(special.Completed)
+        end)
+
         it("does not warn for a log objective with no objective data table", function()
             QuestieQuest.GetAllLeaderBoardDetails = function()
                 return {{type = "log", text = "Read the note."}}

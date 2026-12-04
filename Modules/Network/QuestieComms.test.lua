@@ -191,6 +191,27 @@ describe("QuestieComms", function()
         end)
     end)
 
+    describe("PopulateQuestDataPacket", function()
+        it("should send a row the database has no objective data for with id 0", function()
+            QuestieLoader:ImportModule("QuestieDB").GetQuest = function()
+                return {Objectives = {[1] = {Id = 100}}}
+            end
+            QuestieLoader:ImportModule("QuestLogCache").GetQuestObjectives = function()
+                return {
+                    {type = "monster", numFulfilled = 2, numRequired = 5},
+                    {type = "event", numFulfilled = 0, numRequired = 1},
+                }
+            end
+            local packet = {}
+
+            local offset, count = QuestieComms:PopulateQuestDataPacket(42, packet, 1)
+
+            assert.are_same({42, 2, 100, string.byte("m"), 2, 5, 0, string.byte("e"), 0, 1}, packet)
+            assert.are_same(11, offset)
+            assert.are_same(2, count)
+        end)
+    end)
+
     describe("OnCommReceived_unsafe", function()
         it("should reject group transports from a player who already left", function()
             local deserializeCalls = 0
