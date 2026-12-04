@@ -87,7 +87,8 @@ for _, classFile in ipairs({"WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "
 end
 
 ---@class JourneyQuestsTab
----@field source string? What is listed. Nil for the overview.
+---@field source string? What is listed. Nil for the overview and a search.
+---@field query string? What a tab of a search searches for. Its results are shown in the overview, which holds the search.
 ---@field content JourneyPage.Content
 ---@field page JourneyPage.Instance? Nil until the tab is shown
 ---@field openedFrom JourneyPage.Selection? When the overview created the tab: what the overview showed. After the tab's own
@@ -96,7 +97,7 @@ end
 ---Where the player is. It only changes when the window is opened, so the list doesn't change while the player is using it.
 ---@type JourneyQuestsTab
 local hereTab = {content = JourneyQuestsPage}
----In the order they are shown in. The overview isn't in it.
+---In the order they are shown in. The overview isn't in it, nor the search that is typed until it is kept.
 ---@type JourneyQuestsTab[]
 local tabs = {hereTab}
 ---@type JourneyQuestsTab
@@ -123,6 +124,8 @@ local title
 local searchBox
 ---@type Button Instead of the search box, until it is clicked
 local magnifier
+---@type string? What was typed last, before the search box was emptied
+local lastQuery
 
 -------------------------
 -- Tabs
@@ -183,39 +186,70 @@ local function _GetLabel(tab)
     return ZONE
 end
 
-local _ShowSearchResults, _CloseSearch
+local _ShowSearchResults, _CloseSearch, _SelectSearch, _CloseSearchTab, _SetSearchOpen
 
 ---@return string query What is typed into the search box
 local function _GetQuery()
     return searchBox and strtrim(searchBox:GetText()) or ""
 end
 
+---@param query string
+---@return JourneyQuestsTab?
+local function _FindSearchTab(query)
+    for _, tab in ipairs(tabs) do
+        if tab.query == query then
+            return tab
+        end
+    end
+end
+
+---@param query string
+---@param isSelected boolean
+---@param onSelect fun()
+---@param onClose fun()
+---@return JourneyTabBar.Tab
+local function _GetSearchEntry(query, isSelected, onSelect, onClose)
+    return {
+        name = query,
+        picture = SEARCH_PICTURE,
+        isHere = false,
+        label = l10n("Search"),
+        isSelected = isSelected,
+        onSelect = onSelect,
+        onClose = onClose,
+    }
+end
+
+---@param tab JourneyQuestsTab Not of a search
+---@return JourneyTabBar.Tab
+local function _GetEntry(tab)
+    return {
+        name = JourneyPlaces.GetName(tab.source),
+        picture = _GetPicture(tab.source),
+        isHere = tab == hereTab,
+        label = _GetLabel(tab),
+        isSelected = tab == selectedTab,
+        onSelect = function() _Select(tab) end,
+        onClose = tab ~= hereTab and function() _Close(tab) end or nil,
+    }
+end
+
 local function _ShowTabs()
     local isSearchShown = selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page)
+    -- A tab of a search is selected while its results are shown, which are of what is typed
+    local query = _GetQuery()
     local shownTabs = {}
     for index, tab in ipairs(tabs) do
-        shownTabs[index] = {
-            name = JourneyPlaces.GetName(tab.source),
-            picture = _GetPicture(tab.source),
-            isHere = tab == hereTab,
-            label = _GetLabel(tab),
-            isSelected = tab == selectedTab,
-            onSelect = function() _Select(tab) end,
-            onClose = tab ~= hereTab and function() _Close(tab) end or nil,
-        }
+        if tab.query then
+            shownTabs[index] = _GetSearchEntry(tab.query, isSearchShown and tab.query == query,
+                function() _SelectSearch(tab.query) end, function() _CloseSearchTab(tab) end)
+        else
+            shownTabs[index] = _GetEntry(tab)
+        end
     end
-    -- What is typed has a tab of its own, behind the others
-    local query = _GetQuery()
-    if query ~= "" then
-        table.insert(shownTabs, {
-            name = query,
-            picture = SEARCH_PICTURE,
-            isHere = false,
-            label = l10n("Search"),
-            isSelected = isSearchShown,
-            onSelect = _ShowSearchResults,
-            onClose = _CloseSearch,
-        })
+    -- What is being typed has a tab behind the others, until it is kept
+    if query ~= "" and (not _FindSearchTab(query)) then
+        table.insert(shownTabs, _GetSearchEntry(query, isSearchShown, _ShowSearchResults, _CloseSearch))
     end
     JourneyTabBar.SetTabs(tabBar, shownTabs, selectedTab == overviewTab and not isSearchShown)
 end
@@ -280,7 +314,12 @@ _Close = function(tab)
     table.remove(tabs, index)
     _ReleasePage(tab)
     if selectedTab == tab then
-        _Select(tabs[index] or tabs[index - 1])
+        local nextTab = tabs[index] or tabs[index - 1]
+        if nextTab.query then
+            _SelectSearch(nextTab.query)
+        else
+            _Select(nextTab)
+        end
     else
         _ShowTabs()
     end
@@ -311,6 +350,25 @@ local function _ResetOverview()
     _ShowOverview({kind = "category", id = JourneyOverviewPage.GOOD})
 end
 
+---Closes a tab to make room for another. When it is of the search that is typed, the search box is emptied, so that it
+---doesn't get a tab again.
+---@param index number
+local function _Evict(index)
+    local tab = table.remove(tabs, index)
+    _ReleasePage(tab)
+    if tab.query and tab.query == _GetQuery() then
+        searchBox:SetText("")
+        _SetSearchOpen(false)
+    end
+end
+
+---For another tab: when there is no more room, the last one is closed.
+local function _MakeRoom()
+    if not JourneyTabBar.HasRoom(tabBar) and #tabs > 1 then
+        _Evict(#tabs)
+    end
+end
+
 ---Shows a zone, a faction and so on, in the tab it already has or in a new one.
 ---@param source string Of quests, or a category of the overview, like "overview:1"
 _OpenSource = function(source)
@@ -322,9 +380,7 @@ _OpenSource = function(source)
 
     local tab = _FindTab(source)
     if not tab then
-        if not JourneyTabBar.HasRoom(tabBar) and #tabs > 1 then
-            _ReleasePage(table.remove(tabs))
-        end
+        _MakeRoom()
         tab = {source = source, content = JourneyQuestsPage}
         table.insert(tabs, tab)
     end
@@ -376,7 +432,7 @@ end
 
 ---The search box is only there while it is used. Otherwise the magnifier is, and the tabs move up to it.
 ---@param isOpen boolean
-local function _SetSearchOpen(isOpen)
+_SetSearchOpen = function(isOpen)
     searchBox:SetShown(isOpen)
     magnifier:SetShown(not isOpen)
     local width = isOpen and SEARCH_BOX_WIDTH or MAGNIFIER_BUTTON_SIZE
@@ -384,13 +440,57 @@ local function _SetSearchOpen(isOpen)
 end
 
 ---Empties the search box, which turns back into the magnifier. The overview shows its categories again instead of the results.
-_CloseSearch = function()
+local function _EndSearch()
     searchBox:SetText("")
     searchBox:ClearFocus()
     _SetSearchOpen(false)
     if selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page) then
         _ResetOverview()
     else
+        _ShowTabs()
+    end
+end
+
+---The X of the search box, or of the tab of what is typed: the search ends, and its tab is closed when it was kept.
+_CloseSearch = function()
+    local tab = _FindSearchTab(lastQuery or "")
+    if tab then
+        table.remove(tabs, _GetIndex(tab))
+    end
+    _EndSearch()
+end
+
+---@param tab JourneyQuestsTab Of a search
+_CloseSearchTab = function(tab)
+    local isShown = selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page) and tab.query == _GetQuery()
+    table.remove(tabs, _GetIndex(tab))
+    if isShown then
+        _EndSearch()
+    else
+        _ShowTabs()
+    end
+end
+
+---Shows the results of a tab of a search again.
+---@param query string
+_SelectSearch = function(query)
+    _SetSearchOpen(true)
+    searchBox:SetText(query)
+    _ShowSearchResults()
+    _ShowTabs()
+end
+
+---What was typed gets a tab of its own once the search box is left, which counts like the others.
+local function _KeepSearch()
+    local query = _GetQuery()
+    if query == "" or _FindSearchTab(query) then
+        return
+    end
+    table.insert(tabs, {query = query})
+    _ShowTabs()
+    -- Its tab was there already while it was typed, also when there was no room for it. Then the one before it makes room.
+    if JourneyTabBar.IsOverfull(tabBar) and #tabs > 2 then
+        _Evict(#tabs - 1)
         _ShowTabs()
     end
 end
@@ -415,6 +515,10 @@ local function _CreateSearchBox(canvas)
     -- Otherwise the keys would still type into it, while the window or the quests aren't shown
     searchBox:HookScript("OnHide", function() searchBox:ClearFocus() end)
     searchBox:HookScript("OnTextChanged", function()
+        if _GetQuery() ~= "" then
+            -- For the X, which empties the box before it tells
+            lastQuery = _GetQuery()
+        end
         if searchBox:GetText() ~= "" then
             _ShowSearchResults()
         end
@@ -426,10 +530,12 @@ local function _CreateSearchBox(canvas)
             _ShowSearchResults()
         end
     end)
-    -- Left empty, it turns back into the magnifier
+    -- Left empty, it turns back into the magnifier. Otherwise what was typed is kept in a tab.
     searchBox:HookScript("OnEditFocusLost", function()
         if searchBox:GetText() == "" then
             _SetSearchOpen(false)
+        else
+            _KeepSearch()
         end
     end)
     -- The X ends the search, like closing its tab. Also while the cursor isn't in the box, when emptying it doesn't leave it.

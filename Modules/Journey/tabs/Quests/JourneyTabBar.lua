@@ -316,9 +316,22 @@ function JourneyTabBar.Create(parent, onAdd)
 end
 
 ---@param bar Frame
+---@param count number Of tabs
+---@return boolean
+local function _HasRoomFor(bar, count)
+    return count * (ROOM_PER_TAB + TAB_GAP) + FIND_TAB_WIDTH <= bar:GetWidth()
+end
+
+---@param bar Frame
 ---@return boolean hasRoom For another tab
 function JourneyTabBar.HasRoom(bar)
-    return (#bar.tabs + 1) * (ROOM_PER_TAB + TAB_GAP) + FIND_TAB_WIDTH <= bar:GetWidth()
+    return _HasRoomFor(bar, #bar.tabs + 1)
+end
+
+---@param bar Frame
+---@return boolean isFull More tabs are shown than there is room for
+function JourneyTabBar.IsOverfull(bar)
+    return not _HasRoomFor(bar, #bar.tabs)
 end
 
 ---@param bar Frame
