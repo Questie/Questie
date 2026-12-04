@@ -7,6 +7,8 @@ describe("JourneyNeededFor", function()
     local quests
     ---@type table<ItemId, table>
     local items
+    ---@type fun() What Build does between steps, when its share of the frame is spent
+    local yieldIfSpent
 
     before_each(function()
         quests, items = {}, {}
@@ -15,7 +17,8 @@ describe("JourneyNeededFor", function()
         QuestieDB.QueryQuestSingle = function(questId, field) return quests[questId][field] end
         QuestieDB.QueryItemSingle = function(itemId, field) return items[itemId] and items[itemId][field] end
         QuestieLoader:ImportModule("QuestieCorrections").questItemBlacklist = {}
-        QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = function() end
+        yieldIfSpent = function() end
+        QuestieLoader:ImportModule("ThreadLib").CreateFrameBudget = function() return {YieldIfSpent = function() yieldIfSpent() end} end
 
         dofile("Modules/Journey/Data/JourneyNeededFor.lua")
         JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
@@ -153,9 +156,9 @@ describe("JourneyNeededFor", function()
     end)
 
     describe("Build", function()
-        -- It runs in the thread of QuestieInit, which a long build would hold up for longer than a frame
+        -- Otherwise it would hold up the frame it is in for all of the time it takes
         it("should yield while it goes through the quests, and only give what it found once it is done", function()
-            QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = coroutine.yield
+            yieldIfSpent = coroutine.yield
             quests[102] = {objectives = {nil, nil, {{725}}}}
             quests[103] = {objectives = {nil, nil, {{725}}}}
             local thread = coroutine.create(JourneyNeededFor.Build)

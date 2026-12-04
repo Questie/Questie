@@ -1,7 +1,7 @@
 ---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
 ---items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
 ---of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
----it: about 70 ms on Era, over several frames. The pages leave out what needs it until then.
+---it: about half a second on Era, in a small share of each frame. The pages leave out what needs it until then.
 ---@class JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 
@@ -11,6 +11,12 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type JourneyThread
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
+---@type ThreadLib
+local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
+
+-- Next to the budget of JourneyThread, instead of from it. Otherwise the page that the Journey opens on waits until this is
+-- built, as the work that started first spends the budget of each frame first.
+local budget = ThreadLib.CreateFrameBudget(0.002)
 
 ---@alias JourneyNeededFor.Kind "item"|"npc"|"object"
 
@@ -78,7 +84,7 @@ function JourneyNeededFor.Build()
         -- 0 for most quests, which give nothing
         local sourceItemId = QuestieDB.QueryQuestSingle(questId, "sourceItemId")
         if sourceItemId and sourceItemId > 0 then _Add(byKind.item, sourceItemId, questId) end
-        JourneyThread.YieldIfNeeded()
+        budget.YieldIfSpent()
     end
 
     local itemIdsByKind = {npc = {}, object = {}}
@@ -88,7 +94,7 @@ function JourneyNeededFor.Build()
             for _, npcId in ipairs(QuestieDB.QueryItemSingle(itemId, "npcDrops") or {}) do _Add(itemIdsByKind.npc, npcId, itemId) end
             for _, objectId in ipairs(QuestieDB.QueryItemSingle(itemId, "objectDrops") or {}) do _Add(itemIdsByKind.object, objectId, itemId) end
         end
-        JourneyThread.YieldIfNeeded()
+        budget.YieldIfSpent()
     end
     questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
 end
