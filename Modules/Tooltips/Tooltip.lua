@@ -610,7 +610,7 @@ end
 local initialized = false
 
 -- Built on the next hover after anything changes Questie's NPC tooltip lines, see InvalidateSecretUnitCandidates.
-local secretUnitCandidates, secretUnitCandidatesZone
+local secretUnitCandidates, secretUnitCandidatesZone, secretUnitCandidatesRendering
 -- Spawns do not change, so whether an NPC spawns in the current zone is kept until the zone changes.
 local spawnsInZone, spawnsInZoneId = {}, nil
 
@@ -684,12 +684,38 @@ function QuestieTooltips.InvalidateSecretUnitCandidates()
     secretUnitCandidates = nil
 end
 
+---Everything besides quest data that changes GetTooltip's text. Profile switches swap the profile table itself.
+---@return table
+local function _GetSecretUnitRendering()
+    local profile = Questie.db.profile
+    return {
+        n = 9,
+        profile, profile.showQuestsInNpcTooltip, profile.enableTooltipsQuestLevel, profile.enableTooltipsQuestID,
+        profile.enableTooltipDroprates, profile.trackerColorObjectives, profile.onlyPartyShared, profile.debugEnabled,
+        QuestiePlayer.GetPlayerLevel(),
+    }
+end
+
+---@param rendering table
+---@return boolean
+local function _IsSecretUnitRenderingCurrent(rendering)
+    local current = _GetSecretUnitRendering()
+    for index = 1, current.n do
+        if rendering[index] ~= current[index] then
+            return false
+        end
+    end
+    return true
+end
+
 ---@return {name: string, text: string}[]
 local function _GetSecretUnitCandidates()
     local playerZone = QuestiePlayer:GetCurrentZoneId()
-    if not secretUnitCandidates or secretUnitCandidatesZone ~= playerZone then
+    if not secretUnitCandidates or secretUnitCandidatesZone ~= playerZone
+        or not _IsSecretUnitRenderingCurrent(secretUnitCandidatesRendering) then
         secretUnitCandidates = _BuildSecretUnitCandidates(playerZone)
         secretUnitCandidatesZone = playerZone
+        secretUnitCandidatesRendering = _GetSecretUnitRendering()
     end
     return secretUnitCandidates
 end
