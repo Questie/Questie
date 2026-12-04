@@ -303,7 +303,7 @@ describe("QuestieTracker", function()
 
     describe("SyncNativeUntrackedQuests", function()
         local originalForever, originalQuestLog, QuestieCompat, CommsVisibility
-        local numEntriesMock, titleMock
+        local numEntriesMock, titleMock, threadMock
         -- Quest log: a header, Riverpaw Gnoll Bounty (unchecked in the game's quest log), Collecting Kelp (checked)
         local questLog = {
             {"Elwynn Forest", true, 0},
@@ -332,6 +332,9 @@ describe("QuestieTracker", function()
             MapIconVisibility.HideQuestIcons = spy.new(function() end)
             CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
             CommsVisibility.ScheduleSnapshot = spy.new(function() end)
+            threadMock = stub(QuestieLoader:ImportModule("ThreadLib"), "ThreadInstant", function(threadFunction)
+                coroutine.wrap(function() threadFunction() end)()
+            end)
         end)
 
         after_each(function()
@@ -339,6 +342,7 @@ describe("QuestieTracker", function()
             _G.C_QuestLog = originalQuestLog
             numEntriesMock:revert()
             titleMock:revert()
+            threadMock:revert()
         end)
 
         it("should untrack quests that are unchecked in the game's quest log on the first start", function()
@@ -352,12 +356,17 @@ describe("QuestieTracker", function()
             assert.spy(MapIconVisibility.HideQuestIcons).was.not_called()
         end)
 
-        it("should hide the icons of the untracked quests when hiding icons of untracked quests is enabled", function()
+        it("should hide the icons of the untracked quests in a coroutine when hiding icons of untracked quests is enabled", function()
             Questie.db.profile.hideUntrackedQuestsMapIcons = true
+            local ranInCoroutine = false
+            MapIconVisibility.HideQuestIcons = spy.new(function()
+                ranInCoroutine = coroutine.running() ~= nil
+            end)
 
             QuestieTracker.SyncNativeUntrackedQuests()
 
             assert.spy(MapIconVisibility.HideQuestIcons).was.called()
+            assert.is_true(ranInCoroutine)
         end)
 
         it("should only sync once per character", function()
