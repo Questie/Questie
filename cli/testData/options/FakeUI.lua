@@ -554,6 +554,15 @@ function FakeUI.Install()
         AssertIsTexture(self)
         self.texCoord = {...}
     end
+    -- Like the client: the corners, top left, bottom left, top right and bottom right, each as x and y
+    function methods:GetTexCoord()
+        AssertIsTexture(self)
+        -- An atlas is a part of its file, which the fake doesn't know: all of it then
+        local texCoord = type(self.texCoord) == "table" and self.texCoord or {0, 1, 0, 1}
+        if #texCoord == 8 then return unpack(texCoord) end
+        local left, right, top, bottom = unpack(texCoord)
+        return left, top, left, bottom, right, top, right, bottom
+    end
     function methods:GetTexture() return self.texture end
     -- The texture of a button while it isn't pushed or disabled
     function methods:SetNormalTexture(asset) self.normalTexture = asset end

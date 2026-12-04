@@ -758,13 +758,30 @@ end
 local function _CreateHeaderButton(header)
     local button = CreateFrame("Button", nil, header)
     button:SetHeight(HEADER_BUTTON_HEIGHT)
+    -- Faintly what it looks like under the mouse, so that it is seen to be a button
+    local edge = button:CreateTexture(nil, "BACKGROUND")
+    edge:SetAtlas("Options_List_Hover")
+    edge:SetAllPoints(button)
+    edge:SetBlendMode("ADD") -- Like the highlight under the mouse
+    edge:SetAlpha(0.8)
+    button.Edge = edge -- PROTOTYPE
+    button.edgeCoords = {edge:GetTexCoord()}
     button:SetHighlightAtlas("Options_List_Hover")
+    -- PROTOTYPE: lines at the sides
+    button.Sides = {}
+    for _, side in ipairs({"LEFT", "RIGHT"}) do
+        local sideLine = button:CreateTexture(nil, "BACKGROUND")
+        sideLine:SetColorTexture(1, 0.82, 0)
+        sideLine:SetBlendMode("ADD")
+        sideLine:SetWidth(1)
+        button.Sides[side] = sideLine
+    end
     button.Icon = JourneyIcon.Create(button)
     button.Icon:SetPoint("CENTER", button, "LEFT", HEADER_PADDING + 8, 0)
-    button.Text = button:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    button.Text = button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     button.Text:SetPoint("LEFT", button, "LEFT", HEADER_PADDING + HEADER_ICON_WIDTH, 0)
     button:SetScript("OnEnter", function() button.Text:SetFontObject("GameFontHighlightSmall") end)
-    button:SetScript("OnLeave", function() button.Text:SetFontObject("GameFontDisableSmall") end)
+    button:SetScript("OnLeave", function() button.Text:SetFontObject("GameFontNormalSmall") end)
     button:SetScript("OnClick", function() button.onClick() end)
     return button
 end
@@ -784,6 +801,8 @@ local function _CreateHeader(parent)
     line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
     line:SetHeight(1.5)
     line:SetAlpha(0.6)
+    header.Line = line -- PROTOTYPE
+    header.lineCoords = {line:GetTexCoord()}
 
     header:Hide()
     return header
@@ -794,6 +813,17 @@ end
 local function _ShowHeader(header, data)
     header:SetShown(data ~= nil)
     local buttons = data and data.buttons or {}
+    -- PROTOTYPE: the style to try, which /run QUESTIE_HEADER_STYLE = {...} changes. Its default is the one tried in game last.
+    local style = _G.QUESTIE_HEADER_STYLE or {sides = true, sideInset = 4, sideAlpha = 0.18, crop = 0.25, lineAlpha = 1, lineHeight = 1.5}
+    local line = header.Line
+    line:SetTexCoord(unpack(header.lineCoords))
+    if style.crop then
+        local left, top, _, bottom, right = unpack(header.lineCoords)
+        local width = right - left
+        line:SetTexCoord(left + width * style.crop, right - width * style.crop, top, bottom)
+    end
+    line:SetAlpha(style.lineAlpha or 0.6)
+    line:SetHeight(style.lineHeight or 1.5)
 
     local totalWidth = (#buttons - 1) * HEADER_GAP
     for index, content in ipairs(buttons) do
@@ -801,6 +831,20 @@ local function _ShowHeader(header, data)
         header.buttons[index] = button
         button.onClick = content.onClick
         button.Text:SetText(content.text)
+        button.Edge:SetTexCoord(unpack(button.edgeCoords)) -- PROTOTYPE
+        if style.edgeCrop then
+            local left, top, _, bottom, right = unpack(button.edgeCoords)
+            local width = right - left
+            button.Edge:SetTexCoord(left + width * style.edgeCrop, right - width * style.edgeCrop, top, bottom)
+        end
+        button.Edge:SetAlpha(style.edgeAlpha or 0.8)
+        for side, sideLine in pairs(button.Sides) do -- PROTOTYPE
+            sideLine:SetShown(style.sides == true)
+            sideLine:ClearAllPoints()
+            sideLine:SetPoint("TOP" .. side, button, "TOP" .. side, 0, -(style.sideInset or 0))
+            sideLine:SetPoint("BOTTOM" .. side, button, "BOTTOM" .. side, 0, style.sideInset or 0)
+            sideLine:SetAlpha(style.sideAlpha or 0.5)
+        end
         JourneyIcon.Set(button.Icon, content.icon)
         button:SetWidth(math.ceil(button.Text:GetStringWidth()) + HEADER_ICON_WIDTH + 2 * HEADER_PADDING)
         button:Show()
