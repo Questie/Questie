@@ -915,7 +915,7 @@ describe("TrackerData", function()
         local displayQuest = TrackerData.RefreshQuest(91741)
         Questie.IsForever = true
 
-        assert.are.equal("|cffffff00|Hquest:91741:0|h[Nibbled-On Book]|h|r", TrackerData.GetQuestLink(displayQuest))
+        assert.are.equal("|Hquest:91741:0|h[Nibbled-On Book]|h", TrackerData.GetQuestLink(displayQuest))
     end)
 
     describe("layout revision", function()
