@@ -89,6 +89,7 @@ end
 ---@class JourneyQuestsTab
 ---@field source string? What is listed. Nil for the overview and a search.
 ---@field query string? What a tab of a search searches for. Its results are shown in the overview, which holds the search.
+---@field selection JourneyPage.Selection? What the overview showed for the tab of a search, like something that was found
 ---@field content JourneyPage.Content
 ---@field page JourneyPage.Instance? Nil until the tab is shown
 ---@field openedFrom JourneyPage.Selection? When the overview created the tab: what the overview showed. After the tab's own
@@ -256,6 +257,14 @@ end
 
 -- The overview can switch between its search and its categories
 local function _OnPageChanged()
+    -- The tab of the search that is shown remembers what was opened from its results
+    local page = overviewTab.page
+    if selectedTab == overviewTab and page and JourneyOverviewPage.IsSearchShown(page) then
+        local tab = _FindSearchTab(_GetQuery())
+        if tab then
+            tab.selection = page.selection
+        end
+    end
     _ShowTabs()
     _ShowToolbar()
 end
@@ -471,13 +480,15 @@ _CloseSearchTab = function(tab)
     end
 end
 
----Shows the results of a tab of a search again.
+---Shows the results of a tab of a search again, with what was opened from them.
 ---@param query string
 _SelectSearch = function(query)
+    local tab = _FindSearchTab(query)
+    local selection = tab and tab.selection or {kind = "category", id = JourneyOverviewPage.SEARCH}
     _SetSearchOpen(true)
+    -- The text first, so that what the overview shows is remembered for this tab, and not for the one before
     searchBox:SetText(query)
-    _ShowSearchResults()
-    _ShowTabs()
+    _ShowOverview(selection)
 end
 
 ---What was typed gets a tab of its own once the search box is left, which counts like the others.
@@ -486,7 +497,9 @@ local function _KeepSearch()
     if query == "" or _FindSearchTab(query) then
         return
     end
-    table.insert(tabs, {query = query})
+    local page = overviewTab.page
+    local isShown = selectedTab == overviewTab and page and JourneyOverviewPage.IsSearchShown(page)
+    table.insert(tabs, {query = query, selection = isShown and page.selection or nil})
     _ShowTabs()
     -- Its tab was there already while it was typed, also when there was no room for it. Then the one before it makes room.
     if JourneyTabBar.IsOverfull(tabBar) and #tabs > 2 then
