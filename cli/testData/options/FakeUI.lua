@@ -186,6 +186,12 @@ function FakeUI.Install()
             frame.scripts.OnTextChanged = function(searchBox)
                 searchBox.Instructions:SetShown((searchBox:GetText() or "") == "")
             end
+            -- Like Blizzard's SearchBoxTemplateClearButton_OnClick
+            frame.clearButton = NewFrame("Button", nil, frame)
+            frame.clearButton.scripts.OnClick = function()
+                frame:SetText("")
+                frame:ClearFocus()
+            end
         end
         return frame
     end
