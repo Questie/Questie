@@ -4,18 +4,14 @@ describe("JourneySummary", function()
     ---@type JourneySummary
     local JourneySummary
     local function NoYield() end
-    local originalUnitLevel, originalQuestie
-    ---@type string Of Questie
-    local version
+    local originalUnitLevel
     ---@type table<QuestId, JourneyQuestCategory> What the quests are, tested with JourneyQuestCategories
     local categories
     local unlisted, completeQuests, levels, repeatable
 
     before_each(function()
-        originalUnitLevel, originalQuestie = _G.UnitLevel, _G.Questie
+        originalUnitLevel = _G.UnitLevel
         _G.UnitLevel = function() return 10 end
-        _G.Questie = {db = {char = {}}}
-        version = "v11.1.0"
         categories, unlisted, completeQuests, levels, repeatable = {}, {}, {}, {}, {}
 
         -- Its rule of which categories count towards the total is used as it is
@@ -28,14 +24,13 @@ describe("JourneySummary", function()
         QuestieDB.IsRepeatable = function(questId) return repeatable[questId] == true end
         QuestieDB.IsTrivial = function(level) return level < 6 end -- Too low for the player
         QuestieLoader:ImportModule("QuestieLib").GetEffectiveQuestLevel = function(questId) return levels[questId] or 10 end
-        QuestieLoader:ImportModule("QuestieLib").GetAddonVersionString = function() return version end
 
         dofile("Modules/Journey/Data/JourneySummary.lua")
         JourneySummary = QuestieLoader:ImportModule("JourneySummary")
     end)
 
     after_each(function()
-        _G.UnitLevel, _G.Questie = originalUnitLevel, originalQuestie
+        _G.UnitLevel = originalUnitLevel
     end)
 
     ---@return table<QuestId, boolean> questIds All quests that have a category, or are unlisted
@@ -104,32 +99,6 @@ describe("JourneySummary", function()
         JourneySummary.Count("zone:12", AllQuests(), NoYield)
 
         assert.are_same({0, 1}, {JourneySummary.Get("zone:12").available, JourneySummary.Get("zone:12").completed})
-    end)
-
-    -- So that the overview shows them right away, while they are counted again
-    it("should keep what was counted, and that all zones were, for the next session of the character", function()
-        categories = {"completed"}
-        JourneySummary.Count("zone:12", AllQuests(), NoYield)
-        assert.is_false(JourneySummary.AreZonesCounted())
-        JourneySummary.SetZonesCounted()
-
-        dofile("Modules/Journey/Data/JourneySummary.lua") -- Like the next session, with what the character kept
-
-        assert.are.equal(1, JourneySummary.Get("zone:12").completed)
-        assert.is_true(JourneySummary.AreZonesCounted())
-    end)
-
-    -- Its quests can be others then
-    it("should forget what was counted once Questie is updated", function()
-        categories = {"completed"}
-        JourneySummary.Count("zone:12", AllQuests(), NoYield)
-        JourneySummary.SetZonesCounted()
-
-        version = "v11.2.0"
-        dofile("Modules/Journey/Data/JourneySummary.lua")
-
-        assert.is_nil(JourneySummary.Get("zone:12"))
-        assert.is_false(JourneySummary.AreZonesCounted())
     end)
 
     describe("IsFinished", function()

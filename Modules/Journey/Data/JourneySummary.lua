@@ -1,7 +1,6 @@
 ---Counts what there is to do for the quests of a zone, a faction, and so on.
 ---
----Counting goes through all the quests, so the last count is kept, also for the next session of the character, and is shown
----while a new one is made.
+---Counting goes through all the quests, so the last count is kept, and is shown while a new one is made.
 ---@class JourneySummary
 local JourneySummary = QuestieLoader:CreateModule("JourneySummary")
 
@@ -29,27 +28,8 @@ local MAX_LEVELS_ABOVE = 3
 ---@type JourneySummary.Summary
 JourneySummary.EMPTY = {log = 0, complete = 0, available = 0, later = 0, completed = 0, total = 0, completedOfTotal = 0, suited = 0}
 
----What was counted, kept by the character. Forgotten when Questie is updated, as its quests can be others then.
----@class JourneySummary.Saved
----@field version string Of Questie
----@field summaries table<string, JourneySummary.Summary> By source
----@field areZonesCounted boolean? See SetZonesCounted
-
----@type JourneySummary.Saved?
-local saved
-
----@return JourneySummary.Saved
-local function _GetSaved()
-    if not saved then
-        local version = QuestieLib:GetAddonVersionString()
-        saved = Questie.db.char.journeySummaries
-        if not saved or saved.version ~= version then
-            saved = {version = version, summaries = {}}
-            Questie.db.char.journeySummaries = saved
-        end
-    end
-    return saved
-end
+---@type table<string, JourneySummary.Summary> By source
+local summaries = {}
 
 ---@param questLevel number
 ---@return boolean
@@ -60,18 +40,7 @@ end
 ---@param source string
 ---@return JourneySummary.Summary? summary Nil when it wasn't counted yet
 function JourneySummary.Get(source)
-    return _GetSaved().summaries[source]
-end
-
----Whether all zones were counted, in this session or before, so that the overview can show them
----@return boolean
-function JourneySummary.AreZonesCounted()
-    return _GetSaved().areZonesCounted == true
-end
-
----Once the overview counted all zones
-function JourneySummary.SetZonesCounted()
-    _GetSaved().areZonesCounted = true
+    return summaries[source]
 end
 
 ---Yields, so it runs in a thread.
@@ -104,7 +73,7 @@ function JourneySummary.Count(source, questIds, yieldIfNeeded)
             end
         end
     end
-    _GetSaved().summaries[source] = summary
+    summaries[source] = summary
     return summary
 end
 
