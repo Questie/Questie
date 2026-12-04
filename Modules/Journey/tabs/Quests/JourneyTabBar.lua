@@ -244,11 +244,11 @@ end
 ---@param bar Frame
 ---@param x number Where it starts
 local function _ShowFindTab(bar, x)
-    local findTab, shownFind = bar.findTab, bar.shownFind
-    local middle = _SetArt(findTab, shownFind ~= nil)
+    local findTab = bar.findTab
+    local middle = _SetArt(findTab, bar.isOverviewShown)
     findTab:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x, 0)
     findTab.Plus.Icon:SetPoint("CENTER", findTab.Plus, "BOTTOM", 0, middle)
-    findTab.Plus.isLit = shownFind == "overview"
+    findTab.Plus.isLit = bar.isOverviewShown
     _UpdateIconAlpha(findTab.Plus)
 end
 
@@ -323,9 +323,9 @@ end
 
 ---@param bar Frame
 ---@param tabs JourneyTabBar.Tab[]
----@param shownFind "search"|"overview"|nil What the find tab leads to, while it is shown instead of a tab
-function JourneyTabBar.SetTabs(bar, tabs, shownFind)
-    bar.tabs, bar.shownFind = tabs, shownFind
+---@param isOverviewShown boolean? Instead of a tab, which the find tab looks selected for
+function JourneyTabBar.SetTabs(bar, tabs, isOverviewShown)
+    bar.tabs, bar.isOverviewShown = tabs, isOverviewShown == true
     _Update(bar)
 end
 

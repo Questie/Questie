@@ -242,13 +242,9 @@ describe("The Quests tab", function()
         end
     end
 
-    ---@return string? shown "overview" while the plus is lit up, "search" while the find tab only looks selected
+    ---@return string? shown "overview" while the plus is lit up
     local function ShownFind()
-        local findTab = Bar().findTab
-        if findTab.Plus.Icon.alpha == 1 then
-            return "overview"
-        end
-        return findTab.Left.atlas == "Options_Tab_Active_Left" and "search" or nil
+        return Bar().findTab.Plus.Icon.alpha == 1 and "overview" or nil
     end
 
     ---@return table box The search box in the header
@@ -840,8 +836,8 @@ describe("The Quests tab", function()
         it("should show the search in the overview once something is typed, with what was typed", function()
             Type("wolf")
 
-            assert.are.equal("search", ShownFind())
-            assert.is_nil(SelectedTab())
+            assert.are.equal("wolf", SelectedTab())
+            assert.is_nil(ShownFind())
             assert.are.equal("wolf", SearchBox():GetText())
         end)
 
@@ -852,7 +848,7 @@ describe("The Quests tab", function()
             SearchBox():PressEnter()
             ui.RunUntilIdle()
 
-            assert.are.equal("search", ShownFind())
+            assert.are.equal("wolf", SelectedTab())
         end)
 
         it("should leave what is shown when Enter is pressed while it is empty", function()
@@ -860,6 +856,60 @@ describe("The Quests tab", function()
             ui.RunUntilIdle()
 
             assert.are.equal("Elwynn Forest", SelectedTab())
+        end)
+    end)
+
+    describe("the tab of the search", function()
+        before_each(function()
+            Open()
+            Type("wolf")
+        end)
+
+        it("should be behind the other tabs, named after what is typed", function()
+            assert.are_same({"Elwynn Forest", "wolf"}, TabNames())
+            assert.are.equal("Search", TabButton("wolf").Label.text)
+            assert.are.equal("Interface\\Icons\\INV_Misc_Spyglass_03", TabButton("wolf").Picture.texture)
+
+            Type("wolves")
+
+            assert.are_same({"Elwynn Forest", "wolves"}, TabNames())
+        end)
+
+        it("should show the results again when it is clicked", function()
+            ClickTab("Elwynn Forest")
+            assert.are.equal("Elwynn Forest", SelectedTab())
+
+            ClickTab("wolf")
+
+            assert.are.equal("wolf", SelectedTab())
+        end)
+
+        it("should end the search when it is closed, and show the overview instead of the results", function()
+            TabButton("wolf").Close:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Elwynn Forest"}, TabNames())
+            assert.are.equal("", SearchBox():GetText())
+            assert.is_true(Magnifier():IsVisible())
+            assert.are.equal("overview", ShownFind())
+        end)
+
+        it("should leave another tab that is shown when it is closed", function()
+            ClickTab("Elwynn Forest")
+
+            TabButton("wolf").Close:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Elwynn Forest"}, TabNames())
+            assert.are.equal("Elwynn Forest", SelectedTab())
+        end)
+
+        it("should be closed by the X of the search box", function()
+            SearchBox().clearButton:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Elwynn Forest"}, TabNames())
+            assert.are.equal("overview", ShownFind())
         end)
     end)
 
