@@ -189,9 +189,9 @@ end
 
 local _ShowSearchResults, _CloseSearch, _SelectSearch, _CloseSearchTab, _SetSearchOpen
 
----@return string query What is typed into the search box
+---@return string query What is typed into the search box, like the overview searches for it
 local function _GetQuery()
-    return searchBox and strtrim(searchBox:GetText()) or ""
+    return searchBox and strtrim(searchBox:GetText(), " \n\r\t[]") or ""
 end
 
 ---@param query string
@@ -450,6 +450,7 @@ end
 
 ---Empties the search box, which turns back into the magnifier. The overview shows its categories again instead of the results.
 local function _EndSearch()
+    lastQuery = nil
     searchBox:SetText("")
     searchBox:ClearFocus()
     _SetSearchOpen(false)
@@ -528,24 +529,23 @@ local function _CreateSearchBox(canvas)
     -- Otherwise the keys would still type into it, while the window or the quests aren't shown
     searchBox:HookScript("OnHide", function() searchBox:ClearFocus() end)
     searchBox:HookScript("OnTextChanged", function()
-        if _GetQuery() ~= "" then
+        local query = _GetQuery()
+        if query ~= "" then
             -- For the X, which empties the box before it tells
-            lastQuery = _GetQuery()
-        end
-        if searchBox:GetText() ~= "" then
+            lastQuery = query
             _ShowSearchResults()
         end
         _ShowTabs()
     end)
     -- Also after something else was shown since
     searchBox:HookScript("OnEnterPressed", function()
-        if searchBox:GetText() ~= "" then
+        if _GetQuery() ~= "" then
             _ShowSearchResults()
         end
     end)
     -- Left empty, it turns back into the magnifier. Otherwise what was typed is kept in a tab.
     searchBox:HookScript("OnEditFocusLost", function()
-        if searchBox:GetText() == "" then
+        if _GetQuery() == "" then
             _EndSearch()
         else
             _KeepSearch()

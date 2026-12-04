@@ -924,6 +924,12 @@ describe("The Quests tab", function()
             assert.are.equal("overview", ShownFind())
         end)
 
+        it("should be named like what is searched for, without brackets or spaces around it", function()
+            Type(" [wolf] ")
+
+            assert.are_same({"Elwynn Forest", "wolf"}, TabNames())
+        end)
+
         describe("that is kept", function()
             local function Leave()
                 SearchBox():ClearFocus()
