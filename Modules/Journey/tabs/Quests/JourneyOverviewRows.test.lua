@@ -157,6 +157,18 @@ describe("JourneyOverviewRows", function()
             assert.is_true(second[2] > 0)
         end)
 
+        it("should make a tile alone in its row as wide as the row when it is full width", function()
+            local part = Show(JourneyOverviewRows.GetTiles({Tile("Overview", {isFullWidth = true})}), 400)
+
+            assert.are_same({0, 0, 400}, Place(part.Tiles[1]))
+        end)
+
+        it("should still share the row when a full width tile has another next to it", function()
+            local part = Show(JourneyOverviewRows.GetTiles({Tile("Overview", {isFullWidth = true}), Tile("Kalimdor")}), 400)
+
+            assert.are_same({0, 0, (400 - GAP) / 2}, Place(part.Tiles[1]))
+        end)
+
         -- A last tile alone stays in line with those above it, where there is room for two
         it("should only show one tile in a row that showed two before, as wide as one of them", function()
             Show(JourneyOverviewRows.GetTiles({Tile("Class"), Tile("Professions")}), 400)
