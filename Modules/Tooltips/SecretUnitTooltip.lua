@@ -106,7 +106,7 @@ local function _GetCandidatesState()
     return {
         n = 10,
         QuestiePlayer:GetCurrentZoneId(),
-        profile, profile.showQuestsInNpcTooltip, profile.enableTooltipsQuestLevel, profile.enableTooltipsQuestID,
+        profile, profile.showQuestsInNpcTooltip, profile.enableTooltipsQuestLevel, profile.showQuestIDs.tooltip,
         profile.enableTooltipDroprates, profile.trackerColorObjectives, profile.onlyPartyShared, profile.debugEnabled,
         QuestiePlayer.GetPlayerLevel(),
     }

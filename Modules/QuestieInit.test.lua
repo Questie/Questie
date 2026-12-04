@@ -38,7 +38,7 @@ describe("QuestieInit", function()
     before_each(function()
         originalStarted, originalReady = Questie.started, Questie.API.isReady
         originalProvider, originalProfile, originalIsSoD = LibQuestieDB, Questie.db.profile, Questie.IsSoD
-        Questie.db.profile = {}
+        Questie.db.profile = WithIdSettings({})
         dofile("Modules/Status/QuestieStatus.lua")
         QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
         originalGetMetadata = C_AddOns.GetAddOnMetadata
@@ -54,7 +54,7 @@ describe("QuestieInit", function()
         dofile("Modules/VersionCheckDB.lua")
         mock = LoadQuestieDBMock()
         callOrder = {}
-        Questie.db.profile.enableTooltipsObjectID = false
+        Questie.db.profile.showObjectIDs.tooltip = false
 
         dofile("Localization/l10n.lua")
         local l10n = QuestieLoader:ImportModule("l10n")
@@ -313,7 +313,7 @@ describe("QuestieInit", function()
         end)
 
         it("warms the provider Object name index when the Object ID tooltip setting is enabled", function()
-            Questie.db.profile.enableTooltipsObjectID = true
+            Questie.db.profile.showObjectIDs.tooltip = true
 
             _RunStage(2)
 
@@ -321,7 +321,7 @@ describe("QuestieInit", function()
         end)
 
         it("warms the provider Object name index for zone filtering even when Object IDs are hidden", function()
-            Questie.db.profile.enableTooltipsObjectID = false
+            Questie.db.profile.showObjectIDs.tooltip = false
 
             _RunStage(2)
 

@@ -25,7 +25,7 @@ describe("Tooltip", function()
     }
 
     before_each(function()
-        Questie.db.profile = {}
+        Questie.db.profile = WithIdSettings({})
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.GetItemDroprate = function () return nil end
@@ -770,7 +770,7 @@ describe("Tooltip", function()
 
         it("uses Questie's title for a readable ID and an ID placeholder when the ID is missing", function()
             markObjectCaptionSecret()
-            Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.showQuestIDs.tooltip = true
             preCalls[17](GameTooltip, {leftText = "Known quest", id = 42})
             preCalls[17](GameTooltip, {leftText = "Unknown quest"})
 
@@ -781,7 +781,7 @@ describe("Tooltip", function()
 
         it("does not show secret quest IDs when the setting is disabled, even with debug mode enabled", function()
             _G.issecretvalue = function(value) return value == "Object name" or value == "Secret ID" end
-            Questie.db.profile.enableTooltipsQuestID = false
+            Questie.db.profile.showQuestIDs.tooltip = false
             Questie.db.profile.debugEnabled = true
 
             assert.is_true(preCalls[17](GameTooltip, {leftText = "Quest", id = "Secret ID"}))
@@ -805,7 +805,7 @@ describe("Tooltip", function()
                 end
                 return nativeFormat(format, ...)
             end
-            Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.showQuestIDs.tooltip = true
 
             assert.is_true(preCalls[17](GameTooltip, {leftText = text, id = id}))
 

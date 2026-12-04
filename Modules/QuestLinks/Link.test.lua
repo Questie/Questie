@@ -23,7 +23,7 @@ describe("QuestieLink", function()
 
     before_each(function()
         Questie.started = true
-        Questie.db.profile = {}
+        Questie.db.profile = WithIdSettings({})
         Questie.db.char = {
             complete = {},
         }
