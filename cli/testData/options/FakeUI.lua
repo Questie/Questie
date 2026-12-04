@@ -121,6 +121,8 @@ function FakeUI.Install()
         categories = {},
         addOnCategories = {},
         tickers = {},
+        -- Tooltips that were given an owner, which the client hides once the owner is hidden
+        ownedTooltips = {},
         frameCount = 0,
         timerCount = 0,
         runsLatestTimersFirst = false, -- The client runs the timers of a frame in no particular order
@@ -134,6 +136,8 @@ function FakeUI.Install()
         stringHeight = nil,
         visibleRows = 20, -- Of every list
         rowsReleased = 0, -- Of all lists, when they got other data
+        -- How high the client lays out the tooltip of an item as soon as it is set, for those it knows
+        itemTooltipHeights = {},
     }
 
     local originals = {}
@@ -239,9 +243,19 @@ function FakeUI.Install()
         if not self.shown then return false end
         return self.parent == nil or self.parent:IsVisible()
     end
+    ---Like the client, which lays out the tooltip of an item while it is shown, right away for one it knows
+    ---@param tooltip table
+    local function LayOutItemTooltip(tooltip)
+        local height = tooltip.shown and tooltip.itemId and ui.itemTooltipHeights[tooltip.itemId]
+        if height then
+            tooltip:SetSize(tooltip.width, height)
+        end
+    end
+
     function methods:Show()
         if self.shown then return end
         self.shown = true
+        LayOutItemTooltip(self)
         if self:IsVisible() then FireShown(self, "OnShow") end
     end
     function methods:Hide()
@@ -250,6 +264,10 @@ function FakeUI.Install()
         self.shown = false
         if wasVisible then FireShown(self, "OnHide") end
         if ui.focus and not ui.focus:IsVisible() then ui.focus:ClearFocus() end
+        -- Like the client, which hides a tooltip once its owner is hidden, and doesn't show it again with its owner
+        for tooltip in pairs(ui.ownedTooltips) do
+            if tooltip.shown and not tooltip.owner:IsVisible() then tooltip:Hide() end
+        end
     end
     function methods:SetShown(shown)
         if shown then self:Show() else self:Hide() end
@@ -386,6 +404,9 @@ function FakeUI.Install()
     -- Like the real one, which is empty until something is added and hidden until it is shown
     function methods:SetOwner(owner)
         self.owner, self.text, self.lines = owner, nil, nil
+        ui.ownedTooltips[self] = owner and true or nil
+        -- Empty again, which an item's tooltip is laid out from anew. Without telling what it was the tooltip of.
+        self.height = 20
         self:Hide()
     end
     function methods:IsOwned(frame) return self.owner == frame end
@@ -558,7 +579,10 @@ function FakeUI.Install()
     function methods:GetDisplayInfo() return self.displayInfo or 0 end
 
     -- Tooltips
-    function methods:SetItemByID(itemId) self.itemId = itemId end
+    function methods:SetItemByID(itemId)
+        self.itemId = itemId
+        LayOutItemTooltip(self)
+    end
 
     -- Lists
     function methods:IsTruncated() return ui.isTextTruncated == true end

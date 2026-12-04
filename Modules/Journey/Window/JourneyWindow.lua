@@ -39,6 +39,7 @@ local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 ---@field Build fun(canvas: Frame) Creates everything on the canvas, once
 ---@field Refresh fun() Brings the canvas up to date. Also happens while it is used, so it shows the same as before.
 ---@field OnSelected fun()? The user switched to the tab, or opened the window on it. It is refreshed next.
+---@field ShowDetailsAgain fun()? Shows its details again, for what they leave out until it is there, like what quests need
 ---@field OpenQuest fun(questId: QuestId)? Shows a quest in the tab. Without it, links to quests lead to the search.
 
 ---@class JourneySearchTab: JourneyTab
@@ -258,6 +259,14 @@ end
 function JourneyWindow.Refresh()
     if JourneyWindow.IsShown() then
         _GetSelectedTab().Refresh()
+    end
+end
+
+---Shows the details of the tab that is shown again, if it has any. Another tab shows them as they are when it is selected.
+function JourneyWindow.ShowDetailsAgain()
+    local tab = JourneyWindow.IsShown() and _GetSelectedTab()
+    if tab and tab.ShowDetailsAgain then
+        tab.ShowDetailsAgain()
     end
 end
 

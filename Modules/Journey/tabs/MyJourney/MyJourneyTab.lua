@@ -6,6 +6,8 @@ local _QuestieJourney = QuestieJourney.private
 -------------------------
 ---@type JourneyDetails
 local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
+---@type JourneyLinks
+local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
 ---@type JourneyPanes
 local JourneyPanes = QuestieLoader:ImportModule("JourneyPanes")
 ---@type JourneyPicker
@@ -14,8 +16,6 @@ local JourneyPicker = QuestieLoader:ImportModule("JourneyPicker")
 local JourneyQuestDetails = QuestieLoader:ImportModule("JourneyQuestDetails")
 ---@type JourneyTree
 local JourneyTree = QuestieLoader:ImportModule("JourneyTree")
----@type JourneyWindow
-local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieLib
@@ -100,25 +100,34 @@ local function _GetLevelRows(entry)
         table.insert(rows, {type = "caption", text = l10n("Quests completed on the way") .. Questie:Colorize("   " .. #quests, "gray")})
         for index = #quests, 1, -1 do
             local questId = quests[index].Quest
-            table.insert(rows, {
+            local isInDatabase = QuestieDB.QuestPointers[questId] ~= nil
+            local row = {
                 type = "step",
-                text = QuestieDB.QuestPointers[questId] and QuestieLib:GetColoredQuestName(questId, true, false) or tostring(questId),
+                text = isInDatabase and QuestieLib:GetColoredQuestName(questId, true, false) or tostring(questId),
                 tag = date("%H:%M", quests[index].Timestamp),
                 trailingIcon = Questie.icons["checkmark"],
-                onClick = function() JourneyWindow.OpenLink("quest", questId) end,
-            })
+            }
+            -- One that isn't in the database has no page and no tooltip
+            table.insert(rows, isInDatabase and JourneyLinks.Link(row, "quest", questId) or row)
         end
     end
     return rows
 end
 
+local _ShowDetails
+
+---The same each time, as the details wait for items to load with it (see JourneyNameColors)
+local function _ShowDetailsAgain()
+    _ShowDetails(true)
+end
+
 ---@param keepsScrollPosition boolean?
-local function _ShowDetails(keepsScrollPosition)
+function _ShowDetails(keepsScrollPosition)
     local rows = {}
     if selectedEntry and selectedEntry.Event == "Level" then
         rows = _GetLevelRows(selectedEntry)
     elseif selectedEntry and selectedEntry.Event == "Quest" and QuestieDB.QuestPointers[selectedEntry.Quest] then
-        rows = JourneyQuestDetails.GetRows(QuestieDB.GetQuest(selectedEntry.Quest), function() _ShowDetails(true) end)
+        rows = JourneyQuestDetails.GetRows(QuestieDB.GetQuest(selectedEntry.Quest), _ShowDetailsAgain)
     elseif selectedEntry then
         rows = _QuestieJourney.myJourney.GetEntryRows(selectedEntry)
     end

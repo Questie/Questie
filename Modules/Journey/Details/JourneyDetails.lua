@@ -23,10 +23,6 @@ local ROW_INSET = 8
 -- For a row type that fills the whole row
 JourneyDetails.ROW_INSET = ROW_INSET
 local END_SPACE = 14 -- Below the last row, so it doesn't look cut off
--- Space between the border of a box and what is in it
-local BOX_INSET = 14
-local BOX_PADDING = 8
-local BOX_ALPHA = 0.45 -- Like the boxes of the settings
 local HEADING_FONT = "GameFontNormalMed1"
 local HEADING_LINES_WIDTH = 80 -- Left for the lines on both sides of a long heading
 local PICTURE_SIZE = 46
@@ -36,7 +32,6 @@ local BADGE_SIZE, BADGE_ONLY_SIZE = 22, 30
 local SINGLE_BADGE = {x = -4, y = 6, degrees = 0}
 local TWO_BADGES = {{x = -12, y = 8, degrees = 16}, {x = -3, y = 8.3, degrees = -8}}
 local ITEM_TOOLTIP_PADDING = 4
-local UNKNOWN_ITEM_TOOLTIP_HEIGHT = 60
 local ITEM_TOOLTIP_UPDATES, ITEM_TOOLTIP_UPDATE_SECONDS = 10, 0.5
 local UNKNOWN_ICON = 134400 -- Interface\Icons\INV_Misc_QuestionMark
 local PORTRAIT_ATTEMPTS = 50
@@ -45,7 +40,6 @@ local PORTRAIT_RETRY_SECONDS = 0.1
 -- log doesn't have the button (checked in the files of each).
 local MAP_TEXTURE = 316593 -- Interface\QuestFrame\UI-QuestMap_Button
 local MAP_WIDTH, MAP_HEIGHT = 48, 32
-local ACTION_ICON = "Interface\\AddOns\\Questie\\Icons\\map_scroll.png"
 local ACTION_SIZE = 20
 local STATUS_HEIGHT = 24
 local PAGE_FONT, PAGE_TAG_FONT = "GameFontNormalLarge", "GameFontDisableSmall"
@@ -59,30 +53,33 @@ local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 local STANDING_BAR_HEIGHT = 18
 local FOOTER_HEIGHT, FOOTER_BUTTON_HEIGHT, FOOTER_GAP, FOOTER_ICON_WIDTH, FOOTER_PADDING = 30, 22, 16, 20, 10
 
+---A small map at the right edge of a row, which puts something on the map or removes it again.
+---@class JourneyDetails.Action
+---@field tooltip string
+---@field isOn boolean? Whether it is on the map
+---@field onClick fun()
+
 ---@class JourneyDetails.Row
----@field type string One of those below, or of those that were added with AddRowType: "heading"|"title"|"text"|"link"|"button"|"entity"|"itemTooltip"|"gap"|"page"|"caption"|"status"|"step"|"footer"|"standing"
+---@field type string One of those below, or of those that were added with AddRowType: "heading"|"text"|"button"|"entity"|"itemTooltip"|"gap"|"page"|"caption"|"status"|"step"|"footer"|"standing"
 ---@field text string? Finished text. It is never translated or formatted, because it can contain names and notes.
 ---@field title string? For the type entity, above the text
 ---@field tag string? For the types page and step, at its right edge while all of the text fits next to it
 ---@field buttons {text: string, icon: JourneyIcon.Icon, onClick: fun()}[]? For the type footer
 ---@field onShowMap fun()? For the types status and entity, a button with a text at the right edge
----@field action {tooltip: string, isOn: boolean?, onClick: fun()}? For the types step and entity, a small map at the right edge
+---@field action JourneyDetails.Action? For the types step and entity, a small map at the right edge
 ---@field font string? For the type text, a font object
 ---@field height number? For the type gap
 ---@field standing JourneyFactions.Standing? For the type standing
 ---@field gain number? For the type standing, reputation that would be added to it
----@field onClick fun()? For the types link, button and entity
----@field showTooltip fun()? For the types link and entity. Fills the tooltip that was opened at the row.
+---@field onClick fun()? For the types step, button and entity, and the icon of the type itemTooltip
+---@field showTooltip fun()? For the types step and entity. Fills the tooltip that was opened at the row.
 ---@field npcId NpcId? For the type entity, shows a portrait of the NPC
 ---@field badges JourneyIcon.Icon[]? For the type entity, up to two icons at the lower right corner of the picture, or instead of one
----@field trailingIcon JourneyIcon.Icon? For the type text, behind it
----@field icon number|string|nil For the type entity
+---@field trailingIcon JourneyIcon.Icon? For the type text behind it, and for the type step in front of it
+---@field icon number|string|nil For the types entity and itemTooltip, in front of what it shows
 ---@field itemId ItemId? For the type itemTooltip
 ---@field state string? What else the row shows, like whether its action is on. A row is only shown again when something
 ---it shows changed, and the fields above don't tell all of it.
----@field isFirstInBox boolean?
----@field isLastInBox boolean?
----@field isInBox boolean?
 
 ---Measures text without showing it
 ---@type FontString
@@ -211,30 +208,58 @@ local function _AddTooltip(frame, part, anchor)
     QuestieOptionsUtils.HideTooltipOnHide(frame)
 end
 
--- There is only one, because nothing shows the details of several items
----@type GameTooltip
-local itemTooltip
----@type Ticker?
-local itemTooltipTicker
+-- Each row of an item's tooltip has its own, which needs a name of its own for its lines, like Blizzard's tooltips
+local itemTooltipCount = 0
 
 ---@type table<ItemId, number>
 local itemTooltipHeights = {}
+---Of the items the client was still loading when they were measured, which are measured again once it knows them
+---@type table<ItemId, true>
+local isMeasuredWhileLoading = {}
+---Lays out the tooltips of items before their rows are, which then are as high as them from the start
+---@type GameTooltip?
+local measuringTooltip
+
+---How high the row of an item's tooltip is, from a tooltip laid out off the screen, which the client does right away for an
+---item it knows (checked in the client of Forever). One the client is still loading grows later, and its row with it.
+---@param itemId ItemId
+---@return number height With the space above and below the tooltip
+local function _MeasureItemTooltip(itemId)
+    if not measuringTooltip then
+        measuringTooltip = CreateFrame("GameTooltip", "QuestieJourneyMeasuringTooltip", UIParent, "GameTooltipTemplate")
+        measuringTooltip:SetAlpha(0)
+    end
+    -- It has to be shown to be laid out
+    measuringTooltip:SetOwner(UIParent, "ANCHOR_NONE")
+    measuringTooltip:ClearAllPoints()
+    measuringTooltip:SetPoint("BOTTOMRIGHT", UIParent, "TOPLEFT")
+    measuringTooltip:SetItemByID(itemId)
+    measuringTooltip:Show()
+    local height = math.ceil(measuringTooltip:GetHeight()) + 2 * ITEM_TOOLTIP_PADDING
+    measuringTooltip:Hide()
+    return height
+end
+
+---The icon of an item goes in front of its tooltip while both fit next to each other. Otherwise the tooltip gets the whole row,
+---as the details cut off what reaches over their edge.
+---@param part Frame
+local function _PlaceItemTooltip(part)
+    local x = _GetEntityTextX(part.data)
+    local isBesideIcon = x > 0 and x + (part.Tooltip:GetWidth() or 0) <= part.width
+    part.IconButton:SetShown(isBesideIcon)
+    part.Tooltip:ClearAllPoints()
+    part.Tooltip:SetPoint("TOPLEFT", part, "TOPLEFT", isBesideIcon and x or 0, -ITEM_TOOLTIP_PADDING)
+end
 
 ---Shows the tooltip of an item inside its row, which becomes as high as it.
 ---@param part Frame
 local function _ShowItemTooltip(part)
     local itemId = part.data.itemId
-    if not itemTooltip then
-        itemTooltip = CreateFrame("GameTooltip", "QuestieJourneyItemTooltip", part, "GameTooltipTemplate")
-        -- Otherwise it moves over other rows while its own is only partly on the screen
-        itemTooltip:SetClampedToScreen(false)
-    end
-    itemTooltip:SetParent(part)
+    local itemTooltip = part.Tooltip
     itemTooltip:SetOwner(part, "ANCHOR_NONE")
-    itemTooltip:ClearAllPoints()
-    itemTooltip:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -ITEM_TOOLTIP_PADDING)
 
     local function UpdateHeight()
+        _PlaceItemTooltip(part) -- It is as wide as its text, which the client can still be loading
         local height = math.ceil(itemTooltip:GetHeight()) + 2 * ITEM_TOOLTIP_PADDING
         if itemTooltip:IsShown() and itemTooltipHeights[itemId] ~= height then
             itemTooltipHeights[itemId] = height
@@ -253,10 +278,10 @@ local function _ShowItemTooltip(part)
 
     -- The client loads what it doesn't know yet about the item, and then about its spells. Like for Blizzard's own tooltips,
     -- it has to be asked again and again, because no event tells every client that all of it arrived.
-    if itemTooltipTicker then
-        itemTooltipTicker:Cancel()
+    if part.tooltipTicker then
+        part.tooltipTicker:Cancel()
     end
-    itemTooltipTicker = C_Timer.NewTicker(ITEM_TOOLTIP_UPDATE_SECONDS, function()
+    part.tooltipTicker = C_Timer.NewTicker(ITEM_TOOLTIP_UPDATE_SECONDS, function()
         if part:IsVisible() then
             UpdateText()
         end
@@ -309,7 +334,7 @@ local function _CreateAction(part, owner)
     action.Icon = action:CreateTexture(nil, "ARTWORK")
     action.Icon:SetPoint("CENTER")
     action.Icon:SetSize(ACTION_SIZE, ACTION_SIZE)
-    action.Icon:SetTexture(ACTION_ICON)
+    action.Icon:SetTexture(JourneyIcon.MAP)
     action:SetHighlightAtlas("Options_List_Hover")
     action:SetScript("OnClick", function()
         GameTooltip:Hide()
@@ -475,7 +500,6 @@ local ROW_TYPES = {
             part.Text:SetJustifyH("LEFT")
             part.Text:SetWordWrap(false)
             part.Note = button:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            part.Note:SetPoint("RIGHT", button, "RIGHT", -6, 0)
             button:SetScript("OnClick", function()
                 GameTooltip:Hide()
                 if part.data.onClick then part.data.onClick() end
@@ -494,23 +518,12 @@ local ROW_TYPES = {
             local tagSpace = data.tag and part.Note:GetUnboundedStringWidth() + 8 or 0
             local showsTag = tagSpace > 0 and part.Text:GetUnboundedStringWidth() + tagSpace <= width - STEP_TEXT_X - right
             part.Note:SetShown(showsTag)
+            part.Note:SetPoint("RIGHT", part.Button, "RIGHT", 2 - right, 0) -- Left of the small map, if there is one
             part.Text:SetPoint("RIGHT", part.Button, "RIGHT", -right - (showsTag and tagSpace or 0), 0)
             part.Button:EnableMouse(data.onClick ~= nil)
             _UpdateAction(part, data)
         end,
         GetHeight = function() return 21 end,
-    },
-
-    -- The title of a box, above it
-    title = {
-        Create = function(part)
-            part.Title = part:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            part.Title:SetPoint("BOTTOMLEFT", part, "BOTTOMLEFT", 10, 4)
-        end,
-        Update = function(part, data)
-            part.Title:SetText(data.text)
-        end,
-        GetHeight = function() return 26 end,
     },
 
     text = {
@@ -527,28 +540,6 @@ local ROW_TYPES = {
         end,
         GetHeight = function(data, width)
             return _MeasureText(data.text, data.font or "GameFontHighlight", width) + 4
-        end,
-    },
-
-    link = {
-        Create = function(part)
-            local button = CreateFrame("Button", nil, part)
-            button:SetAllPoints(part)
-            button:SetHighlightAtlas("Options_List_Hover")
-            part.Text = _CreateWrappingText(button, "GameFontHighlight")
-            part.Text:SetPoint("TOPLEFT", button, "TOPLEFT", 4, -2)
-            button:SetScript("OnClick", function()
-                GameTooltip:Hide()
-                part.data.onClick()
-            end)
-            _AddTooltip(button, part, "ANCHOR_CURSOR")
-        end,
-        Update = function(part, data, width)
-            part.Text:SetWidth(width - 8)
-            part.Text:SetText(data.text)
-        end,
-        GetHeight = function(data, width)
-            return _MeasureText(data.text, "GameFontHighlight", width - 8) + 6
         end,
     },
 
@@ -659,10 +650,49 @@ local ROW_TYPES = {
         end,
     },
 
+    -- The game's tooltip of an item, with its icon in front of it like a button in the bags where there is room
     itemTooltip = {
-        Create = function() end,
-        Update = _ShowItemTooltip,
-        GetHeight = function(data) return itemTooltipHeights[data.itemId] or UNKNOWN_ITEM_TOOLTIP_HEIGHT end,
+        Create = function(part)
+            local button = CreateFrame("Button", nil, part)
+            button:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -ITEM_TOOLTIP_PADDING)
+            button:SetSize(PICTURE_SIZE, PICTURE_SIZE)
+            button:SetScript("OnClick", function() part.data.onClick() end)
+            part.Icon = button:CreateTexture(nil, "ARTWORK")
+            part.Icon:SetAllPoints(button)
+            local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+            highlight:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+            highlight:SetBlendMode("ADD")
+            highlight:SetAllPoints(button)
+            part.IconButton = button
+            -- Its own, so that details that are hidden or shown again, like those of tabs, never take it from others
+            itemTooltipCount = itemTooltipCount + 1
+            part.Tooltip = CreateFrame("GameTooltip", "QuestieJourneyItemTooltip" .. itemTooltipCount, part, "GameTooltipTemplate")
+            -- Otherwise it moves over other rows while its own is only partly on the screen
+            part.Tooltip:SetClampedToScreen(false)
+            -- A tooltip is hidden once its owner is, and isn't shown again with it, so the row shows it again, like on the
+            -- tab that is selected again (checked in the client of Forever). A row the ScrollBox reuses is shown before it is
+            -- filled, which shows the item it had before for a moment, in its own tooltip.
+            part:SetScript("OnShow", function() _ShowItemTooltip(part) end)
+        end,
+        Update = function(part, data, width)
+            part.width = width
+            part.IconButton:EnableMouse(data.onClick ~= nil)
+            part.Icon:SetTexture(data.icon)
+            _ShowItemTooltip(part)
+        end,
+        GetHeight = function(data)
+            local itemId = data.itemId
+            local height = itemTooltipHeights[itemId]
+            -- The page of an item is shown again once the client knows it, as it waits for it to show the item's name in its
+            -- color (JourneyItemDetails, see JourneyNameColors). It then has the height the tooltip grew to, instead of
+            -- growing once more after.
+            if not height or (isMeasuredWhileLoading[itemId] and C_Item.IsItemDataCachedByID(itemId)) then
+                height = _MeasureItemTooltip(itemId)
+                itemTooltipHeights[itemId] = height
+                isMeasuredWhileLoading[itemId] = not C_Item.IsItemDataCachedByID(itemId) or nil
+            end
+            return data.icon and math.max(height, PICTURE_SIZE + 2 * ITEM_TOOLTIP_PADDING) or height
+        end,
     },
 
     -- A bar like the ones in Blizzard's list of factions, below a name if there is one
@@ -724,82 +754,6 @@ local ROW_TYPES = {
 }
 
 -------------------------
--- Boxes
--------------------------
-
--- The pieces of the NineSlice layout the settings use for their boxes, TooltipGluesLayout. A box goes over several rows,
--- so each row draws its part of it.
-local BOX_PIECES = {
-    topLeft = "Tooltip-Glues-NineSlice-CornerTopLeft",
-    topRight = "Tooltip-Glues-NineSlice-CornerTopRight",
-    bottomLeft = "Tooltip-Glues-NineSlice-CornerBottomLeft",
-    bottomRight = "Tooltip-Glues-NineSlice-CornerBottomRight",
-    top = "_Tooltip-Glues-NineSlice-EdgeTop",
-    bottom = "_Tooltip-Glues-NineSlice-EdgeBottom",
-    left = "!Tooltip-Glues-NineSlice-EdgeLeft",
-    right = "!Tooltip-Glues-NineSlice-EdgeRight",
-}
-
----@param row Frame
----@return table box
-local function _CreateBox(row)
-    local box = {}
-    for name, atlas in pairs(BOX_PIECES) do
-        local piece = row:CreateTexture(nil, "BORDER")
-        piece:SetAtlas(atlas, true)
-        piece:SetAlpha(BOX_ALPHA)
-        QuestieOptionsUtils.DisableSnapping(piece)
-        box[name] = piece
-    end
-
-    box.topLeft:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    box.topRight:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
-    box.bottomLeft:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-    box.bottomRight:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
-    box.top:SetPoint("TOPLEFT", box.topLeft, "TOPRIGHT", 0, 0)
-    box.top:SetPoint("TOPRIGHT", box.topRight, "TOPLEFT", 0, 0)
-    box.bottom:SetPoint("BOTTOMLEFT", box.bottomLeft, "BOTTOMRIGHT", 0, 0)
-    box.bottom:SetPoint("BOTTOMRIGHT", box.bottomRight, "BOTTOMLEFT", 0, 0)
-    return box
-end
-
----@param row Frame
----@param data JourneyDetails.Row
-local function _UpdateBox(row, data)
-    if not row.box then
-        if not data.isInBox then
-            return
-        end
-        row.box = _CreateBox(row)
-    end
-
-    local box = row.box
-    for _, name in ipairs({"topLeft", "top", "topRight"}) do
-        box[name]:SetShown(data.isFirstInBox == true)
-    end
-    for _, name in ipairs({"bottomLeft", "bottom", "bottomRight"}) do
-        box[name]:SetShown(data.isLastInBox == true)
-    end
-    for _, side in ipairs({"left", "right"}) do
-        local sidePoint = side:upper()
-        local topCorner = side == "left" and box.topLeft or box.topRight
-        local bottomCorner = side == "left" and box.bottomLeft or box.bottomRight
-        box[side]:ClearAllPoints()
-        if data.isFirstInBox then
-            box[side]:SetPoint("TOP" .. sidePoint, topCorner, "BOTTOM" .. sidePoint, 0, 0)
-        else
-            box[side]:SetPoint("TOP" .. sidePoint, row, "TOP" .. sidePoint, 0, 0)
-        end
-        if data.isLastInBox then
-            box[side]:SetPoint("BOTTOM" .. sidePoint, bottomCorner, "TOP" .. sidePoint, 0, 0)
-        else
-            box[side]:SetPoint("BOTTOM" .. sidePoint, row, "BOTTOM" .. sidePoint, 0, 0)
-        end
-        box[side]:SetShown(data.isInBox == true)
-    end
-end
-
--------------------------
 -- Rows
 -------------------------
 
@@ -809,7 +763,7 @@ local function _GetInset(data)
     if ROW_TYPES[data.type].isFullWidth then
         return 0
     end
-    return data.isInBox and BOX_INSET or ROW_INSET
+    return ROW_INSET
 end
 
 ---@param data JourneyDetails.Row
@@ -823,10 +777,7 @@ end
 ---@param rowWidth number
 ---@return number
 local function _GetRowHeight(data, rowWidth)
-    local height = ROW_TYPES[data.type].GetHeight(data, _GetContentWidth(data, rowWidth))
-    if data.isFirstInBox then height = height + BOX_PADDING end
-    if data.isLastInBox then height = height + BOX_PADDING end
-    return height
+    return ROW_TYPES[data.type].GetHeight(data, _GetContentWidth(data, rowWidth))
 end
 
 ---Fills a row, which may have shown something else before.
@@ -850,12 +801,10 @@ local function _InitializeRow(row, data, rowWidth, onHeightChanged)
     end
 
     local inset = _GetInset(data)
-    part:SetPoint("TOPLEFT", row, "TOPLEFT", inset, data.isFirstInBox and -BOX_PADDING or 0)
-    part:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -inset, data.isLastInBox and BOX_PADDING or 0)
+    part:SetPoint("TOPLEFT", row, "TOPLEFT", inset, 0)
+    part:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -inset, 0)
     part.data = data
     ROW_TYPES[data.type].Update(part, data, _GetContentWidth(data, rowWidth))
-
-    _UpdateBox(row, data)
 end
 
 -------------------------
@@ -1015,8 +964,7 @@ end
 
 -- All that can be different in details of the same thing
 local SHOWN_FIELDS = {
-    "type", "text", "title", "font", "height", "npcId", "icon", "trailingIcon", "itemId", "isInBox", "isFirstInBox", "isLastInBox", "tag",
-    "isCurrent", "state",
+    "type", "text", "title", "font", "height", "npcId", "icon", "trailingIcon", "itemId", "tag", "isCurrent", "state",
 }
 -- Whether a row can be clicked decides what it shows, like a button. What it does then is taken over, see _TakeOver.
 local SHOWN_ABILITIES = {"action", "onShowMap", "onClick"}
@@ -1074,31 +1022,22 @@ function JourneyDetails.SetRows(details, rows, keepsScrollPosition)
     _ShowRows(details, keepsScrollPosition == true)
 end
 
+---Adds a caption and the rows of its section below it. Nothing is added without any rows.
+---@param rows JourneyDetails.Row[]
+---@param caption string Is translated
+---@param section JourneyDetails.Row[]
+function JourneyDetails.AddSection(rows, caption, section)
+    if #section > 0 then
+        table.insert(rows, {type = "caption", text = caption})
+        for _, row in ipairs(section) do table.insert(rows, row) end
+    end
+end
+
 ---@param label string Is translated
 ---@param value string|number
 ---@return string
 function JourneyDetails.GetFactText(label, value)
     return Questie:Colorize(l10n(label) .. l10n(": "), JourneyDetails.LABEL_COLOR) .. value
-end
-
----Adds a box with some rows in it. Nothing is added without any rows.
----@param rows JourneyDetails.Row[]
----@param title string Shown above the box
----@param boxRows JourneyDetails.Row[]
-function JourneyDetails.AddBox(rows, title, boxRows)
-    if #boxRows == 0 then
-        return
-    end
-
-    if title ~= "" then
-        table.insert(rows, {type = "title", text = title})
-    end
-    for index, row in ipairs(boxRows) do
-        row.isInBox = true
-        row.isFirstInBox = index == 1
-        row.isLastInBox = index == #boxRows
-        table.insert(rows, row)
-    end
 end
 
 return JourneyDetails

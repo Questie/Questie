@@ -17,11 +17,17 @@ local function _Format(value, indent)
     return table.concat(lines, "\n")
 end
 
+---Whether the details show it, for those whose data takes work to get
+---@return boolean
+function JourneyRawData.IsShown()
+    return Questie.db.profile.debugEnabled == true
+end
+
 ---@param rows JourneyDetails.Row[]
 ---@param data table
 ---@param keys table<string, number>
 function JourneyRawData.AddRows(rows, data, keys)
-    if not Questie.db.profile.debugEnabled then
+    if not JourneyRawData.IsShown() then
         return
     end
 

@@ -242,6 +242,7 @@ Modules\Network\QuestiePartyObjectives.lua
 
 # Journey
 Modules\Journey\Data\JourneyData.lua
+Modules\Journey\Data\JourneyNeededFor.lua
 Modules\Journey\Data\JourneyPrerequisites.lua
 Modules\Journey\QuestieJourney.lua
 Modules\Journey\Data\JourneyThread.lua
@@ -258,6 +259,7 @@ Modules\Journey\Details\JourneyLinkInput.lua
 Modules\Journey\Details\ManualNotes.lua
 Modules\Journey\Details\JourneyRawData.lua
 Modules\Journey\Details\JourneyEntityDetails.lua
+Modules\Journey\Details\JourneyItemDetails.lua
 Modules\Journey\Data\JourneyQuestCategories.lua
 Modules\Journey\Window\JourneyPicker.lua
 Modules\Journey\Data\JourneyPlaces.lua

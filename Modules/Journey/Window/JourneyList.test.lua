@@ -160,6 +160,40 @@ describe("JourneyList", function()
             assert.is_false(GameTooltip:IsShown())
         end)
 
+        -- Like a quest or an item, with the tooltip its links in the details have
+        it("should show the tooltip of what it is when it has one, also while its text fits", function()
+            local row = ShowRow({text = "Gnoll Paw", isSelected = false, fillTooltip = function() GameTooltip:AddLine("Quest Item") end})
+
+            row.scripts.OnEnter(row)
+
+            assert.is_true(GameTooltip:IsShown())
+            assert.are.equal(row, GameTooltip.owner)
+            assert.are_same({"Quest Item"}, GameTooltip.lines)
+        end)
+
+        -- Rows are reused for other entries while scrolling
+        it("should not show the tooltip of what it showed before", function()
+            local row = ShowRow({text = "Gnoll Paw", isSelected = false, fillTooltip = function() GameTooltip:AddLine("Quest Item") end})
+            contents[1] = {text = "Wolves", isSelected = false}
+            JourneyList.Update(list)
+
+            row.scripts.OnEnter(row)
+
+            assert.is_false(GameTooltip:IsShown())
+        end)
+
+        it("should show the tooltip of what it shows now, when it is brought up to date while the mouse is over it", function()
+            local row = ShowRow({text = "Gnoll Paw", isSelected = false, fillTooltip = function() GameTooltip:AddLine("Quest Item") end})
+            row.scripts.OnEnter(row)
+            ui.mouseFocus = row
+
+            contents[1] = {text = "Wolf Fang", isSelected = false, fillTooltip = function() GameTooltip:AddLine("Wolf Fang") end}
+            JourneyList.Update(list)
+
+            assert.is_true(GameTooltip:IsShown())
+            assert.are_same({"Wolf Fang"}, GameTooltip.lines)
+        end)
+
         -- Like the progress of a quest, while the mouse is over its row
         it("should show what it shows now in its tooltip, when it is brought up to date", function()
             ui.isTextTruncated = true
@@ -227,6 +261,31 @@ describe("JourneyList", function()
                 assert.is_true(GameTooltip:IsShown())
                 assert.are.equal(QUEST, GameTooltip.text)
                 assert.are_same({XP}, GameTooltip.lines)
+            end)
+
+            -- Like the zone of what the search found, or the progress of a quest
+            it("should be in the tooltip of what the row is while it is left out", function()
+                list:SetWidth(200)
+                local row = ShowRow({text = QUEST, note = XP, isSelected = false, fillTooltip = function(hiddenNote)
+                    GameTooltip:AddLine("Quest tooltip")
+                    GameTooltip:AddLine(hiddenNote)
+                end})
+
+                row.scripts.OnEnter(row)
+
+                assert.are_same({"Quest tooltip", XP}, GameTooltip.lines)
+            end)
+
+            it("should not be in the tooltip of what the row is while it is shown", function()
+                list:SetWidth(400)
+                local row = ShowRow({text = QUEST, note = XP, isSelected = false, fillTooltip = function(hiddenNote)
+                    GameTooltip:AddLine("Quest tooltip")
+                    GameTooltip:AddLine(hiddenNote)
+                end})
+
+                row.scripts.OnEnter(row)
+
+                assert.are_same({"Quest tooltip"}, GameTooltip.lines)
             end)
 
             it("should be shown or left out again when the list gets wider or narrower", function()

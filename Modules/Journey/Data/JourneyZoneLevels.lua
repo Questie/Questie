@@ -7,8 +7,6 @@ local JourneyZoneLevels = QuestieLoader:CreateModule("JourneyZoneLevels")
 
 ---@type JourneyQuestCategories
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
----@type JourneyThread
-local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type ZoneDB
@@ -64,13 +62,14 @@ end
 
 ---Goes through all quests, the first time it is called. Yields, so it runs in a thread.
 ---@async
-function JourneyZoneLevels.Read()
+---@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
+function JourneyZoneLevels.Read(yieldIfNeeded)
     if levelsByZone then
         return
     end
     local questLevels = {}
     for questId in pairs(QuestieDB.QuestPointers) do
-        JourneyThread.YieldIfNeeded()
+        yieldIfNeeded()
         local zoneId = QuestieDB.QueryQuestSingle(questId, "zoneOrSort") or 0
         local level = QuestieDB.QueryQuestSingle(questId, "questLevel") or 0
         if zoneId > 0 and level > 0 and JourneyQuestCategories.IsListed(questId) then

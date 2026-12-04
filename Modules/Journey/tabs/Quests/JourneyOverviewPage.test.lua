@@ -17,7 +17,7 @@ describe("JourneyOverviewPage", function()
     local counts
     local summaries
     local met, unmet, closest
-    local found, searches
+    local found, searches, renamed, redrawOnItemLoaded
 
     -- Blizzard's texts, in English
     local GLOBAL_STRINGS = {
@@ -151,9 +151,13 @@ describe("JourneyOverviewPage", function()
             table.insert(searches, query)
             return found
         end
-        JourneyResultsPage.GetText = function(node) return node.kind .. " " .. node.value end
+        JourneyResultsPage.GetText = function(node, onItemLoaded)
+            redrawOnItemLoaded = onItemLoaded
+            return renamed[node.kind .. " " .. node.value] or node.kind .. " " .. node.value
+        end
         JourneyResultsPage.GetIcon = function() end
         JourneyResultsPage.GetNote = function() end
+        JourneyResultsPage.GetTooltip = function(node) return function() GameTooltip:AddLine("Tooltip of " .. node.kind .. " " .. node.value) end end
         QuestieLoader:ImportModule("JourneyLinkInput").Enable = function() end
         QuestieLoader:ImportModule("JourneyLinks").TryInsertIntoChat = function(questId) table.insert(linkedQuests, questId) end
         -- The details of what was found are tested with JourneyQuestDetails
@@ -180,7 +184,7 @@ describe("JourneyOverviewPage", function()
         }
         counts, summaries, opened, linkedQuests = {}, {}, {}, {}
         met, unmet, closest = {}, {}, {}
-        found, searches = {}, {}
+        found, searches, renamed, redrawOnItemLoaded = {}, {}, {}, nil
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -350,6 +354,69 @@ describe("JourneyOverviewPage", function()
             assert.are_same({1, 5}, {Tile("Kalimdor").value, Tile("Kalimdor").maximum})
             assert.are_same({1, 2}, {Tile("Reputation").value, Tile("Reputation").maximum})
             assert.are_same({31, 38}, {Tile("All Quests").value, Tile("All Quests").maximum})
+        end)
+
+        describe("counted in the background", function()
+            ---Counting a zone takes until the next frame, so that a frame of counting ends with only some of the zones
+            local function CountZonesOverFrames()
+                local JourneySummary = QuestieLoader:ImportModule("JourneySummary")
+                local count = JourneySummary.Count
+                JourneySummary.Count = function(...)
+                    coroutine.yield()
+                    return count(...)
+                end
+            end
+
+            it("should be shown right away the first time, while they are counted again", function()
+                Count("Elwynn Forest", {completed = 10, available = 3})
+                JourneyOverviewPage.StartCounting()
+                ui.RunUntilIdle()
+                CountZonesOverFrames()
+
+                JourneyPage.SetShown(page, true)
+                JourneyPage.Refresh(page)
+                ui.RunFrame()
+
+                assert.are_same({10, 13}, {Tile("Eastern Kingdoms").value, Tile("Eastern Kingdoms").maximum})
+            end)
+
+            -- The Quests tab asks for it each time it is selected
+            it("should be counted once", function()
+                local JourneySummary = QuestieLoader:ImportModule("JourneySummary")
+                local count, countsOfElwynn = JourneySummary.Count, 0
+                JourneySummary.Count = function(source, ...)
+                    if source == "zone:" .. ID["Elwynn Forest"] then countsOfElwynn = countsOfElwynn + 1 end
+                    return count(source, ...)
+                end
+
+                JourneyOverviewPage.StartCounting()
+                JourneyOverviewPage.StartCounting()
+                ui.RunUntilIdle()
+                JourneyOverviewPage.StartCounting()
+                ui.RunUntilIdle()
+
+                assert.are.equal(1, countsOfElwynn)
+            end)
+
+            -- The bars would fill up one zone after another while they are shown
+            it("should not be shown while only some of the zones are counted", function()
+                for name in pairs(ID) do Count(name, {completed = 1}) end
+                local JourneySummary = QuestieLoader:ImportModule("JourneySummary")
+                local count = JourneySummary.Count
+                -- Counts one zone, and never gets to the next
+                JourneySummary.Count = function(...)
+                    count(...)
+                    while true do coroutine.yield() end
+                end
+                JourneyOverviewPage.StartCounting()
+                ui.RunFrame()
+                ui.RunFrame()
+
+                JourneyPage.SetShown(page, true)
+                Select(JourneyOverviewPage.GOOD)
+
+                assert.are_same({0, 0}, {Tile("All Quests").value, Tile("All Quests").maximum})
+            end)
         end)
 
         it("should count the completed quests on the tiles without the repeatable ones, like the total", function()
@@ -800,6 +867,31 @@ describe("JourneyOverviewPage", function()
             ui.RunUntilIdle()
 
             assert.are_same({"quests", "npcs", "npc 1", "npc 2"}, ResultTexts())
+        end)
+
+        -- Like an item in the color of its quality, once the client knows it (see JourneyNameColors)
+        it("should be drawn again with what is known of an item once it is loaded", function()
+            found = {Results("item", 2)}
+            box:SetText("wolf")
+            ui.RunUntilIdle()
+
+            renamed["item 2"] = "item 2, now in its color"
+            redrawOnItemLoaded()
+
+            assert.are_same({"items", "item 1", "item 2, now in its color"}, ResultTexts())
+        end)
+
+        -- Which also loads what the client doesn't know yet of an item, before it is clicked
+        it("should show the tooltip of what was found when the mouse is over it", function()
+            found = {Results("item", 2)}
+            box:SetText("wolf")
+            ui.RunUntilIdle()
+
+            for _, row in ipairs(ui.Rows(searchFrame, 1)) do
+                if row.Label.text == "item 2" then row.scripts.OnEnter(row) end
+            end
+
+            assert.are_same({"Tooltip of item 2"}, GameTooltip.lines)
         end)
 
         it("should keep the kind of what is shown expanded, also when a new search finds many of it", function()

@@ -73,6 +73,23 @@ describe("JourneyTree", function()
         assert.are.equal("complete", wolves.Icon:GetTexture())
     end)
 
+    it("should give entries the tooltip of what they are, and headers none", function()
+        local frame = CreateFrame("Frame", nil, UIParent)
+        tree = JourneyTree.Create(frame, function() end, nil, nil, nil, function(node)
+            return function() GameTooltip:AddLine("Tooltip of " .. node.value) end
+        end)
+        JourneyTree.SetNodes(tree, CreateNodes())
+        ui.ClickRow(frame, 1, "Available")
+        local rows = ui.Rows(frame, 1)
+
+        rows[2].scripts.OnEnter(rows[2])
+        assert.are_same({"Tooltip of 7"}, GameTooltip.lines)
+        rows[2].scripts.OnLeave(rows[2])
+
+        rows[1].scripts.OnEnter(rows[1])
+        assert.is_false(GameTooltip:IsShown())
+    end)
+
     it("should only show headers at first", function()
         JourneyTree.SetNodes(tree, CreateNodes())
 

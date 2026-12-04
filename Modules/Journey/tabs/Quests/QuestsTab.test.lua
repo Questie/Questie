@@ -55,8 +55,8 @@ describe("The Quests tab", function()
         end
         return {
             {type = "text", text = "Category " .. selection.id},
-            {type = "link", text = "Westfall", onClick = function() page.onOpenSource("zone:" .. WESTFALL) end},
-            {type = "link", text = "The Deadmines", onClick = function() page.onOpenSource("zone:" .. DEADMINES) end},
+            {type = "step", text = "Westfall", onClick = function() page.onOpenSource("zone:" .. WESTFALL) end},
+            {type = "step", text = "The Deadmines", onClick = function() page.onOpenSource("zone:" .. DEADMINES) end},
         }
     end
 
@@ -116,6 +116,7 @@ describe("The Quests tab", function()
             return page.selection ~= nil and (page.selection.kind ~= "category" or page.selection.id == "search")
         end
         JourneyOverviewPage.FocusSearch = function(_, text) table.insert(focusedSearches, text or "") end
+        JourneyOverviewPage.StartCounting = spy.new(function() end)
     end
 
     before_each(function()
@@ -148,6 +149,8 @@ describe("The Quests tab", function()
         QuestieLoader:ImportModule("QuestieOptionsEngine").ShowFrame = function() end
         local _QuestieJourney = QuestieLoader:ImportModule("QuestieJourney").private
         _QuestieJourney.myJourney = {Build = function() end, Refresh = function() end}
+        -- What quests need is tested with JourneyNeededFor
+        QuestieLoader:ImportModule("JourneyNeededFor").Start = function() end
         for _, path in ipairs({
             "Libs/ThreadLib", "Options/QuestieOptionsUtils", "Options/QuestieOptionsControls", "Options/QuestieOptionsWindow",
             "Journey/QuestieJourney", "Journey/Data/JourneyThread", "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox",
@@ -352,6 +355,26 @@ describe("The Quests tab", function()
             assert.are_same({"Available Quests", "Wolves", "Kobolds", "Completed Quests"}, ListTexts())
             assert.are_same({"Wolves"}, SelectedTexts())
             assert.are_same({"Quest 7"}, Details())
+        end)
+
+        -- Once what quests need is worked out. Loading the list again would count again what the tab shows.
+        it("should show the details again without loading the list again", function()
+            Open()
+            local loadsBefore = loads["zone:" .. ELWYNN]
+            QuestieLoader:ImportModule("JourneyQuestDetails").GetRows = function(quest) return {{type = "text", text = "Needed now: " .. quest.Id}} end
+
+            QuestieLoader:ImportModule("QuestieJourney").private.quests.ShowDetailsAgain()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Needed now: 7"}, Details())
+            assert.are.equal(loadsBefore, loads["zone:" .. ELWYNN])
+        end)
+
+        -- So that the overview shows them right away when it is shown the first time
+        it("should have the overview count its zones in the background", function()
+            Open()
+
+            assert.spy(QuestieLoader:ImportModule("JourneyOverviewPage").StartCounting).was.called()
         end)
 
         it("should show how many quests of the shown tab were completed", function()

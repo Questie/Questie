@@ -447,6 +447,23 @@ describe("JourneyWindow", function()
             JourneyWindow.Refresh()
             assert.are.equal(1, tabs.quests.refreshes)
         end)
+
+        it("should show the details again only of the tab that is shown, while it is, and only of one that has them", function()
+            local shownAgain = 0
+            QuestieLoader:ImportModule("QuestieJourney").private.quests.ShowDetailsAgain = function() shownAgain = shownAgain + 1 end
+            JourneyWindow.ShowDetailsAgain()
+
+            JourneyWindow.Show()
+            JourneyWindow.ShowDetailsAgain()
+            ClickTab("history")
+            JourneyWindow.ShowDetailsAgain()
+            ClickTab("quests")
+            JourneyWindow.Hide()
+            JourneyWindow.ShowDetailsAgain()
+
+            assert.are.equal(1, shownAgain)
+            assert.are_same({2, 1}, {tabs.quests.refreshes, tabs.history.refreshes}, "only when they were selected")
+        end)
     end)
 
     describe("a link", function()

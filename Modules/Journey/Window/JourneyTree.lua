@@ -14,6 +14,9 @@ local PATH_SEPARATOR = "\001"
 ---@field note string? At the right edge
 ---@field icon JourneyIcon.Icon?
 
+---What fills the tooltip of an entry. Without it, the tooltip shows what doesn't fit.
+---@alias JourneyTree.GetTooltip fun(node: JourneyTreeNode): fun(hiddenNote: string?)?
+
 ---@class JourneyTree.Row
 ---@field node JourneyTreeNode
 ---@field path string The values of the headers above the node and its own
@@ -68,8 +71,9 @@ end
 ---@param getIcon nil|fun(node: JourneyTreeNode): JourneyIcon.Icon? The icon in front of an entry
 ---@param getText nil|fun(node: JourneyTreeNode): string For entries that don't have their text yet
 ---@param getNote nil|fun(node: JourneyTreeNode): string? The same for what is at their right edge
+---@param getTooltip JourneyTree.GetTooltip? For entries, not headers
 ---@return JourneyTree.Instance
-function JourneyTree.Create(parent, onSelect, getIcon, getText, getNote)
+function JourneyTree.Create(parent, onSelect, getIcon, getText, getNote, getTooltip)
     ---@type JourneyTree.Instance
     local tree = {nodes = {}, rows = {}, expandedPaths = {}}
 
@@ -83,6 +87,7 @@ function JourneyTree.Create(parent, onSelect, getIcon, getText, getNote)
             isSelected = row.path == tree.selectedPath,
             isCollapsed = node.children and not tree.expandedPaths[row.path],
             depth = row.depth,
+            fillTooltip = getTooltip and not node.children and getTooltip(node) or nil,
         }
     end
 

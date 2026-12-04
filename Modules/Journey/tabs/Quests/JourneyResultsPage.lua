@@ -2,6 +2,10 @@
 ---@class JourneyResultsPage
 local JourneyResultsPage = QuestieLoader:CreateModule("JourneyResultsPage")
 
+---@type JourneyLinks
+local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
+---@type JourneyNameColors
+local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
 ---@type JourneyPlaces
 local JourneyPlaces = QuestieLoader:ImportModule("JourneyPlaces")
 ---@type JourneyQuestCategories
@@ -54,17 +58,34 @@ function JourneyResultsPage.Find(query)
     return groups
 end
 
+---The name in its color, like the details show it: a quest by how hard it is, an NPC by how it reacts to the player, an item
+---by its quality.
 ---@param node JourneyTreeNode
+---@param onItemLoaded fun()? Called once the client knows an item it didn't yet, to show the list again in its color
 ---@return string
-function JourneyResultsPage.GetText(node)
+function JourneyResultsPage.GetText(node, onItemLoaded)
     if node.kind == "quest" then
         return QuestieLib:GetColoredQuestName(node.value, true, false)
     end
-    local text = QuestieSearch.GetName(node.kind, node.value) or ""
-    if Questie.db.profile.enableTooltipsQuestID then
-        text = text .. " (" .. node.value .. ")"
+    local name = QuestieSearch.GetName(node.kind, node.value) or ""
+    if node.kind == "npc" then
+        name = JourneyNameColors.Npc(node.value, name)
+    elseif node.kind == "object" then
+        name = JourneyNameColors.Object(name)
+    elseif node.kind == "item" then
+        name = JourneyNameColors.Item(node.value, name, onItemLoaded)
     end
-    return text
+    return name .. JourneyLinks.GetIdText(node.kind, node.value)
+end
+
+---The tooltip of a quest, NPC, object or item that was found, like its links in the details have. For an item it also has the
+---client load what it doesn't know yet of it, before it is clicked.
+---@param node JourneyTreeNode
+---@return fun()? fillTooltip None for a zone or faction, which leads to a tab of its own
+function JourneyResultsPage.GetTooltip(node)
+    if not node.source then
+        return function(hiddenNote) JourneyLinks.FillTooltip(node.kind, node.value, hiddenNote) end
+    end
 end
 
 ---@param node JourneyTreeNode

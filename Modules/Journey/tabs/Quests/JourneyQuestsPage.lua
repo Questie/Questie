@@ -4,6 +4,8 @@ local JourneyQuestsPage = QuestieLoader:CreateModule("JourneyQuestsPage")
 
 ---@type JourneyFactions
 local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+---@type JourneyLinks
+local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
 ---@type JourneyPage
 local JourneyPage = QuestieLoader:ImportModule("JourneyPage")
 ---@type JourneyPlaces
@@ -69,6 +71,15 @@ function JourneyQuestsPage.GetRows(page, selection)
         return page.data.overview and JourneyFactions.GetRows(selection.id, page.data.overview, function(zoneKey)
             JourneyTree.Reveal(page.tree, "available", zoneKey)
         end) or {}
+    end
+end
+
+---The tooltip of a quest, like its links in the details have
+---@param node JourneyTreeNode
+---@return fun()? fillTooltip None for what isn't a quest, like the overview of a faction
+function JourneyQuestsPage.GetTooltip(node)
+    if (node.kind or "quest") == "quest" then
+        return function(hiddenNote) JourneyLinks.FillTooltip("quest", node.value, hiddenNote) end
     end
 end
 

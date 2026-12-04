@@ -9,6 +9,8 @@ local JourneyPage = QuestieLoader:CreateModule("JourneyPage")
 local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
 ---@type JourneyEntityDetails
 local JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
+---@type JourneyItemDetails
+local JourneyItemDetails = QuestieLoader:ImportModule("JourneyItemDetails")
 ---@type JourneyLinks
 local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
 ---@type JourneyQuestDetails
@@ -32,6 +34,7 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@field GetIcon nil|fun(node: JourneyTreeNode): JourneyIcon.Icon? For entries of the list that don't have their own
 ---@field GetText nil|fun(node: JourneyTreeNode): string
 ---@field GetNote nil|fun(node: JourneyTreeNode): string?
+---@field GetTooltip JourneyTree.GetTooltip?
 
 ---@class JourneyPage.Instance
 ---@field content JourneyPage.Content
@@ -51,6 +54,7 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@field detailsFrame Frame
 ---@field onOpenSource fun(source: string)
 ---@field onChange fun() When the progress changes, or what is shown
+---@field showDetailsAgain fun() The same for as long as the page is there, as it waits for items to load (see JourneyNameColors)
 
 -------------------------
 -- Details
@@ -64,12 +68,13 @@ local function _GetRows(page, selection)
     if rows then
         return rows
     end
-    local function Update() JourneyPage.ShowDetails(page, true) end
     if selection.kind == "quest" then
         local quest = QuestieDB.GetQuest(selection.id)
-        return quest and JourneyQuestDetails.GetRows(quest, Update) or {}
+        return quest and JourneyQuestDetails.GetRows(quest, page.showDetailsAgain) or {}
+    elseif selection.kind == "item" then
+        return JourneyItemDetails.GetRows(selection.id, page.showDetailsAgain)
     end
-    return JourneyEntityDetails.GetRows(selection.kind, selection.id, Update)
+    return JourneyEntityDetails.GetRows(selection.kind, selection.id, page.showDetailsAgain)
 end
 
 ---@param page JourneyPage.Instance
@@ -236,6 +241,7 @@ function JourneyPage.Create(panes, onOpenSource, onChange)
     }
     page.listFrame = _CreateFrame(panes.list.contentArea)
     page.detailsFrame = _CreateFrame(panes.details.contentArea)
+    page.showDetailsAgain = function() JourneyPage.ShowDetails(page, true) end
 
     local function GetFrom(name)
         return function(node)
@@ -243,7 +249,9 @@ function JourneyPage.Create(panes, onOpenSource, onChange)
             return get and get(node) or nil
         end
     end
-    page.tree = JourneyTree.Create(page.listFrame, function(node) _OnClick(page, node) end, GetFrom("GetIcon"), GetFrom("GetText"), GetFrom("GetNote"))
+    page.tree = JourneyTree.Create(
+        page.listFrame, function(node) _OnClick(page, node) end, GetFrom("GetIcon"), GetFrom("GetText"), GetFrom("GetNote"), GetFrom("GetTooltip")
+    )
     page.details = JourneyDetails.Create(page.detailsFrame)
 
     page.emptyText = page.listFrame:CreateFontString(nil, "ARTWORK", "GameFontDisable")
@@ -289,11 +297,17 @@ function JourneyPage.Refresh(page)
     end)
 end
 
+---A page that is hidden stops being loaded, so it is to be refreshed when it is shown again. Otherwise it would keep the
+---budget of each frame from the page that is shown, as the work that started first spends it first (see JourneyThread).
 ---@param page JourneyPage.Instance
 ---@param isShown boolean
 function JourneyPage.SetShown(page, isShown)
     page.listFrame:SetShown(isShown)
     page.detailsFrame:SetShown(isShown)
+    if not isShown and page.loadTimer then
+        page.loadTimer:Cancel()
+        page.loadTimer = nil
+    end
 end
 
 return JourneyPage

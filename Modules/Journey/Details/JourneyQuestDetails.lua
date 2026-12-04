@@ -29,8 +29,6 @@ local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 local QuestXP = QuestieLoader:ImportModule("QuestXP")
 ---@type JourneyQuestCategories
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
----@type ManualNotes
-local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type JourneyDetails
@@ -385,39 +383,6 @@ local function _AddPerson(rows, person, quest)
     _AddOthers(rows, "Also turned in there", inLog)
 end
 
----@param quest Quest
----@param category JourneyQuestCategory?
----@param reason string?
----@param stateName string?
----@return string
-local function _GetStatus(quest, category, reason, stateName)
-    if category == "log" then
-        local isComplete = QuestieDB.IsComplete(quest.Id)
-        if isComplete == 1 then
-            return JourneyIcon.GetMarkup(JourneyQuestCategories.GetCompleteIcon(quest.Id)) .. Questie:Colorize(QUEST_WATCH_QUEST_READY, "green")
-        elseif isComplete == -1 then
-            return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. Questie:Colorize(l10n("Failed"), "red")
-        end
-        return Questie:Colorize(QUEST_TOOLTIP_ACTIVE, "lightBlue") -- Like the timers of quests in the tracker
-    elseif category == "available" or category == "repeatable" then
-        return JourneyIcon.GetMarkup(JourneyQuestCategories.GetKindIcon(quest.Id)) .. Questie:Colorize(l10n("Available"), "gold") -- Like the headings
-    elseif category == "completed" then
-        return JourneyIcon.GetMarkup(Questie.icons["checkmark"]) .. l10n("Completed")
-    elseif category == "later" then
-        if stateName == "NO_PREQUESTSINGLE" then
-            reason = l10n("Incomplete pre-quest")
-        elseif stateName == "NO_PREQUESTGROUP" then
-            reason = l10n("Incomplete pre-quest group")
-        elseif stateName == "LEVEL_TOO_LOW" then
-            reason = ITEM_MIN_LEVEL:format(QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel"))
-        end
-        return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. Questie:Colorize(l10n("Unavailable") .. l10n(": "), "red") .. (reason or "")
-    elseif category == "unobtainable" then
-        return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. Questie:Colorize(l10n("Unavailable") .. l10n(": "), "red")
-            .. (reason or l10n("Exclusive quest completed"))
-    end
-    return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. (QuestieDB.IsDoableVerbose(quest.Id, false, true, true) or "")
-end
 
 ---The way to who to go to next: one who ends a quest in the log, else one who starts it, and of those the first that can be
 ---found. Anyone, when nobody has that role.
@@ -497,7 +462,7 @@ local function _AddObjectives(rows, quest, category, onChanged)
             spawns = QuestieDB.QueryObjectSingle(id, "spawns")
         elseif kind == "item" then
             name = QuestieDB.QueryItemSingle(id, "name")
-            name = name and JourneyNameColors.Item(id, name)
+            name = name and JourneyNameColors.Item(id, name, onChanged)
         end
         if name then
             local row = {
@@ -510,16 +475,7 @@ local function _AddObjectives(rows, quest, category, onChanged)
                 row.tag = live.Collected .. "/" .. live.Needed
             elseif spawns and next(spawns) and category ~= "log" then
                 -- Many are summoned, or stand in for one, and are nowhere on the map
-                local isShown = ManualNotes.IsShown(kind, id)
-                row.state = isShown and "shown" or "not shown"
-                row.action = {
-                    isOn = isShown,
-                    tooltip = isShown and l10n("Remove from Map") or l10n("Show on Map"),
-                    onClick = function()
-                        if ManualNotes.IsShown(kind, id) then ManualNotes.Hide(kind, id) else ManualNotes.Show(kind, id) end
-                        onChanged()
-                    end,
-                }
+                row.action, row.state = JourneyEntityDetails.GetMapAction(kind, id, onChanged)
             end
             table.insert(added, JourneyLinks.Link(row, kind, id))
         end
@@ -572,16 +528,6 @@ local function _GetHistory(quest)
     return rows
 end
 
----@param rows JourneyDetails.Row[]
----@param caption string
----@param section JourneyDetails.Row[]
-local function _AddSection(rows, caption, section)
-    if #section > 0 then
-        table.insert(rows, {type = "caption", text = l10n(caption)})
-        for _, row in ipairs(section) do table.insert(rows, row) end
-    end
-end
-
 ---@param quest Quest
 ---@return string[] tags
 local function _GetTags(quest)
@@ -627,7 +573,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     local rows = {
         {type = "page", text = QuestieLib:GetColoredQuestName(quest.Id, true, false), tag = table.concat(_GetTags(quest), ", ")},
         {type = "gap", height = 6},
-        {type = "status", text = _GetStatus(quest, category, reason, stateName)},
+        {type = "status", text = JourneyQuestCategories.GetStatus(quest.Id)},
     }
     local showOnMap, setTomTomTarget = _GetWayToTarget(people, category)
     rows[#rows].onShowMap = showOnMap
@@ -669,22 +615,22 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
             icon = QuestieCompat.GetItemIcon(startItem.Id),
             badges = badges,
             state = state,
-            title = JourneyNameColors.Item(startItem.Id, startItem.name),
+            title = JourneyNameColors.Item(startItem.Id, startItem.name, onChanged),
             text = Questie:Colorize(l10n("Starts this quest"), "gray"),
             onClick = function() JourneyWindow.OpenLink("item", startItem.Id) end,
             showTooltip = function() GameTooltip:SetItemByID(startItem.Id) end,
         })
     end
-    _AddSection(rows, "Where", who)
+    JourneyDetails.AddSection(rows, l10n("Where"), who)
 
     -- Also in the chain, but there it isn't said that the quest needs them
     local anyNeeded = {}
     for _, id in ipairs(JourneyPrerequisites.GetOneOf(quest.Id)) do table.insert(anyNeeded, _GetStep(id)) end
-    _AddSection(rows, "Requires one of these quests to be finished", anyNeeded)
+    JourneyDetails.AddSection(rows, l10n("Requires one of these quests to be finished"), anyNeeded)
 
     local allNeeded = {}
     for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(allNeeded, _GetStep(id)) end
-    _AddSection(rows, "Requires all of these quests to be finished", allNeeded)
+    JourneyDetails.AddSection(rows, l10n("Requires all of these quests to be finished"), allNeeded)
 
     -- Optional quests that lead here. Each faction often has its own. Unlike prerequisites, none of them may fit.
     local breadcrumbIds = {}
@@ -695,7 +641,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     for _, id in ipairs(JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces"), breadcrumbIds)) do
         table.insert(breadcrumbs, _GetStep(id))
     end
-    _AddSection(rows, "Breadcrumb Quests", breadcrumbs)
+    JourneyDetails.AddSection(rows, l10n("Breadcrumb Quests"), breadcrumbs)
 
     if #previous + #following > 0 then
         local chain = {}
@@ -706,9 +652,9 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
         for _, row in ipairs(chain) do table.insert(rows, row) end
     end
 
-    _AddSection(rows, REWARDS, _GetRewards(quest))
-    _AddSection(rows, "Quest Information", _GetFacts(quest))
-    _AddSection(rows, "Your history", _GetHistory(quest)) -- Last, because it grows
+    JourneyDetails.AddSection(rows, REWARDS, _GetRewards(quest))
+    JourneyDetails.AddSection(rows, l10n("Quest Information"), _GetFacts(quest))
+    JourneyDetails.AddSection(rows, l10n("Your history"), _GetHistory(quest)) -- Last, because it grows
 
     JourneyRawData.AddRows(rows, quest, QuestieDB.questKeys)
     table.insert(rows, _GetFooter(quest, setTomTomTarget))

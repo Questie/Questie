@@ -4,7 +4,7 @@ describe("JourneyResultsPage", function()
     ---@type JourneyResultsPage
     local JourneyResultsPage
     local originalQuestie
-    local found, names, questZones, npcZones, objectZones
+    local found, names, questZones, npcZones, objectZones, itemsLoading
 
     local STORMWIND_CITY, ELWYNN_FOREST, WESTFALL, DARNASSUS_CITY, DUROTAR, THE_STOCKADE = 1519, 12, 40, 1657, 14, 717
     local MAGE = -161 -- A quest sort, which the class quests are listed by
@@ -47,6 +47,17 @@ describe("JourneyResultsPage", function()
         -- Like the zone names, which have a name for anything
         QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function(_, zoneId) return ZONE_NAMES[zoneId] or "Unknown Zone" end
 
+        -- The colors of names are tested with JourneyNameColors
+        local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
+        JourneyNameColors.Npc = function(id, name) return "<hostility of " .. id .. ">" .. name end
+        JourneyNameColors.Object = function(name) return "<gold>" .. name end
+        itemsLoading = {}
+        JourneyNameColors.Item = function(id, name, onLoaded)
+            itemsLoading[id] = onLoaded
+            return "<quality of " .. id .. ">" .. name
+        end
+
+        dofile("Modules/Journey/Details/JourneyLinks.lua")
         dofile("Modules/Journey/tabs/Quests/JourneyResultsPage.lua")
         JourneyResultsPage = QuestieLoader:ImportModule("JourneyResultsPage")
     end)
@@ -88,14 +99,53 @@ describe("JourneyResultsPage", function()
     end)
 
     describe("GetText", function()
-        it("should name an NPC, an object or an item, with its ID when tooltips show IDs", function()
-            assert.are.equal("Hogger", JourneyResultsPage.GetText({value = 448, kind = "npc"}))
+        ---@return string[] texts Of an NPC, an object and an item that were found
+        local function Texts()
+            return {
+                JourneyResultsPage.GetText({value = 448, kind = "npc"}),
+                JourneyResultsPage.GetText({value = 55, kind = "object"}),
+                JourneyResultsPage.GetText({value = 2589, kind = "item"}),
+            }
+        end
 
+        it("should name an NPC, an object or an item in its color, like their pages do", function()
+            assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
+        end)
+
+        it("should show the ID of each kind only while its tooltip setting does", function()
             Questie.db.profile.enableTooltipsQuestID = true
+            assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
 
-            assert.are.equal("Hogger (448)", JourneyResultsPage.GetText({value = 448, kind = "npc"}))
-            assert.are.equal("Half-eaten body (55)", JourneyResultsPage.GetText({value = 55, kind = "object"}))
-            assert.are.equal("Linen Cloth (2589)", JourneyResultsPage.GetText({value = 2589, kind = "item"}))
+            Questie.db.profile.enableTooltipsNPCID, Questie.db.profile.enableTooltipsItemID = true, true
+            assert.are_same({"<hostility of 448>Hogger (448)", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth (2589)"}, Texts())
+        end)
+
+        it("should be drawn again with the color of an item once the client knows it", function()
+            local function Redraw() end
+
+            JourneyResultsPage.GetText({value = 2589, kind = "item"}, Redraw)
+
+            assert.are.equal(Redraw, itemsLoading[2589])
+        end)
+    end)
+
+    describe("GetTooltip", function()
+        it("should show the tooltip of what was found, like its links in the details do", function()
+            local shown = {}
+            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = function(kind, id) table.insert(shown, {kind, id}) end
+
+            for _, node in ipairs({{value = 176, kind = "quest"}, {value = 448, kind = "npc"}, {value = 55, kind = "object"}, {value = 2589, kind = "item"}}) do
+                JourneyResultsPage.GetTooltip(node)()
+            end
+
+            assert.are_same({{"quest", 176}, {"npc", 448}, {"object", 55}, {"item", 2589}}, shown)
+        end)
+
+        -- It only says what doesn't fit, like elsewhere
+        it("should have none for a zone or a faction, which leads to a tab of its own", function()
+            local zones = JourneyResultsPage.Find("storm")[1].children
+
+            assert.is_nil(JourneyResultsPage.GetTooltip(zones[1]))
         end)
     end)
 

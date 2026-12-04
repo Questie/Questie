@@ -416,11 +416,17 @@ function _QuestieJourney.quests.Build(canvas)
 end
 
 function _QuestieJourney.quests.OnSelected()
+    -- In the background, so that the overview shows them right away when it is shown the first time
+    JourneyOverviewPage.StartCounting()
     _MoveHere()
 end
 
 function _QuestieJourney.quests.Refresh()
     _Select(selectedTab)
+end
+
+function _QuestieJourney.quests.ShowDetailsAgain()
+    JourneyPage.ShowDetails(selectedTab.page, true)
 end
 
 -------------------------

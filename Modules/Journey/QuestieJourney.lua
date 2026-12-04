@@ -8,6 +8,10 @@ local _QuestieJourney = QuestieJourney.private
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type JourneyData
 local JourneyData = QuestieLoader:ImportModule("JourneyData")
+---@type JourneyNeededFor
+local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+---@type JourneyThread
+local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type Expansions
@@ -104,13 +108,6 @@ function QuestieJourney:IsShown()
     return JourneyWindow.IsShown()
 end
 
----Nothing of the Journey happens in combat. The player's own combat state counts too: in a combat the player logged in
----to, the lockdown only starts after the login.
----@return boolean
-local function _IsInCombat()
-    return InCombatLockdown() or UnitAffectingCombat("player")
-end
-
 ---Opens the window on a tab. Every way to open the Journey comes here.
 ---@param tabKey string? One of "journey", "zone", "faction" and "search". The tab that was shown last when nil.
 ---@return boolean isShown False while Questie loads and in combat, so a caller can keep what it would close for the window
@@ -122,7 +119,7 @@ function QuestieJourney.OpenTab(tabKey)
     end
     -- The window never opens in combat, and combat closes it (EventHandler). The error is Blizzard's own, as its
     -- queue status shows it on every supported client.
-    if _IsInCombat() then
+    if JourneyThread.IsInCombat() then
         UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
         return false
     end
@@ -131,6 +128,8 @@ function QuestieJourney.OpenTab(tabKey)
         -- Some quests are completed without any quest event
         CompletedQuests.Update()
     end
+    -- Only the details are shown again once it is built: loading the list again would count again what the tab shows
+    JourneyNeededFor.Start(function() JourneyWindow.ShowDetailsAgain() end)
     JourneyWindow.Show(tabKey)
     return true
 end
@@ -172,7 +171,7 @@ function QuestieJourney:SetupKeybinding()
     end
     -- SetBinding is blocked in combat, and the startup can run during a combat the player logged in to. The key then
     -- waits until that combat is over. QuestieCombatQueue doesn't run yet at this point of the startup.
-    if _IsInCombat() then
+    if JourneyThread.IsInCombat() then
         local waiter = CreateFrame("Frame")
         waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
         waiter:SetScript("OnEvent", function()

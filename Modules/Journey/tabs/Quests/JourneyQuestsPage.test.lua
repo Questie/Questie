@@ -75,7 +75,7 @@ describe("JourneyQuestsPage", function()
         JourneyFactions.GetRows = function(factionId, overview, onZone)
             return {
                 {type = "text", text = "Reputation with " .. factionId .. " from " .. overview.factionId},
-                {type = "link", text = "Elwynn Forest", onClick = function() onZone(ELWYNN) end},
+                {type = "step", text = "Elwynn Forest", onClick = function() onZone(ELWYNN) end},
             }
         end
         QuestieLoader:ImportModule("QuestieDB").GetQuest = function(id) return {Id = id} end
@@ -169,6 +169,39 @@ describe("JourneyQuestsPage", function()
             assert.are_same({
                 "Quest Log", "Wolves", "Available Quests", "Kobolds", "Repeatable Quests", "Daily Bread", "Completed Quests",
             }, ListTexts())
+        end)
+
+        -- Which also loads what the client doesn't know yet of it, before it is clicked
+        it("should show the tooltip of a quest the mouse is over, like its links in the details do", function()
+            local shown = {}
+            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = function(kind, id) table.insert(shown, {kind, id}) end
+            Open("zone:12")
+
+            for _, row in ipairs(ui.Rows(listArea, 1)) do
+                if row.Label.text == "Kobolds" or row.Label.text == "Available Quests" then
+                    row.scripts.OnEnter(row)
+                    row.scripts.OnLeave(row)
+                end
+            end
+
+            assert.are_same({{"quest", KOBOLDS}}, shown)
+        end)
+
+        -- Items that load call it (see JourneyNameColors), which call each function once. With a new one each time, the
+        -- details would be shown again as often as they were shown while the items loaded.
+        it("should show its details again with the same function each time", function()
+            local callbacks = {}
+            QuestieLoader:ImportModule("JourneyQuestDetails").GetRows = function(quest, onChanged)
+                table.insert(callbacks, onChanged)
+                return {{type = "text", text = "Quest " .. quest.Id .. ", shown " .. #callbacks}}
+            end
+            Open("zone:12")
+            Refresh()
+
+            callbacks[#callbacks]()
+
+            assert.are.equal(callbacks[1], callbacks[2])
+            assert.are_same({"Quest " .. WOLVES .. ", shown " .. #callbacks}, Details())
         end)
 
         it("should show the first quest at first", function()
@@ -271,6 +304,19 @@ describe("JourneyQuestsPage", function()
             assert.are_same({"Overview", "Available Quests", "Elwynn Forest", "Completed Quests"}, ListTexts())
             assert.are_same({"Overview"}, SelectedTexts())
             assert.are_same({"Reputation with 72 from 72", "Elwynn Forest"}, Details())
+        end)
+
+        -- It isn't a quest, so its entry only has a tooltip while its name doesn't fit
+        it("should not show the tooltip of a quest for its overview", function()
+            local shown = {}
+            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = function(kind, id) table.insert(shown, {kind, id}) end
+            Open("faction:72")
+
+            for _, row in ipairs(ui.Rows(listArea, 1)) do
+                if row.Label.text == "Overview" then row.scripts.OnEnter(row) end
+            end
+
+            assert.are_same({}, shown)
         end)
 
         it("should show the quests of a zone that is clicked in the overview", function()
