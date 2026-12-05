@@ -614,30 +614,6 @@ local advancedOptionsLocales = {
         ["zhCN"] = "在大地图上绘制每条巡逻路线周围的区域，鼠标悬停在该区域时会显示其NPC。", -- AI 🤖
         ["zhTW"] = "在大地圖上繪製每條巡邏路線周圍的區域，滑鼠懸停在該區域時會顯示其NPC。", -- AI 🤖
     },
-    ["Enable Debug-PRINT"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Debugging aktivieren-PRINT",
-        ["esES"] = "Activar depuración-PRINT",
-        ["esMX"] = "Activar depuración-PRINT",
-        ["frFR"] = "Activer le débogage-PRINT",
-        ["koKR"] = "디버그 활성화-PRINT",
-        ["ptBR"] = "Ativar depuração-PRINT",
-        ["ruRU"] = "Режим отладки-PRINT",
-        ["zhCN"] = "启用调试-PRINT",
-        ["zhTW"] = "啟用除錯-PRINT",
-    },
-    ["Enable or disable debug print functionality."] = {
-        ["enUS"] = true,
-        ["deDE"] = "Aktiviert/Deaktiviert die Debugging-PRINT Funktion.",
-        ["esES"] = "Si está seleccionado, se volverá el modo de depuración-PRINT.",
-        ["esMX"] = "Si está seleccionado, se volverá el modo de depuración-PRINT.",
-        ["frFR"] = "Si cette option est cochée, le mode de débogage-PRINT sera activé.",
-        ["koKR"] = "디버그-PRINT 기능을 사용합니다.",
-        ["ptBR"] = "Se marcado, o modo de depuração-PRINT será ativado.",
-        ["ruRU"] = "Включить/отключить режим отладки-PRINT",
-        ["zhCN"] = "启用或停用调试-PRINT功能",
-        ["zhTW"] = "啟用或停用除錯-PRINT的功能",
-    },
     ["DEBUG_CRITICAL"] = {
         ["enUS"] = true,
         ["deDE"] = true,
