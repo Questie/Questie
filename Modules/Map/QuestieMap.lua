@@ -783,6 +783,9 @@ _MinimapIconFadeLogic = function(self)
 
                 if (distance > profile.fadeLevel) then
                     local fade = 1 - (math.min(10, (distance - profile.fadeLevel)) * normalizedValue);
+                    if self.faded and fade > profile.iconFadeLevel then
+                        fade = profile.iconFadeLevel
+                    end
                     self:SetFade(fade)
                 elseif (distance < profile.fadeOverPlayerDistance) and profile.fadeOverPlayer then
                     local fadeAmount = profile.fadeOverPlayerLevel + distance * (1 - profile.fadeOverPlayerLevel) / profile.fadeOverPlayerDistance

@@ -138,6 +138,40 @@ describe("QuestieMap", function()
                 assert.spy(mapIcon.FadeOut).was.called_with(mapIcon)
                 assert.spy(minimapIcon.FadeOut).was.called_with(minimapIcon)
             end)
+
+            it("should cap the distance fade of a focus-faded minimap icon", function()
+                local data = {Id = 1, Icon = 1, Type = "monster", QuestData = {FadeIcons = true}}
+                local _, miniIcon = QuestieMap:DrawWorldIcon(data, 12, 50, 60)
+                local profile = Questie.db.profile
+                local originalFadeLevel, originalIconFadeLevel = profile.fadeLevel, profile.iconFadeLevel
+                profile.fadeLevel, profile.iconFadeLevel = 20, 0.3
+                local hbd = stub(QuestieLoader:ImportModule("HBD"), "GetPlayerZonePosition", function() end)
+                local euclid = stub(QuestieLoader:ImportModule("QuestieLib"), "Euclid", function(_, _, x) return x end)
+                local originalPlayerX, originalPlayerY = QuestieMap.playerX, QuestieMap.playerY
+                QuestieMap.playerX, QuestieMap.playerY = 0, 0
+                miniIcon.worldY = 0
+                local alpha
+                miniIcon.SetFade = function(_, value) alpha = value end
+
+                miniIcon.faded, miniIcon.worldX = true, 201
+                miniIcon:FadeLogic()
+                local focusedAlpha = alpha
+                miniIcon.worldX = 290
+                miniIcon:FadeLogic()
+                local distantAlpha = alpha
+                miniIcon.faded, miniIcon.worldX = nil, 201
+                miniIcon:FadeLogic()
+                local unfocusedAlpha = alpha
+
+                QuestieMap.playerX, QuestieMap.playerY = originalPlayerX, originalPlayerY
+                euclid:revert()
+                hbd:revert()
+                profile.fadeLevel, profile.iconFadeLevel = originalFadeLevel, originalIconFadeLevel
+
+                assert.are.equal(0.3, focusedAlpha)
+                assert.is_true(math.abs(distantAlpha - 0.1) < 0.0001)
+                assert.is_true(math.abs(unfocusedAlpha - 0.99) < 0.0001)
+            end)
         end)
     end)
 
