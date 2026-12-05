@@ -54,6 +54,8 @@ describe("QuestieMap", function()
         end)
 
         it("should hide an icon that is drawn while its quest is hidden", function()
+            dofile("Modules/FramePool/QuestieFrame.lua")
+            local QuestieFrame = QuestieLoader:ImportModule("QuestieFrame")
             getUiMapId:revert()
             getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
             local QuestieFramePool, originalFrames = QuestieLoader:ImportModule("QuestieFramePool"), QuestieMap.questIdFrames
@@ -66,18 +68,110 @@ describe("QuestieMap", function()
                 local frame = {
                     UpdateTexture = function() end, GetName = function() return "QuestieFrame1" end,
                     texture = {GetVertexColor = function() return 1, 1, 1 end},
+                    ApplyQuestVisibility = QuestieFrame.private.ApplyQuestVisibility,
                     ShouldBeHidden = function(self) return self.data.Id == 8 end,
                 }
                 frame.FakeHide = function() frame.hidden = true end
+                frame.FakeShow, frame.FadeIn, frame.FadeOut = function() end, function() end, function() end
                 return frame
             end
 
-            local shownIcon, shownMinimapIcon = QuestieMap:DrawWorldIcon({Id = 7}, 12, 50, 50)
-            local hiddenIcon, hiddenMinimapIcon = QuestieMap:DrawWorldIcon({Id = 8}, 12, 50, 50)
+            local shownIcon, shownMinimapIcon = QuestieMap:DrawWorldIcon({Id = 7, QuestData = {}}, 12, 50, 50)
+            local hiddenIcon, hiddenMinimapIcon = QuestieMap:DrawWorldIcon({Id = 8, QuestData = {}}, 12, 50, 50)
 
             QuestieFramePool.GetFrame, QuestieMap.QueueDraw, Questie.usedIcons = originalGetFrame, originalQueueDraw, originalUsedIcons
             QuestieMap.questIdFrames, DBM.RegisterHudQuestIcon = originalFrames, originalRegister
             assert.are_same({nil, nil, true, true}, {shownIcon.hidden, shownMinimapIcon.hidden, hiddenIcon.hidden, hiddenMinimapIcon.hidden})
+        end)
+
+        describe("with a valid location", function()
+            local originalQueueDraw, originalGetFrame, originalUsedIcons
+            local DBM, originalRegister
+            local mapIcon, minimapIcon
+            local QuestieFrame
+
+            local function _CreateIcon(name)
+                return {
+                    texture = {GetVertexColor = function() return 1, 1, 1, 1 end},
+                    UpdateTexture = function() end,
+                    GetName = function() return name end,
+                    ApplyQuestVisibility = QuestieFrame.private.ApplyQuestVisibility,
+                    ShouldBeHidden = function() return false end,
+                    FakeShow = function() end,
+                    FadeOut = spy.new(function() end),
+                }
+            end
+
+            before_each(function()
+                getUiMapId:revert()
+                getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
+                originalQueueDraw = QuestieMap.QueueDraw
+                QuestieMap.QueueDraw = function() end
+                dofile("Modules/FramePool/QuestieFrame.lua")
+                QuestieFrame = QuestieLoader:ImportModule("QuestieFrame")
+                mapIcon, minimapIcon = _CreateIcon("QuestieWorldTestIcon"), _CreateIcon("QuestieMinimapTestIcon")
+                local frames = {mapIcon, minimapIcon}
+                originalGetFrame = QuestieFramePool.GetFrame
+                QuestieFramePool.GetFrame = function() return table.remove(frames, 1) end
+                DBM = QuestieLoader:ImportModule("QuestieDBMIntegration")
+                originalRegister = DBM.RegisterHudQuestIcon
+                DBM.RegisterHudQuestIcon = function() end
+                originalUsedIcons = Questie.usedIcons
+                Questie.usedIcons = {}
+            end)
+
+            after_each(function()
+                QuestieMap.QueueDraw = originalQueueDraw
+                QuestieFramePool.GetFrame = originalGetFrame
+                DBM.RegisterHudQuestIcon = originalRegister
+                Questie.usedIcons = originalUsedIcons
+            end)
+
+            -- A focus restored on login fades only the icons that already exist, so new icons must apply it themselves.
+            it("should apply the focus fade to both new icons", function()
+                local data = {Id = 1, Icon = 1, Type = "monster", QuestData = {FadeIcons = true}}
+
+                local worldIcon, miniIcon = QuestieMap:DrawWorldIcon(data, 12, 50, 60)
+
+                assert.are.equal(mapIcon, worldIcon)
+                assert.are.equal(minimapIcon, miniIcon)
+                assert.spy(mapIcon.FadeOut).was.called_with(mapIcon)
+                assert.spy(minimapIcon.FadeOut).was.called_with(minimapIcon)
+            end)
+
+            it("should cap the distance fade of a focus-faded minimap icon", function()
+                local data = {Id = 1, Icon = 1, Type = "monster", QuestData = {FadeIcons = true}}
+                local _, miniIcon = QuestieMap:DrawWorldIcon(data, 12, 50, 60)
+                local profile = Questie.db.profile
+                local originalFadeLevel, originalIconFadeLevel = profile.fadeLevel, profile.iconFadeLevel
+                profile.fadeLevel, profile.iconFadeLevel = 20, 0.3
+                local hbd = stub(QuestieLoader:ImportModule("HBD"), "GetPlayerZonePosition", function() end)
+                local euclid = stub(QuestieLoader:ImportModule("QuestieLib"), "Euclid", function(_, _, x) return x end)
+                local originalPlayerX, originalPlayerY = QuestieMap.playerX, QuestieMap.playerY
+                QuestieMap.playerX, QuestieMap.playerY = 0, 0
+                miniIcon.worldY = 0
+                local alpha
+                miniIcon.SetFade = function(_, value) alpha = value end
+
+                miniIcon.faded, miniIcon.worldX = true, 201
+                miniIcon:FadeLogic()
+                local focusedAlpha = alpha
+                miniIcon.worldX = 290
+                miniIcon:FadeLogic()
+                local distantAlpha = alpha
+                miniIcon.faded, miniIcon.worldX = nil, 201
+                miniIcon:FadeLogic()
+                local unfocusedAlpha = alpha
+
+                QuestieMap.playerX, QuestieMap.playerY = originalPlayerX, originalPlayerY
+                euclid:revert()
+                hbd:revert()
+                profile.fadeLevel, profile.iconFadeLevel = originalFadeLevel, originalIconFadeLevel
+
+                assert.are.equal(0.3, focusedAlpha)
+                assert.is_true(math.abs(distantAlpha - 0.1) < 0.0001)
+                assert.is_true(math.abs(unfocusedAlpha - 0.99) < 0.0001)
+            end)
         end)
     end)
 

@@ -41,21 +41,6 @@ function MapIconVisibility.ToggleQuestNotes(showIcons)
     end)
 end
 
----Hides or shows the icon according to ShouldBeHidden (evaluated once) and applies the quest's fade state.
----@param icon IconFrame
-local function _ApplyIconVisibility(icon)
-    if icon:ShouldBeHidden() then
-        icon:FakeHide()
-    else
-        icon:FakeShow()
-    end
-    if icon.data.QuestData.FadeIcons and icon.data.Type ~= "complete" then
-        icon:FadeOut()
-    else
-        icon:FadeIn()
-    end
-end
-
 --- Shows all quest icons. Needs to be called from a coroutine.
 function MapIconVisibility.ShowQuestIcons()
     assert(coroutine.running(), "ShowQuestIcons must be called from a coroutine")
@@ -69,7 +54,7 @@ function MapIconVisibility.ShowQuestIcons()
                 local icon = _G[frameName];
                 local objectiveString = tostring(questId) .. " " .. tostring(icon.data.ObjectiveIndex)
                 if (not Questie.db.char.TrackerHiddenObjectives) or (not Questie.db.char.TrackerHiddenObjectives[objectiveString]) then
-                    _ApplyIconVisibility(icon)
+                    icon:ApplyQuestVisibility()
                 end
             end
         end
@@ -90,7 +75,7 @@ function MapIconVisibility.HideQuestIcons()
     for _, frameList in pairs(QuestieMap.questIdFrames) do
         for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
             local icon = _G[frameName];
-            _ApplyIconVisibility(icon)
+            icon:ApplyQuestVisibility()
         end
 
         questCount = questCount + 1

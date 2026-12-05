@@ -727,13 +727,9 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
     QuestieMap.questIdFrames[data.Id][iconMap:GetName()] = iconMap:GetName()
     QuestieMap.questIdFrames[data.Id][iconMinimap:GetName()] = iconMinimap:GetName()
 
-    if iconMap:ShouldBeHidden() then
-        iconMap:FakeHide()
-    end
-
-    if iconMinimap:ShouldBeHidden() then
-        iconMinimap:FakeHide()
-    end
+    -- Also fades the icons when another quest is focused, e.g. icons drawn after the focus was restored on login.
+    iconMap:ApplyQuestVisibility()
+    iconMinimap:ApplyQuestVisibility()
 
     return iconMap, iconMinimap;
 end
@@ -779,6 +775,9 @@ _MinimapIconFadeLogic = function(self)
 
                 if (distance > profile.fadeLevel) then
                     local fade = 1 - (math.min(10, (distance - profile.fadeLevel)) * normalizedValue);
+                    if self.faded and fade > profile.iconFadeLevel then
+                        fade = profile.iconFadeLevel
+                    end
                     self:SetFade(fade)
                 elseif (distance < profile.fadeOverPlayerDistance) and profile.fadeOverPlayer then
                     local fadeAmount = profile.fadeOverPlayerLevel + distance * (1 - profile.fadeOverPlayerLevel) / profile.fadeOverPlayerDistance
