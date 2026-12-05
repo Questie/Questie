@@ -1033,11 +1033,11 @@ function JourneyDetails.AddSection(rows, caption, section)
     end
 end
 
----@param label string Is translated
+---@param label string Translated already, so it can be Blizzard's text
 ---@param value string|number
 ---@return string
 function JourneyDetails.GetFactText(label, value)
-    return Questie:Colorize(l10n(label) .. l10n(": "), JourneyDetails.LABEL_COLOR) .. value
+    return Questie:Colorize(label .. l10n(": "), JourneyDetails.LABEL_COLOR) .. value
 end
 
 return JourneyDetails

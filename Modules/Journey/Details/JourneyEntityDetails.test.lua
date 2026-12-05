@@ -219,6 +219,15 @@ describe("JourneyEntityDetails", function()
             assert.are.equal("Level: 11 " .. GOLD_DRAGON .. "\nFriendly to: no faction\nElwynn Forest", Card(448))
         end)
 
+        it("should name its level and faction in the language of the client", function()
+            local l10n = QuestieLoader:ImportModule("l10n")
+            l10n.translations["Level"] = {["deDE"] = "Stufe"}
+            l10n.translations["Friendly to"] = {["deDE"] = "Freundlich zu"}
+            l10n:SetUILocale("deDE")
+
+            assert.are.equal("Stufe: 1 - 2\nFreundlich zu: Horde\nElwynn Forest  48.9, 41.6", Card(299))
+        end)
+
         for faction, text in pairs({AH = "both factions", A = "Alliance", none = "no faction"}) do
             it("should say that it is friendly to " .. text, function()
                 npcs[299].friendlyToFaction = faction ~= "none" and faction or nil

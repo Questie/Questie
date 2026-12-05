@@ -327,6 +327,35 @@ describe("JourneyQuestDetails", function()
         assert.are_same({"Experience: 1,250", "Reputation Reward: +50 Stormwind"}, rewards)
     end)
 
+    it("should label the experience with Blizzard's text as it is, and translate the labels of Questie", function()
+        _G.COMBAT_XP_GAIN = "Erfahrung" -- Blizzard's, translated already
+        QuestieLoader:ImportModule("QuestXP").GetQuestLogRewardXP = function() return 1250 end
+        local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+        QuestieReputation.GetReputationReward = function() return {{72, 50}} end
+        QuestieReputation.GetReputationRewardString = function() return "+50 Sturmwind" end
+        local l10n = QuestieLoader:ImportModule("l10n")
+        l10n.translations["Reputation Reward"] = {["deDE"] = "Rufbelohnung"}
+        l10n.translations["Quest ID"] = {["deDE"] = "Quest-ID"}
+        l10n:SetUILocale("deDE")
+        -- Where l10n reports a text it has no translation for. This test loads only the translations above.
+        local debugMessages = {}
+        Questie.db.profile.debugEnabled = true
+        Questie.Debug = function(_, message) table.insert(debugMessages, message) end
+        QuestieDB.questKeys = {} -- Debugging also shows the raw data
+        local originalDebugstack = _G.debugstack
+        _G.debugstack = function() return "" end
+        _G.BreakUpLargeNumbers = tostring
+
+        local rows = GetRows()
+        _G.debugstack, _G.BreakUpLargeNumbers = originalDebugstack, nil
+
+        assert.are_same({"Erfahrung: 1250", "Rufbelohnung: +50 Sturmwind"}, Section(rows, "Rewards"))
+        assert.is_not_nil(Find(rows, "Quest-ID: 93036"))
+        for _, message in ipairs(debugMessages) do
+            assert.is_nil(message:find("Erfahrung", 1, true), message)
+        end
+    end)
+
     describe("a hidden quest", function()
         it("should say so when Questie hides it, also when that is only on the map", function()
             assert.is_nil(Find(GetRows(), "Hidden by Questie "))
