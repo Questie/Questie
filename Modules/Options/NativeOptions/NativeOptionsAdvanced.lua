@@ -472,7 +472,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 order = 5.06,
                 title = "Enable Debug",
                 tooltip = "Enable or disable debug functionality.",
-                width = "half",
+                width = "full",
                 get = function()
                     return Questie.db.profile.debugEnabled
                 end,
