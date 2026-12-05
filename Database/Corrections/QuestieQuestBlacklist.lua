@@ -7191,6 +7191,7 @@ function QuestieQuestBlacklist:Load()
         [96339] = HIDE_ON_MAP, -- Legacy Reward: Replica Ironforge Air Rifle -- todo fix
         [96383] = HIDE_ON_MAP, -- Legacy Reward: Spectral Bear Cub -- todo fix
 
+        [98338] = true, -- REUSEME
         [98426] = true, -- REUSEME
         [99267] = true, -- An Unfortunate End
     }
