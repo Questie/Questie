@@ -380,6 +380,12 @@ local migrationFunctions = {
         end
         profile.trackerSortObjectives = nil
     end,
+    [59] = function()
+        local profile = Questie.db.profile
+        if profile.protectQuestTurnIns == nil then
+            profile.protectQuestTurnIns = false
+        end
+    end,
 }
 
 function Migration:Migrate()

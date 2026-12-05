@@ -2,6 +2,42 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local autoOptionsLocales = {
+    ["Protect missable quests at turn-in"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Verpassbare Quests bei der Abgabe schützen", -- 🤖
+        ["esES"] = "Evitar que se pierdan misiones al entregar otras", -- 🤖
+        ["esMX"] = "Evitar que se pierdan misiones al entregar otras", -- 🤖
+        ["frFR"] = "Protéger les quêtes manquables lors de la remise", -- 🤖
+        ["koKR"] = "퀘스트 완료 시 놓칠 수 있는 퀘스트 보호", -- 🤖
+        ["ptBR"] = "Evitar perder missões ao entregar outras", -- 🤖
+        ["ruRU"] = "Защищать задания, которые можно пропустить при сдаче", -- 🤖
+        ["zhCN"] = "交任务时保护可能错过的任务", -- 🤖
+        ["zhTW"] = "交回任務時保護可能錯過的任務", -- 🤖
+    },
+    ["Prevents turning in a quest if it would lock you out of another quest you can still pick up. Repeatable quests are excluded from protection."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Verhindert die Abgabe einer Quest, wenn du dadurch eine andere verfügbare Quest nicht mehr annehmen könntest. Wiederholbare Quests sind von diesem Schutz ausgenommen.", -- 🤖
+        ["esES"] = "Impide entregar una misión si al hacerlo perderías la posibilidad de aceptar otra que aún está disponible. Las misiones repetibles quedan excluidas de esta protección.", -- 🤖
+        ["esMX"] = "Impide entregar una misión si al hacerlo perderías la posibilidad de aceptar otra que aún está disponible. Las misiones repetibles quedan excluidas de esta protección.", -- 🤖
+        ["frFR"] = "Empêche de rendre une quête si cela vous prive d’une autre quête encore disponible. Les quêtes répétables sont exclues de cette protection.", -- 🤖
+        ["koKR"] = "퀘스트를 완료하면 아직 수락할 수 있는 다른 퀘스트를 놓치게 되는 경우, 완료를 막습니다. 반복 퀘스트는 보호 대상에서 제외됩니다.", -- 🤖
+        ["ptBR"] = "Impede a entrega de uma missão se isso fizer você perder a chance de aceitar outra missão ainda disponível. Missões repetíveis ficam de fora dessa proteção.", -- 🤖
+        ["ruRU"] = "Не даёт сдать задание, если после этого вы больше не сможете принять другое доступное задание. Повторяемые задания исключены из этой защиты.", -- 🤖
+        ["zhCN"] = "如果交付一个任务会导致另一个当前可接取的任务无法接取，则阻止交付。此保护不适用于可重复任务。", -- 🤖
+        ["zhTW"] = "如果交回一個任務會讓另一個目前可接受的任務變得無法接受，就會阻止交回。這項保護不適用於可重複任務。", -- 🤖
+    },
+    ["Turning in %s would make these quests unavailable: %s. Accept them first."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wenn du %s abgibst, kannst du diese Quests nicht mehr annehmen: %s. Nimm sie zuerst an.", -- 🤖
+        ["esES"] = "Si entregas %s, ya no podrás aceptar estas misiones: %s. Acéptalas primero.", -- 🤖
+        ["esMX"] = "Si entregas %s, ya no podrás aceptar estas misiones: %s. Acéptalas primero.", -- 🤖
+        ["frFR"] = "Si vous rendez %s, vous ne pourrez plus accepter ces quêtes : %s. Acceptez-les d’abord.", -- 🤖
+        ["koKR"] = "%s 퀘스트를 완료하면 다음 퀘스트를 수락할 수 없습니다: %s. 먼저 해당 퀘스트를 수락하세요.", -- 🤖
+        ["ptBR"] = "Se você entregar %s, não poderá mais aceitar estas missões: %s. Aceite-as primeiro.", -- 🤖
+        ["ruRU"] = "После сдачи задания «%s» вы больше не сможете принять эти задания: %s. Сначала примите их.", -- 🤖
+        ["zhCN"] = "交付%s后，你将无法接取以下任务：%s。请先接取这些任务。", -- 🤖
+        ["zhTW"] = "交回%s後，你將無法接受以下任務：%s。請先接受這些任務。", -- 🤖
+    },
     ["Auto Options"] = { -- this is for a feature called Questie Auto, which auto-accepts and auto-completes quests
         ["enUS"] = true,
         ["deDE"] = "Automatische Optionen", -- 🤖 Gemini Flash 3.8
