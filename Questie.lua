@@ -219,7 +219,7 @@ function Questie.Debug(msgDebugLevel, ...)
     if (Questie.db.profile.debugEnabled) then
         local optionsDebugLevel = Questie.db.profile.debugLevel or 0 -- 0 for fallback on Forever
 
-        if (band(optionsDebugLevel, msgDebugLevel) == 0) or (not Questie.db.profile.debugEnabledPrint) then
+        if (band(optionsDebugLevel, msgDebugLevel) == 0) then
             return
         end
 

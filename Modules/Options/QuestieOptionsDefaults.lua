@@ -241,7 +241,6 @@ function QuestieOptionsDefaults:Load()
             globalMigrationSteps = {},
 
             debugEnabled = false,
-            debugEnabledPrint = false,
             debugLevel = 0,
             -- TBC Isle of Quel'Danas
             isIsleOfQuelDanasPhaseReminderDisabled = false,

@@ -484,28 +484,12 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                     end
                 end,
             },
-            debugEnabledPrint = {
-                type = "checkbox",
-                order = 5.07,
-                title = "Enable Debug-PRINT",
-                tooltip = "Enable or disable debug print functionality.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.debugEnabled
-                end,
-                get = function()
-                    return Questie.db.profile.debugEnabledPrint
-                end,
-                set = function(self, value)
-                    Questie.db.profile.debugEnabledPrint = value
-                end,
-            },
             debugLevelContainer = {
                 type = "container",
-                order = 5.08,
+                order = 5.07,
                 title = "Debug level to print",
                 enabled = function()
-                    return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                    return Questie.db.profile.debugEnabled
                 end,
                 items = {
                     debugCritical = {
@@ -514,7 +498,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_CRITICAL",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 1) > 0
@@ -534,7 +518,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_ELEVATED",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 2) > 0
@@ -554,7 +538,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_INFO",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 4) > 0
@@ -574,7 +558,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_DEVELOP",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 8) > 0
@@ -594,7 +578,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_SPAM",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 16) > 0

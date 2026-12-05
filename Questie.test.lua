@@ -201,7 +201,7 @@ describe("Questie", function()
         before_each(function()
             dofile("Questie.lua")
             originalProfile = Questie.db.profile
-            Questie.db.profile = {debugEnabled = false, debugEnabledPrint = true, debugLevel = Questie.DEBUG_CRITICAL}
+            Questie.db.profile = {debugEnabled = false, debugLevel = Questie.DEBUG_CRITICAL}
             Questie.Print = spy.new(function() end)
         end)
 
@@ -217,7 +217,6 @@ describe("Questie", function()
 
         it("prints important warnings in debug mode even with verbose debug output disabled", function()
             Questie.db.profile.debugEnabled = true
-            Questie.db.profile.debugEnabledPrint = false
             Questie.db.profile.debugLevel = 0
 
             Questie.Warning("Missing objective data for quest ", 42, " ", "Wolf")
