@@ -219,7 +219,7 @@ describe("AutoCompleteFrame", function()
             assert.spy(frame.SetPoint).was.called_with(frame, "TOPRIGHT", baseFrame, 250, 0)
         end)
 
-        it("should compare screen centers when UIParent is offset on ultrawide", function()
+        it("should show pop up on the left when tracker is right of UIParent center on ultrawide", function()
             local origGetCenter = _G.UIParent.GetCenter
             _G.UIParent.GetCenter = function() return 1600, 540 end
 
@@ -233,7 +233,14 @@ describe("AutoCompleteFrame", function()
             frame.SetPoint = spy.new(frame.SetPoint)
 
             AutoCompleteFrame.ShowAutoComplete(1)
+            _G.UIParent.GetCenter = origGetCenter
+
             assert.spy(frame.SetPoint).was.called_with(frame, "TOPLEFT", rightBaseFrame, -250, 0)
+        end)
+
+        it("should show pop up on the right when tracker is left of UIParent center on ultrawide", function()
+            local origGetCenter = _G.UIParent.GetCenter
+            _G.UIParent.GetCenter = function() return 1600, 540 end
 
             local leftBaseFrame = {
                 GetPoint = function() return "TOPLEFT", nil, nil, 200 end,
@@ -241,13 +248,13 @@ describe("AutoCompleteFrame", function()
                 GetEffectiveScale = function() return 1 end,
             }
             AutoCompleteFrame.Initialize(leftBaseFrame)
-            local frame2 = CreateFrame.mockedFrames[2]
-            frame2.SetPoint = spy.new(frame2.SetPoint)
+            local frame = CreateFrame.mockedFrames[1]
+            frame.SetPoint = spy.new(frame.SetPoint)
 
             AutoCompleteFrame.ShowAutoComplete(1)
-            assert.spy(frame2.SetPoint).was.called_with(frame2, "TOPRIGHT", leftBaseFrame, 250, 0)
-
             _G.UIParent.GetCenter = origGetCenter
+
+            assert.spy(frame.SetPoint).was.called_with(frame, "TOPRIGHT", leftBaseFrame, 250, 0)
         end)
     end)
 end)
