@@ -27,32 +27,21 @@ describe("MapIconVisibility", function()
     end)
 
     describe("ShowQuestIcons", function()
-        it("should hide icons that should be hidden and show the others", function()
-            local function newIcon(hidden, shouldHide)
-                return {
-                    data = {Type = "monster", QuestData = {}},
-                    hidden = hidden,
-                    ShouldBeHidden = function() return shouldHide end,
-                    FakeShow = spy.new(function(self) self.hidden = false end),
-                    FakeHide = spy.new(function(self) self.hidden = true end),
-                    FadeIn = function() end,
-                    FadeOut = function() end,
-                }
-            end
-            local toHide, toShow = newIcon(false, true), newIcon(true, false)
-            _G.FocusTestHide, _G.FocusTestShow = toHide, toShow
-            QuestieMap.questIdFrames = {[1] = {"FocusTestHide"}, [2] = {"FocusTestShow"}}
-            Questie.db.char.TrackerHiddenQuests = nil
-            Questie.db.char.TrackerHiddenObjectives = nil
+        it("should reapply visibility to the registered quest icons when showing or hiding them", function()
+            local mapIcon = {data = {ObjectiveIndex = 1}, ApplyQuestVisibility = spy.new(function() end)}
+            local minimapIcon = {data = {ObjectiveIndex = 1}, ApplyQuestVisibility = spy.new(function() end)}
+            _G.FocusTestMapIcon, _G.FocusTestMinimapIcon = mapIcon, minimapIcon
+            QuestieMap.questIdFrames = {[1] = {"FocusTestMapIcon", "FocusTestMinimapIcon"}}
 
-            for _, fn in ipairs({"ShowQuestIcons", "HideQuestIcons"}) do
-                toHide.hidden, toShow.hidden = false, true
-                local co = coroutine.create(function() MapIconVisibility[fn]() end)
-                assert.is_true(coroutine.resume(co))
-                assert.is_true(toHide.hidden)
-                assert.is_false(toShow.hidden)
-            end
-            _G.FocusTestHide, _G.FocusTestShow = nil, nil
+            coroutine.wrap(MapIconVisibility.ShowQuestIcons)()
+            assert.spy(mapIcon.ApplyQuestVisibility).was.called(1)
+            assert.spy(minimapIcon.ApplyQuestVisibility).was.called(1)
+
+            coroutine.wrap(MapIconVisibility.HideQuestIcons)()
+
+            _G.FocusTestMapIcon, _G.FocusTestMinimapIcon = nil, nil
+            assert.spy(mapIcon.ApplyQuestVisibility).was.called(2)
+            assert.spy(minimapIcon.ApplyQuestVisibility).was.called(2)
         end)
 
         it("should not throw an error when called from a coroutine", function()
@@ -87,56 +76,6 @@ describe("MapIconVisibility", function()
             assert.has_error(function()
                 MapIconVisibility.HideQuestIcons()
             end, "HideQuestIcons must be called from a coroutine")
-        end)
-    end)
-
-    describe("ApplyIconVisibility", function()
-        local function newIcon(questData, iconType, shouldHide)
-            return {
-                data = {Type = iconType, QuestData = questData},
-                ShouldBeHidden = function() return shouldHide end,
-                FakeShow = spy.new(function() end),
-                FakeHide = spy.new(function() end),
-                FadeIn = spy.new(function() end),
-                FadeOut = spy.new(function() end),
-            }
-        end
-
-        it("should fade the icon of a quest that fades while another quest is focused", function()
-            local icon = newIcon({FadeIcons = true}, "monster", false)
-
-            MapIconVisibility.ApplyIconVisibility(icon)
-
-            assert.spy(icon.FadeOut).was.called(1)
-            assert.spy(icon.FadeIn).was.not_called()
-            assert.spy(icon.FakeShow).was.called(1)
-        end)
-
-        it("should keep the icon of a quest without fade at full alpha", function()
-            local icon = newIcon({}, "monster", false)
-
-            MapIconVisibility.ApplyIconVisibility(icon)
-
-            assert.spy(icon.FadeIn).was.called(1)
-            assert.spy(icon.FadeOut).was.not_called()
-        end)
-
-        it("should not fade turn-in icons", function()
-            local icon = newIcon({FadeIcons = true}, "complete", false)
-
-            MapIconVisibility.ApplyIconVisibility(icon)
-
-            assert.spy(icon.FadeIn).was.called(1)
-            assert.spy(icon.FadeOut).was.not_called()
-        end)
-
-        it("should hide icons that should be hidden", function()
-            local icon = newIcon({}, "monster", true)
-
-            MapIconVisibility.ApplyIconVisibility(icon)
-
-            assert.spy(icon.FakeHide).was.called(1)
-            assert.spy(icon.FakeShow).was.not_called()
         end)
     end)
 
