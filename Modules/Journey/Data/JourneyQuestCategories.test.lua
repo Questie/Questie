@@ -38,7 +38,7 @@ describe("JourneyQuestCategories", function()
     local mock
     local GLOBALS = {
         "Questie", "LibQuestieDB", "UnitLevel", "QUEST_LOG", "CALENDAR_FULLDATE_MONTH_NAMES", "BreakUpLargeNumbers",
-        "QUEST_WATCH_QUEST_READY", "QUEST_TOOLTIP_ACTIVE", "ITEM_MIN_LEVEL",
+        "QUEST_WATCH_QUEST_READY", "QUEST_TOOLTIP_ACTIVE", "ITEM_MIN_LEVEL", "debugstack",
     }
     local originals, originalIsOnQuest
     local hiddenQuests, eventQuests, levels, xp, questLog, objectives
@@ -432,6 +432,35 @@ describe("JourneyQuestCategories", function()
                 "Quest Log 1", "Available Quests 2", "Repeatable Quests 0", "Missing Requirement 0", "Completed Quests 1",
                 "Unobtainable Quests 0", "Hidden Quests 0",
             }, categories)
+        end)
+
+        it("should name the categories in the language chosen after loading, and the quest log as Blizzard does", function()
+            local l10n = QuestieLoader:ImportModule("l10n")
+            for english, german in pairs({
+                ["Available Quests"] = "Verfügbare Quests", ["Repeatable Quests"] = "Wiederholbare Quests",
+                ["Missing Requirement"] = "Fehlende Voraussetzung", ["Completed Quests"] = "Abgeschlossene Quests",
+                ["Unobtainable Quests"] = "Nicht abschließbare Quests", ["Hidden Quests"] = "Versteckte Quests",
+            }) do
+                l10n.translations[english] = {["deDE"] = german}
+            end
+            l10n:SetUILocale("deDE")
+            -- Where l10n reports a text it has no translation for
+            local debugMessages = {}
+            Questie.db.profile.debugEnabled = true
+            Questie.Debug = function(_, message) table.insert(debugMessages, message) end
+            _G.debugstack = function() return "" end
+
+            local titles = {}
+            for _, category in ipairs((JourneyQuestCategories.Collect({}))) do
+                table.insert(titles, category.text)
+            end
+
+            assert.are_same({
+                "Quest Log", -- Blizzard's QUEST_LOG, which is translated already
+                "Verfügbare Quests", "Wiederholbare Quests", "Fehlende Voraussetzung", "Abgeschlossene Quests",
+                "Nicht abschließbare Quests", "Versteckte Quests",
+            }, titles)
+            assert.are_same({}, debugMessages)
         end)
 
         it("should list the quests of a category by their names, from the lowest level to the highest", function()

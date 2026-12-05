@@ -172,10 +172,10 @@ local function _GetNpcLines(npc)
     if npc.subName then
         table.insert(lines, "<" .. npc.subName .. ">")
     end
-    local level = JourneyDetails.GetFactText("Level", _Range(npc.minLevel, npc.maxLevel))
+    local level = JourneyDetails.GetFactText(l10n("Level"), _Range(npc.minLevel, npc.maxLevel))
     local rank = QuestieLib.GetRankMarkup(npc.rank)
     table.insert(lines, rank and level .. " " .. rank or level)
-    table.insert(lines, JourneyDetails.GetFactText("Friendly to", l10n(friendlyTo)))
+    table.insert(lines, JourneyDetails.GetFactText(l10n("Friendly to"), l10n(friendlyTo)))
     return lines
 end
 

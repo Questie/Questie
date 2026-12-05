@@ -484,7 +484,7 @@ local function _AddObjectives(rows, quest, category, onChanged)
 end
 
 ---@param rows JourneyDetails.Row[]
----@param label string Is translated
+---@param label string Translated already, so it can be Blizzard's text
 ---@param value string|number?
 local function _AddFact(rows, label, value)
     if value and value ~= "" then
@@ -502,7 +502,7 @@ local function _GetRewards(quest)
     end
     local reputationReward = GetReputationRewardString(quest.Id)
     if reputationReward then
-        _AddFact(rows, "Reputation Reward", Questie:Colorize(reputationReward, "reputationBlue"))
+        _AddFact(rows, l10n("Reputation Reward"), Questie:Colorize(reputationReward, "reputationBlue"))
     end
     return rows
 end
@@ -549,16 +549,16 @@ local function _GetFacts(quest)
     -- Queried, so it isn't wrong for quests of level -1
     local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel")
     local questLevel = QuestieDB.QueryQuestSingle(quest.Id, "questLevel")
-    _AddFact(rows, "Level", QuestieLib.GetEffectiveQuestLevel(quest.Id) .. Questie:Colorize("   " .. l10n("Required Level") .. l10n(": ") .. requiredLevel, "gray"))
+    _AddFact(rows, l10n("Level"), QuestieLib.GetEffectiveQuestLevel(quest.Id) .. Questie:Colorize("   " .. l10n("Required Level") .. l10n(": ") .. requiredLevel, "gray"))
     table.insert(rows, {type = "text", text = GetDifficultyString(questLevel, requiredLevel)})
 
     local requiredRaces = QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces")
     local raceString = QuestieLib:GetRaceString(requiredRaces)
     local isFaction = requiredRaces == QuestieDB.raceKeys.ALL_ALLIANCE or requiredRaces == QuestieDB.raceKeys.ALL_HORDE
-    _AddFact(rows, isFaction and "Required Faction" or "Required Race", raceString)
-    _AddFact(rows, "Required Class", QuestieLib:GetClassString(QuestieDB.QueryQuestSingle(quest.Id, "requiredClasses")))
-    _AddFact(rows, "Required Profession", table.concat(_GetRequiredProfessions(quest), ", "))
-    _AddFact(rows, "Quest ID", quest.Id)
+    _AddFact(rows, isFaction and l10n("Required Faction") or l10n("Required Race"), raceString)
+    _AddFact(rows, l10n("Required Class"), QuestieLib:GetClassString(QuestieDB.QueryQuestSingle(quest.Id, "requiredClasses")))
+    _AddFact(rows, l10n("Required Profession"), table.concat(_GetRequiredProfessions(quest), ", "))
+    _AddFact(rows, l10n("Quest ID"), quest.Id)
     return rows
 end
 
