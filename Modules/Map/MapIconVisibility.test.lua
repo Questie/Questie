@@ -218,6 +218,22 @@ describe("MapIconVisibility", function()
                 assert.spy(minimapIcon.FakeShow).was.not_called()
             end)
 
+            it("should keep manual minimap icons hidden when only quest icons are enabled", function()
+                Questie.db.profile.minimapQuestIconsOnly = true
+
+                MapIconVisibility.ShowManualIcons()
+
+                assert.spy(mapIcon.FakeShow).was.called(1)
+                assert.spy(minimapIcon.FakeShow).was.not_called()
+            end)
+
+            it("should restore manual minimap icons independently of the world map", function()
+                MapIconVisibility.ShowManualIcons(true)
+
+                assert.spy(mapIcon.FakeShow).was.not_called()
+                assert.spy(minimapIcon.FakeShow).was.called(1)
+            end)
+
             it("should not show icons in unexplored areas when unexplored icons are hidden", function()
                 Questie.db.profile.hideUnexploredMapIcons = true
                 QuestieMap.utils.IsExplored = function() return false end
@@ -283,6 +299,15 @@ describe("MapIconVisibility", function()
 
             it("should hide only minimap icons when the minimap icons are disabled", function()
                 Questie.db.profile.enableMiniMapIcons = false
+
+                MapIconVisibility.HideManualIcons()
+
+                assert.spy(mapIcon.FakeHide).was.not_called()
+                assert.spy(minimapIcon.FakeHide).was.called(1)
+            end)
+
+            it("should hide manual minimap icons when only quest icons are enabled", function()
+                Questie.db.profile.minimapQuestIconsOnly = true
 
                 MapIconVisibility.HideManualIcons()
 

@@ -2,7 +2,7 @@ dofile("setupTests.lua")
 
 describe("native icon options", function()
     local QuestieQuest, QuestieTooltips, MapIconVisibility
-    local option, loggedQuests
+    local option, minimapOptions, loggedQuests
 
     ---@param questId number
     ---@param complete number @What IsComplete returns
@@ -64,7 +64,40 @@ describe("native icon options", function()
         local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
         QuestieOptionsEngine.tabs = {}
         dofile("Modules/Options/NativeOptions/NativeOptionsIcons.lua")
-        option = QuestieOptionsEngine.tabs.icons:Initialize().items.icon_options_group.items.showUntrackedTurnInIconsToggle
+        local groups = QuestieOptionsEngine.tabs.icons:Initialize().items
+        option = groups.icon_options_group.items.showUntrackedTurnInIconsToggle
+        minimapOptions = groups.minimap_settings_group.items
+    end)
+
+    describe("show only quest icons on the minimap", function()
+        it("is enabled only when Questie minimap icons are enabled", function()
+            local questOnly = minimapOptions.minimapQuestIconsOnly
+            assert.is_true(minimapOptions.enableMiniMapToggle.order < questOnly.order)
+            assert.is_true(questOnly.order < minimapOptions.alwaysGlowMinimap.order)
+
+            Questie.db.profile.enableMiniMapIcons = false
+            assert.is_false(questOnly.enabled())
+            Questie.db.profile.enableMiniMapIcons = true
+            assert.is_true(questOnly.enabled())
+            Questie.db.profile.enabled = false
+            assert.is_false(questOnly.enabled())
+        end)
+
+        it("stores the setting and refreshes only manual minimap icons", function()
+            MapIconVisibility.HideManualIcons = spy.new(function() end)
+            MapIconVisibility.ShowManualIcons = spy.new(function() end)
+            local questOnly = minimapOptions.minimapQuestIconsOnly
+
+            questOnly.set(nil, true)
+            assert.is_true(questOnly.get())
+            assert.spy(MapIconVisibility.HideManualIcons).was.called_with(true)
+
+            questOnly.set(nil, false)
+            assert.is_false(questOnly.get())
+            assert.spy(MapIconVisibility.ShowManualIcons).was.called_with(true)
+            assert.spy(MapIconVisibility.ShowQuestIcons).was.not_called()
+            assert.spy(MapIconVisibility.HideQuestIcons).was.not_called()
+        end)
     end)
 
     describe("show completed turn-in icons", function()

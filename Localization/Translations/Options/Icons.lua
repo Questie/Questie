@@ -146,6 +146,18 @@ local iconOptionsLocales = {
         ["zhCN"] = "启用或停用小地图上的所有图标",
         ["zhTW"] = "顯示/隱藏小地圖上的所有圖示",
     },
+    ["Show Quest Icons Only"] = {
+        ["enUS"] = true,
+        ["deDE"] = false,
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = "只显示任务标记",
+        ["zhTW"] = "只顯示任務標記",
+    },
     ["Hide Icons in Unexplored Areas"] = {
         ["enUS"] = true,
         ["deDE"] = "Icons in nicht entdeckten Gebieten verbergen",
