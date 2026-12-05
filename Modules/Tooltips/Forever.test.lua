@@ -19,7 +19,7 @@ describe("Forever", function()
             IsForever = Questie.IsForever, profile = Questie.db.profile, format = string.format,
         }
         Questie.IsForever = true
-        Questie.db.profile = {enableTooltipsQuestLevel = true, enableTooltipsQuestID = false}
+        Questie.db.profile = WithIdSettings({enableTooltipsQuestLevel = true})
         _G.issecretvalue, _G.issecrettable = nil, nil
         entries = {{isHeader = true}, {questID = 4402}, {questID = 97279}}
         titles = {[4402] = "|cff00ff00[3+] Apple quest|r", [97279] = "|cffff8000[2] Weapon quest|r"}
@@ -105,7 +105,7 @@ describe("Forever", function()
             local formatter = Forever.CreateFormatter()
             assert.are.equal(OPEN .. "[??] Unknown title", formatter.Title(99999, "Unknown title"))
 
-            Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.showQuestIDs.tooltip = true
             assert.are.equal(OPEN .. "[??] Unknown title (99999)", formatter.Title(99999, "Unknown title"))
             assert.are.equal("[??] Missing ID (???)", formatter.Title(nil, "Missing ID"))
 

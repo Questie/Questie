@@ -27,7 +27,7 @@ local NAMED_WIDTHS = {
     half = 0.5,
     full = 1.0,
     third = 0.32,
-    quarter = 0.25,
+    quarter = 0.24,
 }
 
 ---@param value string|table|nil A string, or a table of l10n format arguments

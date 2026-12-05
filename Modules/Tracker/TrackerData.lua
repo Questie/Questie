@@ -266,7 +266,7 @@ function TrackerData.GetColoredQuestName(displayQuest, showLevel, showState)
     if showLevel then
         name = QuestieLib:GetLevelString(displayQuest.Id, displayQuest.level) .. name
     end
-    if Questie.db.profile.enableTooltipsQuestID then
+    if Questie.db.profile.showQuestIDs.tooltip then
         name = name .. " " .. l10n("(") .. displayQuest.Id .. l10n(")")
     end
     if showState then

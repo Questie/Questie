@@ -160,7 +160,7 @@ function QuestieLib:GetColoredQuestName(questId, showLevel, showState)
         name = QuestieLib:GetLevelString(questId, level) .. name
     end
 
-    if Questie.db.profile.enableTooltipsQuestID then
+    if Questie.db.profile.showQuestIDs.tooltip then
         name = name .. " " .. l10n("(") .. questId .. l10n(")")
     end
 
