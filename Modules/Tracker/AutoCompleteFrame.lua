@@ -70,12 +70,17 @@ function AutoCompleteFrame.ShowAutoComplete(questId)
     autoCompleteFrame.questTitle:SetText(questTitle)
     autoCompleteFrame.questId = questId
 
-    local anchor, _, _, xOfs, _ = trackerBaseFrame:GetPoint()
     local screenCenter = (GetScreenWidth() * UIParent:GetEffectiveScale()) / 2
-
-    local isTrackerOnTheRight = xOfs > screenCenter
-    if anchor == "BOTTOMRIGHT" or anchor == "TOPRIGHT" or anchor == "TOP" or anchor == "BOTTOM" then
-        isTrackerOnTheRight = xOfs > -screenCenter
+    local trackerCenter = trackerBaseFrame:GetCenter()
+    local isTrackerOnTheRight
+    if trackerCenter then
+        isTrackerOnTheRight = (trackerCenter * (trackerBaseFrame:GetEffectiveScale() or 1)) > screenCenter
+    else
+        local anchor, _, _, xOfs = trackerBaseFrame:GetPoint()
+        isTrackerOnTheRight = xOfs > screenCenter
+        if anchor == "BOTTOMRIGHT" or anchor == "TOPRIGHT" or anchor == "TOP" or anchor == "BOTTOM" then
+            isTrackerOnTheRight = xOfs > -screenCenter
+        end
     end
 
     autoCompleteFrame:ClearAllPoints()
