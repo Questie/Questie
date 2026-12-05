@@ -32,17 +32,19 @@ local SHOW_MISSING_REQUIREMENT_ICON = false
 
 ---@alias JourneyQuestCategory "log"|"available"|"repeatable"|"later"|"completed"|"unobtainable"|"hidden"
 
----In display order
----@type {key: JourneyQuestCategory, title: string}[]
-local CATEGORIES = {
-    {key = "log", title = QUEST_LOG},
-    {key = "available", title = "Available Quests"},
-    {key = "repeatable", title = "Repeatable Quests"},
-    {key = "later", title = "Missing Requirement"},
-    {key = "completed", title = "Completed Quests"},
-    {key = "unobtainable", title = "Unobtainable Quests"},
-    {key = "hidden", title = "Hidden Quests"},
-}
+---In display order. Made when asked for, because the UI locale isn't chosen yet when this file loads, and it can change later.
+---@return {key: JourneyQuestCategory, title: string}[]
+local function _GetCategories()
+    return {
+        {key = "log", title = QUEST_LOG}, -- Blizzard's text is translated already
+        {key = "available", title = l10n("Available Quests")},
+        {key = "repeatable", title = l10n("Repeatable Quests")},
+        {key = "later", title = l10n("Missing Requirement")},
+        {key = "completed", title = l10n("Completed Quests")},
+        {key = "unobtainable", title = l10n("Unobtainable Quests")},
+        {key = "hidden", title = l10n("Hidden Quests")},
+    }
+end
 
 ---The category for each reason why a quest can be done, or can't. Others aren't listed at all.
 ---@type table<string, JourneyQuestCategory>
@@ -391,7 +393,7 @@ function JourneyQuestCategories.Arrange(questIds)
     end
 
     local entries = {}
-    for _, category in ipairs(CATEGORIES) do
+    for _, category in ipairs(_GetCategories()) do
         for _, entry in ipairs(entriesByCategory[category.key] or {}) do table.insert(entries, entry) end
     end
     return entries
@@ -418,8 +420,8 @@ end
 function JourneyQuestCategories.Collect(questIds)
     local completionTimes = _GetCompletionTimes()
     local nodes, nodesByKey = {}, {}
-    for index, category in ipairs(CATEGORIES) do
-        nodes[index] = {value = category.key, text = l10n(category.title), children = {}}
+    for index, category in ipairs(_GetCategories()) do
+        nodes[index] = {value = category.key, text = category.title, children = {}}
         nodesByKey[category.key] = nodes[index]
     end
 
