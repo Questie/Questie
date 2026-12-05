@@ -326,7 +326,7 @@ local function _EndHover(layer)
 end
 
 -- Update
--- Each frame: collect the routes after changes, project them again when the view changed or the
+-- Each update: collect the routes after changes, project them again when the view changed or the
 -- player drifted, move the container under the player, then recheck the hover.
 
 ---Hides every view until the player has a position to draw around again.

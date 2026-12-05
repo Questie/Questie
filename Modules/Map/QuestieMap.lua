@@ -10,6 +10,7 @@ QuestieMap.utils = QuestieMap.utils or {}
 local QuestieFramePool = QuestieLoader:ImportModule("QuestieFramePool");
 ---@type QuestieDBMIntegration
 local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration");
+local _QuestieDBMIntegration = QuestieDBMIntegration.private
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib");
 ---@type QuestieDB
@@ -640,6 +641,14 @@ function QuestieMap:DrawManualIcon(data, areaID, x, y, typ)
     return icon, iconMinimap;
 end
 
+---@param iconMap IconFrame
+function QuestieMap.RegisterHudQuestIcon(iconMap)
+    local minimapIcon = iconMap.minimapTwin
+    local r, g, b = minimapIcon.texture:GetVertexColor()
+    QuestieDBMIntegration:RegisterHudQuestIcon(
+        tostring(iconMap), iconMap.data.Icon, iconMap.UiMapID, iconMap.x, iconMap.y, r, g, b)
+end
+
 --A layer to keep the area convertion away from the other parts of the code
 --coordinates need to be 0-1 instead of 0-100
 --showFlag isn't required but may want to be Modified -- TODO: Can this be removed?
@@ -717,8 +726,10 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
 
     QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, uiMapId, x / 100, y / 100, true, floatOnEdge)
     QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, iconMap, uiMapId, x / 100, y / 100, showFlag)
-    local r, g, b = iconMinimap.texture:GetVertexColor()
-    QuestieDBMIntegration:RegisterHudQuestIcon(tostring(iconMap), data.Icon, uiMapId, x, y, r, g, b)
+    -- Party objectives are registered only after their complete draw fits the global budget.
+    if _QuestieDBMIntegration.hudEnabled and not (data.ObjectiveData and data.ObjectiveData.IsPartyObjective) then
+        QuestieMap.RegisterHudQuestIcon(iconMap)
+    end
 
     if (not QuestieMap.questIdFrames[data.Id]) then
         QuestieMap.questIdFrames[data.Id] = {}

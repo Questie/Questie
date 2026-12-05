@@ -514,6 +514,43 @@ local function _AreAllObjectivesFinished(quest)
     return allFinished, numCompleteObjectives
 end
 
+---@param quest Quest
+---@param wasComplete boolean?
+local function _UpdateFinisher(quest, wasComplete)
+    if wasComplete then
+        if quest.finisherUnloadPending then
+            return
+        end
+        -- AddFinisher keeps existing frames, but also restores a finisher removed by another owner.
+        QuestFinisher.AddFinisher(quest)
+        return
+    end
+
+    local acceptance = ActiveQuests.Get(quest.Id)
+    local pending = {}
+    quest.finisherUnloadPending = pending
+    ThreadLib.Thread(function()
+        if quest.finisherUnloadPending == pending and ActiveQuests.IsCurrent(acceptance) then
+            QuestieMap:UnloadQuestFrames(quest.Id)
+        end
+    end, 0, nil, function()
+        if quest.finisherUnloadPending == pending then
+            quest.finisherUnloadPending = nil
+            if quest.WasComplete and ActiveQuests.IsCurrent(acceptance) then
+                QuestFinisher.AddFinisher(quest)
+            end
+            -- The unload's notification can arrive before this callback, or not at all when no frames remain.
+            QuestiePartyObjectives:ScheduleUpdate(quest.Id)
+        end
+    end, function()
+        if quest.finisherUnloadPending == pending then
+            quest.finisherUnloadPending = nil
+            quest.WasComplete = nil
+            QuestiePartyObjectives:ScheduleUpdate(quest.Id)
+        end
+    end)
+end
+
 ---Draws a logged quest for its current state: its finisher once complete, as available again once failed, else its
 ---objectives. Resetting a quest that is no longer complete is a lifecycle change, see QuestLifecycle:UpdateQuest.
 ---@param questId number
@@ -523,6 +560,7 @@ function QuestieQuest:UpdateQuest(questId)
     local quest = QuestieDB.GetQuest(questId)
 
     if quest and (not Questie.db.char.complete[questId]) then
+        local wasComplete = quest.WasComplete
         QuestieQuest:PopulateQuestLogInfo(quest)
         -- Secret unit tooltips prepare progress text ahead of the hover.
         SecretUnitTooltipCache.Invalidate()
@@ -543,14 +581,7 @@ function QuestieQuest:UpdateQuest(questId)
             Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
 
             -- Only remove the map icons, but keep the tooltips
-            ThreadLib.ThreadCallbackInstant(function()
-                QuestieMap:UnloadQuestFrames(questId)
-            end, function()
-                -- Abandoning or accepting the quest again during the unload clears WasComplete: no finisher then
-                if quest.WasComplete then
-                    QuestFinisher.AddFinisher(quest)
-                end
-            end)
+            _UpdateFinisher(quest, wasComplete)
         elseif isComplete == -1 then
             -- Failed quests should be shown as available again
             Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] Quest has: Failed!")
@@ -582,13 +613,7 @@ function QuestieQuest:UpdateQuest(questId)
                     Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
 
                     -- Only remove the map icons, but keep the tooltips
-                    ThreadLib.ThreadCallbackInstant(function()
-                        QuestieMap:UnloadQuestFrames(questId)
-                    end, function()
-                        if quest.WasComplete then
-                            QuestFinisher.AddFinisher(quest)
-                        end
-                    end)
+                    _UpdateFinisher(quest, wasComplete)
                 else
                     Questie.Debug(Questie.DEBUG_DEVELOP,
                         "[QuestieQuest:UpdateQuest] Quest Objective Status is: " ..
@@ -937,7 +962,7 @@ end
 -- to the player and the Quest is immediately flagged as Complete. If the note is destroyed then a slightly modified version
 -- of QuestieDB.IsComplete() that uses this function, returns zero allowing the quest updates to properly set the quests state.
 ---@param questId number @QuestID
----@param makeObjective boolean @If set to true, then this will create an incomplete objective for the missing quest item
+---@param makeObjective boolean @Creates an objective for a missing item when no native rows exist
 ---@return boolean @Returns true if quest.sourceItemId matches an item in a players bag
 function QuestieQuest:CheckQuestSourceItem(questId, makeObjective)
     local quest = QuestieDB.GetQuest(questId)
@@ -1092,10 +1117,14 @@ _UnloadAlreadySpawnedIcons = function(objective)
             local spawn = objective.AlreadySpawned[id]
             if spawn then
                 for _, mapIcon in pairs(spawn.mapRefs) do
-                    QuestieFramePool:UnloadFrame(mapIcon)
+                    if mapIcon.data == spawn.data then
+                        QuestieFramePool:UnloadFrame(mapIcon)
+                    end
                 end
                 for _, minimapIcon in pairs(spawn.minimapRefs) do
-                    QuestieFramePool:UnloadFrame(minimapIcon)
+                    if minimapIcon.data == spawn.data then
+                        QuestieFramePool:UnloadFrame(minimapIcon)
+                    end
                 end
                 spawn.mapRefs = {}
                 spawn.minimapRefs = {}

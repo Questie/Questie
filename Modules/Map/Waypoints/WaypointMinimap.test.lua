@@ -132,6 +132,35 @@ describe("WaypointMinimap", function()
         for name, value in pairs(saved) do _G[name] = value end
     end)
 
+    it("updates player position and minimap view on every frame", function()
+        Path({{x = 950, y = 1000}, {x = 960, y = 1000}})
+        local layer = Layer()
+        layer:Update()
+        local position = spy.on(QuestieLoader:ImportModule("HBD"), "GetPlayerWorldPosition")
+        local view = spy.on(QuestieLoader:ImportModule("HBDPins"), "GetMinimapView")
+
+        for _ = 1, 100 do
+            layer.root.scripts.OnUpdate(layer.root, 0.01)
+        end
+
+        assert.spy(position).was.called(100)
+        assert.spy(view).was.called(100)
+    end)
+
+    it("removes vanished paths on the next frame without waiting for the polling interval", function()
+        local path = Path({{x = 950, y = 1000}, {x = 960, y = 1000}})
+        local layer = Layer()
+        layer:Update()
+        local view = layer.entries[path.route].view
+
+        QuestieWaypoints.paths[path] = nil
+        layer.dirty = true
+        layer.root.scripts.OnUpdate(layer.root, 0.01)
+
+        assert.is_false(view:IsShown())
+        assert.is_false(layer.root:IsShown())
+    end)
+
     it("lines up with HereBeDragons' minimap icons while walking on a rotating minimap", function()
         local point = {x = 950, y = 1030}
         Path({point, {x = 960, y = 1030}})
@@ -416,7 +445,7 @@ describe("WaypointMinimap", function()
             end
             CursorAt(onLine, 2)
 
-            layer.root.scripts.OnUpdate()
+            layer.root.scripts.OnUpdate(layer.root, 0.05)
             Questie.Error = originalError
 
             assert.is_false(layer.root.shown)

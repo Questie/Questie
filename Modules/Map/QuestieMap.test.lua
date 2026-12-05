@@ -23,9 +23,12 @@ describe("QuestieMap", function()
         local getUiMapId
         local getParentZoneId
         local isSpawnVisible
+        local originalQueueDraw, originalGetFrame, originalIcons, originalHudEnabled, registerHud
 
         before_each(function()
             originalCMap = _G.C_Map
+            originalQueueDraw, originalGetFrame, originalIcons = QuestieMap.QueueDraw, QuestieFramePool.GetFrame, Questie.usedIcons
+            originalHudEnabled = QuestieLoader:ImportModule("QuestieDBMIntegration").private.hudEnabled
             _G.C_Map = {GetMapInfo = function() return nil end}
             ---@type ZoneDB
             local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
@@ -43,6 +46,10 @@ describe("QuestieMap", function()
             getUiMapId:revert()
             getParentZoneId:revert()
             isSpawnVisible:revert()
+            QuestieMap.QueueDraw, QuestieFramePool.GetFrame, Questie.usedIcons = originalQueueDraw, originalGetFrame, originalIcons
+            QuestieLoader:ImportModule("QuestieDBMIntegration").private.hudEnabled = originalHudEnabled
+            if registerHud then registerHud:revert() end
+            registerHud = nil
         end)
 
         it("should warn and skip the icon when no map or parent area exists", function()
@@ -78,6 +85,42 @@ describe("QuestieMap", function()
             QuestieFramePool.GetFrame, QuestieMap.QueueDraw, Questie.usedIcons = originalGetFrame, originalQueueDraw, originalUsedIcons
             QuestieMap.questIdFrames, DBM.RegisterHudQuestIcon = originalFrames, originalRegister
             assert.are_same({nil, nil, true, true}, {shownIcon.hidden, shownMinimapIcon.hidden, hiddenIcon.hidden, hiddenMinimapIcon.hidden})
+        end)
+
+        it("defers party HUD registration while registering other icons immediately", function()
+            getUiMapId:revert()
+            getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
+            local dbm = QuestieLoader:ImportModule("QuestieDBMIntegration")
+            registerHud = stub(dbm, "RegisterHudQuestIcon", function() end)
+            local getColor = spy.new(function() return 0.1, 0.2, 0.3 end)
+            QuestieMap.QueueDraw = function() end
+            Questie.usedIcons = {[1] = "texture"}
+            QuestieFramePool.GetFrame = function()
+                return {
+                    texture = {GetVertexColor = getColor},
+                    UpdateTexture = function() end,
+                    GetName = function(self) return tostring(self) end,
+                    ShouldBeHidden = function() return false end,
+                }
+            end
+
+            dbm.private.hudEnabled = false
+            QuestieMap:DrawWorldIcon({Id = 3, Icon = 1}, 123, 10, 20)
+            assert.spy(registerHud).was.not_called()
+            assert.spy(getColor).was.not_called()
+
+            dbm.private.hudEnabled = true
+            local normal = QuestieMap:DrawWorldIcon({Id = 1, Icon = 1}, 123, 50, 60)
+            assert.spy(registerHud).was.called_with(dbm, tostring(normal), 1, 1429, 50, 60, 0.1, 0.2, 0.3)
+            local party = QuestieMap:DrawWorldIcon({Id = 2, Icon = 1, ObjectiveData = {IsPartyObjective = true}}, 123, 30, 40)
+            assert.spy(registerHud).was.called(1)
+            QuestieMap.RegisterHudQuestIcon(party)
+            assert.spy(registerHud).was.called_with(dbm, tostring(party), 1, 1429, 30, 40, 0.1, 0.2, 0.3)
+
+            dbm.private.hudEnabled = false
+            QuestieMap:DrawWorldIcon({Id = 4, Icon = 1}, 123, 10, 20)
+            assert.spy(registerHud).was.called(2)
+            assert.spy(getColor).was.called(2)
         end)
     end)
 

@@ -127,7 +127,8 @@ describe("QuestieQuest", function()
 
     describe("sequenced completion overrides", function()
         local quest, compat, originalIsSequenced, finisher
-        local originalSendMessage, originalThreadCallback
+        local originalSendMessage, originalThread
+        local partyObjectives, originalScheduleUpdate
 
         before_each(function()
             compat = QuestieLoader:ImportModule("QuestieCompat")
@@ -140,11 +141,12 @@ describe("QuestieQuest", function()
                 IsComplete = function() return 0 end,
             }
             QuestieDB.GetQuest = function() return quest end
+            ActiveQuests.Add(quest.Id, quest)
             finisher = QuestieLoader:ImportModule("QuestFinisher")
             finisher.AddFinisher = spy.new(function() end)
             AvailableQuests.RemoveQuest = spy.new(function(_, callback) if callback then callback() end end)
-            originalThreadCallback = QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function(work, callback)
+            originalThread = QuestieLoader:ImportModule("ThreadLib").Thread
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
                 work()
                 callback()
             end
@@ -154,12 +156,16 @@ describe("QuestieQuest", function()
             QuestieQuest.UpdateObjectiveNotes = spy.new(function() end)
             QuestieQuest.RegisterObjectiveTooltips = spy.new(function() end)
             QuestieQuest.ShouldShowQuestNotes = function() return true end
+            partyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
+            originalScheduleUpdate = partyObjectives.ScheduleUpdate
+            partyObjectives.ScheduleUpdate = spy.new(function() end)
         end)
 
         after_each(function()
             compat.IsQuestSequenced = originalIsSequenced
             Questie.SendMessage = originalSendMessage
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = originalThreadCallback
+            QuestieLoader:ImportModule("ThreadLib").Thread = originalThread
+            partyObjectives.ScheduleUpdate = originalScheduleUpdate
         end)
 
         it("should invalidate the secret unit candidates after reading the quest's progress", function()
@@ -252,7 +258,7 @@ describe("QuestieQuest", function()
             QuestieQuest.RegisterObjectiveTooltips = function() end
             quest.IsComplete = function() return 1 end
             local unloaded
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function(_, callback) unloaded = callback end
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_, _, _, callback) unloaded = callback end
 
             QuestieQuest:UpdateQuest(93927)
             -- AbandonQuest and AcceptQuest reset the progress of the same quest object
@@ -267,7 +273,7 @@ describe("QuestieQuest", function()
             compat.IsQuestSequenced = function() return false end
             QuestieQuest.PopulateQuestLogInfo = function() end
             local unloaded
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function(_, callback) unloaded = callback end
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_, _, _, callback) unloaded = callback end
 
             QuestieQuest:UpdateQuest(93927)
             quest.WasComplete = nil
@@ -282,7 +288,7 @@ describe("QuestieQuest", function()
             QuestieQuest.PopulateQuestLogInfo = function() end
             QuestieQuest.RegisterObjectiveTooltips = function() end
             quest.IsComplete = function() return 1 end
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function() end
+            QuestieLoader:ImportModule("ThreadLib").Thread = function() end
 
             QuestieQuest:UpdateQuest(93927)
 
@@ -292,7 +298,7 @@ describe("QuestieQuest", function()
         it("broadcasts an inferred complete quest without waiting for the icon unload", function()
             compat.IsQuestSequenced = function() return false end
             QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function() end
+            QuestieLoader:ImportModule("ThreadLib").Thread = function() end
 
             QuestieQuest:UpdateQuest(93927)
 
@@ -377,6 +383,128 @@ describe("QuestieQuest", function()
 
             assert.is_true(quest.isComplete)
         end)
+
+        it("does not unload existing quest or party pins on repeated complete updates", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            QuestieMap.UnloadQuestFrames = spy.new(function() end)
+            quest.IsComplete = function() return 1 end
+
+            QuestieQuest:UpdateQuest(93927)
+            QuestieQuest:UpdateQuest(93927)
+
+            assert.spy(QuestieMap.UnloadQuestFrames).was.called(1)
+            assert.spy(Questie.SendMessage).was.called(2)
+            assert.spy(finisher.AddFinisher).was.called(2)
+        end)
+
+        it("does not unload existing pins again on repeated inferred completion", function()
+            compat.IsQuestSequenced = function() return false end
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieMap.UnloadQuestFrames = spy.new(function() end)
+
+            QuestieQuest:UpdateQuest(93927)
+            QuestieQuest:UpdateQuest(93927)
+
+            assert.spy(QuestieMap.UnloadQuestFrames).was.called(1)
+            assert.spy(finisher.AddFinisher).was.called(2)
+        end)
+
+        it("waits for a pending completion unload instead of drawing a finisher over it", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            quest.IsComplete = function() return 1 end
+            local queued = {}
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
+                queued[#queued + 1] = function() work(); callback() end
+            end
+
+            QuestieQuest:UpdateQuest(93927)
+            QuestieQuest:UpdateQuest(93927)
+
+            assert.are.equal(1, #queued)
+            assert.spy(finisher.AddFinisher).was.not_called()
+            queued[1]()
+            assert.spy(finisher.AddFinisher).was.called(1)
+            assert.is_nil(quest.finisherUnloadPending)
+        end)
+
+        it("requests the party handoff after completion even when the unload has no frames to notify about", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            quest.IsComplete = function() return 1 end
+            local finish
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
+                work()
+                finish = callback
+            end
+            partyObjectives.ScheduleUpdate = spy.new(function()
+                assert.is_nil(quest.finisherUnloadPending)
+            end)
+
+            QuestieQuest:UpdateQuest(93927)
+            assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+            finish()
+
+            assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, 93927)
+            QuestieQuest:UpdateQuest(93927)
+            assert.spy(partyObjectives.ScheduleUpdate).was.called(1)
+        end)
+
+        it("allows a later update to retry a failed completion unload", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            quest.IsComplete = function() return 1 end
+            local failure
+            QuestieLoader:ImportModule("ThreadLib").Thread = spy.new(function(_, _, _, _, onError) failure = onError end)
+            partyObjectives.ScheduleUpdate = spy.new(function()
+                assert.is_nil(quest.finisherUnloadPending)
+            end)
+
+            QuestieQuest:UpdateQuest(93927)
+            failure()
+            assert.is_nil(quest.finisherUnloadPending)
+            assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, 93927)
+            QuestieQuest:UpdateQuest(93927)
+
+            assert.spy(QuestieLoader:ImportModule("ThreadLib").Thread).was.called(2)
+        end)
+
+        it("does not wake party reconciliation from a superseded completion failure", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            quest.IsComplete = function() return 1 end
+            local failure
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_, _, _, _, onError) failure = onError end
+            partyObjectives.ScheduleUpdate = spy.new(function() end)
+            QuestieQuest:UpdateQuest(93927)
+            local pending = {}
+            quest.finisherUnloadPending = pending
+
+            failure()
+
+            assert.are.equal(pending, quest.finisherUnloadPending)
+            assert.is_true(quest.WasComplete)
+            assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+        end)
+        it("does not unload a reaccepted quest's pins from an older queued completion", function()
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.RegisterObjectiveTooltips = function() end
+            QuestieMap.UnloadQuestFrames = spy.new(function() end)
+            quest.IsComplete = function() return 1 end
+            local run
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
+                run = function() work(); callback() end
+            end
+            QuestieQuest:UpdateQuest(93927)
+            ActiveQuests.Remove(93927)
+            ActiveQuests.Add(93927, quest)
+
+            run()
+
+            assert.spy(QuestieMap.UnloadQuestFrames).was.not_called()
+            assert.spy(finisher.AddFinisher).was.not_called()
+        end)
     end)
 
     describe("SmoothReset", function()
@@ -395,6 +523,7 @@ describe("QuestieQuest", function()
             originalThreadCallback = ThreadLib.ThreadCallbackInstant
             originalThreadInstant = ThreadLib.ThreadInstant
             ThreadLib.ThreadCallbackInstant = function(_, callback) callback() end
+            replace(ThreadLib, "Thread", function(_, _, _, callback) callback() end)
             QuestLogCache.TestGameCache = function() return true end
             replace(QuestieLoader:ImportModule("MapDrawQueue"), "IsEmpty", function() return true end)
             QuestieLoader:ImportModule("QuestieDBMIntegration").ClearAll = function() end
@@ -1509,6 +1638,17 @@ describe("QuestieQuest", function()
 
             assert.is_true(QuestieQuest:CheckQuestSourceItem(42, false))
         end)
+
+        it("does not replace native objectives when the source item is missing", function()
+            local objective = {}
+            local quest = {Id = 42, sourceItemId = 5, Objectives = {objective}}
+            QuestieDB.GetQuest = function() return quest end
+            QuestieQuest.GetAllLeaderBoardDetails = function() return {{}} end
+
+            QuestieQuest:CheckQuestSourceItem(42, true)
+
+            assert.are.equal(objective, quest.Objectives[1])
+        end)
     end)
 
     describe("GetAllLeaderBoardDetails", function()
@@ -1585,6 +1725,29 @@ describe("QuestieQuest", function()
             assert.has_error(function()
                 QuestieQuest:PopulateObjective({}, 1, {Description = "test"}, false)
             end, "PopulateObjective must be called from a coroutine")
+        end)
+
+        it("does not unload a completed objective's frames after they have been reused for party pins", function()
+            local ownData, partyData = {}, {}
+            local ownFrame = {data = ownData}
+            local partyMapFrame, partyMinimapFrame = {data = partyData}, {data = partyData}
+            local objective = {
+                Index = 1, Description = "Finished task", Type = "monster", Completed = true, Update = function() end,
+                hasRegisteredTooltips = true, spawnList = {[1] = {}},
+                AlreadySpawned = {[1] = {data = ownData,
+                    mapRefs = {ownFrame, partyMapFrame}, minimapRefs = {partyMinimapFrame}}},
+            }
+            local pool = QuestieLoader:ImportModule("QuestieFramePool")
+            pool.UnloadFrame = spy.new(function() end)
+            local thread = coroutine.create(function()
+                QuestieQuest:PopulateObjective({Id = 42, ObjectiveData = {}}, 1, objective, false)
+            end)
+
+            local ok, err = coroutine.resume(thread)
+            assert.is_true(ok, err)
+            assert.spy(pool.UnloadFrame).was.called(1)
+            assert.spy(pool.UnloadFrame).was.called_with(pool, ownFrame)
+            assert.are.same({}, objective.AlreadySpawned)
         end)
     end)
 

@@ -45,12 +45,16 @@ describe("GamepadMapHover", function()
             Hide = spy.new(function() end),
         }
         originalCreateFrame = _G.CreateFrame
-        _G.CreateFrame = function(frameType)
+        _G.CreateFrame = function(frameType, _, parent)
             if frameType == "GameTooltip" then
                 tooltipCreations = tooltipCreations + 1
                 return tooltip
             end
-            return {SetScript = function() end}
+            local frame = {scripts = {}, events = {}, parent = parent}
+            function frame:SetScript(name, callback) self.scripts[name] = callback end
+            function frame:RegisterEvent(name) self.events[name] = true end
+            function frame:IsVisible() return mapShown end
+            return frame
         end
 
         pins = {}
@@ -86,7 +90,63 @@ describe("GamepadMapHover", function()
         _GamepadMapHover = GamepadMapHover.private
         -- The loader retains the private module table between test cases.
         _GamepadMapHover.tooltip = nil
+        _GamepadMapHover.updateFrame = nil
         GamepadMapHover.Initialize()
+    end)
+
+    it("should not poll until gamepad mode is enabled and should stop and clean up when it is disabled", function()
+        gamepadUIEnabled = false
+        GamepadMapHover.Initialize()
+        local frame = _GamepadMapHover.updateFrame
+        assert.is_nil(frame.scripts.OnUpdate)
+        assert.is_true(frame.events.INPUT_DEVICE_INTERFACE_TRANSITION)
+
+        gamepadUIEnabled = true
+        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        pins = {CreatePin(100, 100)}
+        frame.scripts.OnUpdate(frame, 0.05)
+        assert.are.equal(pins[1].icon, GamepadMapHover.GetHoveredIcon())
+
+        gamepadUIEnabled = false
+        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        assert.is_nil(frame.scripts.OnUpdate)
+        assert.is_nil(GamepadMapHover.GetHoveredIcon())
+        assert.spy(tooltip.Hide).was.called()
+        assert.are_same({pins[1].icon.data}, resetData)
+    end)
+
+    it("should stop and clear a hovered pin immediately on map closure and resume on reopening", function()
+        local frame = _GamepadMapHover.updateFrame
+        pins = {CreatePin(100, 100)}
+        frame.scripts.OnUpdate(frame, 0.05)
+
+        mapShown = false
+        frame.scripts.OnHide(frame)
+        assert.is_nil(frame.scripts.OnUpdate)
+        assert.is_nil(GamepadMapHover.GetHoveredIcon())
+        assert.spy(tooltip.Hide).was.called()
+
+        gamepadUIEnabled = false
+        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        mapShown = true
+        frame.scripts.OnShow(frame)
+        assert.is_nil(frame.scripts.OnUpdate)
+
+        gamepadUIEnabled = true
+        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        frame.scripts.OnUpdate(frame, 0.05)
+        assert.are.equal(pins[1].icon, GamepadMapHover.GetHoveredIcon())
+    end)
+
+    it("should not initialize polling on clients without gamepad UI support", function()
+        InputUtil.IsGamepadUIEnabled = nil
+        _GamepadMapHover.updateFrame = nil
+        local createFrame = spy.on(_G, "CreateFrame")
+
+        GamepadMapHover.Initialize()
+
+        assert.spy(createFrame).was.not_called()
+        assert.is_nil(_GamepadMapHover.updateFrame)
     end)
 
     after_each(function()
