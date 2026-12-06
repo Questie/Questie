@@ -19,6 +19,7 @@ describe("native tracker options", function()
             ClassicQuestLog = _G.ClassicQuestLog,
             QuestLogFrame = _G.QuestLogFrame,
             QuestMapFrame = _G.QuestMapFrame,
+            IsForever = Questie.IsForever,
         }
         _G.QuestLogExFrame = nil
         _G.ClassicQuestLog = nil
@@ -56,6 +57,7 @@ describe("native tracker options", function()
         _G.ClassicQuestLog = originals.ClassicQuestLog
         _G.QuestLogFrame = originals.QuestLogFrame
         _G.QuestMapFrame = originals.QuestMapFrame
+        Questie.IsForever = originals.IsForever
     end)
 
     it("shows TomTom integration options only while TomTom is available", function()
@@ -326,6 +328,43 @@ describe("native tracker options", function()
         assert.is_true(Questie.db.profile.trackerShowOnlyCurrentZoneQuests)
         assert.is_true(option.get())
         assert.spy(tracker.Update).was.called_with(tracker)
+    end)
+
+    it("offers Slug outlines after the plain ones on Forever and passes the chosen flags to the tracker", function()
+        Questie.IsForever = true
+        dofile("Localization/l10n.lua")
+        dofile("Localization/Translations/Options/Tracker.lua")
+        local l10n = QuestieLoader:ImportModule("l10n")
+        local option = LoadTab().group_fonts.items.fontOutline
+        l10n:SetUILocale("enUS")
+        local englishLabels = option.options()
+        l10n:SetUILocale("deDE")
+        local germanLabels = option.options()
+        l10n:SetUILocale("enUS")
+
+        assert.are.same({"", "OUTLINE", "OUTLINE, SLUG", "THICKOUTLINE, SLUG"}, option.sortOrder)
+        assert.are.equal("Slug Outline", englishLabels["OUTLINE, SLUG"])
+        assert.are.equal("Slug Thick Outline", englishLabels["THICKOUTLINE, SLUG"])
+        assert.are.equal("Slug-Kontur", germanLabels["OUTLINE, SLUG"])
+        assert.are.equal("Dicke Slug-Kontur", germanLabels["THICKOUTLINE, SLUG"])
+
+        option.set("THICKOUTLINE, SLUG")
+
+        assert.are.equal("THICKOUTLINE, SLUG", Questie.db.profile.trackerFontOutline)
+        assert.are.equal("THICKOUTLINE, SLUG", option.get())
+        assert.spy(tracker.Update).was.called_with(tracker)
+    end)
+
+    it("offers only the plain outlines outside of Forever", function()
+        Questie.IsForever = false
+        dofile("Localization/l10n.lua")
+        dofile("Localization/Translations/Options/Tracker.lua")
+        QuestieLoader:ImportModule("l10n"):SetUILocale("enUS")
+
+        local labels = LoadTab().group_fonts.items.fontOutline.options()
+
+        assert.is_nil(labels["OUTLINE, SLUG"])
+        assert.is_nil(labels["THICKOUTLINE, SLUG"])
     end)
 
     -- Quest-log checks skip unchanged quests, so this setting must request the quest lines itself.
