@@ -79,7 +79,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.enableIconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", tostring(value)))
                 end,
             },
             iconLimit = {
