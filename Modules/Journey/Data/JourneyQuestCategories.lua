@@ -227,7 +227,7 @@ local function _GetNote(questId, category, reason, completionTimes)
         return completionTimes[questId] and JourneyQuestCategories.GetShortDate(completionTimes[questId])
     elseif category == "available" or category == "repeatable" then
         local xp = QuestXP:GetQuestLogRewardXP(questId, Questie.db.profile.showQuestXpAtMaxLevel)
-        return xp and xp > 0 and BreakUpLargeNumbers(xp) .. " " .. l10n("xp") or nil
+        return xp and xp > 0 and l10n("%s xp", BreakUpLargeNumbers(xp)) or nil
     end
     return reason
 end
