@@ -46,7 +46,7 @@ local minimapOptionsLocales = {
         ["frFR"] = "Illumine les icônes sur la minicarte, colorié différemment pour chaque quête.",
         ["koKR"] = "미니맵 아이콘에 반짝이는 효과를 표시합니다. 퀘스트마다 각각 다른 색상을 지닙니다.",
         ["ptBR"] = "Ilumina os ícones mínimos no mapa, com cores exclusivas para cada missão.",
-        ["ruRU"] = "Показать/скрыть цветной ореол вокруг значков на миникарте",
+        ["ruRU"] = "Показать/скрыть уникальный для каждого задания цветной ореол вокруг значков на миникарте",
         ["zhCN"] = "替小地图标记显示一圈光晕，且不同任务有不同的颜色",
         ["zhTW"] = "在小地圖圖示的後面繪製發光材質，每個任務都可以有不同的顏色",
     },
