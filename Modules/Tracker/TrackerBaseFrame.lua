@@ -344,21 +344,31 @@ local function _UpdateTrackerPosition()
         return
     end
 
+    local parentLeft, parentRight, parentTop, parentBottom = UIParent:GetLeft(), UIParent:GetRight(), UIParent:GetTop(), UIParent:GetBottom()
+    local frameScale = baseFrame:GetEffectiveScale()
+    local parentScale = UIParent:GetEffectiveScale()
+    local scaleRatio = (frameScale and frameScale > 0 and parentScale) and (parentScale / frameScale) or 1
+
+    local leftOffset = parentLeft and (xLeft - parentLeft * scaleRatio) or xLeft
+    local rightOffset = parentRight and (xRight - parentRight * scaleRatio) or -(GetScreenWidth() - xRight)
+    local bottomOffset = parentBottom and (yBottom - parentBottom * scaleRatio) or yBottom
+    local topOffset = parentTop and (yTop - parentTop * scaleRatio) or -(GetScreenHeight() - yTop)
+
     local trackerSetPoint = Questie.db.profile.trackerSetpoint
     baseFrame:ClearAllPoints()
 
     if trackerSetPoint == "BOTTOMLEFT" then
-        baseFrame:SetPoint("BOTTOMLEFT", UIParent, xLeft, yBottom)
-        Questie.db.profile.TrackerLocation = { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT", xLeft, yBottom }
+        baseFrame:SetPoint("BOTTOMLEFT", UIParent, leftOffset, bottomOffset)
+        Questie.db.profile.TrackerLocation = { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT", leftOffset, bottomOffset }
     elseif trackerSetPoint == "BOTTOMRIGHT" then
-        baseFrame:SetPoint("BOTTOMRIGHT", UIParent, -(GetScreenWidth() - xRight), yBottom)
-        Questie.db.profile.TrackerLocation = { "BOTTOMRIGHT", "UIParent", "BOTTOMRIGHT", -(GetScreenWidth() - xRight), yBottom }
+        baseFrame:SetPoint("BOTTOMRIGHT", UIParent, rightOffset, bottomOffset)
+        Questie.db.profile.TrackerLocation = { "BOTTOMRIGHT", "UIParent", "BOTTOMRIGHT", rightOffset, bottomOffset }
     elseif trackerSetPoint == "TOPRIGHT" then
-        baseFrame:SetPoint("TOPRIGHT", UIParent, -(GetScreenWidth() - xRight), -(GetScreenHeight() - yTop))
-        Questie.db.profile.TrackerLocation = { "TOPRIGHT", "UIParent", "TOPRIGHT", -(GetScreenWidth() - xRight), -(GetScreenHeight() - yTop) }
+        baseFrame:SetPoint("TOPRIGHT", UIParent, rightOffset, topOffset)
+        Questie.db.profile.TrackerLocation = { "TOPRIGHT", "UIParent", "TOPRIGHT", rightOffset, topOffset }
     else
-        baseFrame:SetPoint("TOPLEFT", UIParent, xLeft, -(GetScreenHeight() - yTop))
-        Questie.db.profile.TrackerLocation = { "TOPLEFT", "UIParent", "TOPLEFT", xLeft, -(GetScreenHeight() - yTop) }
+        baseFrame:SetPoint("TOPLEFT", UIParent, leftOffset, topOffset)
+        Questie.db.profile.TrackerLocation = { "TOPLEFT", "UIParent", "TOPLEFT", leftOffset, topOffset }
     end
 
     C_Timer.After(0.12, function()
