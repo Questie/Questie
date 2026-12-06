@@ -89,7 +89,7 @@ describe("QuestieMap", function()
 
         before_each(function()
             originalProfile = Questie.db.profile
-            Questie.db.profile = {}
+            Questie.db.profile = WithIdSettings({})
             dofile("Localization/l10n.lua")
             ---@type QuestieDB
             local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
@@ -125,7 +125,7 @@ describe("QuestieMap", function()
 
             QuestieMap:ShowObject(5)
             local bodyWithoutId = body
-            Questie.db.profile.enableTooltipsObjectID = true
+            Questie.db.profile.showObjectIDs.tooltip = true
             QuestieMap:ShowObject(5)
 
             assert.are_same({{}, {{"ID:", "5"}}}, {bodyWithoutId, body})
@@ -134,7 +134,7 @@ describe("QuestieMap", function()
         it("should keep the tooltip it is given as it is", function()
             local body
             QuestieMap.DrawManualIcon = function(_, data) body = data.ManualTooltipData.Body end
-            Questie.db.profile.enableTooltipsObjectID = true
+            Questie.db.profile.showObjectIDs.tooltip = true
 
             QuestieMap:ShowObject(5, nil, nil, "Mailbox", {{"Given", "1"}})
 
@@ -149,7 +149,7 @@ describe("QuestieMap", function()
 
         before_each(function()
             originalProfile = Questie.db.profile
-            Questie.db.profile = {}
+            Questie.db.profile = WithIdSettings({})
             dofile("Localization/l10n.lua")
             getNPC = stub(QuestieLoader:ImportModule("QuestieDB"), "GetNPC", function(_, id)
                 -- Health is no longer in the database, which gives these instead
@@ -171,7 +171,7 @@ describe("QuestieMap", function()
         it("should only name its ID in its tooltip while the setting shows the IDs of NPCs", function()
             QuestieMap:ShowNPC(6740)
             local bodyWithoutId = body
-            Questie.db.profile.enableTooltipsNPCID = true
+            Questie.db.profile.showNPCIDs.tooltip = true
             QuestieMap:ShowNPC(6740)
 
             assert.are_same({{"Level: ", "30"}}, bodyWithoutId)
@@ -180,7 +180,7 @@ describe("QuestieMap", function()
 
         it("should keep the tooltip it is given as it is", function()
             local given = {{"Given", "1"}}
-            Questie.db.profile.enableTooltipsNPCID = true
+            Questie.db.profile.showNPCIDs.tooltip = true
 
             QuestieMap:ShowNPC(6740, nil, nil, "Innkeeper", given)
 
@@ -265,7 +265,7 @@ describe("QuestieMap", function()
             originalProfile = Questie.db.profile
             originalUtils = QuestieMap.utils
             originalQueueDraw = QuestieMap.QueueDraw
-            Questie.db.profile = {enabled = true, enableMapIcons = true, enableMiniMapIcons = true, hideUnexploredMapIcons = true}
+            Questie.db.profile = WithIdSettings({enabled = true, enableMapIcons = true, enableMiniMapIcons = true, hideUnexploredMapIcons = true})
             isExplored = true
             QuestieMap.utils = {
                 IsExplored = spy.new(function() return isExplored end),
@@ -484,7 +484,7 @@ describe("QuestieMap", function()
 
         before_each(function()
             originalProfile = Questie.db.profile
-            Questie.db.profile = {globalScale = 0.7, globalTownsfolkScale = 0.6}
+            Questie.db.profile = WithIdSettings({globalScale = 0.7, globalTownsfolkScale = 0.6})
             originalGetScaleValue = QuestieMap.GetScaleValue
             QuestieMap.GetScaleValue = function() return 1 end
             originalSetDrawOrder = QuestieMap.utils.SetDrawOrder

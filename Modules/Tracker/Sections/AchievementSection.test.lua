@@ -68,7 +68,7 @@ describe("AchievementSection", function()
         Questie.db.profile.trackerQuestPadding = 2
         Questie.db.profile.trackerColorObjectives = "white"
         Questie.db.profile.hideCompletedAchieveObjectives = false
-        Questie.db.profile.enableTooltipsQuestID = false
+        Questie.db.profile.showQuestIDs.tooltip = false
 
         TrackerAchievements = QuestieLoader:ImportModule("TrackerAchievements")
         TrackerAchievements.GetAchievements = spy.new(function() return achievements end)
@@ -139,7 +139,7 @@ describe("AchievementSection", function()
     end)
 
     it("should draw the id in the title when quest ids are shown", function()
-        Questie.db.profile.enableTooltipsQuestID = true
+        Questie.db.profile.showQuestIDs.tooltip = true
         achievements = {_Achievement(1)}
 
         AchievementSection.Draw()

@@ -31,7 +31,7 @@ local function _UnknownTitle(questId, title)
     end
     local format = Questie.db.profile.enableTooltipsQuestLevel and "[??] %s" or "%s"
     local id = "???"
-    if Questie.db.profile.enableTooltipsQuestID then
+    if Questie.db.profile.showQuestIDs.tooltip then
         format = format .. " " .. l10n("(") .. "%s" .. l10n(")")
         if _IsSecret(questId) or type(questId) == "number" then id = questId end
     end
