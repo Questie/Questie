@@ -6,16 +6,40 @@ local DropAttempts = QuestieLoader:CreateModule("DropAttempts")
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 ---@type QuestLogCache
 local QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
+---@type QuestieCompat
+local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
 local CORPSE_LIFETIME = 30 * 60
 local nextPrune = 0
 
 local function _Storage()
     local character = Questie.db.char
-    if not character.dropAttempts then
-        character.dropAttempts = {counts = {}, corpses = {}}
+    local storage = character.dropAttempts
+    if not storage or not storage.streaks then
+        -- Earlier cumulative counts cannot recover the current streak.
+        storage = {streaks = {}, corpses = storage and storage.corpses or {}}
+        character.dropAttempts = storage
     end
-    return character.dropAttempts
+    return storage
+end
+
+local function _Observe(streak, item)
+    local quantity = QuestieCompat.GetItemCount(item)
+    if (issecretvalue and issecretvalue(quantity)) or type(quantity) ~= "number" then return false end
+    local received = streak.quantity ~= nil and quantity > streak.quantity
+    streak.quantity = quantity
+    if received then streak.sources = {} end
+    return received
+end
+
+local function _Bags()
+    local changed = false
+    for _, items in pairs(_Storage().streaks) do
+        for item, streak in pairs(items) do
+            changed = _Observe(streak, item) or changed
+        end
+    end
+    return changed
 end
 
 local function _Finished(quest, objective)
@@ -49,13 +73,17 @@ local function _Record(guid, lookup)
     for _, entry in pairs(entries) do
         local quest, objective = entry.questId, entry.objective
         if objective and objective.Type == "item" and objective.Id and ActiveQuests.Get(quest) and not _Finished(quest, objective) then
-            local item = key .. ":" .. objective.Id
+            local item = objective.Id
             local unique = quest .. ":" .. item
             if not credited[unique] then
                 credited[unique] = true
-                local counts = storage.counts[quest] or {}
-                counts[item] = (counts[item] or 0) + 1
-                storage.counts[quest] = counts
+                local items = storage.streaks[quest] or {}
+                local streak = items[item] or {sources = {}}
+                -- A new attempt can arrive before BAG_UPDATE_DELAYED reports the last item's receipt.
+                _Observe(streak, item)
+                streak.sources[key] = (streak.sources[key] or 0) + 1
+                items[item] = streak
+                storage.streaks[quest] = items
             end
         end
     end
@@ -92,6 +120,7 @@ function DropAttempts.Initialize(lookup, invalidate)
     frame:RegisterEvent("PARTY_KILL")
     frame:RegisterEvent("LOOT_READY")
     frame:RegisterEvent("LOOT_OPENED")
+    frame:RegisterEvent("BAG_UPDATE_DELAYED")
     frame:RegisterEvent("QUEST_ACCEPTED")
     frame:RegisterEvent("QUEST_REMOVED")
     frame:SetScript("OnEvent", function(_, event, first, second)
@@ -99,11 +128,13 @@ function DropAttempts.Initialize(lookup, invalidate)
         -- Forever's generated API docs list PARTY_KILL as (attackerGUID, targetGUID); either GUID may be secret.
         if event == "PARTY_KILL" then
             changed = _Record(second, lookup)
+        elseif event == "BAG_UPDATE_DELAYED" then
+            changed = _Bags()
         elseif event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" then
             -- On Forever the quest ID is the first argument of both events.
-            local counts = _Storage().counts
-            changed = counts[first] ~= nil
-            counts[first] = nil
+            local streaks = _Storage().streaks
+            changed = streaks[first] ~= nil
+            streaks[first] = nil
         else
             changed = _Loot(lookup)
         end
@@ -126,6 +157,7 @@ function DropAttempts.Format(key, quest, item, rate)
         if logFailure == 0 then return "" end
         threshold = math.ceil(math.log(0.05) / logFailure)
     end
-    local counts = _Storage().counts[quest]
-    return string.format(" %d/%.0f", counts and counts[key .. ":" .. item] or 0, threshold)
+    local items = _Storage().streaks[quest]
+    local streak = items and items[item]
+    return string.format(" %d/%.0f", streak and streak.sources[key] or 0, threshold)
 end

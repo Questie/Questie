@@ -10,6 +10,7 @@ describe("DropAttempts", function()
     local active
     local cached
     local changed
+    local bags
 
     before_each(function()
         quest, item = 553, 3708
@@ -19,14 +20,21 @@ describe("DropAttempts", function()
         }
         active = {[quest] = true}
         cached = {}
+        bags = {}
         changed = spy.new(function() end)
         Questie.db.char = {}
         QuestieLoader:ImportModule("ActiveQuests").Get = function(id) return active[id] end
         QuestieLoader:ImportModule("QuestLogCache").TryGetQuest = function(id) return cached[id] end
+        QuestieLoader:ImportModule("QuestieCompat").GetItemCount = function(id) return bags[id] or 0 end
         _G.CreateFrame = function()
+            local registered = {}
             return {
-                RegisterEvent = function() end,
-                SetScript = function(frame, _, handler) event = function(...) handler(frame, ...) end end,
+                RegisterEvent = function(_, name) registered[name] = true end,
+                SetScript = function(frame, _, handler)
+                    event = function(name, ...)
+                        if registered[name] then handler(frame, name, ...) end
+                    end
+                end,
             }
         end
         _G.GetServerTime = function() return 422050014 end
@@ -118,5 +126,45 @@ describe("DropAttempts", function()
         event("PARTY_KILL", "Player-19-307", corpse)
         event("QUEST_REMOVED", quest, false)
         assert.are_same(" 0/49", DropAttempts.Format("m_2249", quest, item, 6)) -- spec 3
+    end)
+
+    it("resets every source of the received item and preserves another item's attempts", function()
+        local other = 3824
+        registry.m_2248 = registry.m_2249
+        registry.m_2249[2] = {questId = quest, objective = {Id = other, Type = "item", Index = 2}}
+        event("PARTY_KILL", "Player-19-307", corpse)
+        event("PARTY_KILL", "Player-19-307", "Creature-0-19-23-27-2248-000037")
+        bags[item] = 4
+        event("BAG_UPDATE_DELAYED")
+        assert.are_same({" 0/49", " 0/49", " 1/49"}, {
+            DropAttempts.Format("m_2249", quest, item, 6),
+            DropAttempts.Format("m_2248", quest, item, 6),
+            DropAttempts.Format("m_2249", quest, other, 6),
+        }) -- spec 4
+    end)
+
+    it("resets after a drop even if a new kill precedes the bag event", function()
+        event("PARTY_KILL", "Player-19-307", corpse)
+        bags[item] = 3
+        event("PARTY_KILL", "Player-19-307", "Creature-0-19-23-27-2249-000038")
+        event("BAG_UPDATE_DELAYED")
+        assert.are_same(" 1/49", DropAttempts.Format("m_2249", quest, item, 6)) -- spec 4
+    end)
+
+    it("allows a new drop to reset the series after a loss and a reload", function()
+        bags[item] = 7
+        event("PARTY_KILL", "Player-19-307", corpse)
+        event("BAG_UPDATE_DELAYED")
+        local before = DropAttempts.Format("m_2249", quest, item, 6)
+        bags[item] = 6
+        event("BAG_UPDATE_DELAYED")
+        dofile("Modules/Tooltips/DropAttempts.lua")
+        DropAttempts.Initialize(function(key) return registry[key] end, changed)
+        local after = DropAttempts.Format("m_2249", quest, item, 6)
+        bags[item] = 7
+        event("BAG_UPDATE_DELAYED")
+        assert.are_same({" 1/49", " 1/49", " 0/49"}, {
+            before, after, DropAttempts.Format("m_2249", quest, item, 6),
+        }) -- spec 5
     end)
 end)
