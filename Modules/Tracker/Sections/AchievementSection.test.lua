@@ -68,7 +68,7 @@ describe("AchievementSection", function()
         Questie.db.profile.trackerQuestPadding = 2
         Questie.db.profile.trackerColorObjectives = "white"
         Questie.db.profile.hideCompletedAchieveObjectives = false
-        Questie.db.profile.showQuestIDs.tooltip = false
+        Questie.db.profile.showQuestIDs.tracker = false
 
         TrackerAchievements = QuestieLoader:ImportModule("TrackerAchievements")
         TrackerAchievements.GetAchievements = spy.new(function() return achievements end)
@@ -139,12 +139,22 @@ describe("AchievementSection", function()
     end)
 
     it("should draw the id in the title when quest ids are shown", function()
-        Questie.db.profile.showQuestIDs.tooltip = true
+        Questie.db.profile.showQuestIDs.tracker = true
         achievements = {_Achievement(1)}
 
         AchievementSection.Draw()
 
         assert.are_same("|cFFFFFF00Achievement 1 (1)|r", texts[2])
+    end)
+
+    it("should not draw the id in the title when only the tooltip shows quest ids", function()
+        Questie.db.profile.showQuestIDs.tooltip = true
+        Questie.db.profile.showQuestIDs.tracker = false
+        achievements = {_Achievement(1)}
+
+        AchievementSection.Draw()
+
+        assert.are_same("|cFFFFFF00Achievement 1|r", texts[2])
     end)
 
     it("should draw criteria with the default objective margin", function()

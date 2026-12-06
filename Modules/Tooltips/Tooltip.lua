@@ -185,7 +185,7 @@ local function _FetchTooltipsForGroupMembers(key, tooltipData)
         for questId, playerList in pairs(tooltipDataExternal) do
             if (not tooltipData[questId]) then
                 tooltipData[questId] = {
-                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                 }
             end
             for playerName, _ in pairs(playerList) do
@@ -207,7 +207,7 @@ local function _FetchTooltipsForGroupMembers(key, tooltipData)
         for questId, playerList in pairs(tooltipDataExternal) do
             if (not tooltipData[questId]) then
                 tooltipData[questId] = {
-                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                 }
             end
             for playerName, objectives in pairs(playerList) do
@@ -260,7 +260,7 @@ local function _AddNativePartyProgress(tooltipData, finishedAndUnacceptedQuests)
             if (not hasCommsData) and (not finishedAndUnacceptedQuests[questId]) and objectives[1] then
                 if (not tooltipData[questId]) then
                     tooltipData[questId] = {
-                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                     }
                 end
                 for objectiveIndex, objective in ipairs(objectives) do
@@ -386,7 +386,7 @@ function QuestieTooltips.GetTooltip(key, playerZone)
 
             if tooltip.name then
                 if Questie.db.profile.showQuestsInNpcTooltip and (not _IsStartItemShownAsObjective(key, tooltip)) then
-                    local questString = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                    local questString = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                     if tooltip.type then
                         local level, _ = QuestieLib.GetEffectiveQuestLevel(questId)
                         local colorText
@@ -421,7 +421,7 @@ function QuestieTooltips.GetTooltip(key, playerZone)
                 local objectiveIndex = objective.Index;
                 if (not tooltipData[questId]) then
                     tooltipData[questId] = {
-                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                     }
                 end
                 if not ActiveQuests.Get(questId) then

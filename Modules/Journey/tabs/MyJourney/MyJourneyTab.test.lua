@@ -34,7 +34,7 @@ describe("My Journey", function()
             {Event = "Level", NewLevel = 3, Timestamp = FEBRUARY + 120},
         }
         _G.Questie = {
-            db = {char = {journey = journey, journeyWindow = {quests = {}, history = {}}}, profile = {}},
+            db = {char = {journey = journey, journeyWindow = {quests = {}, history = {}}}, profile = WithIdSettings({})},
             icons = {fav = "fav", available = "available", checkmark = "checkmark", cross = "cross"},
             Colorize = function(_, text) return text end,
         }

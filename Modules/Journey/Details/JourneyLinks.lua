@@ -28,16 +28,22 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local ID_SETTINGS = {npc = "showNPCIDs", object = "showObjectIDs", item = "showItemIDs"}
 
 ---@param kind JourneyKind
+---@return {tooltip: boolean, journey: boolean, tracker: boolean} places Where the IDs of the kind are shown. Quests have their own.
+function JourneyLinks.GetIdSettings(kind)
+    return Questie.db.profile[ID_SETTINGS[kind]]
+end
+
 ---@param id number
----@return string text Like " (299)" while the settings show the IDs of its kind, otherwise empty. Quests have their own.
-function JourneyLinks.GetIdText(kind, id)
-    return Questie.db.profile[ID_SETTINGS[kind]].tooltip and " " .. l10n("(") .. id .. l10n(")") or ""
+---@param showId boolean
+---@return string text Like " (299)" while showId, otherwise empty
+function JourneyLinks.GetIdText(id, showId)
+    return showId and " " .. l10n("(") .. id .. l10n(")") or ""
 end
 
 ---@param questId QuestId
 local function _FillQuestTooltip(questId)
     local quest = QuestieDB.GetQuest(questId)
-    GameTooltip:AddLine(QuestieLib:GetColoredQuestName(questId, true, false))
+    GameTooltip:AddLine(QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.tooltip))
     GameTooltip:AddLine(JourneyQuestCategories.GetStatus(questId), 1, 1, 1)
     for _, line in pairs(quest.Description or {}) do
         for _, text in pairs(WrappedText:TextWrap(line, "    ", false, 360)) do
@@ -51,7 +57,7 @@ end
 ---@param npcId NpcId
 local function _FillNpcTooltip(npcId)
     local npc = QuestieDB:GetNPC(npcId)
-    GameTooltip:AddLine(JourneyNameColors.Npc(npcId, npc.name) .. JourneyLinks.GetIdText("npc", npcId))
+    GameTooltip:AddLine(JourneyNameColors.Npc(npcId, npc.name) .. JourneyLinks.GetIdText(npcId, JourneyLinks.GetIdSettings("npc").tooltip))
     if npc.subName then
         GameTooltip:AddLine(npc.subName, 1, 1, 1)
     end
@@ -78,7 +84,7 @@ function JourneyLinks.FillTooltip(kind, id, note)
     elseif kind == "npc" then
         _FillNpcTooltip(id)
     else
-        GameTooltip:AddLine(JourneyNameColors.Object(QuestieSearch.GetName(kind, id)) .. JourneyLinks.GetIdText(kind, id))
+        GameTooltip:AddLine(JourneyNameColors.Object(QuestieSearch.GetName(kind, id)) .. JourneyLinks.GetIdText(id, JourneyLinks.GetIdSettings(kind).tooltip))
     end
     if note then
         GameTooltip:AddLine(note, 0.7, 0.7, 0.7, true)
@@ -107,7 +113,7 @@ function JourneyLinks.GetQuestSteps(questIds)
     for index, entry in ipairs(entries) do
         steps[index] = JourneyLinks.Link({
             type = "step",
-            text = QuestieLib:GetColoredQuestName(entry.questId, true, false),
+            text = QuestieLib:GetColoredQuestName(entry.questId, true, false, Questie.db.profile.showQuestIDs.journey),
             trailingIcon = JourneyQuestCategories.GetIcon(entry.questId, entry.category),
             tag = entry.note,
         }, "quest", entry.questId)

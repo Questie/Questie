@@ -31,7 +31,7 @@ describe("JourneyQuestDetails", function()
         _G.UnitLevel = function() return 5 end
         hidden, opened = {}, {}
         _G.Questie = {
-            db = {char = {complete = {}, hidden = hidden, journey = {}}, profile = {}},
+            db = {char = {complete = {}, hidden = hidden, journey = {}}, profile = WithIdSettings({})},
             icons = {checkmark = "checkmark", cross = "cross"},
             Colorize = function(_, text) return text end,
         }

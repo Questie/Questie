@@ -123,7 +123,7 @@ function QuestieLink:GetQuestHyperLink(questId, senderGUID)
         return nil
     end
 
-    local coloredQuestName = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.trackerShowQuestLevel, true)
+    local coloredQuestName = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.trackerShowQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
     local questLevel, _ = QuestieLib.GetEffectiveQuestLevel(questId)
     local isRepeatable = QuestieDB.IsRepeatable(questId)
     local isEventQuest = QuestieEvent.IsEventQuest(questId)

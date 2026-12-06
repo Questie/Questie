@@ -267,7 +267,7 @@ local function _GetStep(questId, isCurrent)
     local category = JourneyQuestCategories.Get(questId)
     local row = {
         type = "step",
-        text = QuestieLib:GetColoredQuestName(questId, true, false),
+        text = QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.journey),
         trailingIcon = JourneyQuestCategories.GetIcon(questId, category),
         isCurrent = isCurrent,
     }
@@ -571,7 +571,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
 
     ---@type JourneyDetails.Row[]
     local rows = {
-        {type = "page", text = QuestieLib:GetColoredQuestName(quest.Id, true, false), tag = table.concat(_GetTags(quest), ", ")},
+        {type = "page", text = QuestieLib:GetColoredQuestName(quest.Id, true, false, Questie.db.profile.showQuestIDs.journey), tag = table.concat(_GetTags(quest), ", ")},
         {type = "gap", height = 6},
         {type = "status", text = JourneyQuestCategories.GetStatus(quest.Id)},
     }

@@ -31,7 +31,7 @@ describe("MapIconTooltip objective wording", function()
             IsShown = function() return false end,
             SetOwner = function() end, SetFrameStrata = function() end, Show = function() end,
         }
-        Questie.db.profile = {trackerColorObjectives = "minimal"}
+        Questie.db.profile = WithIdSettings({trackerColorObjectives = "minimal"})
         dofile("Localization/l10n.lua")
         dofile("Modules/Libs/QuestieLib.lua")
         local QuestieLib = QuestieLoader:ImportModule("QuestieLib")

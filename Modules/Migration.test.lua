@@ -440,15 +440,18 @@ describe("Migration", function()
             Questie.db.profile.migrationVersion = 58
         end)
 
-        it("should show the IDs in all places for every type whose IDs were shown", function()
-            Questie.db.profile.enableTooltipsNPCID = true
+        it("should show the IDs in all the places there are for every type whose IDs were shown", function()
             Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.enableTooltipsNPCID = true
+            Questie.db.profile.enableTooltipsObjectID = true
+            Questie.db.profile.enableTooltipsItemID = true
 
             Migration:Migrate()
 
-            local allPlaces = {tooltip = true, journey = true, tracker = true}
-            assert.are_same(allPlaces, Questie.db.profile.showNPCIDs)
-            assert.are_same(allPlaces, Questie.db.profile.showQuestIDs)
+            assert.are_same({tooltip = true, journey = true, tracker = true}, Questie.db.profile.showQuestIDs)
+            assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showNPCIDs)
+            assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showObjectIDs)
+            assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showItemIDs)
             assert.are_same(59, Questie.db.profile.migrationVersion)
         end)
 

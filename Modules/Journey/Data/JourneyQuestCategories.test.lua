@@ -103,7 +103,7 @@ describe("JourneyQuestCategories", function()
         _G.Questie = {
             db = {
                 char = {complete = {}, hidden = {}, journey = {}},
-                profile = {},
+                profile = WithIdSettings({}),
                 global = {unavailableQuestsDeterminedByTalking = {[GetRealmName()] = {}}},
             },
             -- Every icon is its name

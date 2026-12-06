@@ -911,6 +911,13 @@ describe("TrackerData", function()
         assert.are.equal("[[2] Nibbled-On Book (91741)]", TrackerData.GetQuestLink(displayQuest))
     end)
 
+    it("adds the quest ID to a name only when asked to", function()
+        local displayQuest = TrackerData.RefreshQuest(91741)
+
+        assert.are.equal("|cFFFFFF00Nibbled-On Book (91741)|r", TrackerData.GetColoredQuestName(displayQuest, false, false, true))
+        assert.are.equal("|cFFFFFF00Nibbled-On Book|r", TrackerData.GetColoredQuestName(displayQuest, false, false, false))
+    end)
+
     it("links the live name as a level 0 native quest link on Forever", function()
         local displayQuest = TrackerData.RefreshQuest(91741)
         Questie.IsForever = true

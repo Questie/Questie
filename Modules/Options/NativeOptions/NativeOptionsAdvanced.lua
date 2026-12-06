@@ -53,9 +53,10 @@ end
 ---@param typeName string
 ---@param pluralName string Lowercase unless a proper noun, like "NPCs"
 ---@param settingKey string Profile key of the places showing the IDs
----@param onTooltipToggle fun(value: boolean)?
+---@param places string[] The places the IDs can be shown in, like "Tooltip"
+---@param onToggle fun(place: string, value: boolean)? Called after a place was set
 ---@return table tooltipOption
-local function _AddIdOptions(items, order, typeName, pluralName, settingKey, onTooltipToggle)
+local function _AddIdOptions(items, order, typeName, pluralName, settingKey, places, onToggle)
     local function _Location(locationOrder, location)
         local place = string.lower(location)
         return {
@@ -69,6 +70,9 @@ local function _AddIdOptions(items, order, typeName, pluralName, settingKey, onT
             end,
             set = function(self, value)
                 Questie.db.profile[settingKey][place] = value
+                if onToggle then
+                    onToggle(place, value)
+                end
             end,
         }
     end
@@ -81,40 +85,35 @@ local function _AddIdOptions(items, order, typeName, pluralName, settingKey, onT
         newline = true,
     }
 
-    local tooltipOption = _Location(order + 0.1, "Tooltip")
-    tooltipOption.enabled = function()
-        return Questie.db.profile.enableTooltips
-    end
-    tooltipOption.set = function(self, value)
-        Questie.db.profile[settingKey].tooltip = value
-        if onTooltipToggle then
-            onTooltipToggle(value)
+    local tooltipOption
+    for index, location in ipairs(places) do
+        local option = _Location(order + index / 10, location)
+        if location == "Tooltip" then
+            option.enabled = function()
+                return Questie.db.profile.enableTooltips
+            end
+            tooltipOption = option
         end
+        items[settingKey .. "In" .. location] = option
     end
-    items[settingKey .. "InTooltip"] = tooltipOption
-    items[settingKey .. "InJourney"] = _Location(order + 0.2, "Journey")
-    items[settingKey .. "InTracker"] = _Location(order + 0.3, "Tracker")
     return tooltipOption
 end
 
 ---@return table
 local function _IdOptions()
     local items = {}
-    _AddIdOptions(items, 1, "Quest", "quests", "showQuestIDs", function()
+    _AddIdOptions(items, 1, "Quest", "quests", "showQuestIDs", {"Tooltip", "Journey", "Tracker"}, function()
         QuestieTracker:Update()
     end)
-    _AddIdOptions(items, 2, "NPC", "NPCs", "showNPCIDs")
-    local objectTooltipOption = _AddIdOptions(items, 3, "Object", "objects", "showObjectIDs", function(value)
-        if value then
+    _AddIdOptions(items, 2, "NPC", "NPCs", "showNPCIDs", {"Tooltip", "Journey"})
+    local objectTooltipOption = _AddIdOptions(items, 3, "Object", "objects", "showObjectIDs", {"Tooltip", "Journey"}, function(place, value)
+        if place == "tooltip" and value then
             LibQuestieDB.Object.BuildNameIndex()
         end
     end)
     objectTooltipOption.tooltip = "If checked, the IDs of objects will be shown in the tooltip. These are guesses and only show the first matching ID in the QuestieDB."
-    _AddIdOptions(items, 4, "Item", "items", "showItemIDs")
-    _AddIdOptions(items, 5, "Spell", "spells", "showSpellIDs")
-    -- Spells only appear in tooltips
-    items.showSpellIDsInJourney = nil
-    items.showSpellIDsInTracker = nil
+    _AddIdOptions(items, 4, "Item", "items", "showItemIDs", {"Tooltip", "Journey"})
+    _AddIdOptions(items, 5, "Spell", "spells", "showSpellIDs", {"Tooltip"})
     return items
 end
 

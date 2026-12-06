@@ -129,15 +129,24 @@ describe("native advanced options", function()
         it("should store the places of a type together", function()
             ids.showItemIDsInTooltip.set(nil, false)
             ids.showItemIDsInJourney.set(nil, true)
-            ids.showItemIDsInTracker.set(nil, false)
 
-            assert.are_same({tooltip = false, journey = true, tracker = false}, Questie.db.profile.showItemIDs)
+            assert.are_same({tooltip = false, journey = true}, Questie.db.profile.showItemIDs)
         end)
 
-        it("should only offer tooltips for spell IDs", function()
-            assert.is_table(ids.showSpellIDsInTooltip)
-            assert.is_nil(ids.showSpellIDsInJourney)
-            assert.is_nil(ids.showSpellIDsInTracker)
+        it("should only offer the places the IDs of a type can be shown in", function()
+            local offered = {}
+            for _, id in ipairs({"Quest", "NPC", "Object", "Item", "Spell"}) do
+                offered[id] = {}
+                for _, place in ipairs({"Tooltip", "Journey", "Tracker"}) do
+                    offered[id][place] = ids["show" .. id .. "IDsIn" .. place] ~= nil
+                end
+            end
+
+            assert.are_same({Tooltip = true, Journey = true, Tracker = true}, offered.Quest)
+            assert.are_same({Tooltip = true, Journey = true, Tracker = false}, offered.NPC)
+            assert.are_same({Tooltip = true, Journey = true, Tracker = false}, offered.Object)
+            assert.are_same({Tooltip = true, Journey = true, Tracker = false}, offered.Item)
+            assert.are_same({Tooltip = true, Journey = false, Tracker = false}, offered.Spell)
         end)
 
         it("should list the types in the order quest, NPC, object, item, spell", function()
@@ -158,6 +167,20 @@ describe("native advanced options", function()
             QuestieTracker.Update = originalUpdate
             assert.is_true(Questie.db.profile.showQuestIDs.tooltip)
             assert.spy(updateSpy).was.called(1)
+        end)
+
+        it("should update the tracker when toggling quest IDs in the tracker, after storing the value", function()
+            local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            local originalUpdate = QuestieTracker.Update
+            local valueWhenUpdated
+            QuestieTracker.Update = function()
+                valueWhenUpdated = Questie.db.profile.showQuestIDs.tracker
+            end
+
+            ids.showQuestIDsInTracker.set(nil, true)
+
+            QuestieTracker.Update = originalUpdate
+            assert.is_true(valueWhenUpdated)
         end)
     end)
 

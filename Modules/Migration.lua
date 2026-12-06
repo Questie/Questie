@@ -381,19 +381,19 @@ local migrationFunctions = {
         profile.trackerSortObjectives = nil
     end,
     [59] = function()
-        -- Each "Show <type> IDs" setting became a choice of places. Whoever showed the IDs gets them in all of them.
+        -- Each "Show <type> IDs" setting became a choice of places. Whoever showed the IDs gets them in all the places there are for them.
         local profile = Questie.db.profile
         if profile.enableTooltipsQuestID then
             profile.showQuestIDs = {tooltip = true, journey = true, tracker = true}
         end
         if profile.enableTooltipsNPCID then
-            profile.showNPCIDs = {tooltip = true, journey = true, tracker = true}
+            profile.showNPCIDs = {tooltip = true, journey = true}
         end
         if profile.enableTooltipsObjectID then
-            profile.showObjectIDs = {tooltip = true, journey = true, tracker = true}
+            profile.showObjectIDs = {tooltip = true, journey = true}
         end
         if profile.enableTooltipsItemID then
-            profile.showItemIDs = {tooltip = true, journey = true, tracker = true}
+            profile.showItemIDs = {tooltip = true, journey = true}
         end
         if profile.enableTooltipsSpellID then
             profile.showSpellIDs = {tooltip = true}

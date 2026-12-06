@@ -103,7 +103,7 @@ local function _GetLevelRows(entry)
             local isInDatabase = QuestieDB.QuestPointers[questId] ~= nil
             local row = {
                 type = "step",
-                text = isInDatabase and QuestieLib:GetColoredQuestName(questId, true, false) or tostring(questId),
+                text = isInDatabase and QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.journey) or tostring(questId),
                 tag = date("%H:%M", quests[index].Timestamp),
                 trailingIcon = Questie.icons["checkmark"],
             }
@@ -270,7 +270,7 @@ function _QuestieJourney.myJourney.Build(canvas)
         selectedEntry = Questie.db.char.journey[node.value]
         _ShowDetails()
     end, nil, function(node)
-        return QuestieDB.QuestPointers[node.quest] and QuestieLib:GetColoredQuestName(node.quest, true, false) or tostring(node.quest)
+        return QuestieDB.QuestPointers[node.quest] and QuestieLib:GetColoredQuestName(node.quest, true, false, Questie.db.profile.showQuestIDs.journey) or tostring(node.quest)
     end)
     details = JourneyDetails.Create(panes.details.contentArea)
 end
