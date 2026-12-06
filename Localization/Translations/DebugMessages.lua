@@ -242,30 +242,6 @@ local debugMessagesLocales = {
         ["zhCN"] = "Questie任务追踪的框架跑到奇怪的地方去了，重置一下……",
         ["zhTW"] = "Questie 的任務追蹤清單跑到奇怪的地方去了，正在重置……",
     },
-    ["Setting icon limit value to %s : Redrawing!"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Icon Limit geändert auf %s : Zeichne neu!",
-        ["esES"] = "Estableciendo el límite del icono a %s: ¡Rediseñando!",
-        ["esMX"] = "Estableciendo el límite del icono a %s: ¡Rediseñando!",
-        ["frFR"] = "Définition de la valeur limite de l'icône sur %s : Redessiner !",
-        ["koKR"] = "아이콘 제한 값을 %s 로 설정하는중: 다시 그리는 중!",
-        ["ptBR"] = "Definindo o valor limite do ícone como %s: Redesenhar!",
-        ["ruRU"] = "Ограничение количества значков: %s. Перерисовка!",
-        ["zhCN"] = "图标限制值设置为 %s：重新绘制中！",
-        ["zhTW"] = "圖示數量限制為 %s：重新繪製中！",
-    },
-    ["Setting filter distance to %s : Redrawing!"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Filterdistanz auf %s gesetzt: Zeichne neu!", -- 🤖
-        ["esES"] = "Estableciendo la distancia de filtrado en %s: ¡Redibujando!", -- 🤖
-        ["esMX"] = "Estableciendo la distancia de filtrado en %s: ¡Redibujando!", -- 🤖
-        ["frFR"] = "Distance de filtrage réglée sur %s : Redessiner !", -- 🤖
-        ["koKR"] = "필터 거리를 %s(으)로 설정: 다시 그리는 중!", -- 🤖
-        ["ptBR"] = "Definindo a distância de filtragem para %s: Redesenhando!", -- 🤖
-        ["ruRU"] = "Дистанция фильтра значков целей группы: %s. Перерисовка!",
-        ["zhCN"] = "正在将过滤距离设置为%s：重新绘制中！", -- 🤖
-        ["zhTW"] = "正在將過濾距離設為%s：重新繪製中！", -- 🤖
-    },
     ["%s for %s!"] = {
         ["enUS"] = true,
         ["deDE"] = "%s für %s!",

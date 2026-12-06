@@ -86,18 +86,6 @@ local advancedOptionsLocales = {
         ["zhCN"] = "同一区域内两个目标图标之间的最小距离。\n\n设置为0将显示所有图标。数值越高，图标杂乱程度越低。",
         ["zhTW"] = "同一區域內兩個目標圖標之間的最小距離。\n\n設為0將顯示所有圖標。數值越高，圖標雜亂程度越低。",
     },
-    ["Setting objective filter distance to %s : Redrawing!"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Filterdistanz für Questziele geändert auf %s: Zeichne neu!",
-        ["esES"] = "Estableciendo la distancia de filtrado de objetivos a %s: ¡Rediseñando!",
-        ["esMX"] = "Estableciendo la distancia de filtrado de objetivos a %s: ¡Rediseñando!",
-        ["frFR"] = "Distance de filtrage réglée sur %s : Redessiner !",
-        ["koKR"] = "목표 필터 거리를 %s(으)로 설정: 다시 그리는 중!",
-        ["ptBR"] = "Definindo a distância de filtragem dos objetivos para %s: Redesenhar!",
-        ["ruRU"] = "Установка расстояния между значками целей на %s: перерисовка!",
-        ["zhCN"] = "正在将目标过滤距离设置为%s：重新绘制中！",
-        ["zhTW"] = "正在將目標過濾距離設為%s：重新繪製中！",
-    },
     ["Available quest filter distance"] = {
         ["enUS"] = true,
         ["deDE"] = "Filterdistanz für verfügbare Quests",
