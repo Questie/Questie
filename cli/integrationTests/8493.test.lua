@@ -135,7 +135,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             started = true,
             db = {
                 char = {complete = {}, hidden = {}, journey = {}, collapsedQuests = {}, journeyWindow = {quests = {}, history = {}}},
-                profile = {},
+                profile = WithIdSettings({}),
                 global = {unavailableQuestsDeterminedByTalking = {}, unavailableDailyQuestsByNpc = {}},
             },
             -- Any other icon is its name

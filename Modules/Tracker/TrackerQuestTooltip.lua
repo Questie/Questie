@@ -110,7 +110,7 @@ local INDENT = "   "
 ---@param quest TrackerQuest
 ---@param members QuestPartyMember[]
 local function _RenderParty(quest, members)
-    tooltip:SetText(TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, true))
+    tooltip:SetText(TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip))
 
     local pending, longest = {}, 0
     for _, member in ipairs(members) do
@@ -165,7 +165,7 @@ local function _Refresh()
             return
         end
     else
-        tooltip:SetText(TrackerData.GetColoredQuestName(TrackerData.GetQuest(questId), Questie.db.profile.enableTooltipsQuestLevel, true))
+        tooltip:SetText(TrackerData.GetColoredQuestName(TrackerData.GetQuest(questId), Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip))
     end
 
     if canShare then

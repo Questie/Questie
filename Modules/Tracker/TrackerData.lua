@@ -262,13 +262,14 @@ end
 ---@param displayQuest TrackerQuest
 ---@param showLevel boolean
 ---@param showState boolean
+---@param showId boolean Whether to add the quest ID
 ---@return string
-function TrackerData.GetColoredQuestName(displayQuest, showLevel, showState)
+function TrackerData.GetColoredQuestName(displayQuest, showLevel, showState, showId)
     local name = displayQuest.name
     if showLevel then
         name = QuestieLib:GetLevelString(displayQuest.Id, displayQuest.level) .. name
     end
-    if Questie.db.profile.showQuestIDs.tooltip then
+    if showId then
         name = name .. " " .. l10n("(") .. displayQuest.Id .. l10n(")")
     end
     if showState then

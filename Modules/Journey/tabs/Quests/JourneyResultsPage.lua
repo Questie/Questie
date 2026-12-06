@@ -65,7 +65,7 @@ end
 ---@return string
 function JourneyResultsPage.GetText(node, onItemLoaded)
     if node.kind == "quest" then
-        return QuestieLib:GetColoredQuestName(node.value, true, false)
+        return QuestieLib:GetColoredQuestName(node.value, true, false, Questie.db.profile.showQuestIDs.journey)
     end
     local name = QuestieSearch.GetName(node.kind, node.value) or ""
     if node.kind == "npc" then
@@ -75,7 +75,7 @@ function JourneyResultsPage.GetText(node, onItemLoaded)
     elseif node.kind == "item" then
         name = JourneyNameColors.Item(node.value, name, onItemLoaded)
     end
-    return name .. JourneyLinks.GetIdText(node.kind, node.value)
+    return name .. JourneyLinks.GetIdText(node.value, JourneyLinks.GetIdSettings(node.kind).journey)
 end
 
 ---The tooltip of a quest, NPC, object or item that was found, like its links in the details have. For an item it also has the

@@ -136,6 +136,13 @@ describe("QuestieLib", function()
                 assert.are.equal("|cFFC0C0C0Anchors|r", result)
                 assert.spy(getDifficultyMock).was.called_with(94414)
             end)
+
+            it("should add the quest ID only when asked to", function()
+                nativeDifficulty = 0
+
+                assert.are.equal("|cFFC0C0C0Anchors (94414)|r", QuestieLib:GetColoredQuestName(94414, false, false, true))
+                assert.are.equal("|cFFC0C0C0Anchors|r", QuestieLib:GetColoredQuestName(94414, false, false, false))
+            end)
         end)
     end)
 

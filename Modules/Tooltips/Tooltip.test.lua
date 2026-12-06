@@ -25,7 +25,7 @@ describe("Tooltip", function()
     }
 
     before_each(function()
-        Questie.db.profile = WithIdSettings({})
+        Questie.db.profile = WithIdSettings({showQuestIDs = {tooltip = false}})
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.GetItemDroprate = function () return nil end
@@ -774,7 +774,7 @@ describe("Tooltip", function()
             preCalls[17](GameTooltip, {leftText = "Known quest", id = 42})
             preCalls[17](GameTooltip, {leftText = "Unknown quest"})
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 42, true, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 42, true, true, true)
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name", 1, 0.82, 0, false)
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "[??] Unknown quest (???)", 1, 0.82, 0, false)
         end)
@@ -1039,7 +1039,7 @@ describe("Tooltip", function()
                 Questie.db.profile.enableTooltipsQuestLevel = true
                 QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
                 linePostCalls[17](tooltip, {id = 783, leftText = "Native title", lineIndex = 1})
-                assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 783, true, true)
+                assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 783, true, true, false)
                 assert.spy(fontStrings[1].SetText).was.called_with(fontStrings[1], "Quest Name")
             end)
 
@@ -1395,7 +1395,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name"}, tooltip)
         end)
 
@@ -1479,7 +1479,7 @@ describe("Tooltip", function()
             local tooltip = QuestieTooltips.GetTooltip("m_123")
 
             assert.spy(QuestieDB.QueryItemSingle).was.called_with(5, "name")
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   goldItem Name"}, tooltip)
         end)
 
@@ -1498,7 +1498,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   gold3/5 Collect Windstone Clusters."}, tooltip)
         end)
 
@@ -1667,7 +1667,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", playerZone)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.called_with(123, "spawns")
         end)
@@ -1727,7 +1727,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", playerZone)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.not_called()
         end)
@@ -1747,7 +1747,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", nil)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.not_called()
             assert.spy(Questie.Debug).was.called_with(Questie.DEBUG_CRITICAL, "[QuestieTooltips.GetTooltip] was called without a playerZone for objects")
@@ -1770,7 +1770,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", playerZone)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.called_with(123, "spawns")
         end)
@@ -1818,7 +1818,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name"}, tooltip)
         end)
 
@@ -1845,7 +1845,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   gold3/5 do it"}, tooltip)
         end)
 
@@ -1890,8 +1890,8 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 2, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 2, nil, true, false)
             assert.are_same({
                 "Quest Name", "   gold0/1 do something else", "   gold3/5 do it",
                 "Quest Name 2", "   gold10/10 do something"

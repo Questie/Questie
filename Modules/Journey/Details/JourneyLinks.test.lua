@@ -160,12 +160,17 @@ describe("JourneyLinks", function()
     end)
 
     describe("GetIdText", function()
-        it("should only give the ID while the setting of its kind shows IDs", function()
-            Questie.db.profile.showItemIDs.tooltip = true
+        it("should only give the ID when asked to", function()
+            assert.are_equal(" (725)", JourneyLinks.GetIdText(725, true))
+            assert.are_equal("", JourneyLinks.GetIdText(725, false))
+        end)
+    end)
 
-            assert.are_same({" (725)", "", ""}, {
-                JourneyLinks.GetIdText("item", 725), JourneyLinks.GetIdText("npc", 299), JourneyLinks.GetIdText("object", 55),
-            })
+    describe("GetIdSettings", function()
+        it("should give the places of the kind", function()
+            assert.are_equal(Questie.db.profile.showNPCIDs, JourneyLinks.GetIdSettings("npc"))
+            assert.are_equal(Questie.db.profile.showObjectIDs, JourneyLinks.GetIdSettings("object"))
+            assert.are_equal(Questie.db.profile.showItemIDs, JourneyLinks.GetIdSettings("item"))
         end)
     end)
 

@@ -433,7 +433,7 @@ function JourneyQuestCategories.Collect(questIds)
         if category then
             local node = {
                 value = questId,
-                text = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false),
+                text = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false, Questie.db.profile.showQuestIDs.journey),
                 note = note,
                 icon = JourneyQuestCategories.GetIcon(questId, category),
             }

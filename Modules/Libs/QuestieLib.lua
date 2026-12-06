@@ -152,7 +152,8 @@ end
 ---@param questId number
 ---@param showLevel number @ Whether the quest level should be included
 ---@param showState boolean @ Whether to show (Complete/Failed)
-function QuestieLib:GetColoredQuestName(questId, showLevel, showState)
+---@param showId boolean @ Whether to add the quest ID
+function QuestieLib:GetColoredQuestName(questId, showLevel, showState, showId)
     local name = QuestieDB.QueryQuestSingle(questId, "name") or ("[Missing name: " .. tostring(questId) .. "]")
     local level, _ = QuestieLib.GetEffectiveQuestLevel(questId);
 
@@ -160,7 +161,7 @@ function QuestieLib:GetColoredQuestName(questId, showLevel, showState)
         name = QuestieLib:GetLevelString(questId, level) .. name
     end
 
-    if Questie.db.profile.showQuestIDs.tooltip then
+    if showId then
         name = name .. " " .. l10n("(") .. questId .. l10n(")")
     end
 

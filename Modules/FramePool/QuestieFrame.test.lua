@@ -16,7 +16,7 @@ describe("QuestieFrame", function()
     local QuestieFrameInstance
 
     before_each(function()
-        Questie.db.profile = {
+        Questie.db.profile = WithIdSettings({
             enabled = true,
             enableMapIcons = true,
             enableMiniMapIcons = true,
@@ -35,7 +35,7 @@ describe("QuestieFrame", function()
             showUntrackedTurnInIcons = true,
             alwaysGlowMap = true,
             alwaysGlowMinimap = true,
-        }
+        })
 
         Questie.db.char = {hidden = {}}
 

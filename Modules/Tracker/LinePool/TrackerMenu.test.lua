@@ -76,9 +76,9 @@ describe("TrackerMenu", function()
                 TrackerHiddenQuests = {},
                 collapsedQuests = {},
             },
-            profile = {
+            profile = WithIdSettings({
                 debugEnabled = false,
-            }
+            })
         }
 
         dofile("Localization/l10n.lua")

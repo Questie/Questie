@@ -23,7 +23,7 @@ describe("JourneyItemDetails", function()
             originals[name] = {value = _G[name]} -- Also those that don't exist, which are removed again
         end
         _G.Questie = {
-            db = {profile = {}},
+            db = {profile = WithIdSettings({})},
             Colorize = function(_, text) return text end,
             Print = function() end,
             Debug = function() end,

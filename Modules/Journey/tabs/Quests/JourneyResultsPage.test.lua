@@ -112,11 +112,14 @@ describe("JourneyResultsPage", function()
             assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
         end)
 
-        it("should show the ID of each kind only while its tooltip setting does", function()
-            Questie.db.profile.showQuestIDs.tooltip = true
+        it("should show the ID of each kind only while its journey setting does", function()
+            Questie.db.profile.showQuestIDs.journey = true
             assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
 
             Questie.db.profile.showNPCIDs.tooltip, Questie.db.profile.showItemIDs.tooltip = true, true
+            assert.are_same({"<hostility of 448>Hogger", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth"}, Texts())
+
+            Questie.db.profile.showNPCIDs.journey, Questie.db.profile.showItemIDs.journey = true, true
             assert.are_same({"<hostility of 448>Hogger (448)", "<gold>Half-eaten body", "<quality of 2589>Linen Cloth (2589)"}, Texts())
         end)
 

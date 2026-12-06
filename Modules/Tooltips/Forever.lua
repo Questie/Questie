@@ -20,7 +20,7 @@ local function _IsPublicTable(value)
 end
 
 local function _ColoredQuestName(questId)
-    return QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+    return QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
 end
 
 -- Unknown quests keep Blizzard's title. A readable ID still allows Questie's normal title lookup.

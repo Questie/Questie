@@ -18,7 +18,7 @@ describe("JourneyEntityDetails", function()
         ui = FakeUI.Install()
         originalQuestie, originalTomTom = _G.Questie, _G.TomTom
         _G.Questie = {
-            db = {profile = {}},
+            db = {profile = WithIdSettings({})},
             icons = {complete = "complete", available = "available", incomplete = "incomplete", object = "object"},
             Colorize = function(_, text) return text end,
             Print = function() end,
