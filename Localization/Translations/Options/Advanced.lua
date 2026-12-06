@@ -710,6 +710,18 @@ local advancedOptionsLocales = {
         ["zhCN"] = "同一区域内两名队伍成员的目标图标之间的最小距离。\n\n设置为0将显示所有图标。数值越高，图标杂乱程度越低。",
         ["zhTW"] = "同一區域內兩名隊伍成員的目標圖示之間的最小距離。\n\n設為0將顯示所有圖示。數值越高，圖示雜亂程度越低。",
     },
+    ["Import Journey data"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Reisedaten importieren",
+        ["esES"] = "Importar datos del viaje",
+        ["esMX"] = "Importar datos del viaje",
+        ["frFR"] = "Importer les données du voyage",
+        ["koKR"] = "여정 데이터 가져오기",
+        ["ptBR"] = "Importar dados da viagem",
+        ["ruRU"] = "Импорт данных Путешествия",
+        ["zhCN"] = "导入旅程数据",
+        ["zhTW"] = "匯入旅程資料",
+    },
 }
 
 for k, v in pairs(advancedOptionsLocales) do

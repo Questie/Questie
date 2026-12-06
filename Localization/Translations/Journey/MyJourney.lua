@@ -818,18 +818,6 @@ local myJourneyLocales = {
         ["zhCN"] = "无法导入该角色的旅程。", -- AI 🤖
         ["zhTW"] = "無法匯入此角色的冒險日記。", -- AI 🤖
     },
-    ["Import Journey data"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Reisedaten importieren",
-        ["esES"] = "Importar datos del viaje",
-        ["esMX"] = "Importar datos del viaje",
-        ["frFR"] = "Importer les données du voyage",
-        ["koKR"] = "여정 데이터 가져오기",
-        ["ptBR"] = "Importar dados da viagem",
-        ["ruRU"] = "Импорт данных Путешествия",
-        ["zhCN"] = "导入旅程数据",
-        ["zhTW"] = "匯入旅程資料",
-    },
     ["Browse other characters on this account and import their journey data."] = {
         ["enUS"] = true,
         ["deDE"] = "Finde andere Charakter auf diesem Account, um deren Reisedaten zu importieren.",
