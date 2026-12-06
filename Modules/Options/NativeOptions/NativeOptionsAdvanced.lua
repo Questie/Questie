@@ -79,7 +79,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.enableIconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
                 end,
             },
             iconLimit = {
@@ -99,7 +99,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.iconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
                 end,
             },
             objectiveFilterDistance = {
@@ -119,7 +119,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.objectiveFilterDistance = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting objective filter distance to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting objective filter distance to %s : Redrawing!", value))
                 end,
             },
             spawnFilterDistance = {
@@ -139,7 +139,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.spawnFilterDistance = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
                 end,
             },
             availableIconLimit = {
@@ -159,7 +159,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.availableIconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
                 end,
             },
             partyIconLimit = {
@@ -179,7 +179,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.partyIconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, l10n("Setting icon limit value to %s : Redrawing!", value), "party")
+                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, string.format("Setting icon limit value to %s : Redrawing!", value), "party")
                 end,
             },
             partyObjectiveFilterDistance = {
@@ -199,7 +199,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.partyObjectiveFilterDistance = value
-                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, l10n("Setting filter distance to %s : Redrawing!", value), "party")
+                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, string.format("Setting filter distance to %s : Redrawing!", value), "party")
                 end,
             },
             npcrules_group = {
