@@ -11,7 +11,7 @@ describe("The Quests tab", function()
     local QuestieJourney
     local ui
     local originals
-    local playerZone, barWidth, focusedSearches, factions, cursor, loads
+    local playerZone, barWidth, factions, loads
     local keys, places
 
     local ELWYNN, WESTFALL, STORMWIND_CITY, DEADMINES, WARSONG = 12, 40, 1519, 1581, 3277
@@ -19,7 +19,7 @@ describe("The Quests tab", function()
     local WOLVES, KOBOLDS, BOARS, DEFIAS, VANCLEEF = 7, 8, 9, 10, 11
     local NAMES = {[WOLVES] = "Wolves", [KOBOLDS] = "Kobolds", [BOARS] = "Boars", [DEFIAS] = "Defias", [VANCLEEF] = "VanCleef"}
     local GLOBALS = {
-        "Questie", "GetUnitName", "GetCursorInfo", "ClearCursor",
+        "Questie", "GetUnitName",
         "HISTORY", "OVERVIEW", "ZONE", "FACTION", "LFG_TYPE_DUNGEON", "BATTLEGROUND",
     }
 
@@ -115,7 +115,7 @@ describe("The Quests tab", function()
         JourneyOverviewPage.IsSearchShown = function(page)
             return page.selection ~= nil and (page.selection.kind ~= "category" or page.selection.id == "search")
         end
-        JourneyOverviewPage.FocusSearch = function(_, text) table.insert(focusedSearches, text or "") end
+        JourneyOverviewPage.SetSearchBox = function() end
         JourneyOverviewPage.StartCounting = spy.new(function() end)
     end
 
@@ -128,11 +128,6 @@ describe("The Quests tab", function()
         _G.HISTORY, _G.OVERVIEW, _G.ZONE, _G.FACTION = "History", "Overview", "Zone", "Faction"
         _G.LFG_TYPE_DUNGEON, _G.BATTLEGROUND = "Dungeon", "Battleground"
         _G.GetUnitName = function() return "Thrall" end
-        cursor = nil
-        _G.GetCursorInfo = function()
-            if cursor then return cursor.type, cursor.id, cursor.link end
-        end
-        _G.ClearCursor = function() cursor = nil end
         _G.Questie = {
             started = true,
             IsForever = true,
@@ -140,7 +135,7 @@ describe("The Quests tab", function()
             Error = function(prefix, message) error(tostring(prefix) .. " " .. tostring(message)) end,
             Colorize = function(_, text) return text end,
         }
-        playerZone, barWidth, focusedSearches, factions, loads = ELWYNN, 1500, {}, {}, {}
+        playerZone, barWidth, factions, loads = ELWYNN, 1500, {}, {}
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -247,10 +242,41 @@ describe("The Quests tab", function()
         end
     end
 
-    ---@return string? shown "search" or "overview" while the find tab is lit up for either
+    ---@return string? shown "overview" while the plus is lit up
     local function ShownFind()
-        local findTab = Bar().findTab
-        return findTab.Search.Icon.alpha == 1 and "search" or findTab.Plus.Icon.alpha == 1 and "overview" or nil
+        return Bar().findTab.Plus.Icon.alpha == 1 and "overview" or nil
+    end
+
+    ---@return table box The search box in the header
+    local function SearchBox()
+        return ui.FindByTemplate(Window(), "SearchBoxTemplate")[1]
+    end
+
+    ---@return table magnifier That opens the search box
+    local function Magnifier()
+        return ui.FindAll(Window(), function(frame) return frame.Icon and frame.Icon.atlas == "common-search-magnifyingglass" end)[1]
+    end
+
+    local function ClickMagnifier()
+        Magnifier():Click()
+        ui.RunUntilIdle()
+    end
+
+    ---Into the search box, which is opened for it.
+    ---@param text string
+    local function Type(text)
+        if not SearchBox():IsShown() then
+            ClickMagnifier()
+        end
+        SearchBox():SetText(text)
+        ui.RunUntilIdle()
+    end
+
+    ---@return number x Where the tabs start
+    local function TabsX()
+        for _, point in ipairs(Bar().points) do
+            if point[1] == "BOTTOMLEFT" then return point[4] end
+        end
     end
 
     ---@param name string
@@ -703,32 +729,6 @@ describe("The Quests tab", function()
             Open()
         end)
 
-        it("should open the search with its magnifier, with the cursor in it", function()
-            Bar().findTab.Search:Click()
-            ui.RunUntilIdle()
-
-            assert.are.equal("search", ShownFind())
-            assert.is_nil(SelectedTab())
-            assert.are_same({""}, focusedSearches)
-            assert.are_same({}, ListTexts())
-        end)
-
-        it("should open the search when it is asked for", function()
-            Open("search")
-
-            assert.are.equal("search", ShownFind())
-            assert.are_same({""}, focusedSearches)
-        end)
-
-        it("should search for an item that is dropped on the magnifier", function()
-            cursor = {type = "item", id = 2589, link = "[Linen Cloth]"}
-
-            Bar().findTab.Search.scripts.OnReceiveDrag(Bar().findTab.Search)
-
-            assert.are.equal("search", ShownFind())
-            assert.are_same({"[Linen Cloth]"}, focusedSearches)
-        end)
-
         it("should open the overview with its plus", function()
             Bar().findTab.Plus:Click()
             ui.RunUntilIdle()
@@ -739,7 +739,7 @@ describe("The Quests tab", function()
         end)
 
         it("should start the overview anew with its plus, like a new tab of a browser", function()
-            Bar().findTab.Search:Click()
+            Type("wolf")
             JourneyWindow.OpenLink("npc", 299)
             assert.are_same({"npc 299"}, Details())
 
@@ -759,6 +759,329 @@ describe("The Quests tab", function()
             assert.is_nil(ShownFind())
             assert.are.equal("Elwynn Forest", SelectedTab())
             assert.are_same({"Quest 7"}, Details())
+        end)
+    end)
+
+    describe("the search box", function()
+        before_each(function()
+            Open()
+        end)
+
+        it("should be a magnifier where the title of the window is, which is hidden", function()
+            local titles = ui.FindAll(Window(), function(frame) return frame.frameType == "FontString" and frame.text == "Quests" end)
+
+            assert.is_true(Magnifier():IsVisible())
+            assert.is_false(SearchBox():IsVisible())
+            assert.is_false(titles[1]:IsVisible())
+        end)
+
+        it("should open from the magnifier with the cursor in it, moving the tabs to the right, and leave what is shown", function()
+            local magnifierTabsX = TabsX()
+
+            ClickMagnifier()
+
+            assert.is_true(SearchBox():IsVisible())
+            assert.is_false(Magnifier():IsVisible())
+            assert.are.equal(SearchBox(), ui.focus)
+            assert.is_true(TabsX() > magnifierTabsX)
+            assert.are.equal("Elwynn Forest", SelectedTab())
+            assert.is_nil(ShownFind())
+        end)
+
+        it("should light up the magnifier while the mouse is over it", function()
+            Magnifier().scripts.OnEnter(Magnifier())
+            assert.are.equal(1, Magnifier().Icon.alpha)
+
+            Magnifier().scripts.OnLeave(Magnifier())
+            assert.is_true(Magnifier().Icon.alpha < 1)
+        end)
+
+        it("should open with the cursor in it when the search is asked for, and leave what is shown", function()
+            Open("search")
+
+            assert.is_true(SearchBox():IsVisible())
+            assert.are.equal(SearchBox(), ui.focus)
+            assert.are.equal("Elwynn Forest", SelectedTab())
+        end)
+
+        it("should turn back into the magnifier when it is left empty, moving the tabs back", function()
+            local magnifierTabsX = TabsX()
+            ClickMagnifier()
+
+            SearchBox():ClearFocus()
+
+            assert.is_true(Magnifier():IsVisible())
+            assert.is_false(SearchBox():IsVisible())
+            assert.are.equal(magnifierTabsX, TabsX())
+        end)
+
+        it("should end the search when it is emptied and left, showing the overview instead of the results", function()
+            Type("wolf")
+            SearchBox():SetText("")
+
+            SearchBox():ClearFocus()
+            ui.RunUntilIdle()
+
+            assert.is_true(Magnifier():IsVisible())
+            assert.are.equal("overview", ShownFind())
+            assert.are_same({"Elwynn Forest"}, TabNames())
+        end)
+
+        it("should stay open when it is left with something typed into it", function()
+            Type("wolf")
+
+            SearchBox():ClearFocus()
+
+            assert.is_true(SearchBox():IsVisible())
+        end)
+
+        it("should turn back into the magnifier when it is emptied with its X, also without the cursor in it", function()
+            Type("wolf")
+            SearchBox():ClearFocus()
+
+            SearchBox().clearButton:Click()
+
+            assert.is_true(Magnifier():IsVisible())
+            assert.are.equal("", SearchBox():GetText())
+        end)
+
+        it("should show the search in the overview once something is typed, with what was typed", function()
+            Type("wolf")
+
+            assert.are.equal("wolf", SelectedTab())
+            assert.is_nil(ShownFind())
+            assert.are.equal("wolf", SearchBox():GetText())
+        end)
+
+        it("should show the search again when Enter is pressed after another tab was shown", function()
+            Type("wolf")
+            ClickTab("Elwynn Forest")
+
+            SearchBox():PressEnter()
+            ui.RunUntilIdle()
+
+            assert.are.equal("wolf", SelectedTab())
+        end)
+
+        it("should leave what is shown when Enter is pressed while it is empty", function()
+            SearchBox():PressEnter()
+            ui.RunUntilIdle()
+
+            assert.are.equal("Elwynn Forest", SelectedTab())
+        end)
+    end)
+
+    describe("the tab of the search", function()
+        before_each(function()
+            Open()
+            Type("wolf")
+        end)
+
+        it("should be behind the other tabs, named after what is typed", function()
+            assert.are_same({"Elwynn Forest", "wolf"}, TabNames())
+            assert.are.equal("Search", TabButton("wolf").Label.text)
+            assert.are.equal("Interface\\Icons\\INV_Misc_Spyglass_03", TabButton("wolf").Picture.texture)
+
+            Type("wolves")
+
+            assert.are_same({"Elwynn Forest", "wolves"}, TabNames())
+        end)
+
+        it("should show the results again when it is clicked", function()
+            ClickTab("Elwynn Forest")
+            assert.are.equal("Elwynn Forest", SelectedTab())
+
+            ClickTab("wolf")
+
+            assert.are.equal("wolf", SelectedTab())
+        end)
+
+        it("should end the search when it is closed, and show the overview instead of the results", function()
+            TabButton("wolf").Close:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Elwynn Forest"}, TabNames())
+            assert.are.equal("", SearchBox():GetText())
+            assert.is_true(Magnifier():IsVisible())
+            assert.are.equal("overview", ShownFind())
+        end)
+
+        it("should leave another tab that is shown when it is closed", function()
+            ClickTab("Elwynn Forest")
+
+            TabButton("wolf").Close:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Elwynn Forest"}, TabNames())
+            assert.are.equal("Elwynn Forest", SelectedTab())
+        end)
+
+        it("should be closed by the X of the search box", function()
+            SearchBox().clearButton:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"Elwynn Forest"}, TabNames())
+            assert.are.equal("overview", ShownFind())
+        end)
+
+        it("should be named like what is searched for, without brackets or spaces around it", function()
+            Type(" [wolf] ")
+
+            assert.are_same({"Elwynn Forest", "wolf"}, TabNames())
+        end)
+
+        describe("that is kept", function()
+            local function Leave()
+                SearchBox():ClearFocus()
+                ui.RunUntilIdle()
+            end
+
+            ---Into the search box again, after it was left.
+            ---@param text string
+            local function TypeAgain(text)
+                SearchBox():SetFocus()
+                Type(text)
+            end
+
+            before_each(function()
+                Leave()
+            end)
+
+            it("should stay when something else is searched for, which gets a tab of its own", function()
+                TypeAgain("boar")
+
+                assert.are_same({"Elwynn Forest", "wolf", "boar"}, TabNames())
+                assert.are.equal("boar", SelectedTab())
+            end)
+
+            it("should only be kept once", function()
+                TypeAgain("wolf")
+                Leave()
+
+                assert.are_same({"Elwynn Forest", "wolf"}, TabNames())
+            end)
+
+            it("should show its search again when it is clicked", function()
+                TypeAgain("boar")
+                Leave()
+                ClickTab("Elwynn Forest")
+
+                ClickTab("wolf")
+
+                assert.are.equal("wolf", SelectedTab())
+                assert.are.equal("wolf", SearchBox():GetText())
+                assert.is_true(SearchBox():IsVisible())
+            end)
+
+            it("should leave the search that is shown when another one is closed", function()
+                TypeAgain("boar")
+
+                TabButton("wolf").Close:Click()
+                ui.RunUntilIdle()
+
+                assert.are_same({"Elwynn Forest", "boar"}, TabNames())
+                assert.are.equal("boar", SearchBox():GetText())
+                assert.are.equal("boar", SelectedTab())
+            end)
+
+            it("should be closed by the X of the search box", function()
+                SearchBox().clearButton:Click()
+                ui.RunUntilIdle()
+
+                assert.are_same({"Elwynn Forest"}, TabNames())
+            end)
+
+            it("should be shown when the tab in front of it is closed while that is shown", function()
+                OpenSource("zone:" .. WESTFALL)
+                ClickTab("Elwynn Forest")
+                ClickTab("Westfall")
+                -- Westfall is in front of the search, which is behind all the tabs that were there when it was kept
+                assert.are_same({"Elwynn Forest", "wolf", "Westfall"}, TabNames())
+                ClickTab("wolf")
+                ClickTab("Westfall")
+
+                TabButton("Westfall").Close:Click()
+                ui.RunUntilIdle()
+
+                assert.are.equal("wolf", SelectedTab())
+                assert.are.equal("wolf", SearchBox():GetText())
+            end)
+
+            it("should count towards the tabs there is room for", function()
+                local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
+                Bar():SetWidth(600)
+                local count = 0
+                -- Bounded, so that room that never ends fails instead of running forever
+                while JourneyTabBar.HasRoom(Bar()) and count < 20 do
+                    count = count + 1
+                    TypeAgain("search " .. count)
+                    Leave()
+                end
+                local names = TabNames()
+                assert.is_true(#names > 2, "the last one isn't the only one that can be closed")
+
+                OpenSource("zone:" .. WESTFALL)
+
+                names[#names] = "Westfall"
+                assert.are_same(names, TabNames())
+                -- What is typed was of the tab that made room, and would get a tab again otherwise
+                assert.are.equal("", SearchBox():GetText())
+                assert.is_true(Magnifier():IsVisible())
+            end)
+
+            it("should show again what was opened from its results", function()
+                JourneyWindow.OpenLink("npc", 299)
+                ui.RunUntilIdle()
+                ClickTab("Elwynn Forest")
+
+                ClickTab("wolf")
+
+                assert.are.equal("wolf", SelectedTab())
+                assert.are_same({"npc 299"}, Details())
+            end)
+
+            it("should only show what was opened from its own results", function()
+                JourneyWindow.OpenLink("npc", 299)
+                ui.RunUntilIdle()
+                ClickTab("Elwynn Forest")
+                TypeAgain("boar")
+                Leave()
+                ClickTab("wolf")
+
+                ClickTab("boar")
+
+                assert.are.equal("boar", SelectedTab())
+                assert.are_same({}, Details())
+            end)
+
+            it("should remember what was opened from its results before it was kept", function()
+                TypeAgain("boar")
+                JourneyWindow.OpenLink("npc", 448)
+                ui.RunUntilIdle()
+                Leave()
+                ClickTab("Elwynn Forest")
+
+                ClickTab("boar")
+
+                assert.are_same({"npc 448"}, Details())
+            end)
+
+            it("should take the place of the tab before it when there was no room for it", function()
+                local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
+                local sorts = QuestieLoader:ImportModule("QuestieDB").sortKeys
+                Bar():SetWidth(600)
+                for _, zoneId in ipairs({WESTFALL, STORMWIND_CITY, WARSONG, sorts.MAGE, sorts.ALCHEMY}) do
+                    if not JourneyTabBar.HasRoom(Bar()) then break end
+                    OpenSource("zone:" .. zoneId)
+                end
+                local names = TabNames()
+
+                TypeAgain("boar")
+                Leave()
+
+                names[#names] = "boar"
+                assert.are_same(names, TabNames())
+            end)
         end)
     end)
 

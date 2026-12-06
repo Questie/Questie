@@ -358,6 +358,17 @@ describe("JourneyWindow", function()
             end)
         end
 
+        -- The quests have their search box there instead
+        it("should show the title again when the tab before hid it", function()
+            JourneyWindow.Show("journey")
+            local title = ui.FindAll(FindWindow().canvasContainer, function(frame) return frame.frameType == "FontString" end)[1]
+            title:Hide()
+
+            ClickTab("quests")
+
+            assert.is_true(title:IsShown())
+        end)
+
         it("should say so when the user switched to it or opened the window on it, but not when it is only refreshed", function()
             JourneyWindow.Show()
             assert.are.equal(1, tabs.quests.selections)

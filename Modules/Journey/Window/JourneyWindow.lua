@@ -120,6 +120,7 @@ local function _SelectTab(tabKey)
         QuestieOptionsWindow.SetSideTabSelected(sideTabs[tabInfo.key], isSelected)
         if isSelected then
             canvasTitle:SetText(l10n(tabInfo.title))
+            canvasTitle:Show() -- The quests hide it
             if not canvases[tabInfo.key] then
                 _CreateCanvas(tabInfo)
             end

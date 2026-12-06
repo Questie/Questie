@@ -141,20 +141,16 @@ describe("JourneyOverviewRows", function()
             assert.are.equal(2 * oneHigh, RowHeight(1))
         end)
 
-        it("should give a tile with a width that much, and the other one the rest", function()
-            local part = Show(JourneyOverviewRows.GetTiles({Tile("Search", {width = 116}), Tile("Overview")}), 400)
+        it("should make a tile alone in its row as wide as the row when it is full width", function()
+            local part = Show(JourneyOverviewRows.GetTiles({Tile("Overview", {isFullWidth = true})}), 400)
 
-            assert.are_same({0, 0, 116}, Place(part.Tiles[1]))
-            assert.are_same({116 + GAP, 0, 400 - 116 - GAP}, Place(part.Tiles[2]))
+            assert.are_same({0, 0, 400}, Place(part.Tiles[1]))
         end)
 
-        it("should make a tile with a width as wide as the row while they are below each other", function()
-            local part = Show(JourneyOverviewRows.GetTiles({Tile("Search", {width = 116}), Tile("Overview")}), 300)
+        it("should still share the row when a full width tile has another next to it", function()
+            local part = Show(JourneyOverviewRows.GetTiles({Tile("Overview", {isFullWidth = true}), Tile("Kalimdor")}), 400)
 
-            local first, second = Place(part.Tiles[1]), Place(part.Tiles[2])
-            assert.are_same({0, 0, 300}, first)
-            assert.are_same({0, 300}, {second[1], second[3]})
-            assert.is_true(second[2] > 0)
+            assert.are_same({0, 0, (400 - GAP) / 2}, Place(part.Tiles[1]))
         end)
 
         -- A last tile alone stays in line with those above it, where there is room for two
@@ -254,11 +250,11 @@ describe("JourneyOverviewRows", function()
         -- The overview updates its tiles while keeping them, when another one is selected or something was counted
         describe("that are updated", function()
             ---@param kalimdor table? Fields of the second tile
-            ---@param search table? Of the first one
+            ---@param overview table? Of the first one
             ---@return JourneyDetails.Row
-            local function CreateRow(kalimdor, search)
-                local first, second = Tile("Search", {width = 116}), Tile("Kalimdor", {value = 1, maximum = 2})
-                for key, value in pairs(search or {}) do first[key] = value end
+            local function CreateRow(kalimdor, overview)
+                local first, second = Tile("Overview"), Tile("Kalimdor", {value = 1, maximum = 2})
+                for key, value in pairs(overview or {}) do first[key] = value end
                 for key, value in pairs(kalimdor or {}) do second[key] = value end
                 return JourneyOverviewRows.GetTiles({first, second})
             end
@@ -287,13 +283,13 @@ describe("JourneyOverviewRows", function()
 
             for name, change in pairs({
                 ["a text"] = {kalimdor = {text = "Outland"}},
-                ["a note"] = {search = {note = "Wolves"}},
+                ["a note"] = {overview = {note = "Wolves"}},
                 ["a count"] = {kalimdor = {value = 2}},
                 ["what there is to count"] = {kalimdor = {maximum = 3}},
-                ["a width"] = {search = {width = 120}},
+                ["being full width"] = {overview = {isFullWidth = true}},
             }) do
                 it("should be shown again when " .. name .. " changed", function()
-                    local row = CreateRow(change.kalimdor, change.search)
+                    local row = CreateRow(change.kalimdor, change.overview)
 
                     ShowAll({row}, 400, true)
 
