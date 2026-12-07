@@ -49,6 +49,8 @@ local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type JourneyFactions
+local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
 
 ---@param questId QuestId
 ---@return string|nil
@@ -626,7 +628,25 @@ local function _GetRequirements(quest)
     if requiredLevel and requiredLevel > 1 then -- Every player has level 1
         _AddRequirement(rows, l10n("Required Level"), requiredLevel, UnitLevel("player") >= requiredLevel)
     end
+    local requiredMaxLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredMaxLevel")
+    if requiredMaxLevel and requiredMaxLevel > 0 then
+        _AddRequirement(rows, l10n("Maximum Level"), requiredMaxLevel, UnitLevel("player") <= requiredMaxLevel)
+    end
     _AddRequirement(rows, l10n("Required Profession"), table.concat(_GetRequiredProfessions(quest), ", "), _HasRequiredProfessions(quest))
+
+    local requiredMinRep = QuestieDB.QueryQuestSingle(quest.Id, "requiredMinRep")
+    local requiredMaxRep = QuestieDB.QueryQuestSingle(quest.Id, "requiredMaxRep")
+    if requiredMinRep or requiredMaxRep then
+        local aboveMinRep, hasMinFaction, belowMaxRep, hasMaxFaction = QuestieReputation:HasFactionAndReputationLevel(requiredMinRep, requiredMaxRep)
+        if requiredMinRep then
+            _AddRequirement(rows, QuestieReputation.GetFactionName(requiredMinRep[1]) or tostring(requiredMinRep[1]),
+                JourneyFactions.GetStandingAt(requiredMinRep[2]).name, aboveMinRep and hasMinFaction)
+        end
+        if requiredMaxRep then
+            _AddRequirement(rows, QuestieReputation.GetFactionName(requiredMaxRep[1]) or tostring(requiredMaxRep[1]),
+                l10n("below %s", JourneyFactions.GetStandingAt(requiredMaxRep[2]).name), belowMaxRep and hasMaxFaction)
+        end
+    end
 
     local requiredRaces = QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces")
     local isFaction = requiredRaces == QuestieDB.raceKeys.ALL_ALLIANCE or requiredRaces == QuestieDB.raceKeys.ALL_HORDE
