@@ -996,11 +996,10 @@ function QuestieDB.IsDoable(questId, debugPrint)
 end
 
 ---@param questId number
----@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
 ---@param returnText boolean? -- if true, IsDoable will return plaintext explanation instead of true/false
 ---@param returnBrief boolean? -- if true and returnText is true, IsDoable will return a very brief explanation instead of a verbose one
 ---@return string, boolean, number -- the eligibility text; we use the boolean value to decide if we want to show the "Doable:" label, returns number for reason which we use in QBZ/QBF
-function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
+function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief)
 
     --!  Before changing any logic in QuestieDB.IsDoable, make sure
     --!  to mirror the same logic to QuestieDB.IsDoableVerbose!

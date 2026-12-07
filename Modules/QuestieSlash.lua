@@ -250,7 +250,7 @@ function QuestieSlash.HandleCommands(input)
             return
         end
 
-        Questie:Print("[Availability] " .. tostring(QuestieDB.IsDoableVerbose(tonumber(subCommand), false, true, false)))
+        Questie:Print("[Availability] " .. tostring(QuestieDB.IsDoableVerbose(tonumber(subCommand), true, false)))
 
         return
     end

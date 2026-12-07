@@ -1037,7 +1037,7 @@ describe("QuestieDB", function()
             it("should give the later quest as the reason once the player's alternative is completed", function()
                 Questie.db.char.complete[8963] = true
 
-                local _, _, returnReason = QuestieDB.IsDoableVerbose(8961, false, true, true)
+                local _, _, returnReason = QuestieDB.IsDoableVerbose(8961, true, true)
 
                 assert.are.equal(QuestieDB.DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED, returnReason)
             end)
