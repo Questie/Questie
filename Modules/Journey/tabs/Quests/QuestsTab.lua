@@ -116,8 +116,6 @@ local forwardButton
 local title
 ---@type EditBox
 local searchBox
----@type string? What was typed last, before the search box was emptied
-local lastQuery
 
 -------------------------
 -- Tabs
@@ -178,7 +176,7 @@ local function _GetLabel(tab)
     return ZONE
 end
 
-local _ShowSearchResults, _CloseSearch, _SelectSearch, _CloseSearchTab
+local _ShowSearchResults, _EndSearch, _SelectSearch, _CloseSearchTab
 
 ---@return string query What is typed into the search box, like the overview searches for it
 local function _GetQuery()
@@ -241,7 +239,7 @@ local function _ShowTabs()
     end
     -- What is being typed has a tab behind the others, until it is kept
     if query ~= "" and (not _FindSearchTab(query)) then
-        table.insert(shownTabs, _GetSearchEntry(query, isSearchShown, _ShowSearchResults, _CloseSearch))
+        table.insert(shownTabs, _GetSearchEntry(query, isSearchShown, _ShowSearchResults, _EndSearch))
     end
     JourneyTabBar.SetTabs(tabBar, shownTabs, selectedTab == overviewTab and not isSearchShown)
 end
@@ -429,9 +427,8 @@ _ShowSearchResults = function()
     searchBox:SetText(text)
 end
 
----Empties the search box. The overview shows its categories again instead of the results.
-local function _EndSearch()
-    lastQuery = nil
+---Empties the search box. The overview shows its categories again instead of the results. The tabs of searches stay.
+_EndSearch = function()
     searchBox:SetText("")
     searchBox:ClearFocus()
     if selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page) then
@@ -439,15 +436,6 @@ local function _EndSearch()
     else
         _ShowTabs()
     end
-end
-
----The X of the search box, or of the tab of what is typed: the search ends, and its tab is closed when it was kept.
-_CloseSearch = function()
-    local tab = _FindSearchTab(lastQuery or "")
-    if tab then
-        table.remove(tabs, _GetIndex(tab))
-    end
-    _EndSearch()
 end
 
 ---@param tab JourneyQuestsTab Of a search
@@ -507,10 +495,7 @@ local function _CreateSearchBox(canvas)
     -- Otherwise the keys would still type into it, while the window or the quests aren't shown
     searchBox:HookScript("OnHide", function() searchBox:ClearFocus() end)
     searchBox:HookScript("OnTextChanged", function()
-        local query = _GetQuery()
-        if query ~= "" then
-            -- For the X, which empties the box before it tells
-            lastQuery = query
+        if _GetQuery() ~= "" then
             _ShowSearchResults()
         end
         _ShowTabs()
@@ -529,8 +514,8 @@ local function _CreateSearchBox(canvas)
             _KeepSearch()
         end
     end)
-    -- The X ends the search, like closing its tab. Also while the cursor isn't in the box, when emptying it doesn't leave it.
-    searchBox.clearButton:HookScript("OnClick", _CloseSearch)
+    -- The X ends the search, but leaves its tab. Also while the cursor isn't in the box, when emptying it doesn't leave it.
+    searchBox.clearButton:HookScript("OnClick", _EndSearch)
     JourneyOverviewPage.SetSearchBox(searchBox)
 end
 
