@@ -757,6 +757,17 @@ describe("JourneyOverviewPage", function()
             assert.are_same({"wolf"}, searches)
         end)
 
+        it("should search right away for a short text when asked to, which typing waits for more letters for", function()
+            box:SetText("wo")
+            ui.RunFor(1)
+            assert.are_same({}, searches)
+
+            JourneyOverviewPage.SearchNow(page)
+            ui.RunUntilIdle()
+
+            assert.are_same({"wo"}, searches)
+        end)
+
         -- The tab of the quests, which made it, has it do more
         it("should keep what else the search box does when Enter is pressed", function()
             local otherBox = CreateFrame("EditBox", nil, UIParent, "SearchBoxTemplate")

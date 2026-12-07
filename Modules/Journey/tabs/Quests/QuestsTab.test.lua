@@ -11,7 +11,7 @@ describe("The Quests tab", function()
     local QuestieJourney
     local ui
     local originals
-    local playerZone, barWidth, factions, loads
+    local playerZone, barWidth, factions, loads, searchedNow
     local keys, places
 
     local ELWYNN, WESTFALL, STORMWIND_CITY, DEADMINES, WARSONG = 12, 40, 1519, 1581, 3277
@@ -116,6 +116,7 @@ describe("The Quests tab", function()
             return page.selection ~= nil and (page.selection.kind ~= "category" or page.selection.id == "search")
         end
         JourneyOverviewPage.SetSearchBox = function() end
+        JourneyOverviewPage.SearchNow = function() searchedNow = searchedNow + 1 end
         JourneyOverviewPage.StartCounting = spy.new(function() end)
     end
 
@@ -135,7 +136,7 @@ describe("The Quests tab", function()
             Error = function(prefix, message) error(tostring(prefix) .. " " .. tostring(message)) end,
             Colorize = function(_, text) return text end,
         }
-        playerZone, barWidth, factions, loads = ELWYNN, 1500, {}, {}
+        playerZone, barWidth, factions, loads, searchedNow = ELWYNN, 1500, {}, {}, 0
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -1012,6 +1013,91 @@ describe("The Quests tab", function()
                 ClickTab("boar")
 
                 assert.are_same({"npc 448"}, Details())
+            end)
+
+            it("should clear what is typed when its tab is closed while another tab is shown, so it doesn't get a tab again", function()
+                ClickTab("Elwynn Forest")
+
+                TabButton("wolf").Close:Click()
+                ui.RunUntilIdle()
+
+                assert.are_same({"Elwynn Forest"}, TabNames())
+                assert.are.equal("", SearchBox():GetText())
+                assert.are.equal("Elwynn Forest", SelectedTab())
+            end)
+
+            it("should leave what is typed when the tab of another search is closed while another tab is shown", function()
+                TypeAgain("boar")
+                Leave()
+                ClickTab("Elwynn Forest")
+
+                TabButton("wolf").Close:Click()
+                ui.RunUntilIdle()
+
+                assert.are_same({"Elwynn Forest", "boar"}, TabNames())
+                assert.are.equal("boar", SearchBox():GetText())
+                assert.are.equal("Elwynn Forest", SelectedTab())
+            end)
+
+            -- Typing waits for more letters, which a query that was entered with Enter doesn't
+            it("should search right away when it is shown again, also for a short query", function()
+                TypeAgain("wo")
+                Leave()
+                ClickTab("Elwynn Forest")
+                searchedNow = 0
+
+                ClickTab("wo")
+
+                assert.are.equal(1, searchedNow)
+            end)
+
+            it("should not search right away while the user types", function()
+                TypeAgain("wo")
+
+                assert.are.equal(0, searchedNow)
+            end)
+
+            it("should not show what was opened from the results of the search before when another one is typed", function()
+                JourneyWindow.OpenLink("npc", 299)
+                ui.RunUntilIdle()
+
+                TypeAgain("boar")
+                Leave()
+                ClickTab("Elwynn Forest")
+                ClickTab("boar")
+
+                assert.are_same({}, Details())
+                ClickTab("wolf")
+                assert.are_same({"npc 299"}, Details())
+            end)
+
+            it("should keep what was opened from the results when the same search is typed again, with other spaces or brackets", function()
+                JourneyWindow.OpenLink("npc", 299)
+                ui.RunUntilIdle()
+
+                SearchBox():SetText(" [wolf] ")
+                ui.RunUntilIdle()
+
+                assert.are_same({"npc 299"}, Details())
+            end)
+
+            it("should select the tab before the one that is closed for room, when that was shown", function()
+                local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
+                local sorts = QuestieLoader:ImportModule("QuestieDB").sortKeys
+                Bar():SetWidth(600)
+                for _, zoneId in ipairs({WESTFALL, STORMWIND_CITY, WARSONG, sorts.MAGE, sorts.ALCHEMY}) do
+                    if not JourneyTabBar.HasRoom(Bar()) then break end
+                    OpenSource("zone:" .. zoneId)
+                end
+                local names = TabNames()
+                TypeAgain("boar")
+                ClickTab(names[#names]) -- It is the one that makes room, as it is the last before the tab of the search
+
+                Leave()
+
+                names[#names] = "boar"
+                assert.are_same(names, TabNames())
+                assert.are.equal(names[#names - 1], SelectedTab())
             end)
 
             it("should take the place of the tab before it when there was no room for it", function()

@@ -116,6 +116,8 @@ local forwardButton
 local title
 ---@type EditBox
 local searchBox
+---@type string The query the overview shows the results of, which owns what was opened from them
+local shownQuery = ""
 
 -------------------------
 -- Tabs
@@ -306,18 +308,22 @@ local function _GetIndex(tab)
     end
 end
 
+---@param tab JourneyQuestsTab A tab of a zone, a faction and so on, or of a search
+local function _SelectAny(tab)
+    if tab.query then
+        _SelectSearch(tab.query)
+    else
+        _Select(tab)
+    end
+end
+
 ---@param tab JourneyQuestsTab Not the first one
 _Close = function(tab)
     local index = _GetIndex(tab)
     table.remove(tabs, index)
     _ReleasePage(tab)
     if selectedTab == tab then
-        local nextTab = tabs[index] or tabs[index - 1]
-        if nextTab.query then
-            _SelectSearch(nextTab.query)
-        else
-            _Select(nextTab)
-        end
+        _SelectAny(tabs[index] or tabs[index - 1])
     else
         _ShowTabs()
     end
@@ -440,10 +446,14 @@ end
 
 ---@param tab JourneyQuestsTab Of a search
 _CloseSearchTab = function(tab)
-    local isShown = selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page) and tab.query == _GetQuery()
+    local isTyped = tab.query == _GetQuery()
     table.remove(tabs, _GetIndex(tab))
-    if isShown then
+    if isTyped and selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page) then
         _EndSearch()
+    elseif isTyped then
+        -- Another tab stays shown, but what is typed would get the tab again
+        searchBox:SetText("")
+        searchBox:ClearFocus()
     else
         _ShowTabs()
     end
@@ -457,6 +467,8 @@ _SelectSearch = function(query)
     -- The text first, so that what the overview shows is remembered for this tab, and not for the one before
     searchBox:SetText(query)
     _ShowOverview(selection)
+    -- The query was entered, so it is searched for right away, like for Enter. Typing waits for more letters.
+    JourneyOverviewPage.SearchNow(overviewTab.page)
 end
 
 ---What was typed gets a tab of its own once the search box is left, which counts like the others.
@@ -471,8 +483,13 @@ local function _KeepSearch()
     _ShowTabs()
     -- Its tab was there already while it was typed, also when there was no room for it. Then the one before it makes room.
     if JourneyTabBar.IsOverfull(tabBar) and #tabs > 2 then
+        local evicted = tabs[#tabs - 1]
         _Evict(#tabs - 1)
-        _ShowTabs()
+        if evicted == selectedTab then
+            _SelectAny(tabs[#tabs - 1]) -- The one before the tab of the search, like when a tab is closed
+        else
+            _ShowTabs()
+        end
     end
 end
 
@@ -495,7 +512,17 @@ local function _CreateSearchBox(canvas)
     -- Otherwise the keys would still type into it, while the window or the quests aren't shown
     searchBox:HookScript("OnHide", function() searchBox:ClearFocus() end)
     searchBox:HookScript("OnTextChanged", function()
-        if _GetQuery() ~= "" then
+        local query = _GetQuery()
+        if query ~= "" then
+            -- What was opened from the results of another search isn't of this one. Spaces and brackets don't make another.
+            if query ~= shownQuery then
+                shownQuery = query
+                local page = overviewTab.page
+                if selectedTab == overviewTab and page and JourneyOverviewPage.IsSearchShown(page) then
+                    local tab = _FindSearchTab(query)
+                    JourneyPage.Select(page, tab and tab.selection or {kind = "category", id = JourneyOverviewPage.SEARCH})
+                end
+            end
             _ShowSearchResults()
         end
         _ShowTabs()
