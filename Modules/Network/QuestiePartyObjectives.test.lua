@@ -406,6 +406,28 @@ describe("QuestiePartyObjectives", function()
             assert.are.equal(3, drawnObjectives[1].Icon)
         end)
 
+        it("should draw a triggerEnd event objective with its coordinates, without an id or spawn list", function()
+            givenPartyQuest(1)
+            QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1] = {finished = false, type = "e"}
+            local coordinates = {[1519] = {{40.5, 60.5}}}
+            QuestieDB.GetQuest = function()
+                return {
+                    Id = QUEST_ID,
+                    Color = {1, 1, 1},
+                    ObjectiveData = {[1] = {Type = "event", Text = "Scout the camp", Coordinates = coordinates}},
+                    Objectives = {},
+                    SpecialObjectives = {},
+                }
+            end
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(1, #drawnObjectives)
+            assert.are.equal("event", drawnObjectives[1].Type)
+            assert.are.equal(coordinates, drawnObjectives[1].Coordinates)
+        end)
+
         it("should route special objectives through the same scheduling path", function()
             givenPartyQuest(1)
 
