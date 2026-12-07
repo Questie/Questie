@@ -273,7 +273,7 @@ describe("ManualNotes", function()
         end)
 
         it("should be opened with a note for what is looked for", function()
-            assert.is_true(ManualNotes.OpenMap("npc", 197, ELWYNN_MAP))
+            ManualNotes.OpenMap("npc", 197, ELWYNN_MAP)
 
             assert.are_same({197}, ShownNotes())
             assert.are.equal(ELWYNN_MAP, openedMap)
@@ -282,7 +282,7 @@ describe("ManualNotes", function()
         it("should say so when combat prevents it", function()
             canOpenMap = false
 
-            assert.is_false(ManualNotes.OpenMap("npc", 197, ELWYNN_MAP))
+            ManualNotes.OpenMap("npc", 197, ELWYNN_MAP)
 
             assert.are_same({"Can't open the map while in combat. Open it manually."}, messages)
             assert.are_same({197}, ShownNotes())

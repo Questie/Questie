@@ -332,7 +332,7 @@ describe("JourneyEntityDetails", function()
 
                 assert.are_same({1000 + ELWYNN}, openedMaps)
                 assert.are_same({[299] = {}}, notes)
-                assert.is_true(windowHidden)
+                assert.is_false(windowHidden)
                 -- Also when the map can't be opened in combat, the page shows that it is on the map
                 assert.are.equal(1, changes)
             end)
@@ -376,12 +376,12 @@ describe("JourneyEntityDetails", function()
             end)
         end)
 
-        it("should open the map at its place, instead of the window that would cover it", function()
+        it("should open the map at its place, and leave the window open", function()
             GetRows("npc", 299)[3].onShowMap()
 
             assert.are_same({1000 + ELWYNN}, openedMaps)
             assert.are_same({[299] = {}}, notes)
-            assert.is_true(windowHidden)
+            assert.is_false(windowHidden)
         end)
 
         it("should leave the window open when the map can't be opened, and show that it is on the map", function()
