@@ -288,6 +288,18 @@ describe("QuestieOptionsWindow", function()
             assert.are_same({"Subtitle"}, GameTooltip.lines)
         end)
 
+        it("should show the title as it is when it is translated already", function()
+            local debugMessages = {}
+            Questie.db.profile.debugEnabled = true
+            Questie.Debug = function(_, message) table.insert(debugMessages, message) end
+            local sideTab = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "Verlauf", titleIsTranslated = true}, nil, function() end)
+
+            sideTab.button.scripts.OnEnter(sideTab.button)
+
+            assert.are.equal("Verlauf", GameTooltip.text)
+            assert.are_same({}, debugMessages)
+        end)
+
         it("should hide its tooltip when the window closes under the mouse", function()
             local sideTab = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "A"}, nil, function() end)
             window:Show()

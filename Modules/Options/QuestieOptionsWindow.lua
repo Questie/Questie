@@ -223,7 +223,7 @@ local function _AddTabInput(button, icon, tabKey, tabData, tooltipAnchor, onClic
 
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, tooltipAnchor)
-        GameTooltip:SetText(l10n(tabData.title) or tabKey, 1, 1, 1)
+        GameTooltip:SetText(tabData.titleIsTranslated and tabData.title or l10n(tabData.title) or tabKey, 1, 1, 1)
         if tabData.subtitle then
             GameTooltip:AddLine(l10n(tabData.subtitle), 0.8, 0.8, 0.8, true)
         end
