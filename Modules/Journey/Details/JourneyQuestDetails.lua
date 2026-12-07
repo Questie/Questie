@@ -47,6 +47,8 @@ local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 
 ---@param questId QuestId
 ---@return string|nil
@@ -560,15 +562,8 @@ local function _GetFacts(quest)
     -- Queried, so it isn't wrong for quests of level -1
     local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel")
     local questLevel = QuestieDB.QueryQuestSingle(quest.Id, "questLevel")
-    _AddFact(rows, l10n("Level"), QuestieLib.GetEffectiveQuestLevel(quest.Id) .. Questie:Colorize("   " .. l10n("Required Level") .. l10n(": ") .. requiredLevel, "gray"))
+    _AddFact(rows, l10n("Level"), QuestieLib.GetEffectiveQuestLevel(quest.Id))
     table.insert(rows, {type = "text", text = GetDifficultyString(questLevel, requiredLevel)})
-
-    local requiredRaces = QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces")
-    local raceString = QuestieLib:GetRaceString(requiredRaces)
-    local isFaction = requiredRaces == QuestieDB.raceKeys.ALL_ALLIANCE or requiredRaces == QuestieDB.raceKeys.ALL_HORDE
-    _AddFact(rows, isFaction and l10n("Required Faction") or l10n("Required Race"), raceString)
-    _AddFact(rows, l10n("Required Class"), QuestieLib:GetClassString(QuestieDB.QueryQuestSingle(quest.Id, "requiredClasses")))
-    _AddFact(rows, l10n("Required Profession"), table.concat(_GetRequiredProfessions(quest), ", "))
     if QuestieDB.IsRepeatable(quest.Id) then
         local frequency = _GetFrequency(quest)
         if frequency then
@@ -578,6 +573,67 @@ local function _GetFacts(quest)
         end
     end
     _AddFact(rows, l10n("Quest ID"), quest.Id)
+    return rows
+end
+
+---Like QuestieDB.IsDoableVerbose checks them.
+---@param quest Quest
+---@return boolean
+local function _HasRequiredProfessions(quest)
+    local requiredSkill = QuestieDB.QueryQuestSingle(quest.Id, "requiredSkill")
+    if requiredSkill then
+        local hasProfession, hasSkillLevel = QuestieProfessions:HasProfessionAndSkillLevel(requiredSkill)
+        if not (hasProfession and hasSkillLevel) then
+            return false
+        end
+    end
+    local requiredRanks = QuestieDB.QueryQuestSingle(quest.Id, "requiredRanks")
+    if requiredRanks then
+        local hasProfession, hasRankLevel, hasNegativeRanks = QuestieProfessions:HasProfessionAndRankLevel(requiredRanks)
+        if hasNegativeRanks and hasProfession and not hasRankLevel then
+            return false
+        elseif not hasNegativeRanks and not (hasProfession and hasRankLevel) then
+            return false
+        end
+    end
+    local requiredSpecialization = QuestieDB.QueryQuestSingle(quest.Id, "requiredSpecialization")
+    return not (requiredSpecialization and requiredSpecialization > 0 and not QuestieProfessions.HasSpecialization(requiredSpecialization))
+end
+
+---@param rows JourneyDetails.Row[]
+---@param label string Translated already
+---@param value string|number
+---@param isMet boolean Whether the player has it
+local function _AddRequirement(rows, label, value, isMet)
+    if value ~= "" then
+        table.insert(rows, {type = "step", text = JourneyDetails.GetFactText(label, value), trailingIcon = Questie.icons[isMet and "checkmark" or "cross"]})
+    end
+end
+
+---What the player needs for the quest: the quests first, as they are needed most often.
+---@param quest Quest
+---@return JourneyDetails.Row[]
+local function _GetRequirements(quest)
+    local rows = {}
+    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(rows, _GetStep(id)) end
+    local oneOf = JourneyPrerequisites.GetOneOf(quest.Id)
+    if #oneOf > 1 then
+        table.insert(rows, {type = "text", text = Questie:Colorize(l10n("One of these quests"), JourneyDetails.LABEL_COLOR)})
+    end
+    for _, id in ipairs(oneOf) do table.insert(rows, _GetStep(id)) end
+
+    local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel")
+    if requiredLevel and requiredLevel > 1 then -- Every player has level 1
+        _AddRequirement(rows, l10n("Required Level"), requiredLevel, UnitLevel("player") >= requiredLevel)
+    end
+    _AddRequirement(rows, l10n("Required Profession"), table.concat(_GetRequiredProfessions(quest), ", "), _HasRequiredProfessions(quest))
+
+    local requiredRaces = QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces")
+    local isFaction = requiredRaces == QuestieDB.raceKeys.ALL_ALLIANCE or requiredRaces == QuestieDB.raceKeys.ALL_HORDE
+    _AddRequirement(rows, isFaction and l10n("Required Faction") or l10n("Required Race"), QuestieLib:GetRaceString(requiredRaces),
+        QuestiePlayer.HasRequiredRace(requiredRaces))
+    local requiredClasses = QuestieDB.QueryQuestSingle(quest.Id, "requiredClasses")
+    _AddRequirement(rows, l10n("Required Class"), QuestieLib:GetClassString(requiredClasses), QuestiePlayer.HasRequiredClass(requiredClasses))
     return rows
 end
 
@@ -631,14 +687,8 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
     JourneyDetails.AddSection(rows, l10n("Where"), who)
 
-    -- Also in the chain, but there it isn't said that the quest needs them
-    local anyNeeded = {}
-    for _, id in ipairs(JourneyPrerequisites.GetOneOf(quest.Id)) do table.insert(anyNeeded, _GetStep(id)) end
-    JourneyDetails.AddSection(rows, l10n("Requires one of these quests to be finished"), anyNeeded)
-
-    local allNeeded = {}
-    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(allNeeded, _GetStep(id)) end
-    JourneyDetails.AddSection(rows, l10n("Requires all of these quests to be finished"), allNeeded)
+    -- The quests are also in the chain, but there it isn't said that the quest needs them
+    JourneyDetails.AddSection(rows, l10n("Requirements"), _GetRequirements(quest))
 
     -- Optional quests that lead here. Each faction often has its own. Unlike prerequisites, none of them may fit.
     local breadcrumbIds = {}
