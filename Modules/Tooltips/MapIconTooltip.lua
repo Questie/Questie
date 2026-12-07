@@ -153,6 +153,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
     local giverRankIcons = {} -- Giver name -> rank icon of a monster killed for a starting item
     local questOrder = {};
     local manualOrder = {}
+    local manualListed = {}
 
     -- Tinting again before the hover's reset would save the tinted colors as the ones to restore.
     local tint = not self.data.touchedPins
@@ -227,7 +228,13 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     _MapIconTooltip:AddTooltipsForQuest(icon, tip, quest, usedText)
                 end
             elseif iconData.ManualTooltipData then
-                manualOrder[iconData.ManualTooltipData.Title] = iconData.ManualTooltipData
+                -- Listed once per NPC or object, however many of its icons are near, but not once per title,
+                -- as different ones can share a title, like the mailboxes
+                local manual = iconData.ManualTooltipData
+                if not manualListed[manual] then
+                    manualListed[manual] = true
+                    tinsert(manualOrder, manual)
+                end
             end
         end
     end
@@ -528,9 +535,9 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
         end
 
         -- Manually activated icons through Journey
-        for title, data in pairs(self.manualOrder) do
+        for _, data in ipairs(self.manualOrder) do
             local body = data.Body
-            tooltipRows:AddLine(title)
+            tooltipRows:AddLine(data.Title)
             for _, stringOrTable in ipairs(body) do
                 local dataType = type(stringOrTable)
                 if dataType == "string" then
