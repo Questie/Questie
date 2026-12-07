@@ -75,18 +75,6 @@ local questsLocales = {
         ["zhCN"] = "本任务", -- AI 🤖
         ["zhTW"] = "本任務", -- AI 🤖
     },
-    ["start with this one"] = {
-        ["enUS"] = true,
-        ["deDE"] = "mit dieser beginnen", -- AI 🤖
-        ["esES"] = "empieza por esta", -- AI 🤖
-        ["esMX"] = "empieza con esta", -- AI 🤖
-        ["frFR"] = "commencez par celle-ci", -- AI 🤖
-        ["koKR"] = "이것부터 시작", -- AI 🤖
-        ["ptBR"] = "comece por esta", -- AI 🤖
-        ["ruRU"] = "начните с этого", -- AI 🤖
-        ["zhCN"] = "从这里开始", -- AI 🤖
-        ["zhTW"] = "從這裡開始", -- AI 🤖
-    },
     ["Starts this quest"] = {
         ["enUS"] = true,
         ["deDE"] = "Beginnt diese Quest", -- AI 🤖

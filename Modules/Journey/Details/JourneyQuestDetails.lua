@@ -582,17 +582,6 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     elseif QuestieCorrections.hiddenQuests[quest.Id] then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("Hidden by Questie"), "gray") .. " ", trailingIcon = JourneyIcon.HIDDEN})
     end
-    local previous, following = _GetPreviousInChain(quest), _GetNextInChain(quest)
-    if category == "later" then
-        for _, id in ipairs(previous) do
-            if not Questie.db.char.complete[id] then
-                local step = _GetStep(id)
-                step.tag = l10n("start with this one")
-                table.insert(rows, step)
-                break
-            end
-        end
-    end
     table.insert(rows, {type = "gap", height = 4})
 
     table.insert(rows, {type = "text", text = strtrim(QuestieJourneyUtils.CreateObjectiveText(quest.Description))})
@@ -643,6 +632,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
     JourneyDetails.AddSection(rows, l10n("Breadcrumb Quests"), breadcrumbs)
 
+    local previous, following = _GetPreviousInChain(quest), _GetNextInChain(quest)
     if #previous + #following > 0 then
         local chain = {}
         for _, id in ipairs(previous) do table.insert(chain, _GetStep(id)) end
