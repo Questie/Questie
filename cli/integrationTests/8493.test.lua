@@ -76,7 +76,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             local complete = Questie.db.char.complete
             local state = complete[id] and "COMPLETED" or questLog[id] and "QUEST_LOG"
                 or id == KOBOLDS and complete[WOLVES] and "EXCLUSIVE_COMPLETED" or "AVAILABLE"
-            return "", false, QuestieDB.DoableStates[state]
+            return "", false, QuestieDB.DoableStates[state], {}
         end
 
         QuestieCorrections = Import("QuestieCorrections")
