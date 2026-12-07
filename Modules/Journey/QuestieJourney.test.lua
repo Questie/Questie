@@ -32,6 +32,7 @@ describe("QuestieJourney", function()
             started = true,
             db = {char = {guid = "Player-1"}, global = {journeyKeybindDefaultApplied = true}, profile = {}},
             Colorize = function(_, text) return text end,
+            Print = function(_, text) table.insert(printed, "Questie: " .. text) end,
         }
         printed = {}
         _G.print = function(text) table.insert(printed, text) end
@@ -144,13 +145,6 @@ describe("QuestieJourney", function()
 
     -- Combat closes the window (EventHandler), and nothing opens it until combat is over
     describe("in combat", function()
-        local errors
-
-        before_each(function()
-            errors = {}
-            Stub("UIErrorsFrame", {AddMessage = function(_, text) table.insert(errors, text) end})
-            Stub("ERR_NOT_IN_COMBAT", "You can't do that while in combat")
-        end)
 
         for situation, enterCombat in pairs({
             ["the lockdown"] = function() Stub("InCombatLockdown", function() return true end) end,
@@ -169,7 +163,8 @@ describe("QuestieJourney", function()
 
                     assert.is_false(QuestieJourney:IsShown())
                     assert.are_same({}, openedTabs)
-                    assert.are_same({"You can't do that while in combat"}, errors)
+                    -- Printed, like the other messages of Questie, instead of in the errors in the middle of the screen
+                    assert.are_same({"Questie: Can't open the Journey while in combat."}, printed)
                 end)
             end
         end

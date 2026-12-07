@@ -117,10 +117,9 @@ function QuestieJourney.OpenTab(tabKey)
         print(Questie:Colorize(l10n("Please wait a moment for Questie to finish loading")))
         return false
     end
-    -- The window never opens in combat, and combat closes it (EventHandler). The error is Blizzard's own, as its
-    -- queue status shows it on every supported client.
+    -- The window never opens in combat, and combat closes it (EventHandler)
     if JourneyThread.IsInCombat() then
-        UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
+        Questie:Print(l10n("Can't open the Journey while in combat."))
         return false
     end
 
