@@ -145,7 +145,7 @@ local function _UpdateRow(row, content, width)
     row.Note:SetWidth(showsNote and shownWidth < noteWidth and shownWidth or 0) -- 0 is as wide as the note
     row.Note:SetShown(showsNote)
     local noteSpace = showsNote and shownWidth + NOTE_GAP or 0
-    row.isNoteCut = content.note ~= nil and (not showsNote or shownWidth < noteWidth) -- Or left out
+    row.isNoteCut = noteWidth > 0 and (not showsNote or shownWidth < noteWidth) -- Or left out
     row.Label:SetPoint("LEFT", row, "LEFT", labelX, 0)
     row.Label:SetPoint("RIGHT", row, "RIGHT", -NOTE_INSET - noteSpace, 0)
 
