@@ -284,7 +284,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
         local nextQuestId = QuestieDB.GetNextQuestInChain(questId)
         if nextQuestId == 0 then nextQuestId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId") or 0 end
         if nextQuestId > 0 and (not QuestieCorrections.hiddenQuests[nextQuestId]) then
-            local _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
+            local _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, true, true)
             local firstInChain = true;
             local visitedQuestIds = {}
             while nextQuestId > 0 and (not visitedQuestIds[nextQuestId]) and (not QuestieCorrections.hiddenQuests[nextQuestId]) and
@@ -304,7 +304,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                 if nextNextQuestId > 0 then
                     nextQuestId = nextNextQuestId
                     -- check availability for the next nextQuestId
-                    _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
+                    _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, true, true)
                 else
                     break
                 end

@@ -58,7 +58,7 @@ describe("JourneyQuestDetails", function()
         QuestieDB.IsPvPQuest = function() return false end
         QuestieDB.IsComplete = function() return 0 end
         QuestieLoader:ImportModule("QuestXP").GetQuestLogRewardXP = function() return 0 end
-        QuestieDB.IsDoableVerbose = function(_, _, isVerbose, isForPlayer)
+        QuestieDB.IsDoableVerbose = function(_, isVerbose, isForPlayer)
             assert(isVerbose and isForPlayer, "asked for something that can't be shown")
             return "Unavailable: Level too low"
         end
