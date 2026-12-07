@@ -32,24 +32,24 @@ tinsert(eventQuests, {"Darkmoon Faire", 7926}) -- The Darkmoon Faire
 tinsert(eventQuests, {"Darkmoon Faire", 7927}) -- Darkmoon Portals Deck
 tinsert(eventQuests, {"Darkmoon Faire", 7928}) -- Darkmoon Warlords Deck
 tinsert(eventQuests, {"Darkmoon Faire", 7929}) -- Darkmoon Elementals Deck
-tinsert(eventQuests, {"Darkmoon Faire", 7930, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 5 Tickets - Darkmoon Flower
-tinsert(eventQuests, {"Darkmoon Faire", 7931, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 5 Tickets - Minor Darkmoon Prize
-tinsert(eventQuests, {"Darkmoon Faire", 7932, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 12 Tickets - Lesser Darkmoon Prize
-tinsert(eventQuests, {"Darkmoon Faire", 7933, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 40 Tickets - Greater Darkmoon Prize
-tinsert(eventQuests, {"Darkmoon Faire", 7934, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 50 Tickets - Darkmoon Storage Box
-tinsert(eventQuests, {"Darkmoon Faire", 7935, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 10 Tickets - Last Month's Mutton
-tinsert(eventQuests, {"Darkmoon Faire", 7936, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 50 Tickets - Last Year's Mutton
+tinsert(eventQuests, {"Darkmoon Faire", 7930, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 5 Tickets - Darkmoon Flower
+tinsert(eventQuests, {"Darkmoon Faire", 7931, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 5 Tickets - Minor Darkmoon Prize
+tinsert(eventQuests, {"Darkmoon Faire", 7932, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 12 Tickets - Lesser Darkmoon Prize
+tinsert(eventQuests, {"Darkmoon Faire", 7933, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 40 Tickets - Greater Darkmoon Prize
+tinsert(eventQuests, {"Darkmoon Faire", 7934, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 50 Tickets - Darkmoon Storage Box
+tinsert(eventQuests, {"Darkmoon Faire", 7935, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 10 Tickets - Last Month's Mutton
+tinsert(eventQuests, {"Darkmoon Faire", 7936, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 50 Tickets - Last Year's Mutton
 tinsert(eventQuests, {"Darkmoon Faire", 7937, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- Your Fortune Awaits You...
 tinsert(eventQuests, {"Darkmoon Faire", 7938, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- Your Fortune Awaits You...
 tinsert(eventQuests, {"Darkmoon Faire", 7939, nil, nil, nil, nil, Questie.IsSoD or Expansions.Current >= Expansions.Cata}) -- More Dense Grinding Stones
-tinsert(eventQuests, {"Darkmoon Faire", 7940, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 1200 Tickets - Orb of the Darkmoon
+tinsert(eventQuests, {"Darkmoon Faire", 7940, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 1200 Tickets - Orb of the Darkmoon
 tinsert(eventQuests, {"Darkmoon Faire", 7941, nil, nil, nil, nil, Questie.IsSoD or Expansions.Current >= Expansions.Cata}) -- More Armor Kits
 tinsert(eventQuests, {"Darkmoon Faire", 7942, nil, nil, nil, nil, Questie.IsSoD or Expansions.Current >= Expansions.Cata}) -- More Thorium Widgets
 tinsert(eventQuests, {"Darkmoon Faire", 7943, nil, nil, nil, nil, Questie.IsSoD or Expansions.Current >= Expansions.Cata}) -- More Bat Eyes
 tinsert(eventQuests, {"Darkmoon Faire", 7944, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- Your Fortune Awaits You...
 tinsert(eventQuests, {"Darkmoon Faire", 7945, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- Your Fortune Awaits You...
 tinsert(eventQuests, {"Darkmoon Faire", 7946, nil, nil, nil, nil, Questie.IsSoD or Expansions.Current >= Expansions.Cata}) -- Spawn of Jubjub
-tinsert(eventQuests, {"Darkmoon Faire", 7981, nil, nil, nil, nil, Expansions.Current >= Expansions.Cata}) -- 1200 Tickets - Amulet of the Darkmoon
+tinsert(eventQuests, {"Darkmoon Faire", 7981, nil, nil, nil, nil, Questie.IsForever or Expansions.Current >= Expansions.Cata}) -- 1200 Tickets - Amulet of the Darkmoon
 tinsert(eventQuests, {"Darkmoon Faire", 8222, nil, nil, nil, nil, Questie.IsSoD or Expansions.Current >= Expansions.Cata}) -- Glowing Scorpid Blood
 tinsert(eventQuests, {"Darkmoon Faire", 8223, nil, nil, nil, nil, Questie.IsSoD or Expansions.Current >= Expansions.Cata}) -- More Glowing Scorpid Blood
 
