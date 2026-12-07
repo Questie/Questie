@@ -931,11 +931,13 @@ describe("The Quests tab", function()
                 assert.are.equal("boar", SelectedTab())
             end)
 
-            it("should be closed by the X of the search box", function()
+            it("should stay when the X of the search box ends the search", function()
                 SearchBox().clearButton:Click()
                 ui.RunUntilIdle()
 
-                assert.are_same({"Elwynn Forest"}, TabNames())
+                assert.are_same({"Elwynn Forest", "wolf"}, TabNames())
+                assert.are.equal("", SearchBox():GetText())
+                assert.are.equal("overview", ShownFind())
             end)
 
             it("should be shown when the tab in front of it is closed while that is shown", function()
