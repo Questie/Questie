@@ -15,7 +15,7 @@ describe("JourneyQuestDetails", function()
         QUEST_WATCH_QUEST_READY = "Ready for turn-in", REWARDS = "Rewards",
     }
     local originalStrings, originalLibQuestieDB = {}, nil
-    local questFields, hidden, opened, itemsWaitedFor, playerHas, originalCSpell
+    local questFields, hidden, opened, itemsWaitedFor, unmet, originalCSpell
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
 
@@ -58,9 +58,22 @@ describe("JourneyQuestDetails", function()
         QuestieDB.IsPvPQuest = function() return false end
         QuestieDB.IsComplete = function() return 0 end
         QuestieLoader:ImportModule("QuestXP").GetQuestLogRewardXP = function() return 0 end
-        QuestieDB.IsDoableVerbose = function(_, isVerbose, isForPlayer)
-            assert(isVerbose and isForPlayer, "asked for something that can't be shown")
-            return "Unavailable: Level too low"
+        -- Every requirement of the quest's fields, like QuestieDB has them. Those are met unless a test says otherwise.
+        unmet = {}
+        QuestieDB.IsDoableVerbose = function(id, _, _, withRequirements)
+            if not withRequirements then
+                return "Unavailable: Level too low", true, 0
+            end
+            local requirements = {}
+            for _, field in ipairs({"requiredRaces", "requiredClasses", "requiredSkill", "requiredRanks", "requiredSpecialization",
+                "requiredMaxLevel", "requiredLevel", "requiredMinRep", "requiredMaxRep", "preQuestSingle", "preQuestGroup",
+                "parentQuest", "requiredSpell", "availableStartingWith"}) do
+                local value = QuestieDB.QueryQuestSingle(id, field)
+                if value and value ~= 0 then
+                    table.insert(requirements, {field = field, value = value, isMet = not unmet[field]})
+                end
+            end
+            return "Unavailable: Level too low", true, 0, requirements
         end
         local npcs = {
             [197] = {id = 197, name = "Marshal McBride", spawns = {[12] = {{48.92, 41.6}}}, questStarts = {93036, 7}, questEnds = {9}},
@@ -86,32 +99,15 @@ describe("JourneyQuestDetails", function()
         ZoneDB.GetUiMapIdByAreaId = function() return 1429 end
         local Expansions = QuestieLoader:ImportModule("Expansions")
         Expansions.Era, Expansions.Tbc, Expansions.Current = 1, 2, 1
-        -- What the player has: the requirements of a quest are met unless a test says otherwise
-        playerHas = {race = true, class = true, skill = true, rank = true, specialization = true, minRep = true, maxRep = true,
-            spell = true}
-        QuestieLoader:ImportModule("QuestieCompat").IsSpellKnown = function() return playerHas.spell end
         originalCSpell = _G.C_Spell
         _G.C_Spell = {GetSpellName = function(id) return id == 3365 and "Opening" or nil end}
         local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
-        QuestieReputation.HasFactionAndReputationLevel = function()
-            return playerHas.minRep, true, playerHas.maxRep, true
-        end
         QuestieReputation.GetFactionName = function(id) return ({[72] = "Stormwind", [87] = "Bloodsail Buccaneers"})[id] end
         -- The standings are tested with JourneyFactions
         QuestieLoader:ImportModule("JourneyFactions").GetStandingAt = function(reputation)
             return {name = ({[3000] = "Friendly", [-3000] = "Unfriendly"})[reputation]}
         end
-        local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
-        QuestiePlayer.HasRequiredRace = function() return playerHas.race end
-        QuestiePlayer.HasRequiredClass = function() return playerHas.class end
         local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
-        QuestieProfessions.HasProfessionAndSkillLevel = function() return playerHas.skill, playerHas.skill end
-        QuestieProfessions.HasProfessionAndRankLevel = function(_, ranks)
-            local hasNegativeRanks = false
-            for _, rank in ipairs(ranks) do hasNegativeRanks = hasNegativeRanks or rank[2] < 0 end
-            return true, playerHas.rank, hasNegativeRanks
-        end
-        QuestieProfessions.HasSpecialization = function() return playerHas.specialization end
         QuestieProfessions.GetProfessionName = function(_, id) return ({[164] = "Blacksmithing", [186] = "Mining"})[id] end
         QuestieProfessions.GetSpecializationName = function(_, id) return id == 9787 and "Weaponsmithing" or nil end
         QuestieProfessions.GetRankName = function(_, rank) return ({"Apprentice", "Journeyman"})[rank] end
@@ -343,6 +339,7 @@ describe("JourneyQuestDetails", function()
             }, Section(GetRows(), "Requirements"))
         end)
 
+        -- What QuestieDB.IsDoableVerbose says, which decides whether the quest can be done too
         it("should mark what the player has with a checkmark, and what is missing with a cross", function()
             questFields[93036].requiredMaxLevel = 20
             questFields[93036].requiredSkill = {164, 210}
@@ -356,10 +353,10 @@ describe("JourneyQuestDetails", function()
                 assert.are.equal("checkmark", Icon(text), text)
             end
 
-            questFields[93036].requiredLevel = 25
-            _G.UnitLevel = function() return 21 end
-            playerHas.skill, playerHas.minRep, playerHas.maxRep, playerHas.race, playerHas.class = false, false, false, false, false
-            texts[1] = "Required Level: 25"
+            for _, field in ipairs({"requiredLevel", "requiredMaxLevel", "requiredSkill", "requiredMinRep", "requiredMaxRep",
+                "requiredRaces", "requiredClasses"}) do
+                unmet[field] = true
+            end
             for _, text in ipairs(texts) do
                 assert.are.equal("cross", Icon(text), text)
             end
@@ -385,16 +382,16 @@ describe("JourneyQuestDetails", function()
 
             assert.are_same({"Required Level: 5", "Stormwind: Friendly", "Required Spell: Opening"}, Section(GetRows(), "Requirements"))
             assert.are.equal("checkmark", Icon("Required Spell: Opening"))
-            playerHas.spell = false
+            unmet.requiredSpell = true
             assert.are.equal("cross", Icon("Required Spell: Opening"))
         end)
 
         it("should name the spell that isn't to be learned yet", function()
             questFields[93036].requiredSpell = -3365
 
-            assert.are.equal("cross", Icon("Required Spell: Not Opening"))
-            playerHas.spell = false
             assert.are.equal("checkmark", Icon("Required Spell: Not Opening"))
+            unmet.requiredSpell = true
+            assert.are.equal("cross", Icon("Required Spell: Not Opening"))
         end)
 
         it("should name a faction the player doesn't know by its ID", function()
@@ -439,17 +436,12 @@ describe("JourneyQuestDetails", function()
             assert.is_not_nil(Find(GetRows(), "Required Faction: Horde"))
         end)
 
-        it("should miss a profession the player has but isn't allowed to", function()
-            questFields[93036].requiredRanks = {{164, 2}, {186, -1}}
-            playerHas.rank = false
-
-            assert.are.equal("cross", Icon("Required Profession: Blacksmithing (Journeyman), Not Mining (Apprentice)"))
-        end)
-
-        it("should miss a specialization the player doesn't have", function()
+        it("should miss the professions when any of what they need is missing", function()
             questFields[93036].requiredSkill = {164, 210}
             questFields[93036].requiredSpecialization = 9787
-            playerHas.specialization = false
+            assert.are.equal("checkmark", Icon("Required Profession: Weaponsmithing (210)"))
+
+            unmet.requiredSpecialization = true
 
             assert.are.equal("cross", Icon("Required Profession: Weaponsmithing (210)"))
         end)
