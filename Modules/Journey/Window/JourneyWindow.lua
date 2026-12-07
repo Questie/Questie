@@ -57,6 +57,7 @@ local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 ---@field key string
 ---@field module string Where its JourneyTab is in the private table of QuestieJourney
 ---@field title string
+---@field titleIsTranslated boolean? When the title is Blizzard's text, which the client translated already
 ---@field icon number
 ---@field iconCrop number?
 
@@ -65,7 +66,7 @@ local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 ---@type JourneyTabInfo[]
 local TABS = {
     {key = "quests", module = "quests", title = "Quests", icon = JourneyWindow.MAP_ICON},
-    {key = "history", module = "myJourney", title = HISTORY, icon = JourneyWindow.ICON, iconCrop = JourneyWindow.ICON_CROP},
+    {key = "history", module = "myJourney", title = HISTORY, titleIsTranslated = true, icon = JourneyWindow.ICON, iconCrop = JourneyWindow.ICON_CROP},
 }
 
 -- What the menus and bindings ask for
@@ -119,7 +120,7 @@ local function _SelectTab(tabKey)
         local isSelected = tabInfo.key == tabKey
         QuestieOptionsWindow.SetSideTabSelected(sideTabs[tabInfo.key], isSelected)
         if isSelected then
-            canvasTitle:SetText(l10n(tabInfo.title))
+            canvasTitle:SetText(tabInfo.titleIsTranslated and tabInfo.title or l10n(tabInfo.title))
             if not canvases[tabInfo.key] then
                 _CreateCanvas(tabInfo)
             end
