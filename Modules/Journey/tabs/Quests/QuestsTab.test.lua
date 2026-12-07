@@ -252,31 +252,12 @@ describe("The Quests tab", function()
         return ui.FindByTemplate(Window(), "SearchBoxTemplate")[1]
     end
 
-    ---@return table magnifier That opens the search box
-    local function Magnifier()
-        return ui.FindAll(Window(), function(frame) return frame.Icon and frame.Icon.atlas == "common-search-magnifyingglass" end)[1]
-    end
-
-    local function ClickMagnifier()
-        Magnifier():Click()
-        ui.RunUntilIdle()
-    end
-
-    ---Into the search box, which is opened for it.
+    ---Into the search box, which is clicked into for it.
     ---@param text string
     local function Type(text)
-        if not SearchBox():IsShown() then
-            ClickMagnifier()
-        end
+        SearchBox():SetFocus()
         SearchBox():SetText(text)
         ui.RunUntilIdle()
-    end
-
-    ---@return number x Where the tabs start
-    local function TabsX()
-        for _, point in ipairs(Bar().points) do
-            if point[1] == "BOTTOMLEFT" then return point[4] end
-        end
     end
 
     ---@param name string
@@ -767,52 +748,31 @@ describe("The Quests tab", function()
             Open()
         end)
 
-        it("should be a magnifier where the title of the window is, which is hidden", function()
+        it("should be where the title of the window is, which is hidden", function()
             local titles = ui.FindAll(Window(), function(frame) return frame.frameType == "FontString" and frame.text == "Quests" end)
 
-            assert.is_true(Magnifier():IsVisible())
-            assert.is_false(SearchBox():IsVisible())
+            assert.is_true(SearchBox():IsVisible())
             assert.is_false(titles[1]:IsVisible())
         end)
 
-        it("should open from the magnifier with the cursor in it, moving the tabs to the right, and leave what is shown", function()
-            local magnifierTabsX = TabsX()
+        it("should be shorter than the room for a tab, in front of the tabs", function()
+            local box, bar = SearchBox(), Bar()
+            local function X(frame, name)
+                for _, point in ipairs(frame.points) do
+                    if point[1] == name then return point[4] end
+                end
+            end
+            local boxX, barX = X(box, "LEFT"), X(bar, "BOTTOMLEFT")
 
-            ClickMagnifier()
-
-            assert.is_true(SearchBox():IsVisible())
-            assert.is_false(Magnifier():IsVisible())
-            assert.are.equal(SearchBox(), ui.focus)
-            assert.is_true(TabsX() > magnifierTabsX)
-            assert.are.equal("Elwynn Forest", SelectedTab())
-            assert.is_nil(ShownFind())
+            assert.is_true(box:GetWidth() <= 120)
+            assert.is_true(barX >= boxX + box:GetWidth())
         end)
 
-        it("should light up the magnifier while the mouse is over it", function()
-            Magnifier().scripts.OnEnter(Magnifier())
-            assert.are.equal(1, Magnifier().Icon.alpha)
-
-            Magnifier().scripts.OnLeave(Magnifier())
-            assert.is_true(Magnifier().Icon.alpha < 1)
-        end)
-
-        it("should open with the cursor in it when the search is asked for, and leave what is shown", function()
+        it("should get the cursor when the search is asked for, and leave what is shown", function()
             Open("search")
 
-            assert.is_true(SearchBox():IsVisible())
             assert.are.equal(SearchBox(), ui.focus)
             assert.are.equal("Elwynn Forest", SelectedTab())
-        end)
-
-        it("should turn back into the magnifier when it is left empty, moving the tabs back", function()
-            local magnifierTabsX = TabsX()
-            ClickMagnifier()
-
-            SearchBox():ClearFocus()
-
-            assert.is_true(Magnifier():IsVisible())
-            assert.is_false(SearchBox():IsVisible())
-            assert.are.equal(magnifierTabsX, TabsX())
         end)
 
         it("should end the search when it is emptied and left, showing the overview instead of the results", function()
@@ -822,27 +782,16 @@ describe("The Quests tab", function()
             SearchBox():ClearFocus()
             ui.RunUntilIdle()
 
-            assert.is_true(Magnifier():IsVisible())
             assert.are.equal("overview", ShownFind())
             assert.are_same({"Elwynn Forest"}, TabNames())
         end)
 
-        it("should stay open when it is left with something typed into it", function()
+        it("should keep what is typed when it is left", function()
             Type("wolf")
 
             SearchBox():ClearFocus()
 
-            assert.is_true(SearchBox():IsVisible())
-        end)
-
-        it("should turn back into the magnifier when it is emptied with its X, also without the cursor in it", function()
-            Type("wolf")
-            SearchBox():ClearFocus()
-
-            SearchBox().clearButton:Click()
-
-            assert.is_true(Magnifier():IsVisible())
-            assert.are.equal("", SearchBox():GetText())
+            assert.are.equal("wolf", SearchBox():GetText())
         end)
 
         it("should show the search in the overview once something is typed, with what was typed", function()
@@ -902,7 +851,6 @@ describe("The Quests tab", function()
 
             assert.are_same({"Elwynn Forest"}, TabNames())
             assert.are.equal("", SearchBox():GetText())
-            assert.is_true(Magnifier():IsVisible())
             assert.are.equal("overview", ShownFind())
         end)
 
@@ -970,7 +918,6 @@ describe("The Quests tab", function()
 
                 assert.are.equal("wolf", SelectedTab())
                 assert.are.equal("wolf", SearchBox():GetText())
-                assert.is_true(SearchBox():IsVisible())
             end)
 
             it("should leave the search that is shown when another one is closed", function()
@@ -1026,7 +973,6 @@ describe("The Quests tab", function()
                 assert.are_same(names, TabNames())
                 -- What is typed was of the tab that made room, and would get a tab again otherwise
                 assert.are.equal("", SearchBox():GetText())
-                assert.is_true(Magnifier():IsVisible())
             end)
 
             it("should show again what was opened from its results", function()

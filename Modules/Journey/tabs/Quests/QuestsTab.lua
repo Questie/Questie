@@ -1,6 +1,5 @@
 ---The quests of the Journey, in tabs like those of a browser. The first one is always the zone the player is in. The plus leads
----to all the other zones and factions, which get a tab of their own. The search is in the header, in front of the tabs, behind a
----magnifier.
+---to all the other zones and factions, which get a tab of their own. The search is in the header, in front of the tabs.
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:CreateModule("QuestieJourney")
 local _QuestieJourney = QuestieJourney.private
@@ -35,14 +34,8 @@ local TOOLBAR_HEIGHT = 40
 local BAR_HEIGHT = 18
 local HISTORY_BUTTON_SIZE = 24
 local TITLE_GAP, TAB_BAR_RIGHT_INSET = 18, 16
-local SEARCH_BOX_WIDTH, SEARCH_BOX_HEIGHT = 170, 22
-local MAGNIFIER_SIZE, MAGNIFIER_BUTTON_SIZE = 20, 28
--- The magnifier is bright while the mouse is over it, and dim otherwise
-local DIM_MAGNIFIER_ALPHA = 0.75
--- The gold magnifier of the Who list, common-icon-search, is only in Forever. This white one is in every supported client, so
--- it is colored like that one. Checked in UiTextureAtlasMember of every client's build.
-local MAGNIFIER_ATLAS = "common-search-magnifyingglass"
-local GOLD = {1, 0.82, 0}
+-- Short, so that it leaves room for the tabs
+local SEARCH_BOX_WIDTH, SEARCH_BOX_HEIGHT = 120, 22
 local SEARCH_PICTURE = "Interface\\Icons\\INV_Misc_Spyglass_03"
 -- Where the title of the window would be, which the search box is instead of. From the left of the inset of the header, and above
 -- the canvas.
@@ -123,8 +116,6 @@ local forwardButton
 local title
 ---@type EditBox
 local searchBox
----@type Button Instead of the search box, until it is clicked
-local magnifier
 ---@type string? What was typed last, before the search box was emptied
 local lastQuery
 
@@ -187,7 +178,7 @@ local function _GetLabel(tab)
     return ZONE
 end
 
-local _ShowSearchResults, _CloseSearch, _SelectSearch, _CloseSearchTab, _SetSearchOpen
+local _ShowSearchResults, _CloseSearch, _SelectSearch, _CloseSearchTab
 
 ---@return string query What is typed into the search box, like the overview searches for it
 local function _GetQuery()
@@ -367,7 +358,6 @@ local function _Evict(index)
     _ReleasePage(tab)
     if tab.query and tab.query == _GetQuery() then
         searchBox:SetText("")
-        _SetSearchOpen(false)
     end
 end
 
@@ -439,21 +429,11 @@ _ShowSearchResults = function()
     searchBox:SetText(text)
 end
 
----The search box is only there while it is used. Otherwise the magnifier is, and the tabs move up to it.
----@param isOpen boolean
-_SetSearchOpen = function(isOpen)
-    searchBox:SetShown(isOpen)
-    magnifier:SetShown(not isOpen)
-    local width = isOpen and SEARCH_BOX_WIDTH or MAGNIFIER_BUTTON_SIZE
-    tabBar:SetPoint("BOTTOMLEFT", tabBar:GetParent(), "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + width + TITLE_GAP, 1)
-end
-
----Empties the search box, which turns back into the magnifier. The overview shows its categories again instead of the results.
+---Empties the search box. The overview shows its categories again instead of the results.
 local function _EndSearch()
     lastQuery = nil
     searchBox:SetText("")
     searchBox:ClearFocus()
-    _SetSearchOpen(false)
     if selectedTab == overviewTab and JourneyOverviewPage.IsSearchShown(overviewTab.page) then
         _ResetOverview()
     else
@@ -486,7 +466,6 @@ end
 _SelectSearch = function(query)
     local tab = _FindSearchTab(query)
     local selection = tab and tab.selection or {kind = "category", id = JourneyOverviewPage.SEARCH}
-    _SetSearchOpen(true)
     -- The text first, so that what the overview shows is remembered for this tab, and not for the one before
     searchBox:SetText(query)
     _ShowOverview(selection)
@@ -512,7 +491,6 @@ end
 ---Puts the cursor into the search box. What is below it only changes once something is typed.
 ---@param text string? Searched for instead of what was typed
 function _QuestieJourney.quests.ShowSearch(text)
-    _SetSearchOpen(true)
     if text then
         searchBox:SetText(text)
     end
@@ -543,7 +521,7 @@ local function _CreateSearchBox(canvas)
             _ShowSearchResults()
         end
     end)
-    -- Left empty, it turns back into the magnifier. Otherwise what was typed is kept in a tab.
+    -- Left empty, the search ends. Otherwise what was typed is kept in a tab.
     searchBox:HookScript("OnEditFocusLost", function()
         if _GetQuery() == "" then
             _EndSearch()
@@ -554,22 +532,6 @@ local function _CreateSearchBox(canvas)
     -- The X ends the search, like closing its tab. Also while the cursor isn't in the box, when emptying it doesn't leave it.
     searchBox.clearButton:HookScript("OnClick", _CloseSearch)
     JourneyOverviewPage.SetSearchBox(searchBox)
-
-    magnifier = CreateFrame("Button", nil, canvas)
-    magnifier:SetSize(MAGNIFIER_BUTTON_SIZE, MAGNIFIER_BUTTON_SIZE)
-    magnifier:SetPoint("LEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X, SEARCH_BOX_Y)
-    magnifier.Icon = magnifier:CreateTexture(nil, "OVERLAY")
-    magnifier.Icon:SetSize(MAGNIFIER_SIZE, MAGNIFIER_SIZE)
-    magnifier.Icon:SetPoint("CENTER")
-    magnifier.Icon:SetAtlas(MAGNIFIER_ATLAS)
-    magnifier.Icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-    magnifier.Icon:SetAlpha(DIM_MAGNIFIER_ALPHA)
-    magnifier:SetScript("OnEnter", function() magnifier.Icon:SetAlpha(1) end)
-    magnifier:SetScript("OnLeave", function() magnifier.Icon:SetAlpha(DIM_MAGNIFIER_ALPHA) end)
-    magnifier:SetScript("OnClick", function()
-        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
-        _QuestieJourney.quests.ShowSearch()
-    end)
 end
 
 ---The title belongs to the window, because it is there whichever of its tabs is shown.
@@ -649,7 +611,7 @@ end
 function _QuestieJourney.quests.Build(canvas)
     tabBar = JourneyTabBar.Create(canvas, _ResetOverview)
     _CreateSearchBox(canvas)
-    _SetSearchOpen(false)
+    tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + SEARCH_BOX_WIDTH + TITLE_GAP, 1)
     tabBar:SetPoint("BOTTOMRIGHT", canvas, "TOPRIGHT", -TAB_BAR_RIGHT_INSET, 1)
     _CreateHistoryButtons(canvas)
     _CreateProgressBar(canvas)
