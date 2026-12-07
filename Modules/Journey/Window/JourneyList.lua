@@ -16,6 +16,8 @@ local TOGGLE_SIZE = 18
 local ICON_CENTER = 11
 local INDENT = 14
 local NOTE_INSET, NOTE_GAP = 8, 10
+-- A note that would be cut to less than this is left out instead
+local MIN_NOTE_WIDTH = 40
 -- Takes up the same space on every row, so the text of rows with and without an icon or toggle lines up
 local GUTTER_WIDTH = 22
 
@@ -34,9 +36,9 @@ local COLLAPSED_TEXTURE = "Interface\\Buttons\\UI-PlusButton-Up"
 ---@field isSelected boolean
 ---@field isCollapsed boolean? Nil for a row that can't be collapsed
 ---@field depth number? How far the row is indented
----@field note string? At the right edge, while the whole text fits next to it
+---@field note string? At the right edge, next to the whole text. Cut to the room that is left, or left out when there is hardly any.
 ---@field fillTooltip fun(hiddenNote: string?)? Fills the tooltip of what the row is, like a quest, instead of it showing what
----doesn't fit. It gets the note while the row leaves it out.
+---doesn't fit. It gets the note while the row cuts it or leaves it out.
 
 ---@param row Button
 local function _UpdateBackground(row)
@@ -49,9 +51,9 @@ end
 local function _ShowTooltip(row)
     if row.fillTooltip then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-        row.fillTooltip(row.isNoteHidden and row.Note:GetText() or nil)
+        row.fillTooltip(row.isNoteCut and row.Note:GetText() or nil)
         GameTooltip:Show()
-    elseif row.Label:IsTruncated() or row.isNoteHidden then
+    elseif row.Label:IsTruncated() or row.isNoteCut then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
         GameTooltip:SetText(row.Label:GetText(), 1, 1, 1, 1, true)
         if row.Note:GetText() then
@@ -134,14 +136,18 @@ local function _UpdateRow(row, content, width)
     row.Note:SetFontObject(canBeCollapsed and "GameFontNormalSmall" or "GameFontDisableSmall")
     row.Note:SetText(content.note)
 
-    -- The name comes first. The note is only shown while all of the name fits next to it, and is in the tooltip otherwise.
+    -- The name comes first. The note gets the room that is left next to all of it, and is whole in the tooltip when it doesn't fit.
     local labelX = indent + GUTTER_WIDTH
-    local noteSpace = content.note and row.Note:GetUnboundedStringWidth() + NOTE_GAP or 0
-    local showsNote = noteSpace > 0 and row.Label:GetUnboundedStringWidth() + noteSpace <= width - labelX - NOTE_INSET
+    local noteWidth = content.note and row.Note:GetUnboundedStringWidth() or 0
+    local room = width - labelX - NOTE_INSET - row.Label:GetUnboundedStringWidth() - NOTE_GAP
+    local shownWidth = math.min(noteWidth, room)
+    local showsNote = noteWidth > 0 and (shownWidth == noteWidth or shownWidth >= MIN_NOTE_WIDTH)
+    row.Note:SetWidth(showsNote and shownWidth < noteWidth and shownWidth or 0) -- 0 is as wide as the note
     row.Note:SetShown(showsNote)
-    row.isNoteHidden = content.note ~= nil and not showsNote
+    local noteSpace = showsNote and shownWidth + NOTE_GAP or 0
+    row.isNoteCut = content.note ~= nil and (not showsNote or shownWidth < noteWidth) -- Or left out
     row.Label:SetPoint("LEFT", row, "LEFT", labelX, 0)
-    row.Label:SetPoint("RIGHT", row, "RIGHT", -NOTE_INSET - (showsNote and noteSpace or 0), 0)
+    row.Label:SetPoint("RIGHT", row, "RIGHT", -NOTE_INSET - noteSpace, 0)
 
     row.isSelected = content.isSelected
     row.fillTooltip = content.fillTooltip
