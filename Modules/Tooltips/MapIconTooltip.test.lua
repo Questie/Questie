@@ -245,6 +245,16 @@ describe("MapIconTooltip objective wording", function()
 
         assert.are.same({["|cFFEEEEEE0/1 Use Walk on Air (|cFFFFFFFFBob|r|cFFEEEEEE)|r"] = true}, RenderObjectiveLines())
     end)
+    it("should show a party member's event objective without a counter", function()
+        objective.IsPartyObjective = true
+        objective.Type = "event"
+        objective.NativeText = nil
+        objective.Description = "Question Reethe with Ogron"
+        QuestieComms.GetQuest = function() return {Bob = {[3] = {fulfilled = 0, required = 1}}} end
+
+        assert.are.same({["|cFFEEEEEEQuestion Reethe with Ogron (|cFFFFFFFFBob|r|cFFEEEEEE)|r"] = true}, RenderObjectiveLines())
+    end)
+
     describe("RefreshQuest", function()
         local QuestieFrame, originalReset, owner
 
