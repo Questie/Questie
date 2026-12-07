@@ -586,6 +586,19 @@ local function _AddRequirement(rows, label, value, isMet)
     end
 end
 
+---Like the reputation bar shows it: the standing, and how far into it. A friendship has ranks of its own, which aren't supported
+---yet, so it is the reputation as it is.
+---@param factionId FactionId
+---@param reputation number
+---@return string
+local function _GetReputationText(factionId, reputation)
+    if JourneyFactions.IsFriendship(factionId) then
+        return BreakUpLargeNumbers(reputation)
+    end
+    local standing = JourneyFactions.GetStandingAt(reputation)
+    return standing.value > 0 and standing.name .. " + " .. BreakUpLargeNumbers(standing.value) or standing.name
+end
+
 ---What the player needs for the quest, as QuestieDB.IsDoableVerbose checks it. The quests first, as they are needed most often.
 ---@param quest Quest
 ---@return JourneyDetails.Row[]
@@ -630,11 +643,11 @@ local function _GetRequirements(quest)
     local minRep, maxRep = required.requiredMinRep, required.requiredMaxRep
     if minRep then
         _AddRequirement(rows, QuestieReputation.GetFactionName(minRep.value[1]) or tostring(minRep.value[1]),
-            JourneyFactions.GetStandingAt(minRep.value[2]).name, minRep.isMet)
+            _GetReputationText(minRep.value[1], minRep.value[2]), minRep.isMet)
     end
     if maxRep then
         _AddRequirement(rows, QuestieReputation.GetFactionName(maxRep.value[1]) or tostring(maxRep.value[1]),
-            l10n("below %s", JourneyFactions.GetStandingAt(maxRep.value[2]).name), maxRep.isMet)
+            l10n("below %s", _GetReputationText(maxRep.value[1], maxRep.value[2])), maxRep.isMet)
     end
 
     local spell = required.requiredSpell

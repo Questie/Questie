@@ -15,7 +15,7 @@ describe("JourneyQuestDetails", function()
         QUEST_WATCH_QUEST_READY = "Ready for turn-in", REWARDS = "Rewards",
     }
     local originalStrings, originalLibQuestieDB = {}, nil
-    local questFields, hidden, opened, itemsWaitedFor, unmet, originalCSpell
+    local questFields, hidden, opened, itemsWaitedFor, unmet, originalCSpell, originalBreakUp
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
 
@@ -103,9 +103,21 @@ describe("JourneyQuestDetails", function()
         _G.C_Spell = {GetSpellName = function(id) return id == 3365 and "Opening" or nil end}
         local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
         QuestieReputation.GetFactionName = function(id) return ({[72] = "Stormwind", [87] = "Bloodsail Buccaneers"})[id] end
-        -- The standings are tested with JourneyFactions
-        QuestieLoader:ImportModule("JourneyFactions").GetStandingAt = function(reputation)
-            return {name = ({[3000] = "Friendly", [-3000] = "Unfriendly"})[reputation]}
+        -- The standings are tested with JourneyFactions. Of these, the Tillers are a friendship.
+        local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+        JourneyFactions.GetStandingAt = function(reputation)
+            local name, start = "Unfriendly", -3000
+            if reputation >= 3000 then
+                name, start = "Friendly", 3000
+            elseif reputation >= 0 then
+                name, start = "Neutral", 0
+            end
+            return {name = name, value = reputation - start}
+        end
+        JourneyFactions.IsFriendship = function(id) return id == 1272 end
+        originalBreakUp = _G.BreakUpLargeNumbers
+        _G.BreakUpLargeNumbers = function(number)
+            return ({[1500] = "1,500", [4500] = "4,500"})[number] or tostring(number)
         end
         local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
         QuestieProfessions.GetProfessionName = function(_, id) return ({[164] = "Blacksmithing", [186] = "Mining"})[id] end
@@ -158,6 +170,7 @@ describe("JourneyQuestDetails", function()
 
     after_each(function()
         _G.Questie, _G.UnitLevel, _G.strtrim, _G.C_Spell = originalQuestie, originalUnitLevel, originalStrtrim, originalCSpell
+        _G.BreakUpLargeNumbers = originalBreakUp
         _G.LibQuestieDB = originalLibQuestieDB
         for name in pairs(GLOBAL_STRINGS) do
             _G[name] = originalStrings[name]
@@ -392,6 +405,24 @@ describe("JourneyQuestDetails", function()
             assert.are.equal("checkmark", Icon("Required Spell: Not Opening"))
             unmet.requiredSpell = true
             assert.are.equal("cross", Icon("Required Spell: Not Opening"))
+        end)
+
+        -- Like the reputation bar shows it, not rounded to the standing
+        it("should name the reputation as the standing and how far into it", function()
+            questFields[93036].requiredMinRep = {72, 4500}
+            questFields[93036].requiredMaxRep = {87, 500}
+
+            local requirements = Section(GetRows(), "Requirements")
+
+            assert.is_truthy(tContains(requirements, "Stormwind: Friendly + 1,500"))
+            assert.is_truthy(tContains(requirements, "Bloodsail Buccaneers: below Neutral + 500"))
+        end)
+
+        -- Its ranks aren't Hated to Exalted
+        it("should name the reputation of a friendship as it is", function()
+            questFields[93036].requiredMinRep = {1272, 4500}
+
+            assert.is_not_nil(Find(GetRows(), "1272: 4,500"))
         end)
 
         it("should name a faction the player doesn't know by its ID", function()
