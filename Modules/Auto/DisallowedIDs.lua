@@ -196,6 +196,7 @@ _AutoQuesting.disallowedQuests = {
         [93125] = true, -- Going Home
         [93585] = true, -- This Light of Mine
         [94556] = true, -- Jom-jom's Escape
+        [94861] = true, -- Helping Hands
         [94927] = true, -- Dunston Checks Out
         [94969] = true, -- Krol'dok No More!
         [96204] = true, -- The Windshaper's Wrath
