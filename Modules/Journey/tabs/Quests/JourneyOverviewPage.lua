@@ -657,6 +657,12 @@ function JourneyOverviewPage.IsSearchShown(page)
 end
 
 ---What is typed into it is searched for. Before the overview is shown the first time.
+---Searches for what is typed into the box right away, even a short text, like Enter does.
+---@param page JourneyPage.Instance
+function JourneyOverviewPage.SearchNow(page)
+    _Search(page, page.search)
+end
+
 ---@param box EditBox
 function JourneyOverviewPage.SetSearchBox(box)
     searchBox = box
