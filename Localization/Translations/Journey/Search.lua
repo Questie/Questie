@@ -542,6 +542,18 @@ local searchLocales = {
         ["zhCN"] = "战斗中无法打开地图。请手动打开。", -- AI 🤖
         ["zhTW"] = "戰鬥中無法開啟地圖。請手動開啟。", -- AI 🤖
     },
+    ["Can't open the Journey while in combat."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Die Reise kann im Kampf nicht geöffnet werden.", -- AI 🤖
+        ["esES"] = "No se puede abrir el Viaje en combate.", -- AI 🤖
+        ["esMX"] = "No se puede abrir el Viaje en combate.", -- AI 🤖
+        ["frFR"] = "Impossible d'ouvrir le Voyage en combat.", -- AI 🤖
+        ["koKR"] = "전투 중에는 여정을 열 수 없습니다.", -- AI 🤖
+        ["ptBR"] = "Não é possível abrir a Viagem em combate.", -- AI 🤖
+        ["ruRU"] = "Нельзя открыть Путешествие в бою.", -- AI 🤖
+        ["zhCN"] = "战斗中无法打开旅程。", -- AI 🤖
+        ["zhTW"] = "戰鬥中無法開啟冒險日記。", -- AI 🤖
+    },
 }
 
 for k, v in pairs(searchLocales) do
