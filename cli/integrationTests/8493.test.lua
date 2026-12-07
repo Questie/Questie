@@ -86,6 +86,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         Import("QuestieCompat").GetQuestGreenRange = function() return 5 end
         local QuestiePlayer = Import("QuestiePlayer")
         QuestiePlayer.HasRequiredRace = function() return true end
+        QuestiePlayer.HasRequiredClass = function() return true end
         QuestiePlayer.GetPlayerLevel = function() return 10 end
         QuestiePlayer.GetCurrentContinentId = function() return 0 end
         QuestiePlayer.GetCurrentZoneId = function() return ELWYNN end

@@ -15,7 +15,7 @@ describe("JourneyQuestDetails", function()
         QUEST_WATCH_QUEST_READY = "Ready for turn-in", REWARDS = "Rewards",
     }
     local originalStrings, originalLibQuestieDB = {}, nil
-    local questFields, hidden, opened, itemsWaitedFor
+    local questFields, hidden, opened, itemsWaitedFor, playerHas
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
 
@@ -86,7 +86,19 @@ describe("JourneyQuestDetails", function()
         ZoneDB.GetUiMapIdByAreaId = function() return 1429 end
         local Expansions = QuestieLoader:ImportModule("Expansions")
         Expansions.Era, Expansions.Tbc, Expansions.Current = 1, 2, 1
+        -- What the player has: the requirements of a quest are met unless a test says otherwise
+        playerHas = {race = true, class = true, skill = true, rank = true, specialization = true}
+        local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+        QuestiePlayer.HasRequiredRace = function() return playerHas.race end
+        QuestiePlayer.HasRequiredClass = function() return playerHas.class end
         local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
+        QuestieProfessions.HasProfessionAndSkillLevel = function() return playerHas.skill, playerHas.skill end
+        QuestieProfessions.HasProfessionAndRankLevel = function(_, ranks)
+            local hasNegativeRanks = false
+            for _, rank in ipairs(ranks) do hasNegativeRanks = hasNegativeRanks or rank[2] < 0 end
+            return true, playerHas.rank, hasNegativeRanks
+        end
+        QuestieProfessions.HasSpecialization = function() return playerHas.specialization end
         QuestieProfessions.GetProfessionName = function(_, id) return ({[164] = "Blacksmithing", [186] = "Mining"})[id] end
         QuestieProfessions.GetSpecializationName = function(_, id) return id == 9787 and "Weaponsmithing" or nil end
         QuestieProfessions.GetRankName = function(_, rank) return ({"Apprentice", "Journeyman"})[rank] end
@@ -237,14 +249,16 @@ describe("JourneyQuestDetails", function()
         end)
     end)
 
-    it("should show facts about the quest", function()
+    it("should show facts about the quest, without what it requires", function()
         questFields[93036].requiredRaces = 77
         questFields[93036].requiredClasses = 128
 
         local facts = Section(GetRows(), "Quest Information")
 
-        for _, fact in ipairs({"Level: 9   Required Level: 5", "Required Faction: Alliance", "Required Class: Mage", "Quest ID: 93036"}) do
-            assert.is_truthy(tContains(facts, fact), fact)
+        assert.is_truthy(tContains(facts, "Level: 9"))
+        assert.is_truthy(tContains(facts, "Quest ID: 93036"))
+        for _, fact in ipairs(facts) do
+            assert.is_nil(fact:find("Required", 1, true), fact)
         end
     end)
 
@@ -292,12 +306,94 @@ describe("JourneyQuestDetails", function()
         end)
     end)
 
-    it("should tell a faction from a single race", function()
-        questFields[93036].requiredRaces = 1
-        assert.is_not_nil(Find(GetRows(), "Required Race: Human"))
+    describe("the requirements", function()
+        ---@param text string
+        ---@return string? icon Behind the requirement
+        local function Icon(text)
+            local row = Find(GetRows(), text)
+            return row and row.trailingIcon
+        end
 
-        questFields[93036].requiredRaces = 178
-        assert.is_not_nil(Find(GetRows(), "Required Faction: Horde"))
+        it("should be the quests, the level, the professions, the race and the class, in that order", function()
+            questFields[93036].preQuestGroup = {92517}
+            questFields[93036].preQuestSingle = {94568}
+            questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredRaces = 77
+            questFields[93036].requiredClasses = 128
+
+            assert.are_same({
+                "Quest 92517", "Quest 94568", "Required Level: 5", "Required Profession: Blacksmithing (210)",
+                "Required Faction: Alliance", "Required Class: Mage",
+            }, Section(GetRows(), "Requirements"))
+        end)
+
+        it("should mark what the player has with a checkmark, and what is missing with a cross", function()
+            questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredRaces = 77
+            questFields[93036].requiredClasses = 128
+            for _, text in ipairs({"Required Level: 5", "Required Profession: Blacksmithing (210)", "Required Faction: Alliance",
+                "Required Class: Mage"}) do
+                assert.are.equal("checkmark", Icon(text), text)
+            end
+
+            _G.UnitLevel = function() return 4 end
+            playerHas.skill, playerHas.race, playerHas.class = false, false, false
+            for _, text in ipairs({"Required Level: 5", "Required Profession: Blacksmithing (210)", "Required Faction: Alliance",
+                "Required Class: Mage"}) do
+                assert.are.equal("cross", Icon(text), text)
+            end
+        end)
+
+        it("should show the quests with what the player did with them", function()
+            questFields[93036].preQuestGroup = {92517}
+            categories[92517] = {category = "completed"}
+
+            assert.are.equal("icon of completed", Icon("Quest 92517"))
+        end)
+
+        it("should say which quests only one of is needed, when there are several", function()
+            questFields[93036].preQuestGroup = {10}
+            questFields[93036].preQuestSingle = {92517, 94568}
+
+            assert.are_same({"Quest 10", "One of these quests", "Quest 92517", "Quest 94568", "Required Level: 5"},
+                Section(GetRows(), "Requirements"))
+        end)
+
+        it("should not list a level every player has", function()
+            questFields[93036].requiredLevel = 1
+
+            assert.is_nil(Section(GetRows(), "Requirements"))
+        end)
+
+        it("should not list the race or class when the quest is for every one", function()
+            questFields[93036].requiredLevel = 1
+            questFields[93036].requiredRaces = 0
+
+            assert.is_nil(Section(GetRows(), "Requirements"))
+        end)
+
+        it("should tell a faction from a single race", function()
+            questFields[93036].requiredRaces = 1
+            assert.is_not_nil(Find(GetRows(), "Required Race: Human"))
+
+            questFields[93036].requiredRaces = 178
+            assert.is_not_nil(Find(GetRows(), "Required Faction: Horde"))
+        end)
+
+        it("should miss a profession the player has but isn't allowed to", function()
+            questFields[93036].requiredRanks = {{164, 2}, {186, -1}}
+            playerHas.rank = false
+
+            assert.are.equal("cross", Icon("Required Profession: Blacksmithing (Journeyman), Not Mining (Apprentice)"))
+        end)
+
+        it("should miss a specialization the player doesn't have", function()
+            questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredSpecialization = 9787
+            playerHas.specialization = false
+
+            assert.are.equal("cross", Icon("Required Profession: Weaponsmithing (210)"))
+        end)
     end)
 
     describe("the required professions", function()
@@ -462,7 +558,7 @@ describe("JourneyQuestDetails", function()
             local rows = GetRows()
 
             assert.are_same({"Quest 92517", "Quest 93036"}, Section(rows, "Chain"))
-            assert.are_same({"Quest 92517"}, Section(rows, "Requires one of these quests to be finished"))
+            assert.are_same({"Quest 92517", "Required Level: 5"}, Section(rows, "Requirements"))
         end)
 
         -- GetShown shows all when the race masks would leave out every one, which they are wrong for then
@@ -471,7 +567,7 @@ describe("JourneyQuestDetails", function()
             questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
             questFields[93036].preQuestSingle = {404404, 94568}
 
-            assert.are_same({"Quest 94568"}, Section(GetRows(), "Requires one of these quests to be finished"))
+            assert.are_same({"Quest 94568", "Required Level: 5", "Required Faction: Horde"}, Section(GetRows(), "Requirements"))
         end)
 
         it("should lead the chain through the quest of which one is required that is chosen", function()
@@ -489,7 +585,8 @@ describe("JourneyQuestDetails", function()
             questFields[93036].preQuestSingle = {92517, 94568, 10}
 
             -- The chain goes through only one of them
-            assert.are_same({"Quest 92517", "Quest 10"}, Section(GetRows(), "Requires one of these quests to be finished"))
+            assert.are_same({"One of these quests", "Quest 92517", "Quest 10", "Required Level: 5", "Required Faction: Horde"},
+                Section(GetRows(), "Requirements"))
         end)
 
         it("should lead to the breadcrumbs of the quest, without the other faction's and those not in the database", function()
@@ -517,7 +614,7 @@ describe("JourneyQuestDetails", function()
             questFields[93036].preQuestGroup = {-92517, 94568}
             local rows = GetRows()
 
-            assert.are_same({"Quest 92517", "Quest 94568"}, Section(rows, "Requires all of these quests to be finished"))
+            assert.are_same({"Quest 92517", "Quest 94568", "Required Level: 5"}, Section(rows, "Requirements"))
             Find(rows, "Quest 92517").onClick()
             Find(rows, "Quest 94568").onClick()
             assert.are_same({{"quest", 92517}, {"quest", 94568}}, opened)
@@ -528,7 +625,7 @@ describe("JourneyQuestDetails", function()
             questFields[94568] = {exclusiveTo = {92517}}
             Questie.db.char.complete[92517] = true
 
-            assert.are_same({"Quest 92517"}, Section(GetRows(), "Requires all of these quests to be finished"))
+            assert.are_same({"Quest 92517", "Required Level: 5"}, Section(GetRows(), "Requirements"))
         end)
 
         it("should show the whole chain, also a breadcrumb after it", function()
@@ -579,6 +676,7 @@ describe("JourneyQuestDetails", function()
         end)
 
         it("should not show a caption without anything under it", function()
+            questFields[93036].requiredLevel = 1
             local rows = GetRows()
 
             for index, row in ipairs(rows) do
@@ -587,8 +685,7 @@ describe("JourneyQuestDetails", function()
                 end
             end
             assert.is_nil(Section(rows, "Chain"))
-            assert.is_nil(Section(rows, "Requires one of these quests to be finished"))
-            assert.is_nil(Section(rows, "Requires all of these quests to be finished"))
+            assert.is_nil(Section(rows, "Requirements"))
             assert.is_nil(Section(rows, "Breadcrumb Quests"))
         end)
     end)
