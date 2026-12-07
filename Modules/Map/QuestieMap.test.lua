@@ -119,13 +119,15 @@ describe("QuestieMap", function()
             assert.spy(QuestieMap.DrawWaypoints).was.called_with(QuestieMap, {zone = 12}, "o_5", waypoints, 12)
         end)
 
-        it("should only name its ID in its tooltip while the setting shows the IDs of objects", function()
+        -- What is shown on the map like this comes from the Journey, which has a setting of its own for the IDs
+        it("should only name its ID in its tooltip while the Journey shows the IDs of objects", function()
             local body
             QuestieMap.DrawManualIcon = function(_, data) body = data.ManualTooltipData.Body end
 
+            Questie.db.profile.showObjectIDs.tooltip = true
             QuestieMap:ShowObject(5)
             local bodyWithoutId = body
-            Questie.db.profile.showObjectIDs.tooltip = true
+            Questie.db.profile.showObjectIDs.journey = true
             QuestieMap:ShowObject(5)
 
             assert.are_same({{}, {{"ID:", "5"}}}, {bodyWithoutId, body})
@@ -134,7 +136,7 @@ describe("QuestieMap", function()
         it("should keep the tooltip it is given as it is", function()
             local body
             QuestieMap.DrawManualIcon = function(_, data) body = data.ManualTooltipData.Body end
-            Questie.db.profile.showObjectIDs.tooltip = true
+            Questie.db.profile.showObjectIDs.journey = true
 
             QuestieMap:ShowObject(5, nil, nil, "Mailbox", {{"Given", "1"}})
 
@@ -168,10 +170,11 @@ describe("QuestieMap", function()
             appendSkills:revert()
         end)
 
-        it("should only name its ID in its tooltip while the setting shows the IDs of NPCs", function()
+        it("should only name its ID in its tooltip while the Journey shows the IDs of NPCs", function()
+            Questie.db.profile.showNPCIDs.tooltip = true
             QuestieMap:ShowNPC(6740)
             local bodyWithoutId = body
-            Questie.db.profile.showNPCIDs.tooltip = true
+            Questie.db.profile.showNPCIDs.journey = true
             QuestieMap:ShowNPC(6740)
 
             assert.are_same({{"Level: ", "30"}}, bodyWithoutId)
@@ -180,7 +183,7 @@ describe("QuestieMap", function()
 
         it("should keep the tooltip it is given as it is", function()
             local given = {{"Given", "1"}}
-            Questie.db.profile.showNPCIDs.tooltip = true
+            Questie.db.profile.showNPCIDs.journey = true
 
             QuestieMap:ShowNPC(6740, nil, nil, "Innkeeper", given)
 
