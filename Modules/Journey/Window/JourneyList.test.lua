@@ -244,12 +244,43 @@ describe("JourneyList", function()
                 assert.are.equal(-8 - 56 - 10, LabelRight(row))
             end)
 
-            it("should be left out rather than cut off the name", function()
-                list:SetWidth(22 + 189 + 10 + 56 + 8 - 1)
+            -- Like a long reason why a quest can't be done yet, next to a long name
+            it("should be cut to the room next to the whole name", function()
+                list:SetWidth(22 + 189 + 10 + 42 + 8)
+                local row = ShowRow({text = QUEST, note = XP, isSelected = false})
+
+                assert.is_true(row.Note:IsShown())
+                assert.are.equal(42, row.Note:GetWidth())
+                assert.are.equal(-8 - 42 - 10, LabelRight(row))
+            end)
+
+            it("should be left out rather than cut off the name, when hardly any of it would be left", function()
+                list:SetWidth(22 + 189 + 10 + 39 + 8)
                 local row = ShowRow({text = QUEST, note = XP, isSelected = false})
 
                 assert.is_false(row.Note:IsShown())
                 assert.are.equal(-8, LabelRight(row))
+            end)
+
+            it("should be whole in the tooltip of what the row is while it is cut", function()
+                list:SetWidth(22 + 189 + 10 + 42 + 8)
+                local row = ShowRow({text = QUEST, note = XP, isSelected = false, fillTooltip = function(hiddenNote)
+                    GameTooltip:AddLine("Quest tooltip")
+                    GameTooltip:AddLine(hiddenNote)
+                end})
+
+                row.scripts.OnEnter(row)
+
+                assert.are_same({"Quest tooltip", XP}, GameTooltip.lines)
+            end)
+
+            it("should be whole again when there is room for it after it was cut", function()
+                list:SetWidth(22 + 189 + 10 + 42 + 8)
+                local row = ShowRow({text = QUEST, note = XP, isSelected = false})
+
+                list:SetWidth(400)
+
+                assert.are.equal(56, row.Note:GetStringWidth())
             end)
 
             it("should be in the tooltip while it is left out", function()
