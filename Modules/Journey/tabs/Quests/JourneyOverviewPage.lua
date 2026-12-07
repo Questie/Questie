@@ -486,10 +486,10 @@ local MAX_EXPANDED_RESULTS = 30
 ---@type EditBox The box in the header of the window. The tab of the quests makes it, see SetSearchBox.
 local searchBox
 
----The list of what was found, like the lists of the other tabs. While something that was found is shown, it moves into the list,
----so that it is next to that. What is searched for is typed into the box in the header of the window.
+---The list of what was found, like the lists of the other tabs, instead of the categories. What is searched for is typed into
+---the box in the header of the window.
 ---@class JourneyOverviewPage.Search
----@field frame Frame In the details, or in the list while something that was found is shown
+---@field frame Frame In the list
 ---@field box EditBox The one in the header
 ---@field tree JourneyTree.Instance
 ---@field emptyText FontString
@@ -587,8 +587,8 @@ end
 ---@param page JourneyPage.Instance
 ---@return JourneyOverviewPage.Search
 local function _CreateSearch(page)
-    local frame = CreateFrame("Frame", nil, page.detailsFrame)
-    frame:SetAllPoints(page.detailsFrame)
+    local frame = CreateFrame("Frame", nil, page.listFrame)
+    frame:SetAllPoints(page.listFrame)
     frame:Hide()
 
     local box = searchBox
@@ -679,23 +679,14 @@ local function _CreateFrames(page)
     page.search = _CreateSearch(page)
 end
 
----The categories are in the list, and what is in the selected one in the details. While something that was found is
----shown in the details, the search is in the list instead.
+---The categories are in the list, and what is in the selected one in the details. While searching, what was found is in the
+---list instead, and what of it is opened in the details.
 ---@param page JourneyPage.Instance
 local function _Arrange(page)
-    local selection = page.selection
-    local isFound = selection ~= nil and selection.kind ~= "category"
+    local isSearchShown = JourneyOverviewPage.IsSearchShown(page)
     local search = page.search
-    page.categoriesFrame:SetShown(not isFound)
-
-    local pane = isFound and page.listFrame or page.detailsFrame
-    if search.frame:GetParent() ~= pane then
-        search.frame:SetParent(pane)
-        search.frame:ClearAllPoints()
-        search.frame:SetAllPoints(pane)
-    end
-    search.frame:SetFrameLevel(pane:GetFrameLevel() + 10) -- Above the details, which have nothing in them for the search
-    search.frame:SetShown(isFound or _IsSelected(page, SEARCH))
+    page.categoriesFrame:SetShown(not isSearchShown)
+    search.frame:SetShown(isSearchShown)
     _SelectShown(page, search)
 end
 
@@ -750,7 +741,7 @@ function JourneyOverviewPage.GetRows(page, selection)
     if selection.kind ~= "category" then
         return nil -- Something that was found
     elseif selection.id == SEARCH then
-        return {} -- The search shows its results itself
+        return {} -- Until something that was found is opened. What was found is in the list.
     elseif selection.id == GOOD then
         return _GetGoodRows(page)
     elseif selection.id == FACTIONS then

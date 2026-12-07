@@ -923,6 +923,18 @@ describe("JourneyOverviewPage", function()
             assert.are_same({"quest 3"}, ui.SelectedRowTexts(searchFrame, 1))
         end)
 
+        it("should list what was found instead of the categories", function()
+            found = {Results("quest", 2)}
+            box:SetText("wolf")
+            ui.RunUntilIdle()
+
+            local lists = VisibleLists(listArea)
+            assert.are.equal(1, #lists)
+            assert.are.equal(ui.FindByTemplate(searchFrame, "WowScrollBoxList")[1], lists[1])
+            assert.are_same({"quests", "quest 1", "quest 2"}, ResultTexts())
+            assert.are_same({}, Details())
+        end)
+
         describe("what was found", function()
             local ELWYNN = "zone:" .. ID["Elwynn Forest"]
 
@@ -937,16 +949,11 @@ describe("JourneyOverviewPage", function()
                 ui.RunUntilIdle()
             end)
 
-            it("should be shown next to the search, which moves into the list", function()
+            it("should be shown next to the list of what was found", function()
                 ui.ClickRow(searchFrame, 1, "quest 2")
 
                 assert.are_same({"text: The details of quest 2"}, Details())
-                assert.are.equal(page.listFrame, searchFrame:GetParent())
                 assert.is_true(searchFrame:IsVisible())
-                -- Instead of the categories
-                local lists = VisibleLists(listArea)
-                assert.are.equal(1, #lists)
-                assert.are.equal(ui.FindByTemplate(searchFrame, "WowScrollBoxList")[1], lists[1])
                 assert.are_same({"quest 2"}, ui.SelectedRowTexts(searchFrame, 1))
                 assert.is_true(JourneyOverviewPage.IsSearchShown(page))
             end)
@@ -958,14 +965,12 @@ describe("JourneyOverviewPage", function()
                 assert.are_same({2}, linkedQuests)
             end)
 
-            it("should leave the list to the categories again when going back", function()
+            it("should still list what was found when going back, with nothing marked", function()
                 ui.ClickRow(searchFrame, 1, "quest 2")
 
                 JourneyPage.GoBack(page)
 
-                assert.are.equal(page.detailsFrame, searchFrame:GetParent())
                 assert.is_true(searchFrame:IsVisible())
-                assert.are.equal("tiles: Overview", Categories()[1])
                 assert.are_same({}, ui.SelectedRowTexts(searchFrame, 1))
             end)
 
@@ -974,7 +979,7 @@ describe("JourneyOverviewPage", function()
 
                 assert.are_same({ELWYNN}, opened)
                 assert.are_same({}, ui.SelectedRowTexts(searchFrame, 1))
-                assert.are.equal(page.detailsFrame, searchFrame:GetParent())
+                assert.is_true(searchFrame:IsVisible())
             end)
 
             it("should be marked when it is shown in another way, like through a link", function()
