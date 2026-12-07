@@ -221,19 +221,18 @@ describe("JourneyQuestDetails", function()
             questFields[92517] = {preQuestSingle = {94568}}
         end)
 
-        it("should say which one of its chain to start with", function()
+        -- The start of its chain isn't the quest it needs, and it can need several. Its sections name those.
+        it("should not name a quest of its chain above the objective", function()
             Questie.db.char.complete[94568] = true
+            local rows = GetRows()
 
-            local step = Find(GetRows(), "Quest 92517")
-
-            assert.are.equal("start with this one", step.tag)
-        end)
-
-        it("should not say where to start when it can be done", function()
-            categories[93036] = {category = "available"}
-
-            for _, row in ipairs(GetRows()) do
-                assert.are_not.equal("start with this one", row.tag)
+            local objective
+            for index, row in ipairs(rows) do
+                if row.text == "Speak with Sania." then objective = index end
+            end
+            assert.is_not_nil(objective)
+            for index = 1, objective do
+                assert.are_not.equal("step", rows[index].type)
             end
         end)
     end)
