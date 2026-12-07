@@ -10,8 +10,6 @@ local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
 local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 ---@type JourneyIcon
 local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
----@type JourneyWindow
-local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type ManualNotes
 local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
 ---@type JourneyQuestCategories
@@ -102,9 +100,7 @@ end
 local function _GetShowOnMap(kind, id, zoneId)
     local uiMapId = ManualNotes.GetMap(zoneId)
     return uiMapId and function()
-        if ManualNotes.OpenMap(kind, id, uiMapId) then
-            JourneyWindow.Hide() -- It would cover the map
-        end
+        ManualNotes.OpenMap(kind, id, uiMapId)
     end
 end
 

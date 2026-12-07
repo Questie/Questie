@@ -137,14 +137,11 @@ end
 ---@param kind ManualNoteKind
 ---@param id number
 ---@param uiMapId UiMapId
----@return boolean isOpen
 function ManualNotes.OpenMap(kind, id, uiMapId)
     ManualNotes.Show(kind, id)
     if not QuestieCompat.OpenWorldMap(uiMapId) then
         Questie:Print(l10n("Can't open the map while in combat. Open it manually."))
-        return false
     end
-    return true
 end
 
 return ManualNotes
