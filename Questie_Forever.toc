@@ -113,6 +113,7 @@ Localization\Translations\Translations.xml
 
 Localization\lookups\lookupQuestCategories.lua
 Localization\lookups\lookupZones.lua
+Localization\lookups\Factions\Forever\foreverLookupFactions.lua
 
 # Libs
 Modules\Libs\DistanceUtils.lua

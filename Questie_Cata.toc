@@ -113,6 +113,7 @@ Localization\Translations\Translations.xml
 
 Localization\lookups\lookupQuestCategories.lua
 Localization\lookups\lookupZones.lua
+Localization\lookups\Factions\Cata\cataLookupFactions.lua
 Localization\lookups\lookupZonesCorrections.lua
 
 # Libs

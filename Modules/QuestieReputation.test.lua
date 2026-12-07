@@ -771,6 +771,100 @@ describe("QuestieReputation", function()
             assert.spy(_G.C_GossipInfo.GetFriendshipReputation).was.called_with(1)
             assert.spy(_G.GetFactionInfoByID).was.called_with(1)
         end)
+
+        -- The client only names the factions the player met
+        describe("that the client doesn't know", function()
+            local l10n
+
+            before_each(function()
+                _G.C_GossipInfo = {GetFriendshipReputation = function() return {} end}
+                _G.GetFactionInfoByID = function() end
+                dofile("Localization/l10n.lua")
+                l10n = QuestieLoader:ImportModule("l10n")
+                l10n.factionLookup = {[910] = {["enUS"] = "Brood of Nozdormu", ["deDE"] = "Brut Nozdormus"}}
+            end)
+
+            it("should be Questie's own name of the faction, in the language of the UI", function()
+                l10n:SetUILocale("deDE")
+
+                assert.are.equal("Brut Nozdormus", QuestieReputation.GetFactionName(910))
+            end)
+
+            it("should be the English name when there is none in the language of the UI", function()
+                l10n:SetUILocale("frFR")
+
+                assert.are.equal("Brood of Nozdormu", QuestieReputation.GetFactionName(910))
+            end)
+
+            it("should still be the client's name when it has one", function()
+                _G.GetFactionInfoByID = function() return "Brut von Nozdormu" end
+
+                assert.are.equal("Brut von Nozdormu", QuestieReputation.GetFactionName(910))
+            end)
+        end)
+
+        -- One file for each version, which its TOC loads, like QuestieDB has one for each
+        describe("Questie's names", function()
+            local LOCALES = {"enUS", "deDE", "esES", "esMX", "frFR", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"}
+
+            ---@param path string Of the file in Localization/lookups/Factions
+            ---@return table<FactionId, table<string, string>>
+            local function Load(path)
+                dofile("Localization/l10n.lua")
+                local l10n = QuestieLoader:ImportModule("l10n")
+                dofile("Localization/lookups/Factions/" .. path)
+                return l10n.factionLookup
+            end
+
+            for _, case in ipairs({
+                -- Like the reputation of a profession's specialization, which only the corrections of Era name
+                {path = "Classic/classicLookupFactions.lua", has = {72, 910, 83, 471}, hasNot = {911, 2747}, stormwind = "Stormwind", ironforgeFr = "Ironforge"},
+                {path = "Forever/foreverLookupFactions.lua", has = {72, 910, 2641, 2747}, hasNot = {911}, stormwind = "Stormwind",
+                    ironforgeFr = "Forgefer"},
+                {path = "TBC/tbcLookupFactions.lua", has = {72, 911, 1077}, hasNot = {1090, 2747}, stormwind = "Sturmwind"},
+                {path = "Wotlk/wotlkLookupFactions.lua", has = {911, 1090}, hasNot = {1133}, stormwind = "Sturmwind"},
+                {path = "Cata/cataLookupFactions.lua", has = {1090, 1133, 630}, hasNot = {1272}, stormwind = "Sturmwind"},
+                {path = "MoP/mopLookupFactions.lua", has = {1090, 1272, 1492}, hasNot = {2747}, stormwind = "Sturmwind"},
+            }) do
+                it("should have the factions the quests of " .. case.path .. " need, in every supported language, named like its client", function()
+                    local factionLookup = Load(case.path)
+
+                    for _, factionId in ipairs(case.has) do
+                        assert.is_not_nil(factionLookup[factionId], factionId)
+                        for _, locale in ipairs(LOCALES) do
+                            assert.is_truthy((factionLookup[factionId][locale] or "") ~= "", factionId .. " " .. locale)
+                        end
+                    end
+                    for _, factionId in ipairs(case.hasNot) do
+                        assert.is_nil(factionLookup[factionId], factionId)
+                    end
+                    assert.are.equal(case.stormwind, factionLookup[72]["deDE"])
+                    if case.ironforgeFr then
+                        assert.are.equal(case.ironforgeFr, factionLookup[47]["frFR"])
+                    end
+                end)
+
+            -- Blizzard's names of the specializations of professions start with a space, to come first in a list
+            it("should have names without spaces around them", function()
+                for _, path in ipairs({"Classic/classicLookupFactions.lua", "Forever/foreverLookupFactions.lua", "TBC/tbcLookupFactions.lua",
+                    "Wotlk/wotlkLookupFactions.lua", "Cata/cataLookupFactions.lua", "MoP/mopLookupFactions.lua"}) do
+                    for factionId, names in pairs(Load(path)) do
+                        for locale, name in pairs(names) do
+                            assert.are.equal(name:match("^%s*(.-)%s*$"), name, path .. " " .. factionId .. " " .. locale)
+                        end
+                    end
+                end
+            end)
+            end
+
+            it("should leave out factions no quest needs, like tests and the forces of the battlegrounds", function()
+                local factionLookup = Load("Forever/foreverLookupFactions.lua")
+
+                for _, factionId in ipairs({1, 46, 709, 891, 2800, 2807}) do
+                    assert.is_nil(factionLookup[factionId], factionId)
+                end
+            end)
+        end)
     end)
 
     describe("GetReputationRewardString", function()

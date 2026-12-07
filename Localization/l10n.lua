@@ -1,6 +1,7 @@
 ---@class l10n
 ---@field continentLookup table
 ---@field zoneLookup table
+---@field factionLookup table<FactionId, table<string, string>> The names of factions, in each language
 ---@field zoneCategoryLookup table
 ---@field questCategoryLookup table
 ---@field translations table<string, table<string, string|boolean>>
