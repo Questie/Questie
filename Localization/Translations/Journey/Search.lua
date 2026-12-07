@@ -422,6 +422,43 @@ local searchLocales = {
         ["zhCN"] = "奖励来自", -- AI 🤖
         ["zhTW"] = "獎勵來自", -- AI 🤖
     },
+    ["Required Spell"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Benötigter Zauber", -- AI 🤖
+        ["esES"] = "Hechizo requerido", -- AI 🤖
+        ["esMX"] = "Hechizo requerido", -- AI 🤖
+        ["frFR"] = "Sort requis", -- AI 🤖
+        ["koKR"] = "필요 주문", -- AI 🤖
+        ["ptBR"] = "Feitiço necessário", -- AI 🤖
+        ["ruRU"] = "Требуемое заклинание", -- AI 🤖
+        ["zhCN"] = "需要法术", -- AI 🤖
+        ["zhTW"] = "需要法術", -- AI 🤖
+    },
+    -- The parent quest, which the quest is only available with
+    ["in your quest log"] = {
+        ["enUS"] = true,
+        ["deDE"] = "in deinem Questlog", -- AI 🤖
+        ["esES"] = "en tu registro de misiones", -- AI 🤖
+        ["esMX"] = "en tu registro de misiones", -- AI 🤖
+        ["frFR"] = "dans votre journal de quêtes", -- AI 🤖
+        ["koKR"] = "퀘스트 목록에 있음", -- AI 🤖
+        ["ptBR"] = "no seu registro de missões", -- AI 🤖
+        ["ruRU"] = "в журнале заданий", -- AI 🤖
+        ["zhCN"] = "在任务日志中", -- AI 🤖
+        ["zhTW"] = "在任務日誌中", -- AI 🤖
+    },
+    ["in your quest log or finished"] = {
+        ["enUS"] = true,
+        ["deDE"] = "in deinem Questlog oder abgeschlossen", -- AI 🤖
+        ["esES"] = "en tu registro de misiones o completada", -- AI 🤖
+        ["esMX"] = "en tu registro de misiones o completada", -- AI 🤖
+        ["frFR"] = "dans votre journal de quêtes ou terminée", -- AI 🤖
+        ["koKR"] = "퀘스트 목록에 있거나 완료함", -- AI 🤖
+        ["ptBR"] = "no seu registro de missões ou concluída", -- AI 🤖
+        ["ruRU"] = "в журнале заданий или выполнено", -- AI 🤖
+        ["zhCN"] = "在任务日志中或已完成", -- AI 🤖
+        ["zhTW"] = "在任務日誌中或已完成", -- AI 🤖
+    },
     ["Maximum Level"] = {
         ["enUS"] = true,
         ["deDE"] = "Höchststufe", -- AI 🤖

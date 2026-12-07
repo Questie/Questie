@@ -623,6 +623,18 @@ local function _GetRequirements(quest)
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("One of these quests"), JourneyDetails.LABEL_COLOR)})
     end
     for _, id in ipairs(oneOf) do table.insert(rows, _GetStep(id)) end
+    local parentQuest = QuestieDB.QueryQuestSingle(quest.Id, "parentQuest")
+    if parentQuest and parentQuest > 0 then
+        local step = _GetStep(parentQuest)
+        step.tag = l10n("in your quest log")
+        table.insert(rows, step)
+    end
+    local availableStartingWith = QuestieDB.QueryQuestSingle(quest.Id, "availableStartingWith")
+    if availableStartingWith and availableStartingWith > 0 then
+        local step = _GetStep(availableStartingWith)
+        step.tag = l10n("in your quest log or finished")
+        table.insert(rows, step)
+    end
 
     local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel")
     if requiredLevel and requiredLevel > 1 then -- Every player has level 1
@@ -645,6 +657,18 @@ local function _GetRequirements(quest)
         if requiredMaxRep then
             _AddRequirement(rows, QuestieReputation.GetFactionName(requiredMaxRep[1]) or tostring(requiredMaxRep[1]),
                 l10n("below %s", JourneyFactions.GetStandingAt(requiredMaxRep[2]).name), belowMaxRep and hasMaxFaction)
+        end
+    end
+
+    local requiredSpell = QuestieDB.QueryQuestSingle(quest.Id, "requiredSpell")
+    if requiredSpell and requiredSpell ~= 0 then
+        local spellId = math.abs(requiredSpell)
+        local name = C_Spell.GetSpellName(spellId) or tostring(spellId)
+        local isKnown = QuestieCompat.IsSpellKnown(spellId)
+        if requiredSpell > 0 then
+            _AddRequirement(rows, l10n("Required Spell"), name, isKnown)
+        else
+            _AddRequirement(rows, l10n("Required Spell"), l10n("Not") .. " " .. name, not isKnown)
         end
     end
 

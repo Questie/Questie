@@ -15,7 +15,7 @@ describe("JourneyQuestDetails", function()
         QUEST_WATCH_QUEST_READY = "Ready for turn-in", REWARDS = "Rewards",
     }
     local originalStrings, originalLibQuestieDB = {}, nil
-    local questFields, hidden, opened, itemsWaitedFor, playerHas
+    local questFields, hidden, opened, itemsWaitedFor, playerHas, originalCSpell
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
 
@@ -87,7 +87,11 @@ describe("JourneyQuestDetails", function()
         local Expansions = QuestieLoader:ImportModule("Expansions")
         Expansions.Era, Expansions.Tbc, Expansions.Current = 1, 2, 1
         -- What the player has: the requirements of a quest are met unless a test says otherwise
-        playerHas = {race = true, class = true, skill = true, rank = true, specialization = true, minRep = true, maxRep = true}
+        playerHas = {race = true, class = true, skill = true, rank = true, specialization = true, minRep = true, maxRep = true,
+            spell = true}
+        QuestieLoader:ImportModule("QuestieCompat").IsSpellKnown = function() return playerHas.spell end
+        originalCSpell = _G.C_Spell
+        _G.C_Spell = {GetSpellName = function(id) return id == 3365 and "Opening" or nil end}
         local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
         QuestieReputation.HasFactionAndReputationLevel = function()
             return playerHas.minRep, true, playerHas.maxRep, true
@@ -157,7 +161,7 @@ describe("JourneyQuestDetails", function()
     end)
 
     after_each(function()
-        _G.Questie, _G.UnitLevel, _G.strtrim = originalQuestie, originalUnitLevel, originalStrtrim
+        _G.Questie, _G.UnitLevel, _G.strtrim, _G.C_Spell = originalQuestie, originalUnitLevel, originalStrtrim, originalCSpell
         _G.LibQuestieDB = originalLibQuestieDB
         for name in pairs(GLOBAL_STRINGS) do
             _G[name] = originalStrings[name]
@@ -359,6 +363,38 @@ describe("JourneyQuestDetails", function()
             for _, text in ipairs(texts) do
                 assert.are.equal("cross", Icon(text), text)
             end
+        end)
+
+        -- Quests too, so they come right after the quests that are to be finished
+        it("should name the quest that is to be in the quest log, and the one to be there or finished, after the quests", function()
+            questFields[93036].preQuestGroup = {92517}
+            questFields[93036].parentQuest = 10
+            questFields[93036].availableStartingWith = 11
+            local rows = GetRows()
+
+            assert.are_same({"Quest 92517", "Quest 10", "Quest 11", "Required Level: 5"}, Section(rows, "Requirements"))
+            assert.are.equal("in your quest log", Find(rows, "Quest 10").tag)
+            assert.are.equal("in your quest log or finished", Find(rows, "Quest 11").tag)
+            Find(rows, "Quest 10").onClick()
+            assert.are_same({{"quest", 10}}, opened)
+        end)
+
+        it("should name the spell that is to be learned, after the reputations", function()
+            questFields[93036].requiredSpell = 3365
+            questFields[93036].requiredMinRep = {72, 3000}
+
+            assert.are_same({"Required Level: 5", "Stormwind: Friendly", "Required Spell: Opening"}, Section(GetRows(), "Requirements"))
+            assert.are.equal("checkmark", Icon("Required Spell: Opening"))
+            playerHas.spell = false
+            assert.are.equal("cross", Icon("Required Spell: Opening"))
+        end)
+
+        it("should name the spell that isn't to be learned yet", function()
+            questFields[93036].requiredSpell = -3365
+
+            assert.are.equal("cross", Icon("Required Spell: Not Opening"))
+            playerHas.spell = false
+            assert.are.equal("checkmark", Icon("Required Spell: Not Opening"))
         end)
 
         it("should name a faction the player doesn't know by its ID", function()
