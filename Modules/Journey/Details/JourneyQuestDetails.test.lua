@@ -87,7 +87,16 @@ describe("JourneyQuestDetails", function()
         local Expansions = QuestieLoader:ImportModule("Expansions")
         Expansions.Era, Expansions.Tbc, Expansions.Current = 1, 2, 1
         -- What the player has: the requirements of a quest are met unless a test says otherwise
-        playerHas = {race = true, class = true, skill = true, rank = true, specialization = true}
+        playerHas = {race = true, class = true, skill = true, rank = true, specialization = true, minRep = true, maxRep = true}
+        local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+        QuestieReputation.HasFactionAndReputationLevel = function()
+            return playerHas.minRep, true, playerHas.maxRep, true
+        end
+        QuestieReputation.GetFactionName = function(id) return ({[72] = "Stormwind", [87] = "Bloodsail Buccaneers"})[id] end
+        -- The standings are tested with JourneyFactions
+        QuestieLoader:ImportModule("JourneyFactions").GetStandingAt = function(reputation)
+            return {name = ({[3000] = "Friendly", [-3000] = "Unfriendly"})[reputation]}
+        end
         local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
         QuestiePlayer.HasRequiredRace = function() return playerHas.race end
         QuestiePlayer.HasRequiredClass = function() return playerHas.class end
@@ -314,34 +323,48 @@ describe("JourneyQuestDetails", function()
             return row and row.trailingIcon
         end
 
-        it("should be the quests, the level, the professions, the race and the class, in that order", function()
+        it("should be the quests, the levels, the professions, the reputations, the race and the class, in that order", function()
             questFields[93036].preQuestGroup = {92517}
             questFields[93036].preQuestSingle = {94568}
+            questFields[93036].requiredMaxLevel = 20
             questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredMinRep = {72, 3000}
+            questFields[93036].requiredMaxRep = {87, -3000}
             questFields[93036].requiredRaces = 77
             questFields[93036].requiredClasses = 128
 
             assert.are_same({
-                "Quest 92517", "Quest 94568", "Required Level: 5", "Required Profession: Blacksmithing (210)",
-                "Required Faction: Alliance", "Required Class: Mage",
+                "Quest 92517", "Quest 94568", "Required Level: 5", "Maximum Level: 20", "Required Profession: Blacksmithing (210)",
+                "Stormwind: Friendly", "Bloodsail Buccaneers: below Unfriendly", "Required Faction: Alliance", "Required Class: Mage",
             }, Section(GetRows(), "Requirements"))
         end)
 
         it("should mark what the player has with a checkmark, and what is missing with a cross", function()
+            questFields[93036].requiredMaxLevel = 20
             questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredMinRep = {72, 3000}
+            questFields[93036].requiredMaxRep = {87, -3000}
             questFields[93036].requiredRaces = 77
             questFields[93036].requiredClasses = 128
-            for _, text in ipairs({"Required Level: 5", "Required Profession: Blacksmithing (210)", "Required Faction: Alliance",
-                "Required Class: Mage"}) do
+            local texts = {"Required Level: 5", "Maximum Level: 20", "Required Profession: Blacksmithing (210)", "Stormwind: Friendly",
+                "Bloodsail Buccaneers: below Unfriendly", "Required Faction: Alliance", "Required Class: Mage"}
+            for _, text in ipairs(texts) do
                 assert.are.equal("checkmark", Icon(text), text)
             end
 
-            _G.UnitLevel = function() return 4 end
-            playerHas.skill, playerHas.race, playerHas.class = false, false, false
-            for _, text in ipairs({"Required Level: 5", "Required Profession: Blacksmithing (210)", "Required Faction: Alliance",
-                "Required Class: Mage"}) do
+            questFields[93036].requiredLevel = 25
+            _G.UnitLevel = function() return 21 end
+            playerHas.skill, playerHas.minRep, playerHas.maxRep, playerHas.race, playerHas.class = false, false, false, false, false
+            texts[1] = "Required Level: 25"
+            for _, text in ipairs(texts) do
                 assert.are.equal("cross", Icon(text), text)
             end
+        end)
+
+        it("should name a faction the player doesn't know by its ID", function()
+            questFields[93036].requiredMinRep = {404, 3000}
+
+            assert.is_not_nil(Find(GetRows(), "404: Friendly"))
         end)
 
         it("should show the quests with what the player did with them", function()

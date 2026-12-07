@@ -422,6 +422,31 @@ local searchLocales = {
         ["zhCN"] = "奖励来自", -- AI 🤖
         ["zhTW"] = "獎勵來自", -- AI 🤖
     },
+    ["Maximum Level"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Höchststufe", -- AI 🤖
+        ["esES"] = "Nivel máximo", -- AI 🤖
+        ["esMX"] = "Nivel máximo", -- AI 🤖
+        ["frFR"] = "Niveau maximum", -- AI 🤖
+        ["koKR"] = "최대 레벨", -- AI 🤖
+        ["ptBR"] = "Nível máximo", -- AI 🤖
+        ["ruRU"] = "Максимальный уровень", -- AI 🤖
+        ["zhCN"] = "最高等级", -- AI 🤖
+        ["zhTW"] = "最高等級", -- AI 🤖
+    },
+    -- A reputation the player has to stay below, like "below Friendly"
+    ["below %s"] = {
+        ["enUS"] = true,
+        ["deDE"] = "unter %s", -- AI 🤖
+        ["esES"] = "por debajo de %s", -- AI 🤖
+        ["esMX"] = "por debajo de %s", -- AI 🤖
+        ["frFR"] = "en dessous de %s", -- AI 🤖
+        ["koKR"] = "%s 미만", -- AI 🤖
+        ["ptBR"] = "abaixo de %s", -- AI 🤖
+        ["ruRU"] = "ниже, чем %s", -- AI 🤖
+        ["zhCN"] = "低于%s", -- AI 🤖
+        ["zhTW"] = "低於%s", -- AI 🤖
+    },
     ["One of these quests"] = {
         ["enUS"] = true,
         ["deDE"] = "Eine dieser Quests", -- AI 🤖
