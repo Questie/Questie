@@ -76,6 +76,7 @@ local FOOTER_HEIGHT, FOOTER_BUTTON_HEIGHT, FOOTER_GAP, FOOTER_ICON_WIDTH, FOOTER
 ---@field npcId NpcId? For the type entity, shows a portrait of the NPC
 ---@field badges JourneyIcon.Icon[]? For the type entity, up to two icons at the lower right corner of the picture, or instead of one
 ---@field trailingIcon JourneyIcon.Icon? For the type text behind it, and for the type step in front of it
+---@field leadingIcon JourneyIcon.Icon? For the type text, in front of it like the icon of a step
 ---@field icon number|string|nil For the types entity and itemTooltip, in front of what it shows
 ---@field itemId ItemId? For the type itemTooltip
 ---@field state string? What else the row shows, like whether its action is on. A row is only shown again when something
@@ -530,16 +531,21 @@ local ROW_TYPES = {
         Create = function(part)
             part.Text = _CreateWrappingText(part, "GameFontHighlight")
             part.Icon = JourneyIcon.Create(part)
+            part.LeadingIcon = JourneyIcon.Create(part)
+            part.LeadingIcon:SetPoint("CENTER", part, "TOPLEFT", 12, -8)
         end,
         Update = function(part, data, width)
+            local textX = data.leadingIcon and STEP_TEXT_X or 0
             part.Text:SetFontObject(data.font or "GameFontHighlight")
-            part.Text:SetWidth(width)
+            part.Text:SetPoint("TOPLEFT", part, "TOPLEFT", textX, 0)
+            part.Text:SetWidth(width - textX)
             part.Text:SetText(data.text)
             part.Icon:SetPoint("LEFT", part.Text, "LEFT", part.Text:GetStringWidth(), 0)
             JourneyIcon.Set(part.Icon, data.trailingIcon)
+            JourneyIcon.Set(part.LeadingIcon, data.leadingIcon)
         end,
         GetHeight = function(data, width)
-            return _MeasureText(data.text, data.font or "GameFontHighlight", width) + 4
+            return _MeasureText(data.text, data.font or "GameFontHighlight", width - (data.leadingIcon and STEP_TEXT_X or 0)) + 4
         end,
     },
 
@@ -964,7 +970,7 @@ end
 
 -- All that can be different in details of the same thing
 local SHOWN_FIELDS = {
-    "type", "text", "title", "font", "height", "npcId", "icon", "trailingIcon", "itemId", "tag", "isCurrent", "state",
+    "type", "text", "title", "font", "height", "npcId", "icon", "trailingIcon", "leadingIcon", "itemId", "tag", "isCurrent", "state",
 }
 -- Whether a row can be clicked decides what it shows, like a button. What it does then is taken over, see _TakeOver.
 local SHOWN_ABILITIES = {"action", "onShowMap", "onClick"}

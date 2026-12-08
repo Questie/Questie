@@ -422,17 +422,17 @@ local searchLocales = {
         ["zhCN"] = "奖励来自", -- AI 🤖
         ["zhTW"] = "獎勵來自", -- AI 🤖
     },
-    ["Required Spell"] = {
+    ["Spell"] = {
         ["enUS"] = true,
-        ["deDE"] = "Benötigter Zauber", -- AI 🤖
-        ["esES"] = "Hechizo requerido", -- AI 🤖
-        ["esMX"] = "Hechizo requerido", -- AI 🤖
-        ["frFR"] = "Sort requis", -- AI 🤖
-        ["koKR"] = "필요 주문", -- AI 🤖
-        ["ptBR"] = "Feitiço necessário", -- AI 🤖
-        ["ruRU"] = "Требуемое заклинание", -- AI 🤖
-        ["zhCN"] = "需要法术", -- AI 🤖
-        ["zhTW"] = "需要法術", -- AI 🤖
+        ["deDE"] = "Zauber", -- AI 🤖
+        ["esES"] = "Hechizo", -- AI 🤖
+        ["esMX"] = "Hechizo", -- AI 🤖
+        ["frFR"] = "Sort", -- AI 🤖
+        ["koKR"] = "주문", -- AI 🤖
+        ["ptBR"] = "Feitiço", -- AI 🤖
+        ["ruRU"] = "Заклинание", -- AI 🤖
+        ["zhCN"] = "法术", -- AI 🤖
+        ["zhTW"] = "法術", -- AI 🤖
     },
     -- The parent quest, which the quest is only available with
     ["in your quest log"] = {

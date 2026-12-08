@@ -583,7 +583,7 @@ end
 local function _AddRequirement(rows, label, value, isMet)
     if value ~= "" then
         -- Text wraps, which a step doesn't: it is one line high
-        table.insert(rows, {type = "text", text = JourneyDetails.GetFactText(label, value), trailingIcon = Questie.icons[isMet and "checkmark" or "cross"]})
+        table.insert(rows, {type = "text", text = JourneyDetails.GetFactText(label, value), leadingIcon = Questie.icons[isMet and "checkmark" or "cross"]})
     end
 end
 
@@ -600,6 +600,14 @@ local function _GetReputationText(factionId, reputation)
     return standing.value > 0 and standing.name .. " + " .. BreakUpLargeNumbers(standing.value) or standing.name
 end
 
+---@param questId QuestId
+---@return JourneyDetails.Row
+local function _GetRequiredQuestStep(questId)
+    local step = _GetStep(questId)
+    step.trailingIcon = Questie.icons[Questie.db.char.complete[questId] and "checkmark" or "cross"]
+    return step
+end
+
 ---What the player needs for the quest, as QuestieDB.IsDoableVerbose checks it. The quests first, as they are needed most often.
 ---@param quest Quest
 ---@return JourneyDetails.Row[]
@@ -609,14 +617,14 @@ local function _GetRequirements(quest)
     local required = {}
     for _, requirement in ipairs(requirements) do required[requirement.field] = requirement end
 
-    -- The quests show what the player did with them. Each of them, without those the player can't do (JourneyPrerequisites).
+    -- The quests show whether the player finished them. Each of them, without those the player can't do (JourneyPrerequisites).
     local rows = {}
-    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(rows, _GetStep(id)) end
+    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(rows, _GetRequiredQuestStep(id)) end
     local oneOf = JourneyPrerequisites.GetOneOf(quest.Id)
     if #oneOf > 1 then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("One of these quests"), JourneyDetails.LABEL_COLOR)})
     end
-    for _, id in ipairs(oneOf) do table.insert(rows, _GetStep(id)) end
+    for _, id in ipairs(oneOf) do table.insert(rows, _GetRequiredQuestStep(id)) end
     for _, other in ipairs({
         {required = required.parentQuest, tag = l10n("in your quest log")},
         {required = required.availableStartingWith, tag = l10n("in your quest log or finished")},
@@ -632,7 +640,7 @@ local function _GetRequirements(quest)
 
     local level, maxLevel = required.requiredLevel, required.requiredMaxLevel
     if level and level.value > 1 then -- Every player has level 1
-        _AddRequirement(rows, l10n("Required Level"), level.value, level.isMet)
+        _AddRequirement(rows, l10n("Level"), level.value, level.isMet)
     end
     if maxLevel then
         _AddRequirement(rows, l10n("Maximum Level"), maxLevel.value, maxLevel.isMet)
@@ -641,7 +649,7 @@ local function _GetRequirements(quest)
     local professions = {required.requiredSkill, required.requiredRanks, required.requiredSpecialization}
     local hasProfessions = true
     for _, requirement in pairs(professions) do hasProfessions = hasProfessions and requirement.isMet end
-    _AddRequirement(rows, l10n("Required Profession"), table.concat(_GetRequiredProfessions(quest), ", "), hasProfessions)
+    _AddRequirement(rows, l10n("Profession"), table.concat(_GetRequiredProfessions(quest), ", "), hasProfessions)
 
     local minRep, maxRep = required.requiredMinRep, required.requiredMaxRep
     if minRep then
@@ -656,16 +664,16 @@ local function _GetRequirements(quest)
     local spell = required.requiredSpell
     if spell then
         local name = C_Spell.GetSpellName(math.abs(spell.value)) or tostring(math.abs(spell.value))
-        _AddRequirement(rows, l10n("Required Spell"), spell.value > 0 and name or l10n("Not") .. " " .. name, spell.isMet)
+        _AddRequirement(rows, l10n("Spell"), spell.value > 0 and name or l10n("Not") .. " " .. name, spell.isMet)
     end
 
     local races, classes = required.requiredRaces, required.requiredClasses
     if races then
         local isFaction = races.value == QuestieDB.raceKeys.ALL_ALLIANCE or races.value == QuestieDB.raceKeys.ALL_HORDE
-        _AddRequirement(rows, isFaction and l10n("Required Faction") or l10n("Required Race"), QuestieLib:GetRaceString(races.value), races.isMet)
+        _AddRequirement(rows, isFaction and l10n("Faction") or l10n("Race"), QuestieLib:GetRaceString(races.value), races.isMet)
     end
     if classes then
-        _AddRequirement(rows, l10n("Required Class"), QuestieLib:GetClassString(classes.value), classes.isMet)
+        _AddRequirement(rows, l10n("Class"), QuestieLib:GetClassString(classes.value), classes.isMet)
     end
     return rows
 end
