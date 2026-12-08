@@ -53,8 +53,8 @@ local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
----@type QuestieWaypoints
-local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type MapIconFlash
+local MapIconFlash = QuestieLoader:ImportModule("MapIconFlash")
 
 
 local IsAddOnLoaded = QuestieCompat.IsAddOnLoaded
@@ -64,11 +64,6 @@ local IsEquippableItem = QuestieCompat.IsEquippableItem
 
 local tinsert = table.insert
 
-local objectiveFlashTicker
--- Time between two steps of the map icon flash animation.
-local FLASH_STEP_SECONDS = 0.065
----@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
-local flashingIcons = {}
 local zoneCache = {}
 -- Runs while the tracker sort depends on the player's position.
 local movementTicker
@@ -244,68 +239,6 @@ function TrackerUtils:ShowFinisherOnMap(quest)
     end
 end
 
----Calls the callback for every world map icon, including townsfolk icons, but skips minimap icons.
----@param callback fun(icon: table)
-local function _ForEachFlashableIcon(callback)
-    for _, framelist in pairs(QuestieMap.questIdFrames) do
-        for _, frameName in pairs(framelist) do
-            local icon = _G[frameName]
-            if icon and (not icon.miniMapIcon) then
-                callback(icon)
-            end
-        end
-    end
-    for _, townsfolk in pairs(QuestieMap.manualFrames or {}) do
-        for _, framelist in pairs(townsfolk) do
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if icon and (not icon.miniMapIcon) then
-                    callback(icon)
-                end
-            end
-        end
-    end
-end
-
----Hides townsfolk icons while a flash runs; _StopFlash shows them again.
-local function _HideManualIconsForFlash()
-    for _, townsfolk in pairs(QuestieMap.manualFrames or {}) do
-        for _, framelist in pairs(townsfolk) do
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if icon and (not icon.miniMapIcon) and icon:IsShown() then
-                    icon._hidden_by_flash = true
-                    icon:Hide()
-                end
-            end
-        end
-    end
-end
-
----Ends a running flash right away, so a new flash starts from the icons' real sizes and visibility.
-local function _StopFlash()
-    if (not objectiveFlashTicker) then
-        return
-    end
-    objectiveFlashTicker:Cancel()
-    objectiveFlashTicker = nil
-    for _, frame in pairs(flashingIcons) do
-        if frame._size then
-            frame:SetWidth(frame._size)
-            frame:SetHeight(frame._size)
-            frame._size = nil
-        end
-    end
-    flashingIcons = {}
-    _ForEachFlashableIcon(function(icon)
-        if icon._hidden_by_flash then
-            icon._hidden_by_flash = nil
-            icon:Show()
-        end
-    end)
-    QuestieWaypoints.SetSolo(nil)
-end
-
 ---@param objective table The table provided by QuestieDB.GetQuest(questId).Objectives[objective]
 function TrackerUtils:FlashObjective(objective)
     TrackerUtils:FlashObjectives({objective})
@@ -314,196 +247,29 @@ end
 ---Flashes the map icons of all given objectives together, hiding every other icon during the flash.
 ---@param objectives table[] Tables provided by QuestieDB.GetQuest(questId).Objectives
 function TrackerUtils:FlashObjectives(objectives)
-    local hasSpawned = false
+    local frames = {}
     for _, objective in pairs(objectives) do
-        if objective.AlreadySpawned and next(objective.AlreadySpawned) then
-            hasSpawned = true
-            break
+        for _, spawn in pairs(objective.AlreadySpawned or {}) do
+            for _, frame in pairs(spawn.mapRefs or {}) do
+                tinsert(frames, frame)
+            end
         end
     end
-    if hasSpawned then
-        _StopFlash()
-        _HideManualIconsForFlash()
-        local toFlash = {}
-        -- ugly code
-        for _, framelist in pairs(QuestieMap.questIdFrames) do
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if not icon.miniMapIcon then
-                    -- todo: move into frame.session
-                    if icon:IsShown() then
-                        icon._hidden_by_flash = true
-                        icon:Hide()
-                    end
-                end
-            end
-        end
-
-
-        -- Only the flashed objectives' patrol paths show during the flash.
-        local flashedData = {}
-        -- A frame shared by two objectives must be resized once per tick, not twice.
-        local queued = {}
-        for _, objective in pairs(objectives) do
-            for _, spawn in pairs(objective.AlreadySpawned or {}) do
-                if spawn.mapRefs then
-                    for _, frame in pairs(spawn.mapRefs) do
-                        if not queued[frame] then
-                            queued[frame] = true
-                            tinsert(toFlash, frame)
-                            if frame._hidden_by_flash then
-                                frame:Show()
-                            end
-
-                            -- todo: move into frame.session
-                            frame._hidden_by_flash = nil
-                            frame._size = frame:GetWidth()
-
-                            if frame.data then
-                                flashedData[frame.data] = true
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        QuestieWaypoints.SetSolo(flashedData)
-        local flashW = 1
-        local flashB = true
-        local flashDone = 0
-        flashingIcons = toFlash
-        local ticker
-        ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-            for _, frame in pairs(toFlash) do
-                frame:SetWidth(frame._size + flashW)
-                frame:SetHeight(frame._size + flashW)
-            end
-            if flashB then
-                if flashW < 10 then
-                    flashW = flashW + (16 - flashW) / 2 + 0.06
-                    if flashW >= 9.5 then
-                        flashB = false
-                    end
-                end
-            else
-                if flashW > 0 then
-                    flashW = flashW - 2
-                    --flashW = (flashW + (-flashW) / 3) - 0.06
-                    if flashW < 1 then
-                        --flashW = 0
-                        flashB = true
-                        -- ugly code
-                        if flashDone > 0 then
-                            C_Timer.After(0.1, function()
-                                if objectiveFlashTicker ~= ticker then
-                                    return
-                                end
-                                ticker:Cancel()
-                                for _, frame in pairs(toFlash) do
-                                    frame:SetWidth(frame._size)
-                                    frame:SetHeight(frame._size)
-                                    frame._size = nil
-                                end
-                            end)
-                            C_Timer.After(0.5, function()
-                                if objectiveFlashTicker == ticker then
-                                    _StopFlash()
-                                end
-                            end)
-                        end
-                        flashDone = flashDone + 1
-                    end
-                end
-            end
-        end)
-        objectiveFlashTicker = ticker
+    if #frames > 0 then
+        MapIconFlash.Flash(frames)
     end
 end
 
 ---@param quest table The table provided by QuestieDB.GetQuest(questId)
 function TrackerUtils:FlashFinisher(quest)
-    _StopFlash()
-    _HideManualIconsForFlash()
-    local toFlash = {}
-    -- Only the flashed quest's patrol paths show during the flash.
-    local flashedData = {}
-    -- ugly code
-    for questId, framelist in pairs(QuestieMap.questIdFrames) do
-        if questId ~= quest.Id then
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if not icon.miniMapIcon then
-                    -- todo: move into frame.session
-                    if icon:IsShown() then
-                        icon._hidden_by_flash = true
-                        icon:Hide()
-                    end
-                end
-            end
-        else
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if not icon.miniMapIcon then
-                    icon._size = icon:GetWidth()
-                    tinsert(toFlash, icon)
-                    if icon.data then
-                        flashedData[icon.data] = true
-                    end
-                end
-            end
+    local frames = {}
+    for _, frameName in pairs(QuestieMap.questIdFrames[quest.Id] or {}) do
+        local icon = _G[frameName]
+        if icon and (not icon.miniMapIcon) then
+            tinsert(frames, icon)
         end
     end
-    QuestieWaypoints.SetSolo(flashedData)
-
-    local flashW = 1
-    local flashB = true
-    local flashDone = 0
-    flashingIcons = toFlash
-    local ticker
-    ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-        for _, frame in pairs(toFlash) do
-            frame:SetWidth(frame._size + flashW)
-            frame:SetHeight(frame._size + flashW)
-        end
-        if flashB then
-            if flashW < 10 then
-                flashW = flashW + (16 - flashW) / 2 + 0.06
-                if flashW >= 9.5 then
-                    flashB = false
-                end
-            end
-        else
-            if flashW > 0 then
-                flashW = flashW - 2
-                --flashW = (flashW + (-flashW) / 3) - 0.06
-                if flashW < 1 then
-                    --flashW = 0
-                    flashB = true
-                    -- ugly code
-                    if flashDone > 0 then
-                        C_Timer.After(0.1, function()
-                            if objectiveFlashTicker ~= ticker then
-                                return
-                            end
-                            ticker:Cancel()
-                            for _, frame in pairs(toFlash) do
-                                frame:SetWidth(frame._size)
-                                frame:SetHeight(frame._size)
-                                frame._size = nil
-                            end
-                        end)
-                        C_Timer.After(0.5, function()
-                            if objectiveFlashTicker == ticker then
-                                _StopFlash()
-                            end
-                        end)
-                    end
-                    flashDone = flashDone + 1
-                end
-            end
-        end
-    end)
-    objectiveFlashTicker = ticker
+    MapIconFlash.Flash(frames)
 end
 
 ---@param itemId number
