@@ -28,6 +28,7 @@ local ZONES = {
 }
 local ZONE_ICONS = {
     [16593] = "achievement_dungeon_skywall", -- Zephras Isle's native Forever zone icon
+    [2521] = "achievement_dungeon_skywall", -- Map ID used by Forever's Journey data
 }
 
 -- Battleground and instance entries use area IDs, including instances without a UI map on some clients.
@@ -119,11 +120,11 @@ end
 function JourneyPlacePictures.GetZone(areaId)
     local icon = BATTLEGROUND_ICONS[areaId]
     if icon then return ICONS .. icon end
-    icon = ZONE_ICONS[areaId]
-    if icon then return ICONS .. icon end
     local name = BATTLEGROUNDS[areaId]
     for _ = 1, 6 do
         if not areaId or areaId == 0 or name then break end
+        icon = ZONE_ICONS[areaId]
+        if icon then return ICONS .. icon end
         name = ZONES[areaId]
         if name then break end
         areaId = ZoneDB:GetParentZoneId(areaId)

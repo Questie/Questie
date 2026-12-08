@@ -7,7 +7,10 @@ describe("JourneyPlacePictures", function()
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Database/Constants.lua")
         local zoneDB = QuestieLoader:ImportModule("ZoneDB")
-        zoneDB.GetParentZoneId = function(_, id) return id == 87 and 12 or nil end
+        zoneDB.GetParentZoneId = function(_, id)
+            if id == 87 then return 12 end
+            if id == 16622 then return 16593 end
+        end
         zoneDB.GetUiMapIdByAreaId = function(_, id) return id == 4950 and 293 or nil end
         originalGetInstance, originalGetInfo = _G.EJ_GetInstanceForMap, _G.EJ_GetInstanceInfo
         _G.EJ_GetInstanceForMap = function(id) return id == 293 and 71 or 0 end
@@ -27,6 +30,8 @@ describe("JourneyPlacePictures", function()
 
     it("uses Zephras Isle's native zone icon", function()
         assert.are_equal([[Interface\Icons\achievement_dungeon_skywall]], pictures.GetZone(16593))
+        assert.are_equal([[Interface\Icons\achievement_dungeon_skywall]], pictures.GetZone(16622))
+        assert.are_equal([[Interface\Icons\achievement_dungeon_skywall]], pictures.GetZone(2521))
     end)
 
     it("uses Encounter Journal art when there is no bundled dungeon icon", function()
