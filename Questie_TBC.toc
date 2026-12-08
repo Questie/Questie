@@ -108,6 +108,7 @@ Localization\Translations\Translations.xml
 
 Localization\lookups\lookupQuestCategories.lua
 Localization\lookups\lookupZones.lua
+Localization\lookups\Factions\TBC\tbcLookupFactions.lua
 
 # Libs
 Modules\Libs\DistanceUtils.lua

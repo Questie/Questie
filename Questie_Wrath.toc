@@ -115,6 +115,7 @@ Localization\Translations\Translations.xml
 
 Localization\lookups\lookupQuestCategories.lua
 Localization\lookups\lookupZones.lua
+Localization\lookups\Factions\Wotlk\wotlkLookupFactions.lua
 
 # Libs
 Modules\Libs\DistanceUtils.lua

@@ -11,6 +11,8 @@ local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type l10n
+local l10n = QuestieLoader:ImportModule("l10n")
 
 local playerReputations = {}
 
@@ -431,7 +433,7 @@ _FilterShaTarRewards = function(reputationReward, factionIDs)
 end
 
 ---@param factionId FactionId
----@return string name @Name of the faction
+---@return string? name @Name of the faction. The client only names those the player met, Questie names the others it knows.
 function QuestieReputation.GetFactionName(factionId)
     -- C_GossipInfo.GetFriendshipReputation throws on non-number IDs
     if type(factionId) ~= "number" then return nil end
@@ -441,7 +443,12 @@ function QuestieReputation.GetFactionName(factionId)
         return friendReputation.name
     end
 
-    return select(1, QuestieCompat.GetFactionInfoByID(factionId))
+    local name = QuestieCompat.GetFactionInfoByID(factionId)
+    if name then
+        return name
+    end
+    local names = l10n.factionLookup and l10n.factionLookup[factionId]
+    return names and (names[l10n:GetUILocale()] or names["enUS"])
 end
 
 ---@param reputationReward ReputationPair[]
