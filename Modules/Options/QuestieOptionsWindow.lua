@@ -172,6 +172,10 @@ end
 ---@param icon Texture
 ---@param tabData table Its iconCrop is the part of the icon that is cut off on each side, to zoom in on the rest
 local function _SetTabIcon(icon, tabData)
+    if tabData.iconAtlas and C_Texture.GetAtlasInfo(tabData.iconAtlas) then
+        icon:SetAtlas(tabData.iconAtlas)
+        return
+    end
     local crop = tabData.iconCrop or 0
     icon:SetTexture(tabData.icon or 134400)
     icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
@@ -274,12 +278,12 @@ function QuestieOptionsWindow.CreateSideTab(window, tabKey, tabData, previousSid
     local icon = sideTab:CreateTexture(nil, "ARTWORK")
     if isForever then
         icon:SetPoint("CENTER", sideTab, "CENTER", -1, 0)
-        icon:SetSize(62, 62)
     else
         icon:SetPoint("TOPLEFT", sideTab, "TOPLEFT", 1, -9)
-        icon:SetSize(36, 36)
     end
     _SetTabIcon(icon, tabData)
+    local iconSize = tabData.iconSize or (isForever and 62 or 36)
+    icon:SetSize(iconSize, iconSize)
     sideTab.Icon = icon
 
     local mask = sideTab:CreateMaskTexture(nil, "ARTWORK")

@@ -473,6 +473,18 @@ describe("The Quests tab", function()
                 assert.is_false(button.Here:IsShown())
             end)
         end
+
+        it("should fill the same framed picture area for a holiday as it does for a zone", function()
+            local winterVeil = QuestieLoader:ImportModule("QuestieDB").sortKeys.WINTER_VEIL
+            OpenSource("zone:" .. WESTFALL)
+            OpenSource("zone:" .. winterVeil)
+
+            local holiday, zone = TabButton("Winter Veil"), TabButton("Westfall")
+            assert.are_same({zone.Picture:GetSize()}, {holiday.Picture:GetSize()})
+            assert.is_true(holiday.Frame:IsShown())
+            assert.are_same({11 / 128, 80 / 128, 0, 69 / 128}, holiday.Picture.texCoord)
+            assert.are_same({0.07, 0.93, 0.07, 0.93}, zone.Picture.texCoord)
+        end)
     end)
 
     describe("closing a tab", function()

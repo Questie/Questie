@@ -345,6 +345,15 @@ describe("JourneyWindow", function()
     end)
 
     describe("the side tabs", function()
+        it("should use the Instance Journal's Quests mark at its glyph size", function()
+            ui.atlases = {QuestNormal = {}}
+            JourneyWindow.Show()
+
+            local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
+            assert.are_equal("QuestNormal", tab.Icon.atlas)
+            assert.are_same({32, 32}, {tab.Icon:GetSize()})
+        end)
+
         for _, tab in ipairs({{key = "quests", title = "Quests"}, {key = "history", title = "History"}}) do
             it("should show " .. tab.title .. " instead of the tab before it", function()
                 JourneyWindow.Show(tab.key == "quests" and "journey" or nil)

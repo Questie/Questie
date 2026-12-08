@@ -93,7 +93,6 @@ describe("JourneyQuestDetails", function()
         local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
         QuestieQuest.HideQuest = function(_, id) hidden[id] = true end
         QuestieQuest.UnhideQuest = function(_, id) hidden[id] = nil end
-        QuestieLoader:ImportModule("JourneyWindow").MAP_ICON = 137195
         QuestieLoader:ImportModule("JourneyWindow").OpenLink = function(kind, id) table.insert(opened, {kind, id}) end
 
         dofile("Modules/Journey/Window/JourneyIcon.lua")

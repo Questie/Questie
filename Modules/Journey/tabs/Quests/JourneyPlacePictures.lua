@@ -49,21 +49,29 @@ local DUNGEONS = {
 }
 
 local sorts = QuestieDB.sortKeys
+-- Blizzard's calendar uses the top-left 91 pixels of its 128px textures. Center a
+-- tighter square on holidays whose start artwork leaves extra space at the bottom.
+local function _CalendarPicture(file, visibleHeight)
+    local size = visibleHeight or 91
+    local left = (91 - size) / 2
+    return {file = file, texCoords = {left / 128, (left + size) / 128, 0, size / 128}}
+end
+
 -- Blizzard's calendar start textures are also available when the event is out of season.
 -- Verified against the Wowhead event records and the WoW file list (Interface/Calendar/Holidays).
 local CALENDAR_PICTURES = {
-    [sorts.HALLOWS_END] = {file = 235462}, -- Calendar_HallowsEndStart
-    [sorts.DAY_OF_THE_DEAD] = {file = 307365}, -- Calendar_DayOfTheDeadStart
-    [sorts.DARKMOON_FAIRE] = {file = 235448}, -- Calendar_DarkMoonFaireElwynnStart, for the shared Faire tab
-    [sorts.LUNAR_FESTIVAL] = {file = 235471}, -- Calendar_LunarFestivalStart
-    [sorts.MIDSUMMER] = {file = 235474}, -- Calendar_MidsummerStart
-    [sorts.BREWFEST] = {file = 235442}, -- Calendar_BrewfestStart
-    [sorts.NOBLEGARDEN] = {file = 235477}, -- Calendar_NoblegardenStart
-    [sorts.PILGRIMS_BOUNTY] = {file = 235465}, -- Calendar_HarvestFestivalStart, shared by both holidays
-    [sorts.LOVE_IS_IN_THE_AIR] = {file = 235468}, -- Calendar_LoveInTheAirStart
-    [sorts.CHILDRENS_WEEK] = {file = 235445}, -- Calendar_ChildrensWeekStart
-    [sorts.HARVEST_FESTIVAL] = {file = 235465}, -- Calendar_HarvestFestivalStart
-    [sorts.WINTER_VEIL] = {file = 235485}, -- Calendar_WinterVeilStart
+    [sorts.HALLOWS_END] = _CalendarPicture(235462), -- Calendar_HallowsEndStart
+    [sorts.DAY_OF_THE_DEAD] = _CalendarPicture(307365), -- Calendar_DayOfTheDeadStart
+    [sorts.DARKMOON_FAIRE] = _CalendarPicture(235448), -- Calendar_DarkMoonFaireElwynnStart, for the shared Faire tab
+    [sorts.LUNAR_FESTIVAL] = _CalendarPicture(235471), -- Calendar_LunarFestivalStart
+    [sorts.MIDSUMMER] = _CalendarPicture(235474), -- Calendar_MidsummerStart
+    [sorts.BREWFEST] = _CalendarPicture(235442, 68), -- Calendar_BrewfestStart
+    [sorts.NOBLEGARDEN] = _CalendarPicture(235477), -- Calendar_NoblegardenStart
+    [sorts.PILGRIMS_BOUNTY] = _CalendarPicture(235465), -- Calendar_HarvestFestivalStart, shared by both holidays
+    [sorts.LOVE_IS_IN_THE_AIR] = _CalendarPicture(235468), -- Calendar_LoveInTheAirStart
+    [sorts.CHILDRENS_WEEK] = _CalendarPicture(235445, 68), -- Calendar_ChildrensWeekStart
+    [sorts.HARVEST_FESTIVAL] = _CalendarPicture(235465), -- Calendar_HarvestFestivalStart
+    [sorts.WINTER_VEIL] = _CalendarPicture(235485, 69), -- Calendar_WinterVeilStart
 }
 
 ---@param areaId AreaId

@@ -21,9 +21,8 @@ local BANNER_RIGHT, BANNER_BOTTOM = 608 / 1024, 138 / 256
 -- Between a name and what is next to it
 local NAME_GAP = 8
 
----A picture: an icon, as a file ID or a path, which is shown without the frame that is part of icons. In a table, an atlas or a file
----that is shown whole, like a round one.
----@alias JourneyOverviewRows.Picture number|string|{atlas: string}|{file: number|string}
+---A picture: a file ID or path for a regular icon, an atlas, or a file with optional custom coordinates for a square crop.
+---@alias JourneyOverviewRows.Picture number|string|{atlas: string}|{file: number|string, texCoords: number[]?}
 
 ---@class JourneyOverviewRows.Tile
 ---@field text string
@@ -47,7 +46,11 @@ local function _SetPicture(texture, picture, size)
     texture:SetSize(size, size)
     if type(picture) == "table" and picture.file then
         texture:SetTexture(picture.file)
-        texture:SetTexCoord(0, 1, 0, 1)
+        if picture.texCoords then
+            texture:SetTexCoord(unpack(picture.texCoords))
+        else
+            texture:SetTexCoord(0, 1, 0, 1)
+        end
     elseif type(picture) == "table" then
         texture:SetTexCoord(0, 1, 0, 1)
         texture:SetAtlas(picture.atlas)
@@ -59,6 +62,12 @@ end
 
 -- The tabs of the quests show their pictures like these
 JourneyOverviewRows.SetPicture = _SetPicture
+
+---@param picture JourneyOverviewRows.Picture?
+---@return boolean
+function JourneyOverviewRows.HasPictureFrame(picture)
+    return picture ~= nil and (type(picture) ~= "table" or picture.texCoords ~= nil)
+end
 
 ---@param frame Frame
 ---@param layer string
@@ -198,7 +207,7 @@ end
 local function _UpdateTile(tile, data)
     tile.data = data
     tile.Picture:SetShown(data.picture ~= nil)
-    tile.Frame:SetShown(data.picture ~= nil and type(data.picture) ~= "table")
+    tile.Frame:SetShown(JourneyOverviewRows.HasPictureFrame(data.picture))
     if data.picture then
         _SetPicture(tile.Picture, data.picture, TILE_PICTURE_SIZE)
     end
@@ -320,7 +329,7 @@ JourneyDetails.AddRowType("banner", {
         if data.picture then
             _SetPicture(part.Picture, data.picture, BANNER_PICTURE_SIZE)
         end
-        part.Frame:SetAlpha((data.picture == nil or type(data.picture) == "table") and 0 or 1)
+        part.Frame:SetAlpha(JourneyOverviewRows.HasPictureFrame(data.picture) and 1 or 0)
         part.TextStart:SetPoint("LEFT", part, "LEFT", INSET + (data.picture and 6 + BANNER_PICTURE_SIZE + 2 + 11 or 6), 3)
         part.Title:SetText(data.text)
         part.Note:SetText(data.tag)
