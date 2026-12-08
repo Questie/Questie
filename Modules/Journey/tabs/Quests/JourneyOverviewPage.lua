@@ -40,7 +40,7 @@ local utf8 = QuestieLoader:ImportModule("utf8")
 -- Categories that aren't a group of zones, which have a number
 local SEARCH, GOOD, FACTIONS = "search", "good", "factions"
 JourneyOverviewPage.SEARCH, JourneyOverviewPage.GOOD, JourneyOverviewPage.FACTIONS = SEARCH, GOOD, FACTIONS
-local MAX_GOOD_ZONES, MAX_GOOD_DUNGEONS, MAX_GOOD_FACTIONS = 4, 3, 2
+local MAX_GOOD_ZONES, MAX_GOOD_INSTANCES, MAX_GOOD_FACTIONS = 4, 3, 2
 local REPUTATION_COLOR = {0.36, 0.36, 0.78}
 local CITIES = BUG_CATEGORY4 -- Blizzard's only string that is just "Cities"
 
@@ -53,6 +53,7 @@ local ALLIANCE_BANNER, HORDE_BANNER = 132486, 132485
 local PICTURES = "Interface\\AddOns\\Questie\\Icons\\Journey\\"
 local FACTIONS_PICTURE = PICTURES .. "reputation.png"
 local DUNGEONS_PICTURE = {file = PICTURES .. "dungeon.png"} -- Round, so it is shown whole
+local RAIDS_PICTURE = {file = PICTURES .. "raid.png"}
 
 ---Neither works for every class: Mists has no atlas classicon- for the Monk, and Wrath and Cata have no icon ClassIcon_ for the Death
 ---Knight. Checked in the files of each build, and in the running client of Mists.
@@ -91,6 +92,9 @@ local function _GetPicture(groupId)
     if groupId == keys.BATTLEGROUNDS then
         -- Not kept with the others: a Pandaren of Mists only picks a faction after the start
         return UnitFactionGroup("player") == "Horde" and HORDE_BANNER or ALLIANCE_BANNER
+    end
+    if groupId and groupId == keys.RAIDS then
+        return RAIDS_PICTURE
     end
     return pictures[groupId] or DEFAULT_PICTURE
 end
@@ -172,7 +176,8 @@ end
 ---@return boolean isWorld Whether its entries are zones, unlike professions and events
 local function _IsWorld(groupId)
     local keys = QuestieJourney.questCategoryKeys
-    return JourneyPlaces.IsContinent(groupId) or groupId == keys.DUNGEONS or groupId == keys.BATTLEGROUNDS or groupId == keys.SCENARIOS
+    return JourneyPlaces.IsContinent(groupId) or groupId == keys.DUNGEONS or groupId == keys.RAIDS
+        or groupId == keys.BATTLEGROUNDS or groupId == keys.SCENARIOS
 end
 
 -------------------------
@@ -416,8 +421,8 @@ end
 local function _GetGoodRows(page)
     local rows = {JourneyOverviewRows.GetBanner(OVERVIEW, l10n("Good for your level") .. l10n(": ") .. UnitLevel("player"))}
     for _, group in ipairs(JourneyPlaces.GetGroups()) do
-        local isDungeons = JourneyPlaces.IsDungeons(group.id)
-        if isDungeons or JourneyPlaces.IsContinent(group.id) then
+        local isInstance = JourneyPlaces.IsDungeons(group.id) or group.id == QuestieJourney.questCategoryKeys.RAIDS
+        if isInstance or JourneyPlaces.IsContinent(group.id) then
             local suited = {}
             for _, zone in ipairs(JourneyPlaces.GetZones(group.id)) do
                 local levels = JourneyZoneLevels.Get(zone.id)
@@ -426,7 +431,7 @@ local function _GetGoodRows(page)
                 end
             end
             table.sort(suited, _HasMoreSuited)
-            for index = #suited, (isDungeons and MAX_GOOD_DUNGEONS or MAX_GOOD_ZONES) + 1, -1 do
+            for index = #suited, (isInstance and MAX_GOOD_INSTANCES or MAX_GOOD_ZONES) + 1, -1 do
                 suited[index] = nil
             end
             _AddZones(rows, page, JourneyOverviewRows.GetSection(group.name, nil, nil, _GetPicture(group.id)), suited)

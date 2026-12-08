@@ -15,6 +15,8 @@ describe("The Quests tab", function()
     local keys, places
 
     local ELWYNN, WESTFALL, STORMWIND_CITY, DEADMINES, WARSONG = 12, 40, 1519, 1581, 3277
+    local MOLTEN_CORE = 2717
+    local ART = [[Interface\AddOns\Questie\Icons\Journey\]]
     local STORMWIND = 72
     local WOLVES, KOBOLDS, BOARS, DEFIAS, VANCLEEF = 7, 8, 9, 10, 11
     local NAMES = {[WOLVES] = "Wolves", [KOBOLDS] = "Kobolds", [BOARS] = "Boars", [DEFIAS] = "Defias", [VANCLEEF] = "VanCleef"}
@@ -94,7 +96,9 @@ describe("The Quests tab", function()
         JourneyPlaces.GetName = function(source) return places[source].name end
         JourneyPlaces.GetGroupOf = function(zoneId) return places["zone:" .. zoneId].group end
         JourneyPlaces.IsContinent = function(groupId) return groupId == keys.EASTERN_KINGDOMS end
-        JourneyPlaces.GetGroupName = function(groupId) return ({[keys.CLASS] = "Class", [keys.PROFESSIONS] = "Professions"})[groupId] end
+        JourneyPlaces.GetGroupName = function(groupId)
+            return ({[keys.CLASS] = "Class", [keys.PROFESSIONS] = "Professions", [keys.EVENTS] = "Events"})[groupId]
+        end
         JourneyPlaces.GetPlayerZone = function() return playerZone end
         JourneyPlaces.GetQuestIds = function(source)
             loads[source] = (loads[source] or 0) + 1
@@ -151,7 +155,8 @@ describe("The Quests tab", function()
             "Libs/ThreadLib", "Options/QuestieOptionsUtils", "Options/QuestieOptionsControls", "Options/QuestieOptionsWindow",
             "Journey/QuestieJourney", "Journey/Data/JourneyThread", "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox",
             "Journey/Window/JourneyIcon", "Journey/Window/JourneyList", "Journey/Window/JourneyTree", "Journey/Details/JourneyDetails", "Journey/tabs/Quests/JourneyPage",
-            "Journey/tabs/Quests/JourneyQuestsPage", "Journey/tabs/Quests/JourneyOverviewRows", "Journey/tabs/Quests/JourneyTabBar", "Journey/tabs/Quests/QuestsTab",
+            "Journey/tabs/Quests/JourneyQuestsPage", "Journey/tabs/Quests/JourneyOverviewRows", "Journey/tabs/Quests/JourneyTabBar",
+            "Journey/tabs/Quests/JourneyPlacePictures", "Journey/tabs/Quests/QuestsTab",
         }) do
             dofile("Modules/" .. path .. ".lua")
         end
@@ -168,6 +173,9 @@ describe("The Quests tab", function()
             ["zone:" .. STORMWIND_CITY] = {name = "Stormwind City", group = keys.EASTERN_KINGDOMS},
             ["zone:" .. DEADMINES] = {name = "The Deadmines", group = keys.DUNGEONS, quests = {[VANCLEEF] = "available"}},
             ["zone:" .. WARSONG] = {name = "Warsong Gulch", group = keys.BATTLEGROUNDS},
+            ["zone:" .. MOLTEN_CORE] = {name = "Molten Core", group = keys.RAIDS},
+            ["zone:" .. sorts.WINTER_VEIL] = {name = "Winter Veil", group = keys.EVENTS},
+            ["zone:" .. sorts.SPECIALTEMP] = {name = "Special", group = keys.EVENTS},
             ["zone:" .. sorts.MAGE] = {name = "Mage", group = keys.CLASS},
             ["zone:" .. sorts.ALCHEMY] = {name = "Alchemy", group = keys.PROFESSIONS},
             ["faction:" .. STORMWIND] = {name = "Stormwind", quests = {[WOLVES] = "available"}},
@@ -444,10 +452,13 @@ describe("The Quests tab", function()
         end)
 
         for _, case in ipairs({
-            {place = "a zone", source = "zone:" .. WESTFALL, label = "Zone", picture = "picture of group 1"},
-            {place = "a capital city", source = "zone:" .. STORMWIND_CITY, label = "Zone", picture = 135763}, -- Its teleport
-            {place = "a dungeon", source = "zone:" .. DEADMINES, label = "Dungeon", picture = "picture of group 9"},
-            {place = "a battleground", source = "zone:" .. WARSONG, label = "Battleground", picture = "picture of group 10"},
+            {place = "a zone", source = "zone:" .. WESTFALL, label = "Zone", picture = ART .. "Zones\\Westfall.tga"},
+            {place = "a capital city", source = "zone:" .. STORMWIND_CITY, label = "Zone", picture = ART .. "Zones\\Stormwind.tga"},
+            {place = "a dungeon", source = "zone:" .. DEADMINES, label = "Dungeon", picture = ART .. "Dungeons\\Deadmines.tga"},
+            {place = "a battleground", source = "zone:" .. WARSONG, label = "Battleground", picture = ART .. "Zones\\WarsongGulch.tga"},
+            {place = "a raid", source = "zone:" .. MOLTEN_CORE, label = "Raid", picture = ART .. "Dungeons\\MoltenCore.tga"},
+            {place = "a holiday", sort = "WINTER_VEIL", label = "Events", picture = [[Interface\Icons\inv_misc_plant_03]]},
+            {place = "an event without art", sort = "SPECIALTEMP", label = "Events", picture = "picture of group 13"},
             {place = "a class", sort = "MAGE", label = "Class", picture = "classicon-mage"},
             {place = "a profession", sort = "ALCHEMY", label = "Professions", picture = 136240}, -- Trade_Alchemy
             {place = "a faction", source = "faction:" .. STORMWIND, label = "Faction", picture = "reputation.png"},

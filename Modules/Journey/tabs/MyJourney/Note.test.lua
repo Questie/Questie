@@ -81,6 +81,21 @@ describe("Adventure notes", function()
             assert.is_nil(Window())
         end)
 
+        it("should show the note icon in its portrait", function()
+            local optionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
+            local create = optionsWindow.Create
+            local texture
+            optionsWindow.Create = function(settings)
+                local window = create(settings)
+                window.SetPortraitTextureRaw = function(_, file) texture = file end
+                return window
+            end
+
+            _QuestieJourney.ToggleNoteWindow()
+
+            assert.are_equal([[Interface\Icons\INV_Misc_Note_03]], texture)
+        end)
+
         it("should open ready to type a title, and close", function()
             _QuestieJourney.ToggleNoteWindow()
             assert.is_true(Window():IsShown())

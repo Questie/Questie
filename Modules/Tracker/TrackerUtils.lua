@@ -69,6 +69,7 @@ local objectiveFlashTicker
 local FLASH_STEP_SECONDS = 0.065
 ---@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
 local flashingIcons = {}
+local flashingIconData = {}
 local zoneCache = {}
 -- Runs while the tracker sort depends on the player's position.
 local movementTicker
@@ -282,6 +283,22 @@ local function _HideManualIconsForFlash()
     end
 end
 
+local function _ResizeFlashingIcons(extraSize)
+    for _, frame in ipairs(flashingIcons) do
+        if frame._size and frame.data == flashingIconData[frame] then
+            frame:SetWidth(frame._size + extraSize)
+            frame:SetHeight(frame._size + extraSize)
+        end
+    end
+end
+
+local function _RestoreFlashingIconSizes()
+    _ResizeFlashingIcons(0)
+    for _, frame in ipairs(flashingIcons) do
+        frame._size = nil
+    end
+end
+
 ---Ends a running flash right away, so a new flash starts from the icons' real sizes and visibility.
 local function _StopFlash()
     if (not objectiveFlashTicker) then
@@ -289,14 +306,8 @@ local function _StopFlash()
     end
     objectiveFlashTicker:Cancel()
     objectiveFlashTicker = nil
-    for _, frame in pairs(flashingIcons) do
-        if frame._size then
-            frame:SetWidth(frame._size)
-            frame:SetHeight(frame._size)
-            frame._size = nil
-        end
-    end
-    flashingIcons = {}
+    _RestoreFlashingIconSizes()
+    flashingIcons, flashingIconData = {}, {}
     _ForEachFlashableIcon(function(icon)
         if icon._hidden_by_flash then
             icon._hidden_by_flash = nil
@@ -304,6 +315,59 @@ local function _StopFlash()
         end
     end)
     QuestieWaypoints.SetSolo(nil)
+end
+
+local function _FlashIcons(icons)
+    local extraSize, growing, pulses = 1, true, 0
+    flashingIcons = icons
+    for _, icon in ipairs(icons) do
+        icon._size = icon:GetWidth()
+        flashingIconData[icon] = icon.data
+    end
+    local ticker
+    ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
+        _ResizeFlashingIcons(extraSize)
+        if growing then
+            extraSize = extraSize + (16 - extraSize) / 2 + 0.06
+            growing = extraSize < 9.5
+        else
+            extraSize = extraSize - 2
+            if extraSize < 1 then
+                growing = true
+                pulses = pulses + 1
+                if pulses == 2 then
+                    C_Timer.After(0.1, function()
+                        if objectiveFlashTicker == ticker then
+                            ticker:Cancel()
+                            _RestoreFlashingIconSizes()
+                        end
+                    end)
+                    C_Timer.After(0.5, function()
+                        if objectiveFlashTicker == ticker then
+                            _StopFlash()
+                        end
+                    end)
+                end
+            end
+        end
+    end)
+    objectiveFlashTicker = ticker
+end
+
+---Pulses just the requested note's pins on the opened map, using the same animation as quest pins.
+---@param spawnId number Positive for NPCs and negative for objects
+---@param uiMapId UiMapId
+function TrackerUtils:FlashManualNote(spawnId, uiMapId)
+    local icons = {}
+    for _, icon in ipairs(QuestieMap:GetManualFrames(spawnId)) do
+        if not icon.miniMapIcon and icon.UiMapID == uiMapId then
+            tinsert(icons, icon)
+        end
+    end
+    if #icons > 0 then
+        _StopFlash()
+        _FlashIcons(icons)
+    end
 end
 
 ---@param objective table The table provided by QuestieDB.GetQuest(questId).Objectives[objective]
@@ -357,7 +421,6 @@ function TrackerUtils:FlashObjectives(objectives)
 
                             -- todo: move into frame.session
                             frame._hidden_by_flash = nil
-                            frame._size = frame:GetWidth()
 
                             if frame.data then
                                 flashedData[frame.data] = true
@@ -368,55 +431,7 @@ function TrackerUtils:FlashObjectives(objectives)
             end
         end
         QuestieWaypoints.SetSolo(flashedData)
-        local flashW = 1
-        local flashB = true
-        local flashDone = 0
-        flashingIcons = toFlash
-        local ticker
-        ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-            for _, frame in pairs(toFlash) do
-                frame:SetWidth(frame._size + flashW)
-                frame:SetHeight(frame._size + flashW)
-            end
-            if flashB then
-                if flashW < 10 then
-                    flashW = flashW + (16 - flashW) / 2 + 0.06
-                    if flashW >= 9.5 then
-                        flashB = false
-                    end
-                end
-            else
-                if flashW > 0 then
-                    flashW = flashW - 2
-                    --flashW = (flashW + (-flashW) / 3) - 0.06
-                    if flashW < 1 then
-                        --flashW = 0
-                        flashB = true
-                        -- ugly code
-                        if flashDone > 0 then
-                            C_Timer.After(0.1, function()
-                                if objectiveFlashTicker ~= ticker then
-                                    return
-                                end
-                                ticker:Cancel()
-                                for _, frame in pairs(toFlash) do
-                                    frame:SetWidth(frame._size)
-                                    frame:SetHeight(frame._size)
-                                    frame._size = nil
-                                end
-                            end)
-                            C_Timer.After(0.5, function()
-                                if objectiveFlashTicker == ticker then
-                                    _StopFlash()
-                                end
-                            end)
-                        end
-                        flashDone = flashDone + 1
-                    end
-                end
-            end
-        end)
-        objectiveFlashTicker = ticker
+        _FlashIcons(toFlash)
     end
 end
 
@@ -444,7 +459,6 @@ function TrackerUtils:FlashFinisher(quest)
             for _, frameName in pairs(framelist) do
                 local icon = _G[frameName]
                 if not icon.miniMapIcon then
-                    icon._size = icon:GetWidth()
                     tinsert(toFlash, icon)
                     if icon.data then
                         flashedData[icon.data] = true
@@ -455,55 +469,7 @@ function TrackerUtils:FlashFinisher(quest)
     end
     QuestieWaypoints.SetSolo(flashedData)
 
-    local flashW = 1
-    local flashB = true
-    local flashDone = 0
-    flashingIcons = toFlash
-    local ticker
-    ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-        for _, frame in pairs(toFlash) do
-            frame:SetWidth(frame._size + flashW)
-            frame:SetHeight(frame._size + flashW)
-        end
-        if flashB then
-            if flashW < 10 then
-                flashW = flashW + (16 - flashW) / 2 + 0.06
-                if flashW >= 9.5 then
-                    flashB = false
-                end
-            end
-        else
-            if flashW > 0 then
-                flashW = flashW - 2
-                --flashW = (flashW + (-flashW) / 3) - 0.06
-                if flashW < 1 then
-                    --flashW = 0
-                    flashB = true
-                    -- ugly code
-                    if flashDone > 0 then
-                        C_Timer.After(0.1, function()
-                            if objectiveFlashTicker ~= ticker then
-                                return
-                            end
-                            ticker:Cancel()
-                            for _, frame in pairs(toFlash) do
-                                frame:SetWidth(frame._size)
-                                frame:SetHeight(frame._size)
-                                frame._size = nil
-                            end
-                        end)
-                        C_Timer.After(0.5, function()
-                            if objectiveFlashTicker == ticker then
-                                _StopFlash()
-                            end
-                        end)
-                    end
-                    flashDone = flashDone + 1
-                end
-            end
-        end
-    end)
-    objectiveFlashTicker = ticker
+    _FlashIcons(toFlash)
 end
 
 ---@param itemId number

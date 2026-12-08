@@ -76,6 +76,7 @@ describe("JourneyEntityDetails", function()
         }}
         l10n.zoneCategoryLookup = {[9] = {[DEADMINES] = "The Deadmines"}}
         QuestieLoader:ImportModule("TrackerUtils").SetTomTomTarget = function(_, ...) table.insert(tomTomTargets, {...}) end
+        QuestieLoader:ImportModule("TrackerUtils").FlashManualNote = function() end
         local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
         JourneyWindow.Hide = function() windowHidden = true end
         JourneyWindow.OpenLink = function(kind, id) table.insert(openedLinks, {kind, id}) end

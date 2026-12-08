@@ -1,0 +1,33 @@
+dofile("setupTests.lua")
+
+describe("JourneyPlacePictures", function()
+    local pictures, originalGetInstance, originalGetInfo
+
+    before_each(function()
+        dofile("Modules/Libs/QuestieLoader.lua")
+        dofile("Database/Constants.lua")
+        local zoneDB = QuestieLoader:ImportModule("ZoneDB")
+        zoneDB.GetParentZoneId = function(_, id) return id == 87 and 12 or nil end
+        zoneDB.GetUiMapIdByAreaId = function(_, id) return id == 4950 and 293 or nil end
+        originalGetInstance, originalGetInfo = _G.EJ_GetInstanceForMap, _G.EJ_GetInstanceInfo
+        _G.EJ_GetInstanceForMap = function(id) return id == 293 and 71 or 0 end
+        _G.EJ_GetInstanceInfo = function(id) return nil, nil, nil, id == 71 and 522349 end
+        dofile("Modules/Journey/tabs/Quests/JourneyPlacePictures.lua")
+        pictures = QuestieLoader:ImportModule("JourneyPlacePictures")
+    end)
+
+    after_each(function()
+        _G.EJ_GetInstanceForMap, _G.EJ_GetInstanceInfo = originalGetInstance, originalGetInfo
+    end)
+
+    it("uses the parent's zone art for a subzone", function()
+        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\ElwynnForest.tga]], pictures.GetZone(87))
+        assert.is_nil(pictures.GetZone(9999))
+    end)
+
+    it("uses Encounter Journal art when there is no bundled dungeon icon", function()
+        assert.are_same({file = 522349}, pictures.GetDungeon(4950))
+        _G.EJ_GetInstanceForMap = nil
+        assert.is_nil(pictures.GetDungeon(4950))
+    end)
+end)

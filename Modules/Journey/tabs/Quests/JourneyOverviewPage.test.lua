@@ -31,7 +31,7 @@ describe("JourneyOverviewPage", function()
         "Duskwood", "Elwynn Forest", "Ironforge", "Loch Modan", "Redridge Mountains", "Stormwind City", "Westfall", -- Eastern Kingdoms
         "Darkshore", "Teldrassil", -- Kalimdor
         "Gnomeregan", "Razorfen Kraul", "Scarlet Monastery", "The Deadmines", "The Stockade", "Wailing Caverns", -- Dungeons
-        "Warsong Gulch", "Mage", "Alchemy", "Cooking", "Tailoring", "Seasonal",
+        "Warsong Gulch", "Mage", "Alchemy", "Cooking", "Tailoring", "Seasonal", "Molten Core",
     }
     local ID = {} -- Of each zone
     for index, name in ipairs(ZONES) do ID[name] = index end
@@ -78,10 +78,11 @@ describe("JourneyOverviewPage", function()
     local function StubPlaces()
         local groups = {
             -- With the first and the last of their zones
-            {id = keys.EASTERN_KINGDOMS, name = "Eastern Kingdoms", zones = {1, 7}},
             {id = keys.KALIMDOR, name = "Kalimdor", zones = {8, 9}},
+            {id = keys.EASTERN_KINGDOMS, name = "Eastern Kingdoms", zones = {1, 7}},
             {id = keys.DUNGEONS, name = "Dungeons", zones = {10, 15}},
             {id = keys.BATTLEGROUNDS, name = "Battlegrounds", zones = {16, 16}},
+            {id = keys.RAIDS, name = "Raids", zones = {22, 22}},
             {id = keys.CLASS, name = "Mage", zones = {17, 17}},
             {id = keys.PROFESSIONS, name = "Professions", zones = {18, 20}},
             {id = keys.EVENTS, name = "Events", zones = {21, 21}},
@@ -324,15 +325,16 @@ describe("JourneyOverviewPage", function()
     end
 
     describe("categories", function()
-        it("should have tiles for the overview, the continents, dungeons, battlegrounds, class, professions, reputation, events "
+        it("should have tiles for the overview, the continents, dungeons, battlegrounds, raids, class, professions, reputation, events "
             .. "and all quests", function()
             Open()
 
             assert.are_same({
                 "tiles: Overview",
                 "label: World",
-                "tiles: Eastern Kingdoms | Kalimdor",
+                "tiles: Kalimdor | Eastern Kingdoms",
                 "tiles: Dungeons | Battlegrounds",
+                "tiles: Raids",
                 "label: Character",
                 "tiles: Mage | Professions",
                 "tiles: Reputation",
@@ -639,7 +641,7 @@ describe("JourneyOverviewPage", function()
 
             local zones, sections = Sections()
             assert.are.equal("banner: Overview (Good for your level: 20)", Details()[1])
-            assert.are_same({"Eastern Kingdoms", "Kalimdor", "Dungeons"}, sections)
+            assert.are_same({"Kalimdor", "Eastern Kingdoms", "Dungeons"}, sections)
             for _, name in ipairs({"Eastern Kingdoms", "Dungeons"}) do
                 local shown = zones[name]
                 assert.are_same({unpack(ranked[name], 1, #shown)}, shown)

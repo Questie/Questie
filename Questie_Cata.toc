@@ -281,6 +281,7 @@ Modules\Journey\tabs\MyJourney\Note.lua
 Modules\Journey\tabs\MyJourney\MyJourney.lua
 Modules\Journey\tabs\MyJourney\MyJourneyTab.lua
 Modules\Journey\Data\QuestieSearch.lua
+Modules\Journey\tabs\Quests\JourneyPlacePictures.lua
 Modules\Journey\tabs\Quests\QuestsTab.lua
 
 # Tracker

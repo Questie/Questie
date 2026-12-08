@@ -101,10 +101,10 @@ describe("JourneyPlaces", function()
     end
 
     describe("zones", function()
-        it("should list the groups that have zones, in the order of their IDs", function()
+        it("should list the groups that have zones in display order", function()
             -- Outland isn't on this client, and the events have no quests
             assert.are_same({
-                {id = 1, name = "Eastern Kingdoms"}, {id = 2, name = "Kalimdor"}, {id = 9, name = "Dungeons"}, {id = 11, name = "Class"},
+                {id = 2, name = "Kalimdor"}, {id = 1, name = "Eastern Kingdoms"}, {id = 9, name = "Dungeons"}, {id = 11, name = "Class"},
             }, JourneyPlaces.GetGroups())
         end)
 
@@ -215,10 +215,9 @@ describe("JourneyPlaces", function()
 
             local zones, factions = JourneyPlaces.Search("sT")
 
-            -- Kalimdor comes after the Eastern Kingdoms, but Stonetalon starts with it
-            assert.are_same({"Stormwind City", "Stonetalon Mountains", "Burning Steppes", "Elwynn Forest", "Westfall"}, Names(zones))
+            assert.are_same({"Stonetalon Mountains", "Stormwind City", "Burning Steppes", "Elwynn Forest", "Westfall"}, Names(zones))
             assert.are_same({"Steamwheedle Cartel", "Stormwind", "Frostwolf Clan"}, Names(factions))
-            assert.are_same({id = STORMWIND_CITY, name = "Stormwind City", group = "Eastern Kingdoms", groupId = 1}, zones[1])
+            assert.are_same({id = STORMWIND_CITY, name = "Stormwind City", group = "Eastern Kingdoms", groupId = 1}, zones[2])
         end)
 
         it("should only find whole names when asked for exact matches", function()

@@ -6,6 +6,8 @@ local ManualNotes = QuestieLoader:CreateModule("ManualNotes")
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+---@type TrackerUtils
+local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type ZoneDB
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type JourneyThread
@@ -139,7 +141,9 @@ end
 ---@param uiMapId UiMapId
 function ManualNotes.OpenMap(kind, id, uiMapId)
     ManualNotes.Show(kind, id)
-    if not QuestieCompat.OpenWorldMap(uiMapId) then
+    if QuestieCompat.OpenWorldMap(uiMapId) then
+        TrackerUtils:FlashManualNote(_GetSpawnId(kind, id), uiMapId)
+    else
         Questie:Print(l10n("Can't open the map while in combat. Open it manually."))
     end
 end

@@ -47,6 +47,7 @@ local questCategoryKeys = {
     EVENTS = 13,
     PET_BATTLES = 14,
     SCENARIOS = 15,
+    RAIDS = 16, -- Derived from the dungeon area choices
 }
 QuestieJourney.questCategoryKeys = questCategoryKeys
 
@@ -82,6 +83,7 @@ function QuestieJourney:Initialize()
     coroutine.yield()
     -- Like the professions, not the player's class. Blizzard's text, which every supported client has (checked in GlobalStrings).
     continents[questCategoryKeys.CLASS] = CLASS
+    continents[questCategoryKeys.RAIDS] = l10n("Raids")
 
     checkForCharacterRecreation()
 
@@ -89,6 +91,7 @@ function QuestieJourney:Initialize()
     self.continents = continents
     -- Generate once here; JourneyPlaces reads these quest groups and zone names instead of rescanning the database.
     self.zoneMap, self.zones = JourneyData.Build(true)
+    self.zones[questCategoryKeys.RAIDS] = JourneyData.SplitRaids(self.zones[questCategoryKeys.DUNGEONS])
     -- Only the player's class. The quests of the others can't be done, so their pages would be empty.
     local playerClassSort = QuestieDB:GetZoneOrSortForClass(select(2, UnitClass("player")))
     for sort in pairs(self.zones[questCategoryKeys.CLASS] or {}) do

@@ -99,6 +99,7 @@ describe("JourneyQuestDetails", function()
         dofile("Modules/Journey/Window/JourneyIcon.lua")
         dofile("Modules/Journey/Details/JourneyDetails.lua")
         dofile("Modules/Journey/Details/JourneyLinks.lua")
+        QuestieLoader:ImportModule("TrackerUtils").FlashManualNote = function() end
         dofile("Modules/Journey/Details/ManualNotes.lua")
         dofile("Modules/Journey/Data/QuestieSearch.lua")
         dofile("Modules/Journey/Data/JourneyPrerequisites.lua")

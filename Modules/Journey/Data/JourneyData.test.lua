@@ -75,6 +75,22 @@ describe("JourneyData", function()
         assert.spy(ZoneDB.GetRelevantZones).was.called_with(zoneMap)
     end)
 
+    it("moves raid areas out of the dungeon choices", function()
+        local dungeons = {[1581] = "The Deadmines", [1583] = "Blackrock Spire", [2717] = "Molten Core"}
+
+        assert.are_same({[2717] = "Molten Core"}, JourneyData.SplitRaids(dungeons))
+        assert.are_same({[1581] = "The Deadmines", [1583] = "Blackrock Spire"}, dungeons)
+    end)
+
+    it("keeps the Cataclysm reworks of Zul'Gurub and Zul'Aman under Dungeons", function()
+        local expansions = QuestieLoader:ImportModule("Expansions")
+        expansions.Current = expansions.Cata
+        local dungeons = {[1977] = "Zul'Gurub", [3805] = "Zul'Aman"}
+
+        assert.are_same({}, JourneyData.SplitRaids(dungeons))
+        assert.are_same({[1977] = "Zul'Gurub", [3805] = "Zul'Aman"}, dungeons)
+    end)
+
     it("preserves existing zone groups when no eligible Night Elf quests exist", function()
         quests[100] = nil
 
