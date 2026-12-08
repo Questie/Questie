@@ -71,6 +71,22 @@ describe("QuestieQuest", function()
         end)
     end)
 
+    describe("KeepsUntrackedTooltips", function()
+        it("is true when the option is on", function()
+            Questie.db.profile.keepUntrackedObjectiveTooltips = true
+
+            assert.is_true(QuestieQuest.KeepsUntrackedTooltips())
+        end)
+
+        it("is false when the option is off or unset", function()
+            Questie.db.profile.keepUntrackedObjectiveTooltips = false
+            assert.is_false(QuestieQuest.KeepsUntrackedTooltips())
+
+            Questie.db.profile.keepUntrackedObjectiveTooltips = nil
+            assert.is_false(QuestieQuest.KeepsUntrackedTooltips())
+        end)
+    end)
+
     describe("KeepsUntrackedTurnIn", function()
         it("keeps a completed quest when the option is on", function()
             Questie.db.profile.showUntrackedTurnInIcons = true
@@ -1139,6 +1155,23 @@ describe("QuestieQuest", function()
 
                 assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
                 assert.spy(QuestieTooltips.RemoveQuest).was.called_with(QuestieTooltips, 5)
+            end)
+
+            it("keeps objective and source item tooltips of an untracked incomplete quest when the option is on", function()
+                Questie.db.profile.keepUntrackedObjectiveTooltips = true
+                local quest = untrackedQuest(0)
+                quest.sourceItemId = 777
+                QuestieDB.QueryQuestSingle = function() return {} end
+                QuestieDB.QueryItemSingle = function() return "Source Item" end
+                QuestieTooltips.RegisterObjectiveTooltip = spy.new(function() end)
+                QuestieQuest.RegisterObjectiveTooltips = spy.new(function() end)
+
+                QuestieQuest:AddToQuestLog(quest)
+
+                assert.spy(QuestieQuest.RegisterObjectiveTooltips).was.called_with(quest)
+                assert.spy(QuestieTooltips.RegisterObjectiveTooltip).was.called_with(QuestieTooltips, 5, "i_777", match.is_table())
+                assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
+                assert.spy(QuestieTooltips.RemoveQuest).was.not_called()
             end)
 
             it("does not draw the objectives of an untracked incomplete quest", function()
