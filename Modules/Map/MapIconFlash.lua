@@ -10,10 +10,21 @@ local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 local tinsert = table.insert
 
 local flashTicker
+---@type Ticker? Waits for icons that are queued for drawing, before they are flashed
+local loadTicker
 -- Time between two steps of the map icon flash animation.
 local FLASH_STEP_SECONDS = 0.065
+-- Time between two checks whether the icons to flash are drawn.
+local LOAD_CHECK_SECONDS = 0.05
 ---@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
 local flashingIcons = {}
+
+---Whether flashing the frame can be seen: a world map icon that isn't hidden, like by hiding its quest.
+---@param frame table?
+---@return boolean
+function MapIconFlash.IsFlashable(frame)
+    return frame ~= nil and (not frame.miniMapIcon) and (not frame.hidden)
+end
 
 ---Calls the callback for every world map icon, including townsfolk icons, but skips minimap icons.
 ---@param callback fun(icon: table)
@@ -65,12 +76,22 @@ end
 ---Pulses the given frames twice and hides every other world map icon meanwhile. A running flash is stopped first.
 ---@param frames table[] World map icons, not minimap icons
 function MapIconFlash.Flash(frames)
-    _StopFlash()
-
     local isFlashed = {}
     for _, frame in pairs(frames) do
-        isFlashed[frame] = true
+        if MapIconFlash.IsFlashable(frame) then
+            isFlashed[frame] = true
+        end
     end
+    -- Nothing to see, which hiding the other icons would only take away
+    if next(isFlashed) == nil then
+        return
+    end
+    if loadTicker then
+        loadTicker:Cancel()
+        loadTicker = nil
+    end
+    _StopFlash()
+
     _ForEachFlashableIcon(function(icon)
         -- todo: move into frame.session
         if (not isFlashed[icon]) and icon:IsShown() then
@@ -145,13 +166,24 @@ end
 function MapIconFlash.FlashQuest(questId)
     local frames = {}
     for _, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
-        if (not frame.miniMapIcon) then
+        if MapIconFlash.IsFlashable(frame) then
             tinsert(frames, frame)
         end
     end
     if #frames > 0 then
         MapIconFlash.Flash(frames)
     end
+end
+
+---@param frames table[]
+---@return boolean
+local function _AreDrawn(frames)
+    for _, frame in ipairs(frames) do
+        if (not frame._loaded) then
+            return false
+        end
+    end
+    return true
 end
 
 ---Flashes the world map icons of a manual note. Nothing happens without any.
@@ -162,13 +194,34 @@ function MapIconFlash.FlashManual(kind, id)
     local frames = {}
     for _, name in pairs(names or {}) do
         local frame = _G[name]
-        if frame and (not frame.miniMapIcon) then
+        if MapIconFlash.IsFlashable(frame) then
             tinsert(frames, frame)
         end
     end
-    if #frames > 0 then
-        MapIconFlash.Flash(frames)
+    if #frames == 0 then
+        return
     end
+
+    -- A note that was just added is drawn a little later, and has no size before
+    if loadTicker then
+        loadTicker:Cancel()
+        loadTicker = nil
+    end
+    if _AreDrawn(frames) then
+        MapIconFlash.Flash(frames)
+        return
+    end
+    local ticker
+    ticker = C_Timer.NewTicker(LOAD_CHECK_SECONDS, function()
+        if _AreDrawn(frames) then
+            ticker:Cancel()
+            if loadTicker == ticker then
+                loadTicker = nil
+                MapIconFlash.Flash(frames)
+            end
+        end
+    end)
+    loadTicker = ticker
 end
 
 return MapIconFlash
