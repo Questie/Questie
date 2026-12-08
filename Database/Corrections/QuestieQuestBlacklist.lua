@@ -7208,6 +7208,9 @@ function QuestieQuestBlacklist:Load()
     elseif Questie.IsSoM then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for SoM...")
         questsToBlacklist = ContentPhases.BlacklistSoMQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.SoM)
+    elseif Questie.IsForever then
+        Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for Forever...")
+        questsToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.Forever)
     elseif Questie.IsMoP then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for MoP...")
         questsToBlacklist = ContentPhases.BlacklistMoPQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.MoP)
