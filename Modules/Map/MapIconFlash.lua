@@ -140,4 +140,35 @@ function MapIconFlash.Flash(frames)
     flashTicker = ticker
 end
 
+---Flashes the world map icons of a quest. Nothing happens without any.
+---@param questId QuestId
+function MapIconFlash.FlashQuest(questId)
+    local frames = {}
+    for _, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
+        if (not frame.miniMapIcon) then
+            tinsert(frames, frame)
+        end
+    end
+    if #frames > 0 then
+        MapIconFlash.Flash(frames)
+    end
+end
+
+---Flashes the world map icons of a manual note. Nothing happens without any.
+---@param kind "npc"|"object"
+---@param id number
+function MapIconFlash.FlashManual(kind, id)
+    local names = QuestieMap.manualFrames["any"] and QuestieMap.manualFrames["any"][kind == "npc" and id or -id]
+    local frames = {}
+    for _, name in pairs(names or {}) do
+        local frame = _G[name]
+        if frame and (not frame.miniMapIcon) then
+            tinsert(frames, frame)
+        end
+    end
+    if #frames > 0 then
+        MapIconFlash.Flash(frames)
+    end
+end
+
 return MapIconFlash
