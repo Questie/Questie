@@ -5,7 +5,7 @@ local ContentPhases = QuestieLoader:ImportModule("ContentPhases")
 -- so in Phase 1, quests in phases 2+ are blacklisted, in phase 2, phases 3+ are blacklisted, etc
 -- Phase 1 is omitted, because everything not in this list is supposed to be available in Phase 1
 local questsToBlacklistByPhase = {
-    [1] = {}, -- Phase 1 - 
+    [1] = {}, -- Launch
     [2] = { -- Phase 2 - Molten Core
         [6804] = true, -- Poisoned Water
         [6805] = true, -- Stormers and Rumblers
@@ -109,9 +109,6 @@ local questsToBlacklistByPhase = {
         [8240] = true, -- A Bijou for Zanza
         [8243] = true, -- Zanza's Potent Potables
         [8246] = true, -- Signets of the Zandalar
-        [9208] = true, -- The Savage Guard - Arcanum of Protection
-        [9209] = true, -- The Savage Guard - Arcanum of Rapidity
-        [9210] = true, -- The Savage Guard - Arcanum of Focus
         -- Silithus
         [8319] = true, -- Encrypted Twilight Texts
         [8333] = true, -- Medallion of Station
@@ -326,9 +323,9 @@ local questsToBlacklistByPhase = {
         [8858] = true, -- 
         [8859] = true, -- 
         [9023] = true, -- 
-        [9208] = true, -- 
-        [9209] = true, -- 
-        [9210] = true, -- 
+        [9208] = true, -- The Savage Guard - Arcanum of Protection
+        [9209] = true, -- The Savage Guard - Arcanum of Rapidity
+        [9210] = true, -- The Savage Guard - Arcanum of Focus
         [9338] = true, -- 
     },
     [6] = { -- Phase 6 - Naxxramas with invasion quests inactive
