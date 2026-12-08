@@ -41,9 +41,9 @@ describe("AutoQuesting", function()
 
     before_each(function()
         Questie.db.profile.autocomplete = true
-        Questie.db.profile.protectQuestTurnIns = false
         Questie.db.profile.autoAccept = {
             enabled = true,
+            abandonBreadcrumbFollowup = false,
             trivial = false,
             repeatable = true,
             pvp = true,
@@ -1103,7 +1103,7 @@ describe("AutoQuesting", function()
             originalPointers = QuestieDB.QuestPointers
             originalLevel, originalEffectiveLevel = QuestiePlayer.GetPlayerLevel, QuestieLib.GetEffectiveQuestLevel
 
-            Questie.db.profile.protectQuestTurnIns = true
+            Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
             _G.GetQuestID = function() return 94373 end
             _G.CloseQuest = spy.new(function() end)
             QuestieCompat.GetQuestLogIndexByID = function() return 0 end
@@ -1145,11 +1145,21 @@ describe("AutoQuesting", function()
 
         it("protects manual turn-ins when autocomplete is off", function()
             Questie.db.profile.autocomplete = false
+            Questie.db.profile.autoAccept.enabled = false
             _G.GetNumQuestChoices = function() return 2 end
 
             AutoQuesting.OnQuestComplete()
 
             assert.spy(_G.CloseQuest).was.called(1)
+        end)
+
+        it("allows turn-ins when breadcrumb protection is off", function()
+            Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = false
+
+            AutoQuesting.OnQuestComplete()
+
+            assert.spy(_G.CloseQuest).was.not_called()
+            assert.spy(_G.GetQuestReward).was.called_with(1)
         end)
 
         it("protects eligible quests that the player manually hid", function()

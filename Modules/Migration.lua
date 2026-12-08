@@ -406,6 +406,13 @@ local migrationFunctions = {
     end,
 }
 
+migrationFunctions[60] = function()
+    -- A development build used version 59 for the separate turn-in setting.
+    -- The ID migration is safe to retry because it clears the old keys.
+    migrationFunctions[59]()
+    Questie.db.profile.protectQuestTurnIns = nil
+end
+
 function Migration:Migrate()
     if not Questie.db.profile.migrationVersion then
         Questie.db.profile.migrationVersion = 0

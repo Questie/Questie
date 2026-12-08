@@ -283,7 +283,7 @@ end
 
 function AutoQuesting.OnQuestComplete()
     -- QUEST_COMPLETE opens the reward pane, including for turn-ins that skip QUEST_PROGRESS.
-    if Questie.db.profile.protectQuestTurnIns and _ProtectQuestTurnIn() then
+    if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup and _ProtectQuestTurnIn() then
         return
     end
 
