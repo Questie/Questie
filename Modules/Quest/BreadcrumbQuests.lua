@@ -93,9 +93,13 @@ local function _ProtectOneWayExclusiveQuests(questId)
     local protectedIds = {}
     for blockedId in pairs(blockedQuests) do
         local reciprocal = blockedQuestsByBlocker[blockedId]
-        -- A reciprocal pair is a choice. A one-way lockout can also cut off quests whose prerequisites are still pending.
+        -- A reciprocal pair is a choice. A one-way lockout can cut off unaccepted quests even with prerequisites pending.
         if not (reciprocal and reciprocal[questId]) and _CanStillCompleteQuest(blockedId, questId) then
-            protectedIds[#protectedIds + 1] = blockedId
+            -- The native log can include an accepted quest before its objectives load into Questie.
+            local blockedLogIndex = QuestieCompat.GetQuestLogIndexByID(blockedId)
+            if not blockedLogIndex or blockedLogIndex <= 0 then
+                protectedIds[#protectedIds + 1] = blockedId
+            end
         end
     end
     if #protectedIds == 0 or not _AbandonQuest(questId) then

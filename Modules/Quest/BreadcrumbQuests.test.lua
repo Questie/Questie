@@ -33,7 +33,7 @@ describe("BreadcrumbQuests", function()
     end)
 
     describe("one-way exclusive quests", function()
-        local questFields
+        local questFields, questLogIndexes
 
         before_each(function()
             Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
@@ -51,7 +51,8 @@ describe("BreadcrumbQuests", function()
             QuestiePlayer.HasRequiredClass = function(mask) return not mask end
             QuestieLoader:ImportModule("QuestieLink").GetQuestHyperLink = function() return nil end
             Questie.Print = spy.new(function() end)
-            _G.GetQuestLogIndexByID = function(questId) return questId == 287 and 4 or 1 end
+            questLogIndexes = {[287] = 4}
+            _G.GetQuestLogIndexByID = function(questId) return questLogIndexes[questId] or 0 end
             _G.SelectQuestLogEntry = spy.new(function() end)
             _G.SetAbandonQuest = function() end
             _G.AbandonQuest = spy.new(function() end)
@@ -80,7 +81,9 @@ describe("BreadcrumbQuests", function()
         end)
 
         it("allows either member of a reciprocal pair", function()
+            questLogIndexes = {[994] = 1}
             BreadcrumbQuests.CheckQuestAcceptance(994)
+            questLogIndexes = {[995] = 1}
             BreadcrumbQuests.CheckQuestAcceptance(995)
 
             assert.spy(_G.AbandonQuest).was.not_called()
@@ -103,6 +106,16 @@ describe("BreadcrumbQuests", function()
             BreadcrumbQuests.CheckQuestAcceptance(287)
             ActiveQuests.Reset()
             questFields[282].requiredRaces = 1
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows acceptance when the blocked quest is in the native log but still waiting for objectives", function()
+            questLogIndexes[282] = 2
+            assert.is_nil(ActiveQuests.Get(282))
+
             BreadcrumbQuests.CheckQuestAcceptance(287)
 
             assert.spy(_G.AbandonQuest).was.not_called()
