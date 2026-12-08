@@ -643,6 +643,21 @@ describe("JourneyQuestCategories", function()
         end
     end)
 
+    describe("GetStatus without the reason", function()
+        for situation, case in pairs({
+            ["too low a level for"] = {state = "LEVEL_TOO_LOW"},
+            ["no longer obtainable"] = {state = "EXCLUSIVE_COMPLETED", reason = "Unavailable: Exclusive quest completed"},
+            ["not listed"] = {state = "WRONG_RACE", reason = "Unavailable: Wrong race"},
+        }) do
+            it("should only say that a quest is unavailable that is " .. situation, function()
+                SetQuest(WOLVES, {name = "Wolves", objectivesText = {"Kill wolves."}, requiredLevel = 5})
+                SetState(case.state, case.reason)
+
+                assert.are.equal("|Tcross:14|t Unavailable in red", JourneyQuestCategories.GetStatus(WOLVES, true))
+            end)
+        end
+    end)
+
     describe("GetLogState", function()
         it("should say whether a quest in the log is ready to be turned in, failed, or still to be done", function()
             questLog[WOLVES], questLog[KOBOLDS] = 1, -1
