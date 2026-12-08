@@ -288,6 +288,51 @@ describe("MapIconFlash", function()
             assert.are_same(15, objectNote:GetWidth())
         end)
 
+        it("should stop waiting when a flash without anything to flash replaces the request", function()
+            note._loaded = false
+            MapIconFlash.FlashManual("npc", 197)
+            local waiting = tickers[1]
+            icon.hidden = true
+
+            MapIconFlash.Flash({icon})
+
+            assert.spy(waiting.Cancel).was.called()
+            assert.is_nil(tickers[2])
+        end)
+
+        it("should stop waiting when a request for a note without frames replaces it", function()
+            note._loaded = false
+            MapIconFlash.FlashManual("npc", 197)
+            local waiting = tickers[1]
+
+            MapIconFlash.FlashManual("npc", 1)
+
+            assert.spy(waiting.Cancel).was.called()
+        end)
+
+        it("should stop waiting when the note was removed meanwhile", function()
+            note._loaded = false
+            MapIconFlash.FlashManual("npc", 197)
+            local waiting = tickers[1]
+
+            QuestieMap.manualFrames.any[197] = nil
+            note._loaded = true
+            waiting.callback()
+
+            assert.spy(waiting.Cancel).was.called()
+            assert.is_nil(tickers[2])
+            assert.is_true(objectNote:IsVisible())
+        end)
+
+        it("should keep waiting while the note is registered but not drawn", function()
+            note._loaded = false
+            MapIconFlash.FlashManual("npc", 197)
+
+            tickers[1].callback()
+
+            assert.spy(tickers[1].Cancel).was_not.called()
+        end)
+
         it("should not flash a note that is hidden", function()
             note.hidden = true
 
