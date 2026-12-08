@@ -22,8 +22,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type JourneyNameColors
 local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
----@type QuestieJourneyUtils
-local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
+---@type ZoneDB
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type l10n
@@ -117,7 +117,7 @@ function JourneyEntityDetails.GetPlace(kind, entity)
     if not zone then
         return nil
     end
-    local text = QuestieJourneyUtils:GetZoneName(zone.zoneId)
+    local text = ZoneDB.GetZoneName(zone.zoneId)
     local x, y
     if zone.hasCoordinates then
         x, y = entity.spawns[zone.zoneId][1][1], entity.spawns[zone.zoneId][1][2]
@@ -227,7 +227,7 @@ local function _AddZones(rows, kind, id, zones, onChanged)
         local showOnMap = _GetShowOnMap(kind, id, zone.zoneId)
         table.insert(rows, {
             type = "step",
-            text = QuestieJourneyUtils:GetZoneName(zone.zoneId),
+            text = ZoneDB.GetZoneName(zone.zoneId),
             tag = zone.count > 1 and tostring(zone.count) or nil, -- How many spawns, like the zones of a faction say how many quests
             onClick = showOnMap and function()
                 showOnMap()

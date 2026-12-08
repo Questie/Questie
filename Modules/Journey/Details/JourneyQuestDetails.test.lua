@@ -80,7 +80,7 @@ describe("JourneyQuestDetails", function()
         QuestieLib.GetClassString = function(_, classes) return classes and "Mage" or "" end
         QuestieLib.GetColoredQuestName = function(_, id) return "Quest " .. id end
         QuestieLoader:ImportModule("QuestieJourneyUtils").CreateObjectiveText = function(description) return description[1] .. "\n" end
-        QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function() return "Elwynn Forest" end
+        QuestieLoader:ImportModule("ZoneDB").GetZoneName = function() return "Elwynn Forest" end
         local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         ZoneDB.GetDungeonLocation = function() end
         ZoneDB.GetUiMapIdByAreaId = function() return 1429 end

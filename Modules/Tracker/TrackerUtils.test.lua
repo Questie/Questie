@@ -1611,17 +1611,15 @@ describe("TrackerUtils", function()
 
             dofile("Modules/Tracker/QuestAcceptOrder.lua")
 
-            _G.C_Map = {
-                GetAreaInfo = function(zoneId)
-                    local zoneNames = {
-                        [ZoneIDs.DUN_MOROGH] = "Dun Morogh",
-                        [ZoneIDs.DUROTAR] = "Durotar",
-                        [ZoneIDs.ELWYNN_FOREST] = "Elwynn Forest",
-                        [ZoneIDs.ZUL_DRAK] = "Zul'Drak",
-                    }
-                    return zoneNames[zoneId]
-                end
+            local zoneNames = {
+                [ZoneIDs.DUN_MOROGH] = "Dun Morogh",
+                [ZoneIDs.DUROTAR] = "Durotar",
+                [ZoneIDs.ELWYNN_FOREST] = "Elwynn Forest",
+                [ZoneIDs.ZUL_DRAK] = "Zul'Drak",
             }
+            QuestieLoader:ImportModule("ZoneDB").GetZoneName = function(zoneId)
+                return zoneNames[zoneId]
+            end
         end)
 
         it("uses native headers for quests absent from the database", function()
