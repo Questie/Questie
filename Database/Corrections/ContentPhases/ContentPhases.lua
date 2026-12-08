@@ -9,6 +9,7 @@ ContentPhases.activePhases = {
     Anniversary = 6, -- Phase 6 is the final state of the game, with invasions inactive.
     MoP = 5,
     TBC = 4,
+    Forever = 1,
 }
 
 -- Central place to activate Invasion event

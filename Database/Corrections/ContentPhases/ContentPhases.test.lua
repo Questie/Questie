@@ -1,6 +1,7 @@
 dofile("setupTests.lua")
 
 dofile("Database/Corrections/ContentPhases/Anniversary.lua")
+dofile("Database/Corrections/ContentPhases/Forever.lua")
 dofile("Database/Corrections/ContentPhases/SeasonOfMastery.lua")
 dofile("Database/Corrections/ContentPhases/SeasonOfDiscovery.lua")
 
@@ -70,6 +71,22 @@ describe("ContentPhases", function()
             local questToBlacklist = ContentPhases.BlacklistAnniversaryQuestsByPhase({}, 7)
 
             assert.same({}, questToBlacklist) -- Phase 7 (invasion active)
+        end)
+    end)
+
+    describe("BlacklistForeverQuestsByPhase", function()
+        it("should blacklist later phase quests for phase 1", function()
+            local questToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase({}, 1)
+
+            assert.is_true(questToBlacklist[7761]) -- Phase 3
+            assert.is_true(questToBlacklist[8411]) -- Phase 4
+            assert.is_true(questToBlacklist[8286]) -- Phase 5
+        end)
+
+        it("should not blacklist the phase 3 quests for phase 3", function()
+            local questToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase({}, 3)
+
+            assert.is_nil(questToBlacklist[7761])
         end)
     end)
 
