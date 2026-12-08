@@ -243,12 +243,12 @@ local zoneNameCache = {}
 ---@param areaId AreaId
 ---@return string zoneName l10n("Unknown Zone") when no source knows the area
 function ZoneDB.GetZoneName(areaId)
-    if zoneNameCache[areaId] then
-        return zoneNameCache[areaId]
-    end
-
     if type(areaId) ~= "number" or areaId <= 0 then
         return l10n("Unknown Zone")
+    end
+
+    if zoneNameCache[areaId] then
+        return zoneNameCache[areaId]
     end
 
     local zoneName = C_Map.GetAreaInfo(areaId) or ZoneDB:GetLocalizedDungeonName(areaId)
