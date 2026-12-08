@@ -16,6 +16,7 @@ describe("JourneyQuestDetails", function()
     }
     local originalStrings, originalLibQuestieDB = {}, nil
     local questFields, hidden, opened, itemsWaitedFor, unmet, originalCSpell, originalBreakUp
+    local questFrames, flashedQuests, nearestSpawnZone, nearestStarterZone
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
 
@@ -132,7 +133,13 @@ describe("JourneyQuestDetails", function()
         dofile("Modules/Journey/Window/JourneyIcon.lua")
         dofile("Modules/Journey/Details/JourneyDetails.lua")
         dofile("Modules/Journey/Details/JourneyLinks.lua")
+        questFrames, flashedQuests, nearestSpawnZone, nearestStarterZone = {}, {}, nil, nil
+        QuestieLoader:ImportModule("QuestieMap").GetFramesForQuest = function(_, id) return questFrames[id] or {} end
         QuestieLoader:ImportModule("MapIconFlash").FlashManual = function() end
+        QuestieLoader:ImportModule("MapIconFlash").FlashQuest = function(id) table.insert(flashedQuests, id) end
+        local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
+        DistanceUtils.GetNearestSpawnForQuest = function() return {1, 1}, nearestSpawnZone end
+        DistanceUtils.GetNearestFinisherOrStarter = function() return {1, 1}, nearestStarterZone end
         dofile("Modules/Journey/Details/ManualNotes.lua")
         dofile("Modules/Journey/Data/QuestieSearch.lua")
         dofile("Modules/Journey/Data/JourneyPrerequisites.lua")
@@ -907,6 +914,89 @@ describe("JourneyQuestDetails", function()
         Entities(GetRows({Starts = {GameObject = {55}}}))["Half-eaten body"].action.onClick()
 
         assert.are_same({"object 55", "map 1429"}, shown)
+    end)
+
+    describe("Show Map", function()
+        local shown, mapsOpened, canOpenMap, messages
+
+        before_each(function()
+            shown, mapsOpened, canOpenMap, messages = {}, {}, true, {}
+            local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+            QuestieMap.manualFrames = {}
+            QuestieMap.ShowNPC = function(_, id) table.insert(shown, "npc " .. id) end
+            QuestieMap.ShowObject = function(_, id) table.insert(shown, "object " .. id) end
+            QuestieLoader:ImportModule("QuestieCompat").OpenWorldMap = function(uiMapId)
+                if canOpenMap then table.insert(mapsOpened, uiMapId) end
+                return canOpenMap
+            end
+            _G.Questie.Print = function(_, message) table.insert(messages, message) end
+            nearestStarterZone, nearestSpawnZone = 12, 12
+        end)
+
+        local function ShowMap(fields)
+            GetRows(fields)[3].onShowMap()
+        end
+
+        it("should open the map and flash the quest without adding a note when the quest has icons", function()
+            questFrames[93036] = {QuestieIcon = {}}
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({1429}, mapsOpened)
+            assert.are_same({93036}, flashedQuests)
+            assert.are_same({}, shown)
+        end)
+
+        it("should lead to who starts a quest that isn't in the log", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId == 40 and 1436 or 1429 end
+            nearestStarterZone, nearestSpawnZone = 40, 12
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({1436}, mapsOpened)
+        end)
+
+        it("should lead to the nearest icon of a quest in the log", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId == 40 and 1436 or 1429 end
+            categories[93036] = {category = "log"}
+            nearestStarterZone, nearestSpawnZone = 12, 40
+
+            ShowMap({Starts = {NPC = {197}}, Finisher = {NPC = {240}}})
+
+            assert.are_same({1436}, mapsOpened)
+        end)
+
+        it("should not count minimap icons", function()
+            questFrames[93036] = {QuestieMinimapIcon = {miniMapIcon = true}}
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"npc 197"}, shown)
+            assert.are_same({}, flashedQuests)
+        end)
+
+        it("should add a note for who starts the quest when it has no icons", function()
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"npc 197"}, shown)
+            assert.are_same({1429}, mapsOpened)
+            assert.are_same({}, flashedQuests)
+        end)
+
+        it("should say so and not flash when combat prevents opening the map", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            canOpenMap = false
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"Can't open the map while in combat. Open it manually."}, messages)
+            assert.are_same({}, flashedQuests)
+            assert.are_same({}, shown)
+        end)
     end)
 
     it("should be shown again once the item that starts it is loaded, to show it in its color", function()

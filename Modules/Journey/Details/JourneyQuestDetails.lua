@@ -49,6 +49,14 @@ local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type JourneyFactions
 local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+---@type ManualNotes
+local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
+---@type MapIconFlash
+local MapIconFlash = QuestieLoader:ImportModule("MapIconFlash")
+---@type QuestieMap
+local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type DistanceUtils
+local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 
 ---@param questId QuestId
 ---@return string|nil
@@ -407,6 +415,39 @@ local function _GetWayToTarget(people, category)
     return nil, nil
 end
 
+---Opens the map at the quest's own icons and flashes them, which a note for who starts or ends it would only repeat.
+---The quest is at who starts it until it is in the log, then at the nearest objective or who ends it.
+---@param quest Quest
+---@param category JourneyQuestCategory?
+---@return fun()? showOnMap Nil when the quest has no icons on the world map, or there is no map to open
+local function _GetShowQuestOnMap(quest, category)
+    local hasIcons = false
+    for _, frame in pairs(QuestieMap:GetFramesForQuest(quest.Id)) do
+        if (not frame.miniMapIcon) then
+            hasIcons = true
+            break
+        end
+    end
+    if (not hasIcons) then
+        return nil
+    end
+
+    local _, zoneId
+    if category == "log" then
+        _, zoneId = DistanceUtils.GetNearestSpawnForQuest(quest)
+    else
+        _, zoneId = DistanceUtils.GetNearestFinisherOrStarter(quest.Starts or {})
+    end
+    local uiMapId = zoneId and ManualNotes.GetMap(zoneId)
+    return uiMapId and function()
+        if QuestieCompat.OpenWorldMap(uiMapId) then
+            MapIconFlash.FlashQuest(quest.Id)
+        else
+            Questie:Print(l10n("Can't open the map while in combat. Open it manually."))
+        end
+    end
+end
+
 ---@param quest Quest
 ---@param setTomTomTarget fun()?
 ---@return JourneyDetails.Row
@@ -703,7 +744,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
         {type = "status", text = _GetStatusText(quest.Id, category)},
     }
     local showOnMap, setTomTomTarget = _GetWayToTarget(people, category)
-    rows[#rows].onShowMap = showOnMap
+    rows[#rows].onShowMap = _GetShowQuestOnMap(quest, category) or showOnMap
     if Questie.db.char.hidden[quest.Id] then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("You hid it from the map"), "gray") .. " ", trailingIcon = JourneyIcon.HIDDEN})
     elseif QuestieCorrections.hiddenQuests[quest.Id] then
