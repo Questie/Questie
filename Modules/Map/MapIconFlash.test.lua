@@ -140,4 +140,99 @@ describe("MapIconFlash", function()
         assert.spy(tickers[1].Cancel).was.called()
         assert.are_same(16, icon._size)
     end)
+
+    describe("FlashQuest", function()
+        local originalGetFrames
+
+        before_each(function()
+            originalGetFrames = QuestieMap.GetFramesForQuest
+            QuestieMap.GetFramesForQuest = function(_, questId)
+                if questId == 54 then
+                    return {QuestieFlashTestIcon = icon, QuestieFlashTestMini = {miniMapIcon = true}}
+                end
+                return {}
+            end
+        end)
+
+        after_each(function()
+            QuestieMap.GetFramesForQuest = originalGetFrames
+        end)
+
+        it("should flash the world map icons of the quest", function()
+            MapIconFlash.FlashQuest(54)
+            tickers[1].callback()
+
+            assert.are_same(17, icon:GetWidth())
+            assert.spy(QuestieWaypoints.SetSolo).was.called_with({})
+        end)
+
+        it("should not flash minimap icons", function()
+            local mini = {miniMapIcon = true, GetWidth = function() return 10 end}
+            QuestieMap.GetFramesForQuest = function() return {mini = mini} end
+
+            MapIconFlash.FlashQuest(54)
+
+            assert.is_nil(tickers[1])
+        end)
+
+        it("should do nothing without icons", function()
+            local other = _AddOtherIcon()
+
+            MapIconFlash.FlashQuest(99)
+
+            assert.is_nil(tickers[1])
+            assert.is_true(other:IsVisible())
+        end)
+    end)
+
+    describe("FlashManual", function()
+        local note, objectNote
+
+        before_each(function()
+            note = CreateFrame("Button")
+            note:SetWidth(12)
+            objectNote = CreateFrame("Button")
+            objectNote:SetWidth(14)
+            for _, frame in pairs({note, objectNote}) do
+                frame:Show()
+                frame.IsShown = function(self) return self:IsVisible() end
+            end
+            _G.QuestieFlashTestNote, _G.QuestieFlashTestObjectNote = note, objectNote
+            QuestieMap.manualFrames = {any = {[197] = {"QuestieFlashTestNote"}, [-55] = {"QuestieFlashTestObjectNote"}}}
+        end)
+
+        after_each(function()
+            _G.QuestieFlashTestNote, _G.QuestieFlashTestObjectNote = nil, nil
+        end)
+
+        it("should flash the note of an NPC", function()
+            MapIconFlash.FlashManual("npc", 197)
+            tickers[1].callback()
+
+            assert.are_same(13, note:GetWidth())
+            assert.are_same(14, objectNote:GetWidth())
+        end)
+
+        it("should flash the note of an object", function()
+            MapIconFlash.FlashManual("object", 55)
+            tickers[1].callback()
+
+            assert.are_same(15, objectNote:GetWidth())
+            assert.are_same(12, note:GetWidth())
+        end)
+
+        it("should hide the other notes while it flashes", function()
+            MapIconFlash.FlashManual("npc", 197)
+
+            assert.is_true(note:IsVisible())
+            assert.is_false(objectNote:IsVisible())
+        end)
+
+        it("should do nothing without a note", function()
+            MapIconFlash.FlashManual("npc", 1)
+            MapIconFlash.FlashManual("object", 197)
+
+            assert.is_nil(tickers[1])
+        end)
+    end)
 end)
