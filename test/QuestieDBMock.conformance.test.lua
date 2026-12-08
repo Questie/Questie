@@ -357,9 +357,13 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
                 local handed = GetLibQuestieDB(required, "Questie")
                 local refused, message = GetLibQuestieDB(required + 1000, "Questie")
                 local nameless = pcall(GetLibQuestieDB, required)
-                return {sameLibrary = handed == lib, refused = refused, message = message, nameless = nameless}
+                -- QuestieDB may hand out a view instead of the library itself once something Questie's
+                -- contract may use is deprecated, so compare what the library publishes.
+                local library = handed ~= nil and handed.contractVersion == lib.contractVersion
+                    and handed.Quest.Get ~= nil
+                return {library = library, refused = refused, message = message, nameless = nameless}
             end)
-            assert.are_same({sameLibrary = true, nameless = false}, {sameLibrary = seen.sameLibrary, nameless = seen.nameless})
+            assert.are_same({library = true, nameless = false}, {library = seen.library, nameless = seen.nameless})
             assert.is_nil(seen.refused)
             assert.matches("QuestieDB contract mismatch: this consumer needs version", seen.message, 1, true)
         end)

@@ -7,7 +7,7 @@ local QuestieDBProvider = QuestieLoader:CreateModule("QuestieDBProvider")
 --
 -- Every file reads QuestieDB through `QuestieDBProvider.library`, imported as `LibQuestieDB`.
 -- It forwards each lookup to the library QuestieDB handed out, which keeps the global's lookup
--- semantics: a test that installs another QuestieDB, or a reload, is seen on the next lookup.
+-- semantics: a test that installs another QuestieDB is seen on the next lookup.
 
 ---Reads the active flavor's TOC; an absent or malformed requirement must never default to a supported version.
 ---@return integer? required
