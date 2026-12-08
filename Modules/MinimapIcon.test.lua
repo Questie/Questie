@@ -20,6 +20,8 @@ describe("MinimapIcon", function()
     local QuestieLib
     ---@type MapIconVisibility
     local MapIconVisibility
+    ---@type JourneyHints
+    local JourneyHints
 
     local LibDBIconMock = {
         Hide = spy.new(function() end),
@@ -105,6 +107,11 @@ describe("MinimapIcon", function()
         MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
         MapIconVisibility.ToggleMinimap = spy.new(function() end)
         MapIconVisibility.IsMinimapShown = function() return true end
+
+        JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+        JourneyHints.Register = spy.new(function() end)
+        JourneyHints.Acknowledge = spy.new(function() end)
+        JourneyHints.Update = spy.new(function() end)
 
         QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
         QuestieOptionsEngine.IsShown = spy.new(function() end)
@@ -340,6 +347,52 @@ describe("MinimapIcon", function()
         MinimapIcon.private.OnClick(newMinimapFrame(), button)
 
         assert.spy(QuestieJourney.ToggleJourneyWindow).was.called()
+    end)
+
+    it("should acknowledge the Journey hint on a plain left click", function()
+        MinimapIcon.private.OnClick(newMinimapFrame(), "LeftButton")
+
+        assert.spy(JourneyHints.Acknowledge).was.called_with("minimap")
+    end)
+
+    it("should not acknowledge the Journey hint on a left click with Shift key down", function()
+        _G.IsShiftKeyDown = function() return true end
+
+        MinimapIcon.private.OnClick(newMinimapFrame(), "LeftButton")
+
+        assert.spy(JourneyHints.Acknowledge).was.not_called()
+    end)
+
+    describe("Journey hint", function()
+        it("should only point at the button once Questie started", function()
+            MinimapIcon:Init()
+            local getAnchor = JourneyHints.Register.calls[1].vals[2]
+
+            Questie.started = false
+            assert.is_falsy(getAnchor())
+
+            Questie.started = true
+            assert.are.equal(minimapButtonMock, getAnchor())
+        end)
+
+        it("should show the hint when the minimap icon is shown", function()
+            MinimapIcon:Init()
+
+            MinimapIcon.ShowJourneyHint()
+
+            assert.spy(JourneyHints.Update).was.called(1)
+            assert.spy(JourneyHints.Acknowledge).was.not_called()
+        end)
+
+        it("should skip the hint when the minimap icon is hidden", function()
+            Questie.db.profile.minimap.hide = true
+            MinimapIcon:Init()
+
+            MinimapIcon.ShowJourneyHint()
+
+            assert.spy(JourneyHints.Acknowledge).was.called_with("minimap")
+            assert.spy(JourneyHints.Update).was.not_called()
+        end)
     end)
 
     it("should close the settings on left click only when My Journey opened, which it doesn't in combat", function()

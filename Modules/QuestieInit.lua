@@ -379,6 +379,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
 
     if startupFailed then return false end
     Questie.started = true
+    MinimapIcon.ShowJourneyHint()
 
     -- We only update this if Questie fully loads to make sure we don't update it on crashes/fast reloads
     QuestieLib.UpdateLastKnownDailyReset()
