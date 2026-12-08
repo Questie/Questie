@@ -136,6 +136,7 @@ describe("JourneyQuestDetails", function()
         questFrames, flashedQuests, nearestSpawnZone, nearestStarterZone = {}, {}, nil, nil
         QuestieLoader:ImportModule("QuestieMap").GetFramesForQuest = function(_, id) return questFrames[id] or {} end
         QuestieLoader:ImportModule("MapIconFlash").FlashManual = function() end
+        QuestieLoader:ImportModule("MapIconFlash").IsFlashable = function(frame) return (not frame.miniMapIcon) and (not frame.hidden) end
         QuestieLoader:ImportModule("MapIconFlash").FlashQuest = function(id) table.insert(flashedQuests, id) end
         local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
         DistanceUtils.GetNearestSpawnForQuest = function() return {1, 1}, nearestSpawnZone end
@@ -977,6 +978,27 @@ describe("JourneyQuestDetails", function()
 
             assert.are_same({"npc 197"}, shown)
             assert.are_same({}, flashedQuests)
+        end)
+
+        it("should not count icons that are hidden, as flashing them shows nothing", function()
+            questFrames[93036] = {QuestieIcon = {hidden = true}}
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"npc 197"}, shown)
+            assert.are_same({}, flashedQuests)
+        end)
+
+        it("should look up the map when it is clicked, as the player moves meanwhile", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId == 40 and 1436 or 1429 end
+            local onShowMap = GetRows({Starts = {NPC = {197}}})[3].onShowMap
+
+            nearestStarterZone = 40
+            onShowMap()
+
+            assert.are_same({1436}, mapsOpened)
         end)
 
         it("should add a note for who starts the quest when it has no icons", function()
