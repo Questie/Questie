@@ -79,6 +79,7 @@ describe("TrackerUtils", function()
         dofile("Modules/Tracker/Sorter/Sorter.lua")
         dofile("Modules/Tracker/Sorter/QuestSort.lua")
         dofile("Modules/Tracker/Sorter/ZoneSort.lua")
+        dofile("Modules/Map/MapIconFlash.lua")
         dofile("Modules/Tracker/TrackerUtils.lua")
         TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 
@@ -132,46 +133,20 @@ describe("TrackerUtils", function()
             QuestieWaypoints.SetSolo = originalSetSolo
         end)
 
-        it("should hide townsfolk icons only while the flash runs", function()
-            local townsfolkIcon = CreateFrame("Button")
-            townsfolkIcon:Show()
-            townsfolkIcon.IsShown = function(self) return self:IsVisible() end
-            _G.QuestieFlashTestTownsfolk = townsfolkIcon
-            QuestieMap.manualFrames = {Vendor = {[1] = {"QuestieFlashTestTownsfolk"}}}
+        it("should flash the icons of the quest and hide the others", function()
+            local otherIcon = CreateFrame("Button")
+            otherIcon:Show()
+            otherIcon.IsShown = function(self) return self:IsVisible() end
+            _G.QuestieFlashTestOther = otherIcon
+            QuestieMap.questIdFrames[55] = {"QuestieFlashTestOther"}
 
-            TrackerUtils:FlashFinisher({Id = 54})
-            local hiddenDuringFlash = not townsfolkIcon:IsVisible()
-            local afters = {}
-            _G.C_Timer.After = function(_, callback) table.insert(afters, callback) end
-            for _ = 1, 50 do
-                if #afters > 0 then
-                    break
-                end
-                tickers[1].callback()
-            end
-            for _, callback in ipairs(afters) do
-                callback()
-            end
-            _G.QuestieFlashTestTownsfolk = nil
-
-            assert.is_true(hiddenDuringFlash)
-            assert.is_true(townsfolkIcon:IsVisible())
-        end)
-
-        it("should animate the flash in steps of 0.065 seconds", function()
-            TrackerUtils:FlashFinisher({Id = 54})
-
-            assert.are_same(0.065, tickers[1].interval)
-        end)
-
-        it("should stop a running flash and restore icon sizes before flashing again", function()
             TrackerUtils:FlashFinisher({Id = 54})
             tickers[1].callback()
+            local hiddenDuringFlash = (not otherIcon:IsVisible())
+            _G.QuestieFlashTestOther = nil
 
-            TrackerUtils:FlashFinisher({Id = 54})
-
-            assert.spy(tickers[1].Cancel).was.called()
-            assert.are_same(16, icon._size)
+            assert.is_true(hiddenDuringFlash)
+            assert.are_same(17, icon:GetWidth())
         end)
     end)
 

@@ -1,0 +1,143 @@
+---Pulses map icons so the player finds them, hiding all other icons while it runs.
+---@class MapIconFlash
+local MapIconFlash = QuestieLoader:CreateModule("MapIconFlash")
+
+---@type QuestieMap
+local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type QuestieWaypoints
+local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+
+local tinsert = table.insert
+
+local flashTicker
+-- Time between two steps of the map icon flash animation.
+local FLASH_STEP_SECONDS = 0.065
+---@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
+local flashingIcons = {}
+
+---Calls the callback for every world map icon, including townsfolk icons, but skips minimap icons.
+---@param callback fun(icon: table)
+local function _ForEachFlashableIcon(callback)
+    for _, framelist in pairs(QuestieMap.questIdFrames) do
+        for _, frameName in pairs(framelist) do
+            local icon = _G[frameName]
+            if icon and (not icon.miniMapIcon) then
+                callback(icon)
+            end
+        end
+    end
+    for _, townsfolk in pairs(QuestieMap.manualFrames or {}) do
+        for _, framelist in pairs(townsfolk) do
+            for _, frameName in pairs(framelist) do
+                local icon = _G[frameName]
+                if icon and (not icon.miniMapIcon) then
+                    callback(icon)
+                end
+            end
+        end
+    end
+end
+
+---Ends a running flash right away, so a new flash starts from the icons' real sizes and visibility.
+local function _StopFlash()
+    if (not flashTicker) then
+        return
+    end
+    flashTicker:Cancel()
+    flashTicker = nil
+    for _, frame in pairs(flashingIcons) do
+        if frame._size then
+            frame:SetWidth(frame._size)
+            frame:SetHeight(frame._size)
+            frame._size = nil
+        end
+    end
+    flashingIcons = {}
+    _ForEachFlashableIcon(function(icon)
+        if icon._hidden_by_flash then
+            icon._hidden_by_flash = nil
+            icon:Show()
+        end
+    end)
+    QuestieWaypoints.SetSolo(nil)
+end
+
+---Pulses the given frames twice and hides every other world map icon meanwhile. A running flash is stopped first.
+---@param frames table[] World map icons, not minimap icons
+function MapIconFlash.Flash(frames)
+    _StopFlash()
+
+    local isFlashed = {}
+    for _, frame in pairs(frames) do
+        isFlashed[frame] = true
+    end
+    _ForEachFlashableIcon(function(icon)
+        -- todo: move into frame.session
+        if (not isFlashed[icon]) and icon:IsShown() then
+            icon._hidden_by_flash = true
+            icon:Hide()
+        end
+    end)
+
+    -- Only the flashed icons' patrol paths show during the flash.
+    local flashedData = {}
+    local toFlash = {}
+    for frame in pairs(isFlashed) do
+        tinsert(toFlash, frame)
+        -- todo: move into frame.session
+        frame._size = frame:GetWidth()
+        if frame.data then
+            flashedData[frame.data] = true
+        end
+    end
+    QuestieWaypoints.SetSolo(flashedData)
+
+    local flashW = 1
+    local flashB = true
+    local flashDone = 0
+    flashingIcons = toFlash
+    local ticker
+    ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
+        for _, frame in pairs(toFlash) do
+            frame:SetWidth(frame._size + flashW)
+            frame:SetHeight(frame._size + flashW)
+        end
+        if flashB then
+            if flashW < 10 then
+                flashW = flashW + (16 - flashW) / 2 + 0.06
+                if flashW >= 9.5 then
+                    flashB = false
+                end
+            end
+        else
+            if flashW > 0 then
+                flashW = flashW - 2
+                if flashW < 1 then
+                    flashB = true
+                    if flashDone > 0 then
+                        C_Timer.After(0.1, function()
+                            if flashTicker ~= ticker then
+                                return
+                            end
+                            ticker:Cancel()
+                            for _, frame in pairs(toFlash) do
+                                frame:SetWidth(frame._size)
+                                frame:SetHeight(frame._size)
+                                frame._size = nil
+                            end
+                        end)
+                        C_Timer.After(0.5, function()
+                            if flashTicker == ticker then
+                                _StopFlash()
+                            end
+                        end)
+                    end
+                    flashDone = flashDone + 1
+                end
+            end
+        end
+    end)
+    flashTicker = ticker
+end
+
+return MapIconFlash
