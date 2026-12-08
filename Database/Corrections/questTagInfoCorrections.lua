@@ -2817,6 +2817,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [96395] = {81, l10n("Dungeon")}, -- An Ancient Grudge
         [96403] = {81, l10n("Dungeon")}, -- Important Heirlooms
         [96558] = {1, l10n("Elite")}, -- Soldier's Solace
+        [96602] = {1, l10n("Elite")}, -- More Unstable Magic
         [96603] = {1, l10n("Elite")}, -- Unstable Magic
         [96770] = {81, l10n("Dungeon")}, -- The Witch Doctor's Head
         [96771] = {81, l10n("Dungeon")}, -- Vengeance of the Highborne
@@ -2850,6 +2851,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [97198] = {81, l10n("Dungeon")}, -- Blackmaw Magic
         [97250] = {1, l10n("Elite")}, -- Wrongly Blamed, Justly Corrected
         [97270] = {41, l10n("PvP")}, -- Brawl at the Maul
+        [97271] = {41, l10n("PvP")}, -- Maul or Nothing!
         [97288] = {81, l10n("Dungeon")}, -- Unending Torment
         [97327] = {81, l10n("Dungeon")}, -- Blackmaw Pouches
         [97386] = {1, l10n("Elite")}, -- The Offense of Grom'gol
@@ -2874,6 +2876,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [98325] = {81, l10n("Dungeon")}, -- Blood and Thunder
         [98403] = {1, l10n("Elite")}, -- Twisted Hatred
         [98427] = {1, l10n("Elite")}, -- Ceasing Operations
+        [98476] = {1, l10n("Elite")}, -- More Unstable Magic
         [98477] = {1, l10n("Elite")}, -- Unstable Magic
         [98685] = {81, l10n("Dungeon")}, -- Libram of Binding
         [98815] = {81, l10n("Dungeon")}, -- Highland Hides

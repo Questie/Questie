@@ -250,9 +250,11 @@ function QuestieComms:PopulateQuestDataPacket(questId, quest, offset)
         offset = offset + 2
         for objectiveIndex, objective in pairs(rawObjectives) do -- DO NOT MODIFY THE RETURNED TABLE
             -- Use 0 as a placeholder when the objective has no Id (e.g. killcredit objectives only
-            -- carry IdList/RootId). Writing nil would create a hole in the flat array, corrupting
-            -- the serializer's stride and causing the receiver to parse 0 objectives.
-            quest[offset] = questObject.Objectives[objectiveIndex].Id or 0
+            -- carry IdList/RootId), or there is none because the database has no data for this row.
+            -- Writing nil would create a hole in the flat array, corrupting the serializer's stride
+            -- and causing the receiver to parse 0 objectives.
+            local questieObjective = questObject.Objectives[objectiveIndex]
+            quest[offset] = questieObjective and questieObjective.Id or 0
             quest[offset + 1] = string.byte(string.sub(objective.type, 1, 1))
             quest[offset + 2] = objective.numFulfilled
             quest[offset + 3] = objective.numRequired
@@ -393,8 +395,13 @@ function _QuestieComms:BroadcastQuestLog(eventName, sendMode, targetPlayer) -- b
                 }
 
                 if entry.zoneOrSort > 0 then
-                    entry.UiMapId = ZoneDB:GetUiMapIdByAreaId(entry.zoneOrSort)
-                    entry.zoneDistance = HBD:GetZoneDistance(entry.UiMapId, 0.5, 0.5, HBD:GetPlayerZone(), 0.5, 0.5) or 99999999
+                    local uiMapId = ZoneDB:GetUiMapIdByAreaId(entry.zoneOrSort)
+                    entry.UiMapId = uiMapId
+                    if uiMapId then
+                        entry.zoneDistance = HBD:GetZoneDistance(uiMapId, 0.5, 0.5, HBD:GetPlayerZone(), 0.5, 0.5) or 99999999
+                    else
+                        entry.zoneDistance = 99999999 -- Categories like Crafting are positive but have no map
+                    end
                 else
                     entry.zoneDistance = 99999999 -- some high number (class quests etc)
                 end

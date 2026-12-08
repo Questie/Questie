@@ -291,7 +291,7 @@ describe("QuestiePartyObjectives", function()
 
             -- The second quest must be abandoned before anything is drawn. Reaching PopulateObjective
             -- would allocate frames only to release them, and a frame unloaded while still queued
-            -- merely sets _needsUnload, so ProcessQueue publishes it to HBD for a tick first.
+            -- merely sets _needsUnload, so the draw queue publishes it to HBD for a tick first.
             QuestiePartyObjectives:ScheduleUpdate(otherQuest)
             runPendingThreads()
 
@@ -382,6 +382,28 @@ describe("QuestiePartyObjectives", function()
             -- The redraw must receive the cached list rather than rebuilding it. Spawn data is
             -- static per questId + objectiveIndex, so this is the module's main redraw saving.
             assert.same({false, true}, spawnListPrefilled)
+        end)
+
+        it("should draw a row an extra objective describes with that row's spawns, also without an id", function()
+            givenPartyQuest(1)
+            QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1] = {finished = false, type = "e", id = 0}
+            local towerSpawns = {{Spawns = {[1519] = {{40.5, 60.5}}}}}
+            QuestieDB.GetQuest = function()
+                return {
+                    Id = QUEST_ID,
+                    Color = {1, 1, 1},
+                    ObjectiveData = {[1] = {Type = "event", Icon = 3, spawnList = towerSpawns}},
+                    Objectives = {},
+                    SpecialObjectives = {},
+                }
+            end
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.same({true}, spawnListPrefilled)
+            assert.are.equal(towerSpawns, drawnObjectives[1].spawnList)
+            assert.are.equal(3, drawnObjectives[1].Icon)
         end)
 
         it("should route special objectives through the same scheduling path", function()

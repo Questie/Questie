@@ -118,7 +118,7 @@ local function getNpcTitle(id, key)
     local npcTitle = Questie:Colorize(npcName, "white")
 
     local subName = QuestieDB.QueryNPCSingle(id, "subName")
-    if (not subName) then
+    if (not subName) or subName == "" then
         local trainerName = QuestieProfessions.GetTrainerName(key)
         if trainerName then
             subName = l10n(trainerName)
@@ -482,6 +482,14 @@ end
 
 ---Shows the main Questie menu and its optional QuestieTrace entry.
 ---@param anchorFrame Frame? Opens the menu to the right of this frame instead of at the cursor
+---Opens the Journey instead of the settings. They stay open when the Journey doesn't, like in combat.
+---@param tabKey string
+local function _OpenJourneyTab(tabKey)
+    if QuestieJourney.OpenTab(tabKey) then
+        QuestieOptionsEngine:HideFrame()
+    end
+end
+
 function QuestieMenu:Show(anchorFrame)
     if not Questie.db.profile.townsfolkConfig then
         Questie.db.profile.townsfolkConfig = {}
@@ -526,29 +534,11 @@ function QuestieMenu:Show(anchorFrame)
         tinsert(menuTable, traceMenu)
     end
 
-    tinsert(menuTable, { text= l10n('Advanced Search'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("search");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('Advanced Search'), func=function() _OpenJourneyTab("search") end})
 
-    tinsert(menuTable, { text= l10n('Quests by Zone'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("zone");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('Quests by Zone'), func=function() _OpenJourneyTab("zone") end})
 
-    tinsert(menuTable, { text= l10n('Quests by Faction'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("faction");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('Quests by Faction'), func=function() _OpenJourneyTab("faction") end})
 
     tinsert(menuTable, { text= l10n("Questie Options"), func=function()
         if QuestieJourney:IsShown() then
@@ -557,13 +547,7 @@ function QuestieMenu:Show(anchorFrame)
         QuestieOptionsEngine:ShowFrame();
     end})
 
-    tinsert(menuTable, { text= l10n('My Journey'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("journey");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('My Journey'), func=function() _OpenJourneyTab("journey") end})
 
     if Questie.db.profile.debugEnabled then
         -- TEMP: testing whether ReloadUI works directly from a MenuUtil entry on Forever

@@ -138,8 +138,8 @@
 ---@class ExtraObjective
 ---@field [1] table<AreaId, CoordPair[]>? spawnList
 ---@field [2] string iconFile path
----@field [3] string Objective Text
----@field [4] ObjectiveIndex? Optional ObjectiveIndex
+---@field [3] string? Objective Text. A row described by the extra objective shows Blizzard's wording instead
+---@field [4] ObjectiveIndex? Quest log row: right after the rows the database describes, the extra objective describes that row in ObjectiveData (see QuestieDB.GetQuest). Otherwise its icons hide once that row is done. 0 or nil: shown until the quest is complete
 ---@field [5] table<"monster"|"object", function>? dbReference which uses _QuestieQuest.objectiveSpawnListCallTable to fetch spawns
 
 -- ['objectives'] = 10, -- table

@@ -74,6 +74,18 @@ _G.wipe = function(t)
     end
     return t
 end
+-- Like Blizzard's in SharedXMLBase/TableUtil.lua
+_G.CopyTable = function(settings, shallow)
+    local copy = {}
+    for k, v in pairs(settings) do
+        if type(v) == "table" and not shallow then
+            copy[k] = _G.CopyTable(v)
+        else
+            copy[k] = v
+        end
+    end
+    return copy
+end
 
 -- QuestieDB is installed per test file by test/QuestieDBMock.lua; never inherit another file's fake.
 _G.LibQuestieDB = nil
@@ -110,6 +122,7 @@ _G.QuestLogListScrollFrame = {
 _G.C_Item = {
     GetItemCount = function() return 0 end,
     GetItemSpell = function() return nil end,
+    IsItemDataCachedByID = function() return true end,
 }
 _G.ItemRefTooltip = {}
 _G.GetNumQuestWatches = function() return 0 end
@@ -117,6 +130,7 @@ _G.GetQuestLogTitle = function() return "Test Quest" end
 _G.GetQuestLogIndexByID = function() return 1 end
 _G.ExpandFactionHeader = EMTPY_FUNC
 _G.InCombatLockdown = function() return false end
+_G.UnitAffectingCombat = function() return false end
 _G.IsAltKeyDown = function() return false end
 _G.IsControlKeyDown = function() return false end
 _G.IsEquippableItem = function() return false end
@@ -294,6 +308,16 @@ setmetatable(_G.LibStub, {
     end
 })
 
+---Adds the settings of where to show IDs, which are tables in the real profile, all off
+---@param profile table
+---@return table profile
+function _G.WithIdSettings(profile)
+    for _, key in ipairs({"showItemIDs", "showNPCIDs", "showObjectIDs", "showSpellIDs", "showQuestIDs"}) do
+        profile[key] = profile[key] or {}
+    end
+    return profile
+end
+
 local registeredEvents = {}
 _G["Questie"] = {
     API = {
@@ -301,7 +325,7 @@ _G["Questie"] = {
     },
     db = {
         char = {},
-        profile = {},
+        profile = WithIdSettings({}),
         global = {},
     },
     Print = EMTPY_FUNC,

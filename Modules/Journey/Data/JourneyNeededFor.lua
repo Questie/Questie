@@ -1,0 +1,142 @@
+---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
+---items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
+---of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
+---it: about half a second on Era, in a small share of each frame. Until then it knows of nothing, and the pages are shown
+---again once it is built.
+---@class JourneyNeededFor
+local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
+
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieCorrections
+local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+---@type JourneyThread
+local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
+
+---@alias JourneyNeededFor.Kind "item"|"npc"|"object"
+
+---Empty until Build is done. A quest can be there twice for one, when it needs it in two ways.
+---@type table<JourneyNeededFor.Kind, table<number, QuestId[]>>
+local questIdsByKind = {item = {}, npc = {}, object = {}}
+---Empty until Build is done
+---@type table<"npc"|"object", table<number, ItemId[]>>
+local questItemIdsByKind = {npc = {}, object = {}}
+---Whether it was started building already
+---@type boolean
+local isStarted = false
+
+---@param byId table<number, number[]>
+---@param id number
+---@param value number
+local function _Add(byId, id, value)
+    byId[id] = byId[id] or {}
+    table.insert(byId[id], value)
+end
+
+---@param ... number[]
+---@return number[] ids Of all the lists, each once
+local function _Unique(...)
+    local ids, isAdded = {}, {}
+    for _, list in ipairs({...}) do
+        for _, id in ipairs(list) do
+            if not isAdded[id] then
+                isAdded[id] = true
+                table.insert(ids, id)
+            end
+        end
+    end
+    return ids
+end
+
+---@param questId QuestId
+---@param itemId ItemId
+---@return boolean
+local function _IsStartedBy(questId, itemId)
+    local startedBy = QuestieDB.QueryQuestSingle(questId, "startedBy")
+    for _, starter in ipairs(startedBy and startedBy[3] or {}) do
+        if starter == itemId then
+            return true
+        end
+    end
+    return false
+end
+
+---Goes through the objectives of every quest, {creatures, objects, items, reputation, kill credits, spells}, and the items it
+---needs otherwise (requiredSourceItems), or gives to be used or delivered (sourceItemId). Yields, so it runs in a thread.
+---@async
+---@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
+function JourneyNeededFor.Build(yieldIfNeeded)
+    local byKind = {item = {}, npc = {}, object = {}}
+    for questId in pairs(QuestieDB.QuestPointers) do
+        local objectives = QuestieDB.QueryQuestSingle(questId, "objectives") or {}
+        for _, creature in ipairs(objectives[1] or {}) do _Add(byKind.npc, creature[1], questId) end
+        for _, object in ipairs(objectives[2] or {}) do _Add(byKind.object, object[1], questId) end
+        for _, item in ipairs(objectives[3] or {}) do _Add(byKind.item, item[1], questId) end
+        -- {{creatures}, base creature, text}
+        for _, killCredit in ipairs(objectives[5] or {}) do
+            for _, npcId in ipairs(killCredit[1] or {}) do _Add(byKind.npc, npcId, questId) end
+            if killCredit[2] then _Add(byKind.npc, killCredit[2], questId) end
+        end
+        -- {spell, text, the item it is cast with}
+        for _, spell in ipairs(objectives[6] or {}) do
+            if spell[3] then _Add(byKind.item, spell[3], questId) end
+        end
+        for _, itemId in ipairs(QuestieDB.QueryQuestSingle(questId, "requiredSourceItems") or {}) do
+            _Add(byKind.item, itemId, questId)
+        end
+        -- 0 for most quests, which give nothing. For a quest that an item starts it is that item, which the quest doesn't
+        -- need: the page of the item lists it as the quest it starts.
+        local sourceItemId = QuestieDB.QueryQuestSingle(questId, "sourceItemId")
+        if sourceItemId and sourceItemId > 0 and not _IsStartedBy(questId, sourceItemId) then
+            _Add(byKind.item, sourceItemId, questId)
+        end
+        yieldIfNeeded()
+    end
+
+    local itemIdsByKind = {npc = {}, object = {}}
+    for itemId in pairs(byKind.item) do
+        -- Those with too many sources, like cloth that every humanoid drops, would be on the page of each
+        if not QuestieCorrections.questItemBlacklist[itemId] then
+            for _, npcId in ipairs(QuestieDB.QueryItemSingle(itemId, "npcDrops") or {}) do _Add(itemIdsByKind.npc, npcId, itemId) end
+            for _, objectId in ipairs(QuestieDB.QueryItemSingle(itemId, "objectDrops") or {}) do _Add(itemIdsByKind.object, objectId, itemId) end
+        end
+        yieldIfNeeded()
+    end
+    questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
+end
+
+---Builds it in a thread, the first time it is called.
+---@param onBuilt fun() Called once it is built, to show again what leaves it out until then. Only that of the call that
+---starts it.
+function JourneyNeededFor.Start(onBuilt)
+    if isStarted then
+        return
+    end
+    isStarted = true
+    -- Next to the page that the Journey opens on, which would wait for it otherwise
+    JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
+        JourneyNeededFor.Build(yieldIfNeeded)
+        onBuilt()
+    end)
+end
+
+---The quests that need an item, NPC or object. For an item also those QuestieDB relates to it (relatedQuests, which only a
+---few have).
+---@param kind JourneyNeededFor.Kind
+---@param id number
+---@return QuestId[] questIds In no order, each once
+function JourneyNeededFor.GetQuestIds(kind, id)
+    local related = kind == "item" and QuestieDB.QueryItemSingle(id, "relatedQuests") or {}
+    return _Unique(questIdsByKind[kind][id] or {}, related)
+end
+
+---The items quests need that an NPC drops or an object contains, without those that have too many sources
+---(questItemBlacklist).
+---@param kind "npc"|"object"
+---@param id number
+---@return ItemId[] itemIds In no order
+function JourneyNeededFor.GetQuestItemIds(kind, id)
+    return _Unique(questItemIdsByKind[kind][id] or {})
+end
+
+return JourneyNeededFor

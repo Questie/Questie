@@ -19,6 +19,8 @@ describe("QuestieQuest", function()
     local QuestieCombatQueue
     ---@type CommsVisibility
     local CommsVisibility
+    ---@type JourneyWindow
+    local JourneyWindow
     ---@type l10n
     local l10n
 
@@ -40,8 +42,11 @@ describe("QuestieQuest", function()
         QuestieCombatQueue.Queue = function() end
         CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
         CommsVisibility.ScheduleSnapshot = spy.new(function() end)
+        JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+        JourneyWindow.Refresh = function() end
         l10n = QuestieLoader:ImportModule("l10n")
         setmetatable(l10n, {__call = function(_, key, ...) return key end})
+        QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate = function() end
 
         dofile("Modules/Map/MapIconVisibility.lua")
         dofile("Modules/Quest/QuestieQuest.lua")
@@ -155,6 +160,20 @@ describe("QuestieQuest", function()
             compat.IsQuestSequenced = originalIsSequenced
             Questie.SendMessage = originalSendMessage
             QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = originalThreadCallback
+        end)
+
+        it("should invalidate the secret unit candidates after reading the quest's progress", function()
+            local calls = {}
+            QuestieQuest.PopulateQuestLogInfo = function() calls[#calls + 1] = "populate" end
+            local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
+            local original = SecretUnitTooltipCache.Invalidate
+            SecretUnitTooltipCache.Invalidate = function() calls[#calls + 1] = "invalidate" end
+
+            local ok, err = pcall(QuestieQuest.UpdateQuest, QuestieQuest, 93927)
+            SecretUnitTooltipCache.Invalidate = original
+
+            assert.is_true(ok, err)
+            assert.are.same({"populate", "invalidate"}, calls)
         end)
 
         it("updates a finished visible stage without promoting the whole quest to complete", function()
@@ -377,8 +396,7 @@ describe("QuestieQuest", function()
             originalThreadInstant = ThreadLib.ThreadInstant
             ThreadLib.ThreadCallbackInstant = function(_, callback) callback() end
             QuestLogCache.TestGameCache = function() return true end
-            QuestieMap._mapDrawQueue = {}
-            QuestieMap._minimapDrawQueue = {}
+            replace(QuestieLoader:ImportModule("MapDrawQueue"), "IsEmpty", function() return true end)
             QuestieLoader:ImportModule("QuestieDBMIntegration").ClearAll = function() end
             QuestieLoader:ImportModule("QuestieMenu").OnLogin = function() end
             QuestieLoader:ImportModule("QuestieCompat").GetQuestsCompleted = function() return {} end
@@ -661,35 +679,94 @@ describe("QuestieQuest", function()
         end)
     end)
 
-    describe("UnhideQuest", function()
-        it("should unhide a quest", function()
-            local questId = 123
-            Questie.db.char = {hidden = {[questId] = true}}
-            QuestieQuest.PopulateObjectiveNotes = spy.new(function() end)
+    describe("hiding a quest", function()
+        local QUEST_ID = 123
+        local shownAsHidden, icons
 
-            QuestieQuest:UnhideQuest(questId)
+        ---@param questId QuestId
+        ---@param isHiddenAtFirst boolean
+        ---@param isHiddenAnyway boolean? By something else than the player hiding the quest
+        ---@return table icon
+        local function DrawIcon(questId, isHiddenAtFirst, isHiddenAnyway)
+            local icon = {
+                hidden = isHiddenAtFirst,
+                ShouldBeHidden = function() return isHiddenAnyway or Questie.db.char.hidden[questId] == true end,
+            }
+            icon.FakeHide = function() icon.hidden = true end
+            icon.FakeShow = function() icon.hidden = false end
+            icons[questId] = icons[questId] or {}
+            table.insert(icons[questId], icon)
+            return icon
+        end
 
-            assert.is_nil(Questie.db.char.hidden[questId])
-            assert.spy(CommsVisibility.ScheduleSnapshot).was.called()
-            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called()
-            assert.spy(QuestieDB.GetQuest).was.not_called()
-            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
+        before_each(function()
+            Questie.db.char = {hidden = {}}
+            AvailableQuests.RemoveQuest = spy.new(function() end)
+            icons = {}
+            QuestieMap.GetFramesForQuest = function(_, questId) return icons[questId] or {} end
+            shownAsHidden = nil
+            JourneyWindow.Refresh = function() shownAsHidden = Questie.db.char.hidden[QUEST_ID] == true end
         end)
 
-        it("should unhide a quest that is in the quest log", function()
-            local questId = 123
-            Questie.db.char = {hidden = {[questId] = true}}
-            ActiveQuests.Add(questId)
-            QuestieQuest.PopulateObjectiveNotes = spy.new(function() end)
+        it("should remove it from the map as an available quest, and calculate them again when it is shown again", function()
+            QuestieQuest:HideQuest(QUEST_ID)
+            assert.is_true(Questie.db.char.hidden[QUEST_ID])
+            assert.spy(AvailableQuests.RemoveQuest).was.called_with(QUEST_ID)
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.called(1)
 
-            QuestieQuest:UnhideQuest(questId)
+            QuestieQuest:UnhideQuest(QUEST_ID)
+            assert.is_nil(Questie.db.char.hidden[QUEST_ID])
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.called(2)
+        end)
 
-            assert.is_nil(Questie.db.char.hidden[questId])
-            assert.spy(CommsVisibility.ScheduleSnapshot).was.called()
+        -- Removed icons would come back with the next update of the quest
+        it("should hide its icons while it is in the quest log, and show them again", function()
+            ActiveQuests.Add(QUEST_ID)
+            local icon, finisher, iconOfAnotherQuest = DrawIcon(QUEST_ID, false), DrawIcon(QUEST_ID, false), DrawIcon(456, false)
+
+            QuestieQuest:HideQuest(QUEST_ID)
+            assert.are_same({true, true, false}, {icon.hidden, finisher.hidden, iconOfAnotherQuest.hidden})
+            assert.spy(AvailableQuests.RemoveQuest).was.not_called()
+
+            QuestieQuest:UnhideQuest(QUEST_ID)
+            assert.are_same({false, false, false}, {icon.hidden, finisher.hidden, iconOfAnotherQuest.hidden})
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
-            assert.spy(QuestieDB.GetQuest).was.called_with(123)
-            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called_with(QuestieQuest, {})
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.called(2)
         end)
+
+        it("should show the icons of party members again who have a quest the player doesn't have", function()
+            Questie.db.char.hidden[QUEST_ID] = true
+            local icon = DrawIcon(QUEST_ID, true)
+
+            QuestieQuest:UnhideQuest(QUEST_ID)
+
+            assert.is_false(icon.hidden)
+        end)
+
+        -- The tracker hides the objectives of a quest, but not where to turn it in
+        it("should only show the icons again that nothing else hides", function()
+            ActiveQuests.Add(QUEST_ID)
+            Questie.db.char.TrackerHiddenQuests = {[QUEST_ID] = true}
+            local objective, finisher = DrawIcon(QUEST_ID, true, true), DrawIcon(QUEST_ID, false)
+            QuestieQuest:HideQuest(QUEST_ID)
+
+            QuestieQuest:UnhideQuest(QUEST_ID)
+
+            assert.are_same({true, false}, {objective.hidden, finisher.hidden})
+        end)
+
+        for _, isInQuestLog in ipairs({false, true}) do
+            it("should show in the Journey right away, " .. (isInQuestLog and "in" or "not in") .. " the quest log", function()
+                if isInQuestLog then ActiveQuests.Add(QUEST_ID) end
+
+                QuestieQuest:HideQuest(QUEST_ID)
+                assert.is_true(shownAsHidden)
+
+                QuestieQuest:UnhideQuest(QUEST_ID)
+                assert.is_false(shownAsHidden)
+            end)
+        end
     end)
 
     describe("ToggleNotes manual icons", function()
@@ -1270,6 +1347,66 @@ describe("QuestieQuest", function()
             assert.is_true(quest.Objectives[1].Completed)
             assert.is_true(special.Completed)
             assert.is_false(quest.Objectives[2].Completed)
+        end)
+
+        it("creates a row described by an extra objective once the quest log shows it, with the extra objective's spawns", function()
+            local native = {
+                {type = "event", text = "Scout the camp: 0/1", numFulfilled = 0, numRequired = 1, finished = false},
+            }
+            QuestieQuest.GetAllLeaderBoardDetails = function() return native end
+            local towerSpawns = {{Spawns = {[1519] = {{40.5, 60.5}}}}}
+            local quest = {
+                Id = 42,
+                ObjectiveData = {
+                    {Type = "event", Coordinates = {[1519] = {{10.5, 20.5}}}},
+                    {Type = "event", Icon = 3, spawnList = towerSpawns},
+                },
+                Objectives = {}, SpecialObjectives = {},
+            }
+            QuestieDB.GetQuest = function() return quest end
+
+            QuestieQuest:PopulateQuestLogInfo(quest)
+
+            -- Some quests add rows while they are being done
+            assert.are_same({}, quest.Objectives[1].spawnList)
+            assert.is_nil(quest.Objectives[2])
+
+            native[2] = {type = "event", text = "Scout the tower: 0/1", numFulfilled = 0, numRequired = 1, finished = false}
+            QuestieQuest:SetObjectivesDirty(42)
+            QuestieQuest:PopulateQuestLogInfo(quest)
+
+            local tower = quest.Objectives[2]
+            assert.are.equal(towerSpawns, tower.spawnList)
+            assert.are.equal(3, tower.Icon)
+            assert.are.equal("Scout the tower", tower.Description)
+            assert.is_false(tower.Completed)
+
+            native[2].finished = true
+            native[2].numFulfilled = 1
+            QuestieQuest:SetObjectivesDirty(42)
+            tower:Update()
+
+            assert.is_true(tower.Completed)
+        end)
+
+        it("treats a linked extra objective as not done while the progress of its quest is reset", function()
+            QuestieQuest.GetAllLeaderBoardDetails = function()
+                return {{type = "monster", text = "Wolf slain: 5/5", numFulfilled = 5, numRequired = 5, finished = true}}
+            end
+            local special = {RealObjectiveIndex = 1}
+            local quest = {
+                Id = 42, ObjectiveData = {{Id = 101, Type = "monster"}},
+                Objectives = {}, SpecialObjectives = {special},
+            }
+            QuestieDB.GetQuest = function() return quest end
+            QuestieQuest:PopulateQuestLogInfo(quest)
+            assert.is_true(special.Completed)
+
+            -- As QuestLifecycle does before populating the quest again
+            quest.Objectives = {}
+            special:Update()
+
+            assert.is_falsy(special.Completed)
         end)
 
         it("does not warn for a log objective with no objective data table", function()

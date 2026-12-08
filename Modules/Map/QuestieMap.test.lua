@@ -52,14 +52,44 @@ describe("QuestieMap", function()
             assert.is_nil(minimapIcon)
             assert.spy(Questie.Warning).was.called_with("No UiMapID or fitting parentAreaId for areaId : 123 - Missing location")
         end)
+
+        it("should hide an icon that is drawn while its quest is hidden", function()
+            getUiMapId:revert()
+            getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
+            local QuestieFramePool, originalFrames = QuestieLoader:ImportModule("QuestieFramePool"), QuestieMap.questIdFrames
+            local originalGetFrame, originalQueueDraw, originalUsedIcons = QuestieFramePool.GetFrame, QuestieMap.QueueDraw, Questie.usedIcons
+            local DBM = QuestieLoader:ImportModule("QuestieDBMIntegration")
+            local originalRegister = DBM.RegisterHudQuestIcon
+            DBM.RegisterHudQuestIcon = function() end
+            Questie.usedIcons, QuestieMap.questIdFrames, QuestieMap.QueueDraw = {}, {}, function() end
+            QuestieFramePool.GetFrame = function()
+                local frame = {
+                    UpdateTexture = function() end, GetName = function() return "QuestieFrame1" end,
+                    texture = {GetVertexColor = function() return 1, 1, 1 end},
+                    ShouldBeHidden = function(self) return self.data.Id == 8 end,
+                }
+                frame.FakeHide = function() frame.hidden = true end
+                return frame
+            end
+
+            local shownIcon, shownMinimapIcon = QuestieMap:DrawWorldIcon({Id = 7}, 12, 50, 50)
+            local hiddenIcon, hiddenMinimapIcon = QuestieMap:DrawWorldIcon({Id = 8}, 12, 50, 50)
+
+            QuestieFramePool.GetFrame, QuestieMap.QueueDraw, Questie.usedIcons = originalGetFrame, originalQueueDraw, originalUsedIcons
+            QuestieMap.questIdFrames, DBM.RegisterHudQuestIcon = originalFrames, originalRegister
+            assert.are_same({nil, nil, true, true}, {shownIcon.hidden, shownMinimapIcon.hidden, hiddenIcon.hidden, hiddenMinimapIcon.hidden})
+        end)
     end)
 
     describe("ShowObject", function()
         local waypoints = {{{62, 60}, {65, 63}}}
         local getObject
         local getDungeonLocation
+        local originalProfile
 
         before_each(function()
+            originalProfile = Questie.db.profile
+            Questie.db.profile = WithIdSettings({})
             dofile("Localization/l10n.lua")
             ---@type QuestieDB
             local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
@@ -74,6 +104,7 @@ describe("QuestieMap", function()
         end)
 
         after_each(function()
+            Questie.db.profile = originalProfile
             getObject:revert()
             getDungeonLocation:revert()
         end)
@@ -86,6 +117,77 @@ describe("QuestieMap", function()
             assert.spy(QuestieMap.DrawManualIcon).was.called_with(QuestieMap, match._, 12, 62, 60, nil)
             assert.spy(QuestieMap.DrawWaypoints).was.called_with(QuestieMap, {zone = 1519}, "o_5", waypoints, 1519)
             assert.spy(QuestieMap.DrawWaypoints).was.called_with(QuestieMap, {zone = 12}, "o_5", waypoints, 12)
+        end)
+
+        -- What is shown on the map like this comes from the Journey, which has a setting of its own for the IDs
+        it("should only name its ID in its tooltip while the Journey shows the IDs of objects", function()
+            local body
+            QuestieMap.DrawManualIcon = function(_, data) body = data.ManualTooltipData.Body end
+
+            Questie.db.profile.showObjectIDs.tooltip = true
+            QuestieMap:ShowObject(5)
+            local bodyWithoutId = body
+            Questie.db.profile.showObjectIDs.journey = true
+            QuestieMap:ShowObject(5)
+
+            assert.are_same({{}, {{"ID:", "5"}}}, {bodyWithoutId, body})
+        end)
+
+        it("should keep the tooltip it is given as it is", function()
+            local body
+            QuestieMap.DrawManualIcon = function(_, data) body = data.ManualTooltipData.Body end
+            Questie.db.profile.showObjectIDs.journey = true
+
+            QuestieMap:ShowObject(5, nil, nil, "Mailbox", {{"Given", "1"}})
+
+            assert.are_same({{"Given", "1"}}, body)
+        end)
+    end)
+
+    describe("ShowNPC", function()
+        local getNPC, getDungeonLocation, appendSkills
+        local body
+        local originalProfile
+
+        before_each(function()
+            originalProfile = Questie.db.profile
+            Questie.db.profile = WithIdSettings({})
+            dofile("Localization/l10n.lua")
+            getNPC = stub(QuestieLoader:ImportModule("QuestieDB"), "GetNPC", function(_, id)
+                -- Health is no longer in the database, which gives these instead
+                return {id = id, name = "Innkeeper", minLevel = 30, maxLevel = 30, minLevelHealth = 0, maxLevelHealth = 1,
+                    spawns = {[1519] = {{61, 76}}}}
+            end)
+            getDungeonLocation = stub(QuestieLoader:ImportModule("ZoneDB"), "GetDungeonLocation", function() return nil end)
+            appendSkills = stub(QuestieLoader:ImportModule("WeaponMasterSkills"), "AppendSkillsToTitle", function(title) return title end)
+            QuestieMap.DrawManualIcon = function(_, data) body = data.ManualTooltipData.Body end
+        end)
+
+        after_each(function()
+            Questie.db.profile = originalProfile
+            getNPC:revert()
+            getDungeonLocation:revert()
+            appendSkills:revert()
+        end)
+
+        it("should only name its ID in its tooltip while the Journey shows the IDs of NPCs", function()
+            Questie.db.profile.showNPCIDs.tooltip = true
+            QuestieMap:ShowNPC(6740)
+            local bodyWithoutId = body
+            Questie.db.profile.showNPCIDs.journey = true
+            QuestieMap:ShowNPC(6740)
+
+            assert.are_same({{"Level: ", "30"}}, bodyWithoutId)
+            assert.are_same({{"ID: ", "6740"}, {"Level: ", "30"}}, body)
+        end)
+
+        it("should keep the tooltip it is given as it is", function()
+            local given = {{"Given", "1"}}
+            Questie.db.profile.showNPCIDs.journey = true
+
+            QuestieMap:ShowNPC(6740, nil, nil, "Innkeeper", given)
+
+            assert.are_same({{"Given", "1"}}, body)
         end)
     end)
 
@@ -166,7 +268,7 @@ describe("QuestieMap", function()
             originalProfile = Questie.db.profile
             originalUtils = QuestieMap.utils
             originalQueueDraw = QuestieMap.QueueDraw
-            Questie.db.profile = {enabled = true, enableMapIcons = true, enableMiniMapIcons = true, hideUnexploredMapIcons = true}
+            Questie.db.profile = WithIdSettings({enabled = true, enableMapIcons = true, enableMiniMapIcons = true, hideUnexploredMapIcons = true})
             isExplored = true
             QuestieMap.utils = {
                 IsExplored = spy.new(function() return isExplored end),
@@ -364,13 +466,28 @@ describe("QuestieMap", function()
         end)
     end)
 
-    describe("ProcessQueue", function()
+    describe("queued draw", function()
         local originalProfile, originalGetScaleValue, originalSetDrawOrder, originalAddWorldMapIconMap
+        local originalTimerAPI, originalIsInInstance
         local HBDPins
+        local tickers
+
+        -- Fires the draw queue's ticker, as the client would once its interval elapses. Found by its rate
+        -- because InitializeQueue also starts the minimap fade ticker.
+        local function RunDrawCycle()
+            local tickRate = QuestieLoader:ImportModule("MapDrawQueue").GetTickRate()
+            for _, ticker in ipairs(tickers) do
+                if ticker.interval == tickRate then
+                    ticker.callback()
+                    return
+                end
+            end
+            error("the draw queue ticker was never started")
+        end
 
         before_each(function()
             originalProfile = Questie.db.profile
-            Questie.db.profile = {globalScale = 0.7, globalTownsfolkScale = 0.6}
+            Questie.db.profile = WithIdSettings({globalScale = 0.7, globalTownsfolkScale = 0.6})
             originalGetScaleValue = QuestieMap.GetScaleValue
             QuestieMap.GetScaleValue = function() return 1 end
             originalSetDrawOrder = QuestieMap.utils.SetDrawOrder
@@ -378,8 +495,20 @@ describe("QuestieMap", function()
             HBDPins = QuestieLoader:ImportModule("HBDPins")
             originalAddWorldMapIconMap = HBDPins.AddWorldMapIconMap
             HBDPins.AddWorldMapIconMap = function() end
-            _G.tremove = table.remove
-            _G.tinsert = table.insert
+
+            originalTimerAPI = _G.C_Timer
+            originalIsInInstance = _G.IsInInstance
+            tickers = {}
+            _G.C_Timer = {
+                NewTicker = function(interval, callback)
+                    tickers[#tickers + 1] = {interval = interval, callback = callback}
+                    return {Cancel = function() end}
+                end,
+            }
+            _G.IsInInstance = function() return false, "none" end
+            -- The real queue rather than a stub: what is under test is what one of its cycles does to a frame.
+            dofile("Modules/Map/MapDrawQueue.lua")
+            QuestieMap:InitializeQueue()
         end)
 
         after_each(function()
@@ -387,6 +516,8 @@ describe("QuestieMap", function()
             QuestieMap.GetScaleValue = originalGetScaleValue
             QuestieMap.utils.SetDrawOrder = originalSetDrawOrder
             HBDPins.AddWorldMapIconMap = originalAddWorldMapIconMap
+            _G.C_Timer = originalTimerAPI
+            _G.IsInInstance = originalIsInInstance
         end)
 
         it("should rebuild the glow after applying a queued icon's final size", function()
@@ -399,7 +530,7 @@ describe("QuestieMap", function()
             }
 
             QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, frame, 1, 0.5, 0.5, 1)
-            QuestieMap.ProcessQueue()
+            RunDrawCycle()
 
             assert.are.equal(2, #calls)
             assert.are.equal("size", calls[1].kind)

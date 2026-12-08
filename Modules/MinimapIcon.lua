@@ -225,10 +225,10 @@ function _MinimapIcon.OnClick(clickedFrame, button)
             return
         end
 
-        if QuestieOptionsEngine:IsShown() then
+        -- The settings stay open when the Journey doesn't, like in combat
+        if QuestieJourney:ToggleJourneyWindow() and QuestieOptionsEngine:IsShown() then
             QuestieOptionsEngine:ToggleConfigWindow()
         end
-        QuestieJourney:ToggleJourneyWindow()
     elseif button == "RightButton" then
         if IsControlKeyDown() then
             MapIconVisibility.ToggleMinimap()

@@ -38,7 +38,7 @@ describe("QuestieInit", function()
     before_each(function()
         originalStarted, originalReady = Questie.started, Questie.API.isReady
         originalProvider, originalProfile, originalIsSoD = LibQuestieDB, Questie.db.profile, Questie.IsSoD
-        Questie.db.profile = {}
+        Questie.db.profile = WithIdSettings({})
         dofile("Modules/Status/QuestieStatus.lua")
         QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
         originalGetMetadata = C_AddOns.GetAddOnMetadata
@@ -54,7 +54,7 @@ describe("QuestieInit", function()
         dofile("Modules/VersionCheckDB.lua")
         mock = LoadQuestieDBMock()
         callOrder = {}
-        Questie.db.profile.enableTooltipsObjectID = false
+        Questie.db.profile.showObjectIDs.tooltip = false
 
         dofile("Localization/l10n.lua")
         local l10n = QuestieLoader:ImportModule("l10n")
@@ -313,7 +313,7 @@ describe("QuestieInit", function()
         end)
 
         it("warms the provider Object name index when the Object ID tooltip setting is enabled", function()
-            Questie.db.profile.enableTooltipsObjectID = true
+            Questie.db.profile.showObjectIDs.tooltip = true
 
             _RunStage(2)
 
@@ -321,7 +321,7 @@ describe("QuestieInit", function()
         end)
 
         it("warms the provider Object name index for zone filtering even when Object IDs are hidden", function()
-            Questie.db.profile.enableTooltipsObjectID = false
+            Questie.db.profile.showObjectIDs.tooltip = false
 
             _RunStage(2)
 
@@ -474,6 +474,7 @@ describe("QuestieInit", function()
 
         it("keeps DropDB in stage 3 and stops before timers, tracker and readiness", function()
             QuestieLoader:ImportModule("QuestieTooltips").Initialize = _Record("Tooltips")
+            QuestieLoader:ImportModule("SecretUnitTooltip").Initialize = function() end
             QuestieLoader:ImportModule("QuestieLink").Initialize = _Record("QuestieLink")
             QuestieLoader:ImportModule("DropDB").Initialize = function()
                 table.insert(callOrder, "DropDB")
@@ -525,7 +526,8 @@ describe("QuestieInit", function()
                 -- Keep the real final stage and scheduler; stub unrelated consumers, not readiness transitions.
                 QuestieInit.Stages = {QuestieInit.Stages[3]}
                 local consumers = {
-                    QuestieTooltips = "Initialize", QuestieLink = "Initialize", DropDB = "Initialize",
+                    QuestieTooltips = "Initialize", SecretUnitTooltip = "Initialize", QuestieLink = "Initialize",
+                    DropDB = "Initialize",
                     TrackerQuestTimers = "Initialize", ChallengeModeTimer = "Initialize", QuestieMap = "InitializeQueue",
                     QuestieCombatQueue = "Initialize", QuestieTracker = "Initialize", Hooks = "HookQuestLogTitle",
                     BreadcrumbQuests = "CheckAllQuestBreadcrumbs", CommsEncoding = "Init", CommsVisibility = "Initialize",

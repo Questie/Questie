@@ -137,13 +137,19 @@ function ZoneDB:GetDungeons()
     return dungeons
 end
 
+-- Positive quest categories that are not geographic zones and never have a map
+---@type table<AreaId, boolean>
+local NON_MAP_CATEGORY_AREA_IDS = {
+    [16941] = true, -- Crafting
+}
+
 ---@param areaId AreaId
----@return UiMapId? uiMapId nil when the area has no map, such as a dungeon drawn at its entrance
+---@return UiMapId? uiMapId nil when the area has no map, such as a dungeon drawn at its entrance or a quest category like Crafting
 function ZoneDB:GetUiMapIdByAreaId(areaId)
     local uiMapId = areaIdToUiMapId[areaId]
     -- Some dungeons have no map (e.g. WoW Forever's City of Dalaran); they are drawn at their entrance instead.
     -- Report only areas that are missing from the data.
-    if (not uiMapId) and Questie.db.profile.debugEnabled and (not ZoneDB.IsDungeonZone(areaId)) then
+    if (not uiMapId) and Questie.db.profile.debugEnabled and (not ZoneDB.IsDungeonZone(areaId)) and (not NON_MAP_CATEGORY_AREA_IDS[areaId]) then
         Questie.Debug(Questie.DEBUG_CRITICAL, "No UiMapId found for AreaId: " .. tostring(areaId))
         Questie.Debug(Questie.DEBUG_CRITICAL, debugstack())
     end

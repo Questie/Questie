@@ -185,6 +185,10 @@ local function _CreateDriver()
         WaypointHover.Set("map", nil)
         cursorX, cursorY = nil, nil
     end)
+    -- A post-hook, so the map handles the click securely before a path's icon gets it.
+    WorldMapFrame.ScrollContainer:HookScript("OnMouseUp", function(_, button)
+        WaypointHover.Click(button)
+    end)
 end
 
 ---Redraws on the next frame the map is open, after paths, their visibility or their highlight

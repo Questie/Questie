@@ -24,7 +24,7 @@ describe("TooltipHandler", function()
 
     before_each(function()
         _G.Questie.db.profile.enableTooltips = true
-        _G.Questie.db.profile.enableTooltipsObjectID = false
+        _G.Questie.db.profile.showObjectIDs.tooltip = false
         _G.Questie.db.profile.debugEnabled = false
         _G.LibQuestieDB = {Object = {IdsByName = spy.new(function() return nil end)}}
 
@@ -99,6 +99,7 @@ describe("TooltipHandler", function()
 
             -- Exercise both registries and the real rendering path, not a stubbed GetTooltip.
             dofile("Modules/Network/QuestieCommsData.lua")
+            dofile("Modules/Tooltips/SecretUnitTooltipCache.lua")
             dofile("Modules/Tooltips/Tooltip.lua")
             QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
             dofile("Modules/Tooltips/TooltipHandler.lua")
@@ -308,13 +309,13 @@ describe("TooltipHandler", function()
         local tooltip, savedIsSecret
 
         before_each(function()
-            Questie.db.profile.enableTooltipsSpellID = true
+            Questie.db.profile.showSpellIDs.tooltip = true
             savedIsSecret = _G.issecretvalue
             tooltip = {AddDoubleLine = spy.new(function() end)}
         end)
 
         after_each(function()
-            Questie.db.profile.enableTooltipsSpellID = nil
+            Questie.db.profile.showSpellIDs.tooltip = nil
             _G.issecretvalue = savedIsSecret
         end)
 
@@ -322,7 +323,7 @@ describe("TooltipHandler", function()
             _QuestieTooltips.AddSpellIdToTooltip(tooltip, 133)
             assert.spy(tooltip.AddDoubleLine).was.called_with(tooltip, "Spell ID", 133, 1, 0.82, 0, 1, 1, 1)
 
-            Questie.db.profile.enableTooltipsSpellID = false
+            Questie.db.profile.showSpellIDs.tooltip = false
             _QuestieTooltips.AddSpellIdToTooltip(tooltip, 133)
             assert.spy(tooltip.AddDoubleLine).was.called(1)
         end)
@@ -366,8 +367,8 @@ describe("TooltipHandler", function()
         before_each(function()
             originalTooltip = _G.GameTooltip
             originalGetTooltip = QuestieTooltips.GetTooltip
-            originalItemIDSetting = Questie.db.profile.enableTooltipsItemID
-            Questie.db.profile.enableTooltipsItemID = false
+            originalItemIDSetting = Questie.db.profile.showItemIDs.tooltip
+            Questie.db.profile.showItemIDs.tooltip = false
             QuestieDB = QuestieLoader:ImportModule("QuestieDB")
             originalQueryItem = QuestieDB.QueryItemSingle
             QuestieDB.QueryItemSingle = function() return nil end
@@ -378,7 +379,7 @@ describe("TooltipHandler", function()
             _G.GameTooltip = originalTooltip
             QuestieTooltips.GetTooltip = originalGetTooltip
             QuestieDB.QueryItemSingle = originalQueryItem
-            Questie.db.profile.enableTooltipsItemID = originalItemIDSetting
+            Questie.db.profile.showItemIDs.tooltip = originalItemIDSetting
         end)
 
         local links = {
@@ -402,7 +403,7 @@ describe("TooltipHandler", function()
         end
 
         it("adds the Item ID to the clicked-link tooltip, not the hover tooltip", function()
-            Questie.db.profile.enableTooltipsItemID = true
+            Questie.db.profile.showItemIDs.tooltip = true
             local itemRef = {
                 GetItem = function() return "Tough Wolf Meat", links[2].link end,
                 GetName = function() return "ItemRefTooltip" end,
@@ -517,7 +518,7 @@ describe("TooltipHandler", function()
 
         describe("Object ID line from the provider name index", function()
             before_each(function()
-                _G.Questie.db.profile.enableTooltipsObjectID = true
+                _G.Questie.db.profile.showObjectIDs.tooltip = true
             end)
 
             it("should show a single Object ID", function()
@@ -580,7 +581,7 @@ describe("TooltipHandler", function()
 
         for _, enableObjectID in ipairs({false, true}) do
             it("should hide wrong-zone quest lines with Object IDs " .. tostring(enableObjectID), function()
-                Questie.db.profile.enableTooltipsObjectID = enableObjectID
+                Questie.db.profile.showObjectIDs.tooltip = enableObjectID
                 LibQuestieDB.Object.IdsByName = spy.new(function() return {1001, 2002} end)
                 -- Only the Object in zone 12 has quest lines; its namesake is in the player's zone.
                 ---@param key string

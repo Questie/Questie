@@ -171,6 +171,96 @@ describe("QuestieDB", function()
                 },
             }, quest.SpecialObjectives)
         end)
+
+        describe("extra objectives", function()
+            local EVENT_ICON = 3
+            local towerSpawns = {[1519] = {{40.5, 60.5}}}
+            local questiePrivate, originalCallTable
+
+            before_each(function()
+                QuestieDB.QueryQuest = spy.new(function() return testQuest end)
+                QuestieLib.GetEffectiveQuestLevel = function() return 60, 60 end
+                questiePrivate = QuestieLoader:ImportModule("QuestieQuest").private
+                originalCallTable = questiePrivate.objectiveSpawnListCallTable
+            end)
+
+            after_each(function()
+                questiePrivate.objectiveSpawnListCallTable = originalCallTable
+            end)
+
+            it("should describe the quest log row right after the database's rows", function()
+                testQuest[QuestieDB.questKeys.extraObjectives] = {{towerSpawns, EVENT_ICON, nil, 2}}
+
+                local quest = QuestieDB.GetQuest(123)
+
+                assert.are_same(2, #quest.ObjectiveData)
+                local row = quest.ObjectiveData[2]
+                assert.are_same("event", row.Type)
+                assert.is_nil(row.Id)
+                assert.is_nil(row.Text)
+                assert.are_same(EVENT_ICON, row.Icon)
+                assert.are_same(towerSpawns, row.spawnList[1].Spawns)
+                assert.are_same({}, quest.SpecialObjectives)
+            end)
+
+            it("should describe consecutive rows in list order and keep extra objectives for described rows", function()
+                testQuest[QuestieDB.questKeys.extraObjectives] = {
+                    {towerSpawns, EVENT_ICON, "Scout the tower", 2},
+                    {towerSpawns, EVENT_ICON, "Light the beacon", 1},
+                    {towerSpawns, EVENT_ICON, "Scout the bridge", 3},
+                }
+
+                local quest = QuestieDB.GetQuest(123)
+
+                assert.are_same(3, #quest.ObjectiveData)
+                assert.are_same("Scout the tower", quest.ObjectiveData[2].Text)
+                assert.are_same("Scout the bridge", quest.ObjectiveData[3].Text)
+                -- Keyed by list position, which the tracker's hidden objectives are stored by
+                assert.is_nil(quest.SpecialObjectives[1])
+                assert.are_same("Light the beacon", quest.SpecialObjectives[2].Description)
+                assert.are_same(1, quest.SpecialObjectives[2].RealObjectiveIndex)
+                assert.is_nil(quest.SpecialObjectives[3])
+            end)
+
+            it("should not describe a row that would leave a gap after the database's rows", function()
+                testQuest[QuestieDB.questKeys.extraObjectives] = {{towerSpawns, EVENT_ICON, "Scout the tower", 3}}
+
+                local quest = QuestieDB.GetQuest(123)
+
+                assert.are_same({{Type = "monster", Id = 1000}}, quest.ObjectiveData)
+                assert.are_same(3, quest.SpecialObjectives[1].RealObjectiveIndex)
+            end)
+
+            it("should keep extra objectives with index 0 or none apart from the quest log rows", function()
+                testQuest[QuestieDB.questKeys.objectives] = nil
+                testQuest[QuestieDB.questKeys.extraObjectives] = {
+                    {towerSpawns, EVENT_ICON, "Look around", 0},
+                    {towerSpawns, EVENT_ICON, "Look around"},
+                }
+
+                local quest = QuestieDB.GetQuest(123)
+
+                assert.are_same({}, quest.ObjectiveData)
+                assert.are_same("Look around", quest.SpecialObjectives[1].Description)
+                assert.are_same("Look around", quest.SpecialObjectives[2].Description)
+            end)
+
+            it("should take a described row's type and id from its first reference", function()
+                local TALK_ICON = 9
+                questiePrivate.objectiveSpawnListCallTable = {
+                    monster = function(npcId) return {[npcId] = {Id = npcId, Icon = 1}} end,
+                }
+                testQuest[QuestieDB.questKeys.extraObjectives] = {{nil, TALK_ICON, nil, 2, {{"monster", 2000}, {"monster", 2001}}}}
+
+                local quest = QuestieDB.GetQuest(123)
+
+                local row = quest.ObjectiveData[2]
+                assert.are_same("monster", row.Type)
+                assert.are_same(2000, row.Id)
+                assert.are_same(TALK_ICON, row.spawnList[2000].Icon)
+                assert.are_same(TALK_ICON, row.spawnList[2001].Icon)
+            end)
+        end)
     end)
 
     describe("GetItem", function()

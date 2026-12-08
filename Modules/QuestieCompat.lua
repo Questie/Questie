@@ -274,14 +274,15 @@ end
 ---@param itemID number The item ID.
 ---@return number? startTime Cooldown start (GetTime units), or zero when no cooldown.
 ---@return number? duration Cooldown seconds, or zero when no cooldown.
----@return number|boolean|nil enable Numeric 1/0 on the container/legacy paths; boolean on the C_Item fallback.
+---@return number? enable 1 when the cooldown timer is enabled, otherwise 0.
 function QuestieCompat.GetItemCooldown(itemID)
     if C_Container and C_Container.GetItemCooldown then
         return C_Container.GetItemCooldown(itemID)
     elseif C_Item and C_Item.GetItemCooldown then
-        -- Forever's C_Item API returns a boolean flag, unlike C_Container's number.
-        -- Forwarded unchanged here; TrackerItemButton currently expects numeric 1.
-        return C_Item.GetItemCooldown(itemID)
+        -- C_Item returns the flag as a boolean, unlike C_Container's number (forever 1.60.1.71139
+        -- ItemDocumentation.lua and ContainerDocumentation.lua). Callers compare it against 1.
+        local startTime, duration, enabled = C_Item.GetItemCooldown(itemID)
+        return startTime, duration, enabled and 1 or 0
     else
         return GetItemCooldown(itemID)
     end
@@ -1387,23 +1388,6 @@ function QuestieCompat.IsQuestWatched(questLogIndex)
         return questID ~= nil and C_QuestLog.GetQuestWatchType(questID) ~= nil
     end
     return false
-end
-
-
-------------------------------------------
--- Early library bridge
-------------------------------------------
-
----Makes a texture grayscale, or restores its original colors.
----@param texture Texture
----@param desaturated boolean
-function QuestieCompat.SetDesaturation(texture, desaturated)
-    texture:SetDesaturated(desaturated)
-end
-
-if isForever then
-    -- AceGUI checkboxes still call this global. Install before embedded libraries without replacing a native helper.
-    SetDesaturation = SetDesaturation or QuestieCompat.SetDesaturation
 end
 
 ---Returns whether an addon is loaded or loading, and whether loading has finished.

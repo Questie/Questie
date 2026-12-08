@@ -126,6 +126,17 @@ function WaypointHover.End(icon)
     if hovered and (icon ~= enteredIcon or hoveredOn == "minimap") then WaypointHover.Set(hoveredOn, nil) end
 end
 
+---Hands a modified click on a world map path to its NPC's icon, so that Shift-click hides the NPC
+---and Ctrl-click sets a TomTom waypoint, as on the icon. Paths take no mouse input, so the click
+---reaches the map first; plain clicks stay the map's.
+---@param button string
+function WaypointHover.Click(button)
+    if hoveredOn ~= "map" or not IsModifierKeyDown() then return end
+    local icon = hovered.owner
+    local onClick = icon.data == hovered.data and icon:GetScript("OnClick")
+    if onClick then onClick(icon, button) end
+end
+
 -- Hover reach
 
 ---How far from a line, in the units its width is in, hovering reaches: one unit past its edge, tuned in

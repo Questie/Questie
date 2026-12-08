@@ -18,6 +18,8 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type QuestieLink
+local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
 ---@class TrackerQuest
 ---@field Id QuestId
@@ -260,13 +262,14 @@ end
 ---@param displayQuest TrackerQuest
 ---@param showLevel boolean
 ---@param showState boolean
+---@param showId boolean Whether to add the quest ID
 ---@return string
-function TrackerData.GetColoredQuestName(displayQuest, showLevel, showState)
+function TrackerData.GetColoredQuestName(displayQuest, showLevel, showState, showId)
     local name = displayQuest.name
     if showLevel then
         name = QuestieLib:GetLevelString(displayQuest.Id, displayQuest.level) .. name
     end
-    if Questie.db.profile.enableTooltipsQuestID then
+    if showId then
         name = name .. " " .. l10n("(") .. displayQuest.Id .. l10n(")")
     end
     if showState then
@@ -280,15 +283,11 @@ function TrackerData.GetColoredQuestName(displayQuest, showLevel, showState)
     return QuestieLib:PrintDifficultyColor(displayQuest.level, name, isRepeatable, isEvent, isPvP)
 end
 
----Keep Questie's chat-safe bracket format without requiring a database title.
+---Builds the any-channel quest link from the live name and level, so it works without a database title.
 ---@param displayQuest TrackerQuest
 ---@return string
 function TrackerData.GetQuestLink(displayQuest)
-    local name = displayQuest.name .. " (" .. displayQuest.Id .. ")]"
-    if Questie.db.profile.trackerShowQuestLevel then
-        return "[[" .. displayQuest.level .. "] " .. name
-    end
-    return "[" .. name
+    return QuestieLink.BuildAnyChannelLink(displayQuest.Id, displayQuest.name, displayQuest.level)
 end
 
 ---@param objective table

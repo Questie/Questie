@@ -10,6 +10,10 @@ local Hooks = QuestieLoader:CreateModule("Hooks")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type QuestieLink
+local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 
 function Hooks:HookQuestLogTitle()
     -- The modern quest log handles links itself and tracks through C_QuestLog, not these title buttons.
@@ -37,7 +41,14 @@ function Hooks:HookQuestLogTitle()
 
         if (IsModifiedClick("CHATLINK") and ChatEdit_GetActiveWindow()) then
             local questId = QuestieCompat.GetQuestIDFromLogIndex(questLogLineIndex)
-            ChatEdit_InsertLink("[" .. string.gsub(self:GetText(), " *(.*)", "%1") .. " (" .. questId .. ")]")
+            -- Not the button text: Blizzard pads it, and with the displayQuestID CVar Forever's quest log also puts
+            -- "<questId> - " in front of the title (checked in Forever's Vanilla QuestLogFrame.lua).
+            local questTitle, questLevel = QuestieCompat.GetQuestLogTitle(questLogLineIndex)
+            -- Older clients use -1 for quests whose level follows the player. The tracker resolves it the same way.
+            if questLevel == -1 then
+                questLevel = QuestiePlayer.GetPlayerLevel()
+            end
+            ChatEdit_InsertLink(QuestieLink.BuildAnyChannelLink(questId, questTitle, questLevel))
         else
             -- only call if we actually want to fix this quest (normal quests already call AQW_insert)
             if Questie.db.profile.trackerEnabled and QuestieCompat.GetNumQuestLeaderBoards(questLogLineIndex) == 0 and (not QuestieCompat.IsQuestWatched(questLogLineIndex)) then

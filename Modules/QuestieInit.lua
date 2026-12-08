@@ -65,6 +65,8 @@ local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 local QuestieCoords = QuestieLoader:ImportModule("QuestieCoords");
 ---@type QuestieTooltips
 local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips");
+---@type SecretUnitTooltip
+local SecretUnitTooltip = QuestieLoader:ImportModule("SecretUnitTooltip")
 ---@type QuestieLink
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink");
 ---@type QuestieDBMIntegration
@@ -267,6 +269,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage3] QuestieTooltips initializing.")
     QuestieTooltips:Initialize()
+    SecretUnitTooltip.Initialize()
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage3] QuestieLink initializing.")
     QuestieLink.Initialize()

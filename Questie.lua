@@ -219,7 +219,7 @@ function Questie.Debug(msgDebugLevel, ...)
     if (Questie.db.profile.debugEnabled) then
         local optionsDebugLevel = Questie.db.profile.debugLevel or 0 -- 0 for fallback on Forever
 
-        if (band(optionsDebugLevel, msgDebugLevel) == 0) or (not Questie.db.profile.debugEnabledPrint) then
+        if (band(optionsDebugLevel, msgDebugLevel) == 0) then
             return
         end
 
@@ -255,6 +255,8 @@ Questie.icons = {
     ["pvpquest_complete"] = "Interface\\Addons\\Questie\\Icons\\pvpquest_complete.blp",
     ["node"] = "Interface\\Addons\\Questie\\Icons\\node.tga",
     ["player"] = "Interface\\WorldMap\\WorldMapPartyIcon",
+    ["checkmark"] = "Interface\\RaidFrame\\ReadyCheck-Ready",
+    ["cross"] = "Interface\\RaidFrame\\ReadyCheck-NotReady",
     ["fav"] = "Interface\\Addons\\Questie\\Icons\\fav.tga",
     ["hand"] = "Interface\\Addons\\Questie\\Icons\\hand.blp",
     ["faction_alliance"] = "Interface\\Addons\\Questie\\Icons\\icon_alliance.tga",

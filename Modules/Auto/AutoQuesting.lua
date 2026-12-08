@@ -96,8 +96,7 @@ local function _ProtectQuestTurnIn()
 end
 
 function AutoQuesting.OnQuestDetail()
-    if (not shouldRunAuto) or (not Questie.db.profile.autoAccept.enabled) or AutoQuesting.IsModifierHeld()
-        or (not _IsAllowedNPC("questnpc")) or (not _IsQuestAllowedToAccept()) then
+    if (not shouldRunAuto) or AutoQuesting.IsModifierHeld() or (not _IsAllowedNPC("questnpc")) then
         return
     end
 
@@ -116,6 +115,10 @@ function AutoQuesting.OnQuestDetail()
             Questie:Print(l10n("Automatically rejected quest shared by player."))
             return
         end
+    end
+
+    if (not Questie.db.profile.autoAccept.enabled) or (not _IsQuestAllowedToAccept()) then
+        return
     end
 
     -- Validate every disabled Auto Accept variant without letting later checks re-allow a rejected quest.

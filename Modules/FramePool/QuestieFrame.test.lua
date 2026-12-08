@@ -16,7 +16,7 @@ describe("QuestieFrame", function()
     local QuestieFrameInstance
 
     before_each(function()
-        Questie.db.profile = {
+        Questie.db.profile = WithIdSettings({
             enabled = true,
             enableMapIcons = true,
             enableMiniMapIcons = true,
@@ -35,7 +35,9 @@ describe("QuestieFrame", function()
             showUntrackedTurnInIcons = true,
             alwaysGlowMap = true,
             alwaysGlowMinimap = true,
-        }
+        })
+
+        Questie.db.char = {hidden = {}}
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.IsRepeatable = function() return false end
@@ -716,6 +718,25 @@ describe("QuestieFrame", function()
 
             assert.is_false(result)
             assert.spy(QuestieQuest.ShouldShowQuestNotes).was.not_called()
+        end)
+
+        for _, iconType in ipairs({"available", "complete", "monster", "object", "event", "item"}) do
+            it("should return true for " .. iconType .. " icons of a quest the player hid, and only of that one", function()
+                QuestieFrameInstance.data.Type = iconType
+                Questie.db.char.hidden[456] = true
+                assert.is_false(QuestieFrame.private.ShouldBeHidden(QuestieFrameInstance))
+
+                Questie.db.char.hidden[123] = true
+                assert.is_true(QuestieFrame.private.ShouldBeHidden(QuestieFrameInstance))
+            end)
+        end
+
+        it("should return true for a party member's icons of a quest the player hid", function()
+            QuestieFrameInstance.data.ObjectiveData = {IsPartyObjective = true}
+            assert.is_false(QuestieFrame.private.ShouldBeHidden(QuestieFrameInstance))
+
+            Questie.db.char.hidden[123] = true
+            assert.is_true(QuestieFrame.private.ShouldBeHidden(QuestieFrameInstance))
         end)
 
         it("should return true when ObjectiveData is set and icons should be hidden", function()

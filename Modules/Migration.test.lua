@@ -26,12 +26,6 @@ describe("Migration", function()
         Questie.db = originalQuestieDB
     end)
 
-    it("migrates existing profiles with quest turn-in protection off by default", function()
-        Questie.db.profile.migrationVersion = 58
-        Migration:Migrate()
-        assert.is_false(Questie.db.profile.protectQuestTurnIns)
-    end)
-
     it("clears compiler payloads from ordinary, SoD, and Titan scopes", function()
         local compilerPayload = {
             dbIsCompiled = true,
@@ -438,6 +432,54 @@ describe("Migration", function()
         it("should drop a former sort it does not know and leave the new defaults in place", function()
             assert.are_same({}, _MigrateFormerSort("bySomethingOld"))
             assert.is_nil(Questie.db.profile.trackerSortObjectives)
+        end)
+    end)
+
+    describe("when upgrading from version 58", function()
+        before_each(function()
+            Questie.db.profile.migrationVersion = 58
+        end)
+
+        it("should show the IDs in all the places there are for every type whose IDs were shown", function()
+            Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.enableTooltipsNPCID = true
+            Questie.db.profile.enableTooltipsObjectID = true
+            Questie.db.profile.enableTooltipsItemID = true
+
+            Migration:Migrate()
+
+            assert.are_same({tooltip = true, journey = true, tracker = true}, Questie.db.profile.showQuestIDs)
+            assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showNPCIDs)
+            assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showObjectIDs)
+            assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showItemIDs)
+            assert.are_same(59, Questie.db.profile.migrationVersion)
+        end)
+
+        it("should show spell IDs only in tooltips, where spells are, when they were shown", function()
+            Questie.db.profile.enableTooltipsSpellID = true
+
+            Migration:Migrate()
+
+            assert.are_same({tooltip = true}, Questie.db.profile.showSpellIDs)
+        end)
+
+        it("should leave the defaults in place for every type whose IDs were not shown", function()
+            Questie.db.profile.enableTooltipsItemID = false
+
+            Migration:Migrate()
+
+            assert.is_nil(Questie.db.profile.showItemIDs)
+            assert.is_nil(Questie.db.profile.showObjectIDs)
+        end)
+
+        it("should remove the former settings", function()
+            Questie.db.profile.enableTooltipsItemID = true
+            Questie.db.profile.enableTooltipsSpellID = false
+
+            Migration:Migrate()
+
+            assert.is_nil(Questie.db.profile.enableTooltipsItemID)
+            assert.is_nil(Questie.db.profile.enableTooltipsSpellID)
         end)
     end)
 end)

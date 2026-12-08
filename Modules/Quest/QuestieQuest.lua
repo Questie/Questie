@@ -15,12 +15,16 @@ local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type QuestieTooltips
 local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
+---@type SecretUnitTooltipCache
+local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type QuestieDBMIntegration
 local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type MapDrawQueue
+local MapDrawQueue = QuestieLoader:ImportModule("MapDrawQueue")
 ---@type MapIconVisibility
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestiePartyObjectives
@@ -57,6 +61,8 @@ local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 ---@type CommsVisibility
 local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
+---@type JourneyWindow
+local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 
 --We should really try and squeeze out all the performance we can, especially in this.
 local tostring = tostring;
@@ -234,6 +240,7 @@ function QuestieQuest:ClearAllToolTips()
 
     QuestieTooltips.lookupByKey = {}
     QuestieTooltips.lookupKeyByQuestId = {}
+    SecretUnitTooltipCache.Invalidate()
 end
 
 -- This is only needed for SmoothReset(), normally special objectives don't need to update
@@ -271,7 +278,7 @@ function QuestieQuest:SmoothReset()
             return QuestLogCache.TestGameCache()
         end,
         function()
-            return #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0 -- wait until draw queue is finished
+            return MapDrawQueue.IsEmpty() -- wait until draw queue is finished
         end,
         function()
             QuestieQuest._clearAllNotesDone = false
@@ -291,7 +298,7 @@ function QuestieQuest:SmoothReset()
             return true
         end,
         function()
-            return #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0 -- wait until draw queue is finished
+            return MapDrawQueue.IsEmpty() -- wait until draw queue is finished
         end,
         function()
             -- reset quest log. Derived completion goes too: UpdateQuest below rebuilds it from the quest log.
@@ -351,7 +358,7 @@ function QuestieQuest:SmoothReset()
             return restIndex > #restQuestIds
         end,
         function()
-            return (not QuestieQuest._resetNeedsAvailables) and #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0
+            return (not QuestieQuest._resetNeedsAvailables) and MapDrawQueue.IsEmpty()
         end,
         function()
             QuestieQuest._isResetting = nil
@@ -433,11 +440,29 @@ function QuestieQuest.KeepsUntrackedTurnIn(questId)
     return quest ~= nil and QuestieQuest.IsReadyToTurnIn(quest)
 end
 
+---Hides or shows the icons of a quest, also those of party members who have it when the player doesn't.
+---@param questId QuestId
+local function _UpdateIconVisibility(questId)
+    for _, icon in pairs(QuestieMap:GetFramesForQuest(questId)) do
+        if icon:ShouldBeHidden() then
+            icon:FakeHide()
+        else
+            icon:FakeShow()
+        end
+    end
+end
+
+---Hides a quest from the map until the player shows it again, whatever happens to it.
 ---@param questId QuestId
 function QuestieQuest:HideQuest(questId)
     Questie.db.char.hidden[questId] = true
-    AvailableQuests.RemoveQuest(questId)
+    if ActiveQuests.Get(questId) then
+        _UpdateIconVisibility(questId)
+    else
+        AvailableQuests.RemoveQuest(questId)
+    end
     CommsVisibility:ScheduleSnapshot("HIDE_QUEST")
+    JourneyWindow.Refresh()
 end
 
 ---@param questId QuestId
@@ -445,12 +470,11 @@ function QuestieQuest:UnhideQuest(questId)
     Questie.db.char.hidden[questId] = nil
     CommsVisibility:ScheduleSnapshot("UNHIDE_QUEST")
 
-    if ActiveQuests.Get(questId) then
-        local quest = QuestieDB.GetQuest(questId)
-        QuestieQuest:PopulateObjectiveNotes(quest)
-    else
+    _UpdateIconVisibility(questId)
+    if (not ActiveQuests.Get(questId)) then
         AvailableQuests.CalculateAndDrawAll()
     end
+    JourneyWindow.Refresh()
 end
 
 ---Whether the client still lists an unfinished objective, including rows the database does not map.
@@ -500,6 +524,8 @@ function QuestieQuest:UpdateQuest(questId)
 
     if quest and (not Questie.db.char.complete[questId]) then
         QuestieQuest:PopulateQuestLogInfo(quest)
+        -- Secret unit tooltips prepare progress text ahead of the hover.
+        SecretUnitTooltipCache.Invalidate()
 
         local isComplete = quest:IsComplete()
 
@@ -1443,7 +1469,8 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
                         _lastUpdate = 0,
                         -- Counter-free fallback wording for consumers that supply their own progress.
                         Description = QuestieLib.GetFullObjectiveText(objective.text) or objective.text,
-                        spawnList = {},
+                        -- Only a row described by an extra objective comes with its spawns, see QuestieDB.GetQuest
+                        spawnList = quest.ObjectiveData[objectiveIndex].spawnList or {},
                         AlreadySpawned = {},
                         Update = _QuestieQuest.ObjectiveUpdate,
                         Coordinates = quest.ObjectiveData[objectiveIndex].Coordinates, -- Only for type "event"
@@ -1475,7 +1502,9 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
                 -- This specialObjective is an extraObjective and has a RealObjectiveIndex set
                 specialObjective.Completed = quest.Objectives[specialObjective.RealObjectiveIndex].Completed
                 specialObjective.Update = function(self)
-                    self.Completed = quest.Objectives[self.RealObjectiveIndex].Completed
+                    -- Resetting a quest's progress empties quest.Objectives until the next population
+                    local linkedObjective = quest.Objectives[self.RealObjectiveIndex]
+                    self.Completed = linkedObjective and linkedObjective.Completed
                 end
             else
                 specialObjective.Update = NOP_FUNCTION

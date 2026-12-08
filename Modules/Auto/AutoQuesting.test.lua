@@ -543,6 +543,47 @@ describe("AutoQuesting", function()
             assert.spy(_G.UnitGUID).was.called(1)
             assert.spy(_G.UnitInBattleground).was.called_with("player")
         end)
+
+        it("should decline quest shared by another player in a battleground when auto accept is disabled", function()
+            _G.GetQuestID = function() return 123 end
+            _G.UnitInBattleground = function() return true end
+            _G.UnitGUID = function() return "Player-0-0-0-0-0-0" end
+            Questie.db.profile.autoAccept.enabled = false
+            Questie.db.profile.autoAccept.rejectSharedInBattleground = true
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.DeclineQuest).was.called(1)
+            assert.spy(_G.AcceptQuest).was.not_called()
+        end)
+
+        it("should not accept quest from a non-player in a battleground when auto accept is disabled", function()
+            _G.GetQuestID = function() return 123 end
+            _G.UnitInBattleground = function() return true end
+            _G.UnitGUID = function() return "Creature-0-0-0-0-0-0" end
+            Questie.db.profile.autoAccept.enabled = false
+            Questie.db.profile.autoAccept.rejectSharedInBattleground = true
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.DeclineQuest).was.not_called()
+            assert.spy(_G.AcceptQuest).was.not_called()
+        end)
+
+        it("should not decline quest shared by another player in a battleground when auto modifier is held", function()
+            _G.GetQuestID = function() return 123 end
+            _G.UnitInBattleground = function() return true end
+            _G.UnitGUID = function() return "Player-0-0-0-0-0-0" end
+            Questie.db.profile.autoModifier = "shift"
+            _G.IsShiftKeyDown = function() return true end
+            Questie.db.profile.autoAccept.enabled = false
+            Questie.db.profile.autoAccept.rejectSharedInBattleground = true
+
+            AutoQuesting.OnQuestDetail()
+
+            assert.spy(_G.DeclineQuest).was.not_called()
+            assert.spy(_G.AcceptQuest).was.not_called()
+        end)
     end)
 
     describe("OnQuestGreeting", function()

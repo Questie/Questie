@@ -103,6 +103,103 @@ describe("native advanced options", function()
         end)
     end)
 
+    describe("show ID options", function()
+        local ids
+
+        before_each(function()
+            ids = QuestieLoader:ImportModule("QuestieOptionsEngine").tabs.advanced:Initialize().items.showIDs.items
+            Questie.db.profile.showItemIDs = {}
+            Questie.db.profile.showQuestIDs = {}
+        end)
+
+        it("should disable only the tooltip place when tooltips are disabled", function()
+            Questie.db.profile.enableTooltips = false
+
+            assert.is_false(ids.showQuestIDsInTooltip.enabled())
+            assert.is_nil(ids.showQuestIDsInJourney.enabled)
+            assert.is_nil(ids.showQuestIDsInTracker.enabled)
+        end)
+
+        it("should enable the tooltip place when tooltips are enabled", function()
+            Questie.db.profile.enableTooltips = true
+
+            assert.is_true(ids.showQuestIDsInTooltip.enabled())
+        end)
+
+        it("should store the places of a type together", function()
+            ids.showItemIDsInTooltip.set(nil, false)
+            ids.showItemIDsInJourney.set(nil, true)
+
+            assert.are_same({tooltip = false, journey = true}, Questie.db.profile.showItemIDs)
+        end)
+
+        it("should only offer the places the IDs of a type can be shown in", function()
+            local offered = {}
+            for _, id in ipairs({"Quest", "NPC", "Object", "Item", "Spell"}) do
+                offered[id] = {}
+                for _, place in ipairs({"Tooltip", "Journey", "Tracker"}) do
+                    offered[id][place] = ids["show" .. id .. "IDsIn" .. place] ~= nil
+                end
+            end
+
+            assert.are_same({Tooltip = true, Journey = true, Tracker = true}, offered.Quest)
+            assert.are_same({Tooltip = true, Journey = true, Tracker = false}, offered.NPC)
+            assert.are_same({Tooltip = true, Journey = true, Tracker = false}, offered.Object)
+            assert.are_same({Tooltip = true, Journey = true, Tracker = false}, offered.Item)
+            assert.are_same({Tooltip = true, Journey = false, Tracker = false}, offered.Spell)
+        end)
+
+        it("should list the types in the order quest, NPC, object, item, spell", function()
+            local labels = {ids.showQuestIDs, ids.showNPCIDs, ids.showObjectIDs, ids.showItemIDs, ids.showSpellIDs}
+            for index = 2, #labels do
+                assert.is_true(labels[index - 1].order < labels[index].order)
+            end
+        end)
+
+        it("should update the tracker when toggling quest IDs in tooltips", function()
+            local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            local originalUpdate = QuestieTracker.Update
+            QuestieTracker.Update = spy.new(function() end)
+
+            ids.showQuestIDsInTooltip.set(nil, true)
+
+            local updateSpy = QuestieTracker.Update
+            QuestieTracker.Update = originalUpdate
+            assert.is_true(Questie.db.profile.showQuestIDs.tooltip)
+            assert.spy(updateSpy).was.called(1)
+        end)
+
+        it("should update the tracker when toggling quest IDs in the tracker, after storing the value", function()
+            local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            local originalUpdate = QuestieTracker.Update
+            local valueWhenUpdated
+            QuestieTracker.Update = function()
+                valueWhenUpdated = Questie.db.profile.showQuestIDs.tracker
+            end
+
+            ids.showQuestIDsInTracker.set(nil, true)
+
+            QuestieTracker.Update = originalUpdate
+            assert.is_true(valueWhenUpdated)
+        end)
+    end)
+
+    describe("Reset Questie", function()
+        it("should give the profile copies of the default tables, so changing them later keeps the defaults", function()
+            _G.ReloadUI = function() end
+            local QuestieOptionsDefaults = QuestieLoader:ImportModule("QuestieOptionsDefaults")
+            local Popup = QuestieLoader:ImportModule("QuestiePopup")
+            Questie.db.profile.minimap = {}
+
+            Popup.Dialogs["QUESTIE_RESET_CONFIRM_NATIVE"].OnAccept()
+            Questie.db.profile.showNPCIDs.tooltip = true
+            Popup.Dialogs["QUESTIE_RESET_CONFIRM_NATIVE"].OnAccept()
+
+            assert.is_false(Questie.db.profile.showNPCIDs.tooltip)
+            assert.are_same(QuestieOptionsDefaults:Load().profile.showNPCIDs, Questie.db.profile.showNPCIDs)
+        end)
+    end)
+
     describe("Disable Phase reminder toggle", function()
         it("is enabled on TBC", function()
             local Expansions = QuestieLoader:ImportModule("Expansions")

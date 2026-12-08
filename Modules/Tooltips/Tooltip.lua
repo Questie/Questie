@@ -24,6 +24,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type Forever
 local Forever = QuestieLoader:ImportModule("Forever")
+---@type SecretUnitTooltipCache
+local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
 
 local tinsert = table.insert
 QuestieTooltips.lastGametooltip = ""
@@ -45,6 +47,8 @@ local nativeQuestFallback = false
 local nativeTooltipHooksInitialized = false
 ---@type ForeverFormatter?
 local nativeQuestFormatter
+-- The party member of the styled objective rows that follow, possibly secret.
+local nativeQuestPlayerName
 local nativeQuestTooltipStates = {}
 -- Blizzard's party progress of the tooltip being rendered, only set while its Questie lines are built.
 ---@type table<number, table<string, NativePartyObjective[]>>?
@@ -57,6 +61,23 @@ IMPORTANT!
 If you change the way the tooltip keys are structured and/or the return value of GetTooltip,
 we need to let the Plater addon devs know about it.
 --]]
+
+---An item that starts a quest and is also one of its objectives (Tattered Journal): while the quest is in the log, its tooltip
+---shows the objective like that of any other quest item, instead of the line for the quest it starts.
+---@param key string
+---@param tooltip table The registered entry that starts or finishes a quest
+---@return boolean
+local function _IsStartItemShownAsObjective(key, tooltip)
+    if tooltip.type == "Finisher" or key:sub(1, 2) ~= "i_" or (not ActiveQuests.Get(tooltip.questId)) then
+        return false
+    end
+    for _, other in pairs(QuestieTooltips.lookupByKey[key]) do
+        if other.objective and (not other.objective.IsSourceItem) and (not other.objective.IsRequiredSourceItem) and other.questId == tooltip.questId then
+            return true
+        end
+    end
+    return false
+end
 
 ---@param questId number
 ---@param key string monster: m_, items: i_, objects: o_ + string name of the objective
@@ -74,6 +95,7 @@ function QuestieTooltips:RegisterObjectiveTooltip(questId, key, objective)
     };
     QuestieTooltips.lookupByKey[key][tostring(questId) .. " " .. objective.Index] = tooltip
     tinsert(QuestieTooltips.lookupKeysByQuestId[questId], key)
+    SecretUnitTooltipCache.Invalidate()
 end
 
 ---@param questId number
@@ -100,6 +122,7 @@ function QuestieTooltips:RegisterQuestStartTooltip(questId, name, starterId, key
     };
     QuestieTooltips.lookupByKey[key][tostring(questId) .. " " .. name .. " " .. starterId] = tooltip
     tinsert(QuestieTooltips.lookupKeysByQuestId[questId], key)
+    SecretUnitTooltipCache.Invalidate()
     return name
 end
 
@@ -149,21 +172,7 @@ function QuestieTooltips:RemoveQuest(questId)
     end
 
     QuestieTooltips.lookupKeysByQuestId[questId] = nil
-end
-
--- This function contains the rules for formatting text for drop rate tooltips.
----@param rate number
----@return string
-local function FormatDropText(rate)
-    if rate >= 10 then
-        return string.format("%.0f", rate)
-    elseif rate >= 2 then
-        return string.format("%.1f", rate)
-    elseif rate >= 0.01 then
-        return string.format("%.2f", rate)
-    else
-        return string.format("%.3f", rate)
-    end
+    SecretUnitTooltipCache.Invalidate()
 end
 
 -- This code is related to QuestieComms, here we fetch all the tooltip data that exist in QuestieCommsData
@@ -176,7 +185,7 @@ local function _FetchTooltipsForGroupMembers(key, tooltipData)
         for questId, playerList in pairs(tooltipDataExternal) do
             if (not tooltipData[questId]) then
                 tooltipData[questId] = {
-                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                 }
             end
             for playerName, _ in pairs(playerList) do
@@ -198,7 +207,7 @@ local function _FetchTooltipsForGroupMembers(key, tooltipData)
         for questId, playerList in pairs(tooltipDataExternal) do
             if (not tooltipData[questId]) then
                 tooltipData[questId] = {
-                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                    title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                 }
             end
             for playerName, objectives in pairs(playerList) do
@@ -251,7 +260,7 @@ local function _AddNativePartyProgress(tooltipData, finishedAndUnacceptedQuests)
             if (not hasCommsData) and (not finishedAndUnacceptedQuests[questId]) and objectives[1] then
                 if (not tooltipData[questId]) then
                     tooltipData[questId] = {
-                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                     }
                 end
                 for objectiveIndex, objective in ipairs(objectives) do
@@ -363,7 +372,7 @@ function QuestieTooltips.GetTooltip(key, playerZone)
             -- We built a table of all quests in the tooltip that can be accepted or turned in, to not show the objectives for those
             -- and also don't add the quest title twice.
             for _, tooltip in pairs(QuestieTooltips.lookupByKey[key]) do
-                if tooltip.name then
+                if tooltip.name and (not _IsStartItemShownAsObjective(key, tooltip)) then
                     finishedAndUnacceptedQuests[tooltip.questId] = true
                 end
             end
@@ -376,8 +385,8 @@ function QuestieTooltips.GetTooltip(key, playerZone)
             local questId = tooltip.questId
 
             if tooltip.name then
-                if Questie.db.profile.showQuestsInNpcTooltip then
-                    local questString = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                if Questie.db.profile.showQuestsInNpcTooltip and (not _IsStartItemShownAsObjective(key, tooltip)) then
+                    local questString = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                     if tooltip.type then
                         local level, _ = QuestieLib.GetEffectiveQuestLevel(questId)
                         local colorText
@@ -412,7 +421,7 @@ function QuestieTooltips.GetTooltip(key, playerZone)
                 local objectiveIndex = objective.Index;
                 if (not tooltipData[questId]) then
                     tooltipData[questId] = {
-                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true)
+                        title = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
                     }
                 end
                 if not ActiveQuests.Get(questId) then
@@ -450,7 +459,7 @@ function QuestieTooltips.GetTooltip(key, playerZone)
                                     dropIcon = "|TInterface\\Addons\\Questie\\Icons\\questie_flat.png:12|t "
                                 end
                             end
-                            dropRateText = "  |cFF999999" .. dropIcon .. "[" .. FormatDropText(dropRateData[1]) .. "%]|r";
+                            dropRateText = "  |cFF999999" .. dropIcon .. "[" .. QuestieLib.FormatDropRate(dropRateData[1]) .. "%]|r";
                         end
                         if native then
                             text = "   " .. color .. native.text .. dropRateText
@@ -604,6 +613,11 @@ end
 
 local initialized = false
 
+---@return boolean @True while Blizzard's quest rows of the current tooltip are styled instead of replaced
+function _QuestieTooltips.IsNativeQuestFallback()
+    return nativeQuestFallback
+end
+
 ---@return nil
 function QuestieTooltips:Initialize()
     -- Processor callbacks cannot be unregistered; settings are checked when each callback runs.
@@ -652,11 +666,11 @@ function QuestieTooltips:Initialize()
             ---@return nil
             function(tooltip, data)
                 -- Inside Forever instances tooltip data is restricted, effectively all secret: Blizzard's quest
-                -- rows are styled and no lookup runs.
+                -- rows are styled and SecretUnitTooltip adds Questie's other NPC lines.
                 if Questie.IsForever and IsInInstance() then return end
-                -- Outside instances NPC data stays readable, even in combat. Should Forever still hide the GUID,
-                -- Questie's lookup cannot run and Blizzard's GetUnit would test it in our context, so the native
-                -- tooltip stays as it is.
+                -- Outside instances NPC data is mostly readable. When Forever still hides the GUID (e.g. in combat),
+                -- Questie's lookup cannot run and Blizzard's GetUnit would test it in our context; SecretUnitTooltip
+                -- takes over then.
                 if _IsPublicTooltipTable(data) and not (issecretvalue and issecretvalue(data.guid)) then
                     AddUnitData(tooltip, data)
                 end
@@ -785,6 +799,24 @@ local function _NeedsNativeQuestFallback(data, lineData)
     return false
 end
 
+---The class colored names of the player and the party members that are readable.
+---@return {name: string, text: string}[]
+local function _GetGroupMemberNames()
+    local members = {}
+    for _, unit in ipairs({"player", "party1", "party2", "party3", "party4"}) do
+        -- Native rows show the full name, like GetUnitName; on Forever UnitName returns the surname separately.
+        local name, class = GetUnitName(unit, true), UnitClassBase(unit)
+        if not (issecretvalue and (issecretvalue(name) or issecretvalue(class)))
+            and type(name) == "string" and type(class) == "string" then
+            local color = Questie:GetClassColor(class)
+            if color then
+                members[#members + 1] = {name = name, text = color .. name .. "|r"}
+            end
+        end
+    end
+    return members
+end
+
 -- Display-only replacement for one native quest row: no Lua inspection, measurements or secret-ID lookups.
 -- Native helpers may select display text; AddLine owns layout. The styled block owns the tooltip's quest rows,
 -- so legacy Questie rows and their FontString readers stay away from this possibly secret payload.
@@ -800,16 +832,35 @@ local function _StyleNativeQuestLine(tooltip, lineData, lineType)
     local text = lineData.leftText
     if not (issecretvalue and issecretvalue(text)) and type(text) ~= "string" then return end
     if lineType == "QuestPlayer" then
-        tooltip:AddLine(string.format("   %s", text), 238 / 255, 238 / 255, 238 / 255, true)
+        -- Like Questie's own tooltips, the member's name follows each of their objectives instead of its own row.
+        local guid, color = lineData.guid, nil
+        if not (issecretvalue and issecretvalue(guid)) and type(guid) == "string" then
+            local _, class = GetPlayerInfoByGUID(guid)
+            color = class and Questie:GetClassColor(class)
+        end
+        local name
+        if color then
+            name = string.format("%s%s|r", color, text)
+        else
+            -- Inside instances the GUID is secret: the native helpers pick the class colored group member by name.
+            name = Forever.SelectUnitText(text, _GetGroupMemberNames(), text) or text
+        end
+        -- The name may be secret, so whether a member is set is tracked separately from it.
+        nativeQuestPlayerName = {name = name}
         return true
     end
     nativeQuestFormatter = nativeQuestFormatter or Forever.CreateFormatter()
     if lineType == "QuestTitle" then
-        -- Let native sizing include the full title and optional ID; only objective/player rows should wrap.
+        nativeQuestPlayerName = nil
+        -- Let native sizing include the full title and optional ID, like the objective rows.
         tooltip:AddLine(nativeQuestFormatter.Title(lineData.id, text), 1, 0.82, 0, false)
     else
         -- A matched objective carries its own progress color; unmatched text keeps the near-white default.
-        tooltip:AddLine(string.format("   %s", nativeQuestFormatter.Objective(text)), 238 / 255, 238 / 255, 238 / 255, true)
+        local objective = nativeQuestFormatter.Objective(text)
+        if nativeQuestPlayerName then
+            objective = string.format("%s (%s)", objective, nativeQuestPlayerName.name)
+        end
+        tooltip:AddLine(string.format("   %s", objective), 238 / 255, 238 / 255, 238 / 255, false)
     end
     return true -- The replacement row is already added; do not draw Blizzard's original row as well.
 end
@@ -964,6 +1015,7 @@ function QuestieTooltips:InitBlizzardTooltips()
         GameTooltip:HookScript("OnTooltipCleared", function()
             nativeQuestFallback = false
             nativeQuestFormatter = nil
+            nativeQuestPlayerName = nil
         end)
     end
     for _, name in ipairs({"QuestTitle", "QuestObjective", "QuestPlayer"}) do

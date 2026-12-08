@@ -136,6 +136,13 @@ describe("QuestieLib", function()
                 assert.are.equal("|cFFC0C0C0Anchors|r", result)
                 assert.spy(getDifficultyMock).was.called_with(94414)
             end)
+
+            it("should add the quest ID only when asked to", function()
+                nativeDifficulty = 0
+
+                assert.are.equal("|cFFC0C0C0Anchors (94414)|r", QuestieLib:GetColoredQuestName(94414, false, false, true))
+                assert.are.equal("|cFFC0C0C0Anchors|r", QuestieLib:GetColoredQuestName(94414, false, false, false))
+            end)
         end)
     end)
 
@@ -188,6 +195,25 @@ describe("QuestieLib", function()
             assert.are_same({}, QuestieLib:SortQuestIDsByLevel({}, true))
             assert.are_same({4}, QuestieLib:SortQuestIDsByLevel({[4] = true}, true))
             assert.spy(QuestieLib.GetEffectiveQuestLevel).was.not_called()
+        end)
+
+        it("should let the caller pause after each quest", function()
+            local lookups = 0
+            local thread = coroutine.create(function()
+                return QuestieLib:SortQuestIDsByLevel({[1] = true, [2] = true, [3] = true, [4] = true}, false, function()
+                    lookups = lookups + 1
+                    coroutine.yield()
+                end)
+            end)
+
+            local sorted
+            repeat
+                local _, result = coroutine.resume(thread)
+                sorted = result
+            until coroutine.status(thread) == "dead"
+
+            assert.are.equal(4, lookups)
+            assert.are_same(QuestieLib:SortQuestIDsByLevel({[1] = true, [2] = true, [3] = true, [4] = true}), sorted)
         end)
     end)
 
@@ -1247,6 +1273,27 @@ describe("QuestieLib", function()
             local result = QuestieLib.DidDailyResetHappenSinceLastLogin()
 
             assert.is_false(result)
+        end)
+    end)
+
+    describe("GetRankMarkup", function()
+        it("should give the silver dragon to rares, the gold one to elites and bosses, and nothing to others", function()
+            local SILVER, GOLD = "|A:nameplates-icon-elite-silver:14:14:0:0|a", "|A:nameplates-icon-elite-gold:14:14:0:0|a"
+
+            assert.are_same({GOLD, SILVER, GOLD, SILVER}, {
+                QuestieLib.GetRankMarkup(1), QuestieLib.GetRankMarkup(2), QuestieLib.GetRankMarkup(3), QuestieLib.GetRankMarkup(4),
+            })
+            assert.are_same({}, {QuestieLib.GetRankMarkup(0), QuestieLib.GetRankMarkup(5), QuestieLib.GetRankMarkup(6), QuestieLib.GetRankMarkup(nil)})
+        end)
+    end)
+
+    describe("FormatDropRate", function()
+        it("should show fewer decimals the more common a drop is, and never round a rare one to 0", function()
+            assert.are_same({"47", "10", "9.5", "2.0", "1.25", "0.01", "0.005"}, {
+                QuestieLib.FormatDropRate(47.254), QuestieLib.FormatDropRate(10), QuestieLib.FormatDropRate(9.54),
+                QuestieLib.FormatDropRate(2), QuestieLib.FormatDropRate(1.254), QuestieLib.FormatDropRate(0.01),
+                QuestieLib.FormatDropRate(0.005),
+            })
         end)
     end)
 

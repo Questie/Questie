@@ -175,7 +175,9 @@ Modules\QuestLinks\Link.lua
 
 # Tooltips
 Modules\Tooltips\Forever.lua
+Modules\Tooltips\SecretUnitTooltipCache.lua
 Modules\Tooltips\Tooltip.lua
+Modules\Tooltips\SecretUnitTooltip.lua
 Modules\Tooltips\TooltipLayout.lua
 Modules\Tooltips\MapIconTooltip.lua
 Modules\Tooltips\TooltipHandler.lua
@@ -190,6 +192,7 @@ Modules\FramePool\QuestieFramePool.lua
 Modules\FramePool\QuestieFrame.lua
 
 # Map
+Modules\Map\MapDrawQueue.lua
 Modules\Map\QuestieMap.lua
 Modules\Map\QuestieMapUtils.lua
 Modules\Map\MapIconVisibility.lua
@@ -237,25 +240,47 @@ Modules\Network\QuestieCommsData.lua
 Modules\Network\QuestiePartyObjectives.lua
 
 # Journey
-Modules\Journey\JourneyData.lua
+Modules\Journey\Data\JourneyData.lua
+Modules\Journey\Data\JourneyNeededFor.lua
+Modules\Journey\Data\JourneyPrerequisites.lua
 Modules\Journey\QuestieJourney.lua
-Modules\Journey\QuestieJourneyPrivates.lua
-Modules\Journey\QuestieJourneyUtils.lua
-Modules\Journey\QuestieJourneyFactions.lua
-Modules\Journey\History.lua
-Modules\Journey\QuestieJourneyShare.lua
-Modules\Journey\QuestDetailsFrame.lua
+Modules\Journey\Data\JourneyThread.lua
+Modules\Journey\Window\JourneyWindow.lua
+Modules\Journey\Window\JourneyPanes.lua
+Modules\Journey\Window\JourneyScrollBox.lua
+Modules\Journey\Window\JourneyIcon.lua
+Modules\Journey\Details\JourneyNameColors.lua
+Modules\Journey\Window\JourneyList.lua
+Modules\Journey\Window\JourneyTree.lua
+Modules\Journey\Details\JourneyDetails.lua
+Modules\Journey\Details\JourneyLinks.lua
+Modules\Journey\Details\JourneyLinkInput.lua
+Modules\Journey\Details\ManualNotes.lua
+Modules\Journey\Details\JourneyRawData.lua
+Modules\Journey\Details\JourneyEntityDetails.lua
+Modules\Journey\Details\JourneyItemDetails.lua
+Modules\Journey\Data\JourneyQuestCategories.lua
+Modules\Journey\Window\JourneyPicker.lua
+Modules\Journey\Data\JourneyPlaces.lua
+Modules\Journey\Data\JourneySummary.lua
+Modules\Journey\Data\JourneyZoneLevels.lua
+Modules\Journey\Data\JourneyFactions.lua
+Modules\Journey\tabs\Quests\JourneyPage.lua
+Modules\Journey\tabs\Quests\JourneyQuestsPage.lua
+Modules\Journey\tabs\Quests\JourneyResultsPage.lua
+Modules\Journey\tabs\Quests\JourneyOverviewRows.lua
+Modules\Journey\tabs\Quests\JourneyOverviewPage.lua
+Modules\Journey\tabs\Quests\JourneyTabBar.lua
+Modules\Journey\Details\QuestieJourneyUtils.lua
+Modules\Journey\Data\QuestieJourneyFactions.lua
+Modules\Journey\tabs\MyJourney\History.lua
+Modules\Journey\tabs\MyJourney\QuestieJourneyShare.lua
+Modules\Journey\Details\JourneyQuestDetails.lua
 Modules\Journey\tabs\MyJourney\Note.lua
 Modules\Journey\tabs\MyJourney\MyJourney.lua
 Modules\Journey\tabs\MyJourney\MyJourneyTab.lua
-Modules\Journey\tabs\QuestsByZone\QuestsByZone.lua
-Modules\Journey\tabs\QuestsByZone\QuestsByZoneTab.lua
-Modules\Journey\tabs\QuestsByFaction\QuestsByFactions.lua
-Modules\Journey\tabs\QuestsByFaction\QuestsByFactionsTab.lua
-#Modules\Journey\tabs\Search\Search.lua
-#Modules\Journey\tabs\Search\SearchTab.lua
-Modules\Journey\QuestieSearch.lua
-Modules\Journey\QuestieSearchResults.lua
+Modules\Journey\Data\QuestieSearch.lua
+Modules\Journey\tabs\Quests\QuestsTab.lua
 
 # Tracker
 Modules\Tracker\TrackerQuestieBehavior.lua

@@ -31,7 +31,7 @@ describe("MapIconTooltip objective wording", function()
             IsShown = function() return false end,
             SetOwner = function() end, SetFrameStrata = function() end, Show = function() end,
         }
-        Questie.db.profile = {trackerColorObjectives = "minimal"}
+        Questie.db.profile = WithIdSettings({trackerColorObjectives = "minimal"})
         dofile("Localization/l10n.lua")
         dofile("Modules/Libs/QuestieLib.lua")
         local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
@@ -528,6 +528,47 @@ describe("MapIconTooltip objective wording", function()
             MapIconTooltip.ShowOnTooltip(icon, GameTooltip, nil, {QuestIcon(2, "item")})
 
             assert.is_true(RowOf("Quest 2") < RowOf("Quest 1"))
+        end)
+    end)
+
+    describe("manual icons", function()
+        local rendered
+
+        before_each(function()
+            rendered = {}
+            QuestieLoader:ImportModule("TooltipLayout").CreateRows = function()
+                local function Add(_, text) rendered[#rendered + 1] = text end
+                return {AddLine = Add, AddDoubleLine = Add}
+            end
+        end)
+
+        local function ManualIcon(id, title)
+            return {x = 50, y = 50, AreaID = 1, texture = icon.texture,
+                data = {Id = id, id = id, Type = "manual", Name = title, ManualTooltipData = {Title = title, Body = {}}}}
+        end
+
+        it("should list every manual icon at the hovered location", function()
+            local hovered = ManualIcon(1, "Anvil")
+
+            MapIconTooltip.ShowOnTooltip(hovered, GameTooltip, nil, {hovered, ManualIcon(2, "Forge"), ManualIcon(3, "Innkeeper")})
+
+            local titles = {}
+            for _, line in ipairs(rendered) do
+                if line == "Anvil" or line == "Forge" or line == "Innkeeper" then titles[#titles + 1] = line end
+            end
+            assert.are_same({"Anvil", "Forge", "Innkeeper"}, titles)
+        end)
+
+        it("should list manual icons with the same title separately", function()
+            local hovered = ManualIcon(1, "Copper Vein (Object)")
+
+            MapIconTooltip.ShowOnTooltip(hovered, GameTooltip, nil, {hovered, ManualIcon(2, "Copper Vein (Object)")})
+
+            local titles = 0
+            for _, line in ipairs(rendered) do
+                if line == "Copper Vein (Object)" then titles = titles + 1 end
+            end
+            assert.are.equal(2, titles)
         end)
     end)
 

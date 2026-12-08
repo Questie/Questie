@@ -426,8 +426,10 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 objId = remoteObjective.id
             end
 
-            if objType and objId then
-                local cachedSpawnList = spawnListCache[questId] and spawnListCache[questId][objectiveIndex]
+            -- A row described by an extra objective brings its spawns and may have no Id, see QuestieDB.GetQuest
+            local rowSpawnList = objData and objData.spawnList
+            if objType and (objId or rowSpawnList) then
+                local cachedSpawnList = rowSpawnList or (spawnListCache[questId] and spawnListCache[questId][objectiveIndex])
                 -- Fetch the API text for this objective, if available.
                 local apiObjective = apiObjectives and apiObjectives[objectiveIndex]
                 local apiText
@@ -460,7 +462,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                     registeredItemTooltips = true,
                 }
 
-                -- Only ask for caching when this objective had no cached spawn list to start with.
+                -- Only ask for caching when this objective had no cached or described spawn list to start with.
                 _ScheduleObjectiveDraw(objective, objectiveIndex, (not cachedSpawnList) and objectiveIndex or nil)
             end
         end

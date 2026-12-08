@@ -74,54 +74,6 @@ local mapOptionsLocales = {
         ["zhCN"] = "启用或停用大地图上的Questie切换按钮（可以解决某些地图插件的冲突）",
         ["zhTW"] = "啟用或停用大地圖上的顯示/隱藏任務圖示按鈕 (可以修正某些地圖插件的互動問題)",
     },
-    ["Map Icons Glow"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Weltkarten-Icons immer leuchten lassen",
-        ["esES"] = "Resplandecer iconos en el mapa",
-        ["esMX"] = "Resplandecer iconos en el mapa",
-        ["frFR"] = "Illuminer les icônes sur la carte",
-        ["koKR"] = "지도 아이콘 반짝임 사용",
-        ["ptBR"] = "Iluminar ícones no mapa",
-        ["ruRU"] = "Подсветка значков",
-        ["zhCN"] = "总是使大地图标记高亮",
-        ["zhTW"] = "大地圖圖示發光",
-    },
-    ["Draw a glow texture behind map icons, colored unique to each quest."] = {
-        ["enUS"] = true,
-        ["deDE"] = "Zeichnet eine leuchtende Textur hinter die Weltkarten-Icons. Farblich einzigartig für jede Quest.",
-        ["esES"] = "Resplandece los iconos en el mapa con colores únicos para cada misión.",
-        ["esMX"] = "Resplandece los iconos en el mapa con colores únicos para cada misión.",
-        ["frFR"] = "Illumine les icônes sur la carte, colorié différemment pour chaque quête.",
-        ["koKR"] = "지도 아이콘에 반짝이는 효과를 표시합니다. 퀘스트마다 각각 다른 색상을 지닙니다.",
-        ["ptBR"] = "Ilumina os ícones mínimos no mapa, com cores exclusivas para cada missão.",
-        ["ruRU"] = "Показать/скрыть цветной ореол вокруг значков на карте",
-        ["zhCN"] = "替大地图标记显示一圈光晕，且不同任务有不同的颜色",
-        ["zhTW"] = "在任務目標圖示的後面繪製發光材質，每個任務都可以有不同的顏色",
-    },
-    ["Unique Map Icon Colors"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Karten-Icons für jede Quest unterschiedlich färben",
-        ["esES"] = "Colores únicos de iconos del mapa",
-        ["esMX"] = "Colores únicos de iconos del mapa",
-        ["frFR"] = "Couleurs uniques des icônes de la carte",
-        ["koKR"] = "각 퀘스트별 다른 아이콘 색상 사용",
-        ["ptBR"] = "Cores únicas de ícones do mapa",
-        ["ruRU"] = "Различные цветa значков",
-        ["zhCN"] = "为每个任务的大地图标记使用不同颜色",
-        ["zhTW"] = "每個任務顯示不同的圖示顏色",
-    },
-    ["Show map icons with colors that are randomly generated based on quest ID."] = {
-        ["enUS"] = true,
-        ["deDE"] = "Zeigt Karten-Icons mit zufälligen Farben für jede Quest.",
-        ["esES"] = "Muestra iconos del mapa con colores que se generan aleatoriamente en función de la ID de la misión.",
-        ["esMX"] = "Muestra iconos del mapa con colores que se generan aleatoriamente en función de la ID de la misión.",
-        ["frFR"] = "Affiche les icônes de la carte avec couleurs aléatoires en fonction de l'ID des quêtes.",
-        ["koKR"] = "지도에서 각 퀘스트별로 각각 다른 아이콘 색상을 사용할지 설정합니다.",
-        ["ptBR"] = "Mostra ícones do mapa com cores geradas de maneira aleatoriamente com base na ID da missão.",
-        ["ruRU"] = "Для каждого задания генерируется свой цвет значков на карте",
-        ["zhCN"] = "基于任务ID，为每个任务的大地图标记随机生成不同颜色的图标",
-        ["zhTW"] = "依據任務 ID 隨機產生不同的顏色來顯示地圖圖示",
-    },
     ["Map Note Options"] = {
         ["enUS"] = true,
         ["deDE"] = "Weltkarten-Notiz-Einstellungen",
@@ -133,18 +85,6 @@ local mapOptionsLocales = {
         ["ruRU"] = "Настройки размеров значков",
         ["zhCN"] = "大地图标记",
         ["zhTW"] = "大地圖圖示選項",
-    },
-    ["How large the map icons are.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert die Größe aller Weltkarten-Icons.\n(Standard: %s)",
-        ["esES"] = "Define la escala de los iconos del mapa\n(Predeterminado: %s)",
-        ["esMX"] = "Define la escala de los iconos del mapa\n(Predeterminado: %s)",
-        ["frFR"] = "Définis la taille des icônes sur la carte.\n(Par défaut : %s)",
-        ["koKR"] = "지도 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Qual é o tamanho dos ícones do mapa.\n(Padrão: %s)",
-        ["ruRU"] = "Одновременная регулировка размера всех значков на карте\n(по умолчанию: %s)",
-        ["zhCN"] = "调整大地图标记图标的缩放比例。\n（默认：%s）",
-        ["zhTW"] = "大地圖上圖示的大小。\n（預設值：%s）",
     },
     ["Scale for Available/Complete Icons"] = {
         ["enUS"] = true,
@@ -158,18 +98,6 @@ local mapOptionsLocales = {
         ["zhCN"] = "可取得与可完成的图标大小",
         ["zhTW"] = "可接/完成圖示縮放大小",
     },
-    ["How large the available/complete icons are. Affects both map and minimap icons.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert die Icons der verfügbaren/abgeschlossenen Quests.\n(Standard: %s)",
-        ["esES"] = "Define la escala de los iconos de misión disponible y completada.\n(Predeterminado: %s)",
-        ["esMX"] = "Define la escala de los iconos de misión disponible y completada.\n(Predeterminado: %s)",
-        ["frFR"] = "Définis la taille des icônes de quête disponible/terminée.\n(Par défaut : %s)",
-        ["koKR"] = "수행가능/완료 퀘스트 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Qual é o tamanho dos ícones disponíveis / completos\n(Padrão: %s)",
-        ["ruRU"] = "Регулировка размера значков доступных/выполненных заданий на карте и миникарте\n(по умолчанию: %s)",
-        ["zhCN"] = "调整可取得与可完成的缩放比例\n（默认：%s）",
-        ["zhTW"] = "可接/完成圖示的大小。\n（預設值：%s）",
-    },
     ["Scale for Event Icons"] = {
         ["enUS"] = true,
         ["deDE"] = "Skalierung der Event-Icons",
@@ -178,21 +106,9 @@ local mapOptionsLocales = {
         ["frFR"] = "Échelle des icônes d'évènement",
         ["koKR"] = "이벤트 아이콘 크기",
         ["ptBR"] = "Escala de ícones de eventos",
-        ["ruRU"] = "Размер значков событий",
+        ["ruRU"] = "Размер значков игровых событий",
         ["zhCN"] = "缩放事件图标大小",
         ["zhTW"] = "事件圖示縮放大小",
-    },
-    ["How large the event icons are.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert wie groß die Event-Icons sind.\n(Standard: %s)",
-        ["esES"] = "Define la escala de los iconos evento.\n(Predeterminado: %s)",
-        ["esMX"] = "Define la escala de los iconos evento.\n(Predeterminado: %s)",
-        ["frFR"] = "Définis la taille des icônes d'évènement.\n(Par défaut : %s)",
-        ["koKR"] = "이벤트 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Qual é o tamanho dos ícones do evento.\n(Padrão: %s)",
-        ["ruRU"] = "Регулировка размера значков событий на карте и миникарте\n(по умолчанию: %s)",
-        ["zhCN"] = "调整事件图标的缩放比例\n（默认：%s）",
-        ["zhTW"] = "事件圖示的大小。\n（預設值：%s）",
     },
     ["Scale for Loot Icons"] = {
         ["enUS"] = true,
@@ -206,18 +122,6 @@ local mapOptionsLocales = {
         ["zhCN"] = "缩放拾取物品图标大小",
         ["zhTW"] = "撿東西圖示縮放大小",
     },
-    ["How large the loot icons are.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert wie groß die Beute-Icons sind.\n(Standard: %s)",
-        ["esES"] = "Define la escala de los iconos de botín.\n(Predeterminado: %s)",
-        ["esMX"] = "Define la escala de los iconos de botín.\n(Predeterminado: %s)",
-        ["frFR"] = "Définis la taille des icônes de butin.\n(Par défaut : %s)",
-        ["koKR"] = "수집 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Qual é o tamanho dos ícones de saque\n(Padrão: %s)",
-        ["ruRU"] = "Регулировка размера значков добычи на карте и миникарте\n(по умолчанию: %s)",
-        ["zhCN"] = "拾取物品图标的缩放比例\n（默认：%s）",
-        ["zhTW"] = "撿東西圖示的大小。\n（預設值：%s）",
-    },
     ["Scale for Slay Icons"] = {
         ["enUS"] = true,
         ["deDE"] = "Skalierung der Töten-Icons",
@@ -230,18 +134,6 @@ local mapOptionsLocales = {
         ["zhCN"] = "缩放击杀图标大小",
         ["zhTW"] = "殺怪圖示縮放大小",
     },
-    ["How large the slay icons are.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert wie groß die Töten-Icons sind.\n(Standard: %s)",
-        ["esES"] = "Define la escala de los iconos de matanza.\n(Predeterminado: %s)",
-        ["esMX"] = "Define la escala de los iconos de matanza.\n(Predeterminado: %s)",
-        ["frFR"] = "Définis la taille des icônes de tuerie.\n(Par défaut : %s)",
-        ["koKR"] = "처치 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Qual é o tamanho dos ícones de matança\n(Padrão: %s)",
-        ["ruRU"] = "Регулировка размера значков убийств на карте и миникарте\n(по умолчанию: %s)",
-        ["zhCN"] = "调整击杀目标图标的缩放比例\n（默认：%s）",
-        ["zhTW"] = "殺怪圖示的大小。\n（預設值：%s）",
-    },
     ["Scale for Object Icons"] = {
         ["enUS"] = true,
         ["deDE"] = "Skalierung der Objekt-Icons",
@@ -253,66 +145,6 @@ local mapOptionsLocales = {
         ["ruRU"] = "Размер значков объектов",
         ["zhCN"] = "物体图标比例",
         ["zhTW"] = "物體圖示比例",
-    },
-    ["How large the object icons are.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert wie groß die Objekt-Icons sind.\n(Standard: %s)",
-        ["esES"] = "Define la escala de los iconos de objeto.\n(Predeterminado: %s)",
-        ["esMX"] = "Define la escala de los iconos de objeto.\n(Predeterminado: %s)",
-        ["frFR"] = "Définis la taille des icônes d'objet.\n(Par défaut : %s)",
-        ["koKR"] = "오브젝트 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Qual é o tamanho dos ícones de objeto.\n(Padrão: %s)",
-        ["ruRU"] = "Регулировка размера значков объектов на карте и миникарте\n(по умолчанию: %s)",
-        ["zhCN"] = "物体图标的大小。\n（默认：%s）",
-        ["zhTW"] = "物体圖示的大小。\n（預設值：%s）",
-    },
-    ["Townsfolk Icons"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Stadtbewohner Icons",
-        ["esES"] = "Iconos de ciudadanos",
-        ["esMX"] = "Iconos de ciudadanos",
-        ["frFR"] = "Icônes des citadins",
-        ["koKR"] = "마을 주민 아이콘",
-        ["ptBR"] = "Ícones dos serviços",
-        ["ruRU"] = "Значки полезных NPC",
-        ["zhCN"] = "镇民图标",
-        ["zhTW"] = "村民圖示",
-    },
-    ["How large the townsfolk map icons are.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert wie groß die Stadtbewohner-Icons sind.\n(Standard: %s)",
-        ["esES"] = "Tamaño de los iconos de ciudadanos en el mapa.\n(Predeterminado: %s)",
-        ["esMX"] = "Tamaño de los iconos de ciudadanos en el mapa.\n(Predeterminado: %s)",
-        ["frFR"] = "Taille des icônes des citadins sur la carte.\n(Par défaut : %s)",
-        ["koKR"] = "마을 주민 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Tamanho dos ícones dos serviços no mapa.\n(Padrão: %s)",
-        ["ruRU"] = "Размер значков полезных NPC на карте.\n(По умолчанию: %s)",
-        ["zhCN"] = "镇民地图图标的大小。\n（默认：%s）",
-        ["zhTW"] = "村民地圖圖示的大小。\n（預設值：%s）",
-    },
-    ["Minimap Townsfolk Icons"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Minimap-Stadtbewohner-Icons",
-        ["esES"] = "Iconos de ciudadanos en el minimapa",
-        ["esMX"] = "Iconos de ciudadanos en el minimapa",
-        ["frFR"] = "Icônes des citadins sur la minicarte",
-        ["koKR"] = "미니맵 마을 주민 아이콘",
-        ["ptBR"] = "Ícones dos serviços no minimapa",
-        ["ruRU"] = "Значки полезных NPC (миникарта)",
-        ["zhCN"] = "小地图镇民图标",
-        ["zhTW"] = "小地圖村民圖示",
-    },
-    ["How large the townsfolk minimap icons are.\n(Default: %s)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Skaliert wie groß die Minimap-Stadtbewohner-Icons sind.\n(Standard: %s)",
-        ["esES"] = "Tamaño de los iconos de ciudadanos en el minimapa.\n(Predeterminado: %s)",
-        ["esMX"] = "Tamaño de los iconos de ciudadanos en el minimapa.\n(Predeterminado: %s)",
-        ["frFR"] = "Taille des icônes des citadins sur la minicarte.\n(Par défaut : %s)",
-        ["koKR"] = "마을 주민 미니맵 아이콘의 크기를 설정합니다.\n(기본값: %s)",
-        ["ptBR"] = "Tamanho dos ícones dos serviços no minimapa.\n(Padrão: %s)",
-        ["ruRU"] = "Размер значков полезных NPC на миникарте.\n(По умолчанию: %s)",
-        ["zhCN"] = "镇民小地图图标的大小。\n（默认：%s）",
-        ["zhTW"] = "村民小地圖圖示的大小。\n（預設值：%s）",
     },
     ["Show Map Coordinates"] = {
         ["enUS"] = true,
@@ -370,7 +202,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Points de route", -- AI 🤖
         ["koKR"] = "웨이포인트", -- AI 🤖
         ["ptBR"] = "Pontos de rota", -- AI 🤖
-        ["ruRU"] = "Точки маршрута", -- AI 🤖
+        ["ruRU"] = "Линии маршрутов",
         ["zhCN"] = "航点", -- AI 🤖
         ["zhTW"] = "航點", -- AI 🤖
     },
@@ -382,7 +214,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Surligner les trajets de patrouille au survol", -- AI 🤖
         ["koKR"] = "마우스를 올리면 순찰 경로 강조", -- AI 🤖
         ["ptBR"] = "Destacar rotas de patrulha ao passar o cursor", -- AI 🤖
-        ["ruRU"] = "Подсвечивать маршруты патрулирования при наведении", -- AI 🤖
+        ["ruRU"] = "Подсветка линий маршрутов при наведении",
         ["zhCN"] = "鼠标悬停时高亮巡逻路线", -- AI 🤖
         ["zhTW"] = "滑鼠懸停時醒目提示巡邏路線", -- AI 🤖
     },
@@ -394,7 +226,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Survoler l'icône d'un PNJ ou l'un de ses trajets de patrouille affiche tous ses trajets dans la couleur de surbrillance.", -- AI 🤖
         ["koKR"] = "NPC의 아이콘이나 순찰 경로 중 하나에 마우스를 올리면 해당 NPC의 모든 경로를 강조 색상으로 그립니다.", -- AI 🤖
         ["ptBR"] = "Passar o cursor sobre o ícone de um NPC ou uma de suas rotas de patrulha desenha todas as suas rotas na cor de destaque.", -- AI 🤖
-        ["ruRU"] = "При наведении на значок NPC или один из его маршрутов патрулирования все его маршруты рисуются цветом подсветки.", -- AI 🤖
+        ["ruRU"] = "При наведении на значок NPC или на один из его маршрутов все его маршруты рисуются цветом подсветки",
         ["zhCN"] = "鼠标悬停在NPC的图标或其任意巡逻路线上时，以高亮颜色绘制其所有路线。", -- AI 🤖
         ["zhTW"] = "滑鼠懸停在NPC的圖示或其任一巡邏路線上時，以醒目提示顏色繪製其所有路線。", -- AI 🤖
     },
@@ -418,7 +250,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Épaisseur des trajets de patrouille. (Par défaut : %s)", -- AI 🤖
         ["koKR"] = "순찰 경로를 그리는 두께입니다. (기본값: %s)", -- AI 🤖
         ["ptBR"] = "Espessura com que as rotas de patrulha são desenhadas. (Padrão: %s)", -- AI 🤖
-        ["ruRU"] = "Толщина линий маршрутов патрулирования (по умолчанию: %s)", -- AI 🤖
+        ["ruRU"] = "Толщина линий маршрутов (по умолчанию: %s)",
         ["zhCN"] = "巡逻路线的绘制宽度（默认：%s）", -- AI 🤖
         ["zhTW"] = "巡邏路線的繪製寬度（預設值：%s）", -- AI 🤖
     },
@@ -442,7 +274,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Ajuste l'opacité de tous les trajets de patrouille, en plus de l'opacité de leur couleur. (Par défaut : %s)", -- AI 🤖
         ["koKR"] = "색상 자체의 불투명도에 더해 모든 순찰 경로의 불투명도를 조절합니다. (기본값: %s)", -- AI 🤖
         ["ptBR"] = "Ajusta a opacidade de todas as rotas de patrulha, além da opacidade da sua cor. (Padrão: %s)", -- AI 🤖
-        ["ruRU"] = "Масштабирует непрозрачность всех маршрутов патрулирования поверх непрозрачности их цвета (по умолчанию: %s)", -- AI 🤖
+        ["ruRU"] = "Масштабирует непрозрачность всех линий маршрутов поверх непрозрачности их цвета (по умолчанию: %s)",
         ["zhCN"] = "在颜色本身不透明度的基础上缩放所有巡逻路线的不透明度（默认：%s）", -- AI 🤖
         ["zhTW"] = "在顏色本身不透明度的基礎上縮放所有巡邏路線的不透明度（預設值：%s）", -- AI 🤖
     },
@@ -454,7 +286,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Couleur des patrouilles", -- AI 🤖
         ["koKR"] = "순찰 색상", -- AI 🤖
         ["ptBR"] = "Cor de patrulha", -- AI 🤖
-        ["ruRU"] = "Цвет патрулей", -- AI 🤖
+        ["ruRU"] = "Цвет линий",
         ["zhCN"] = "巡逻颜色", -- AI 🤖
         ["zhTW"] = "巡邏顏色", -- AI 🤖
     },
@@ -466,7 +298,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Couleur des trajets de patrouille.", -- AI 🤖
         ["koKR"] = "순찰 경로의 색상입니다.", -- AI 🤖
         ["ptBR"] = "Cor das rotas de patrulha.", -- AI 🤖
-        ["ruRU"] = "Цвет маршрутов патрулирования.", -- AI 🤖
+        ["ruRU"] = "Цвет линий маршрутов",
         ["zhCN"] = "巡逻路线的颜色。", -- AI 🤖
         ["zhTW"] = "巡邏路線的顏色。", -- AI 🤖
     },
@@ -478,7 +310,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Couleur des patrouilles hostiles", -- AI 🤖
         ["koKR"] = "적대적 순찰 색상", -- AI 🤖
         ["ptBR"] = "Cor de patrulha hostil", -- AI 🤖
-        ["ruRU"] = "Цвет враждебных патрулей", -- AI 🤖
+        ["ruRU"] = "Цвет враждебных",
         ["zhCN"] = "敌对巡逻颜色", -- AI 🤖
         ["zhTW"] = "敵對巡邏顏色", -- AI 🤖
     },
@@ -490,7 +322,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Couleur des trajets de patrouille des PNJ que vous combattez, comme les objectifs de quête.", -- AI 🤖
         ["koKR"] = "퀘스트 목표처럼 싸워야 하는 NPC의 순찰 경로 색상입니다.", -- AI 🤖
         ["ptBR"] = "Cor das rotas de patrulha dos NPCs que você enfrenta, como objetivos de missão.", -- AI 🤖
-        ["ruRU"] = "Цвет маршрутов патрулирования NPC, с которыми вы сражаетесь, например целей заданий.", -- AI 🤖
+        ["ruRU"] = "Цвет линий маршрутов NPC, с которыми вы сражаетесь, например, целей заданий",
         ["zhCN"] = "你需要与之战斗的NPC（例如任务目标）的巡逻路线颜色。", -- AI 🤖
         ["zhTW"] = "你需要與之戰鬥的NPC（例如任務目標）的巡邏路線顏色。", -- AI 🤖
     },
@@ -514,7 +346,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Couleur des trajets de patrouille d'un PNJ pendant le survol de son icône ou de l'un de ses trajets.", -- AI 🤖
         ["koKR"] = "NPC의 아이콘이나 경로 중 하나에 마우스를 올린 동안의 순찰 경로 색상입니다.", -- AI 🤖
         ["ptBR"] = "Cor das rotas de patrulha de um NPC enquanto o cursor está sobre seu ícone ou uma de suas rotas.", -- AI 🤖
-        ["ruRU"] = "Цвет маршрутов патрулирования NPC при наведении на его значок или один из его маршрутов.", -- AI 🤖
+        ["ruRU"] = "Цвет линии маршрутов NPC при наведении на его значок или на один из его маршрутов",
         ["zhCN"] = "鼠标悬停在NPC的图标或其任意路线上时，其巡逻路线的颜色。", -- AI 🤖
         ["zhTW"] = "滑鼠懸停在NPC的圖示或其任一路線上時，其巡邏路線的顏色。", -- AI 🤖
     },
@@ -526,7 +358,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Lissage des points de route", -- AI 🤖
         ["koKR"] = "웨이포인트 부드럽게 하기", -- AI 🤖
         ["ptBR"] = "Suavização de pontos de rota", -- AI 🤖
-        ["ruRU"] = "Сглаживание маршрутов", -- AI 🤖
+        ["ruRU"] = "Сглаживание линий",
         ["zhCN"] = "航点平滑", -- AI 🤖
         ["zhTW"] = "航點平滑", -- AI 🤖
     },
@@ -538,7 +370,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Arrondit les angles des lignes de patrouille des PNJ. Plus la valeur est élevée, plus ils sont arrondis ; 0 dessine des angles vifs. (Par défaut : %s)", -- AI 🤖
         ["koKR"] = "NPC 순찰 선의 모서리를 둥글게 합니다. 값이 클수록 더 둥글어지며, 0이면 뾰족한 모서리를 그립니다. (기본값: %s)", -- AI 🤖
         ["ptBR"] = "Arredonda os cantos das linhas de patrulha dos NPCs. Valores maiores arredondam mais; 0 desenha cantos vivos. (Padrão: %s)", -- AI 🤖
-        ["ruRU"] = "Скругляет углы линий патрулирования NPC. Чем больше значение, тем сильнее скругление; 0 — острые углы (по умолчанию: %s)", -- AI 🤖
+        ["ruRU"] = "Скругляет углы линий маршрутов NPC. Чем больше значение, тем сильнее скругление; 0 - острые углы (по умолчанию: %s)",
         ["zhCN"] = "使NPC巡逻线条的拐角变圆滑。数值越高越圆滑；0为尖角（默认：%s）", -- AI 🤖
         ["zhTW"] = "使NPC巡邏線條的轉角變圓滑。數值越高越圓滑；0為尖角（預設值：%s）", -- AI 🤖
     },
@@ -550,7 +382,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Activer les points de route sur la carte", -- AI 🤖
         ["koKR"] = "지도 웨이포인트 활성화", -- AI 🤖
         ["ptBR"] = "Ativar pontos de rota no mapa", -- AI 🤖
-        ["ruRU"] = "Точки маршрута на карте", -- AI 🤖
+        ["ruRU"] = "Линии маршрутов на карте",
         ["zhCN"] = "启用大地图航点", -- AI 🤖
         ["zhTW"] = "啟用大地圖航點", -- AI 🤖
     },
@@ -562,7 +394,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Dessine les trajets de patrouille des PNJ que Questie affiche sur la carte du monde.", -- AI 🤖
         ["koKR"] = "Questie가 세계 지도에 표시하는 NPC의 순찰 경로를 그립니다.", -- AI 🤖
         ["ptBR"] = "Desenha as rotas de patrulha dos NPCs que o Questie mostra no mapa-múndi.", -- AI 🤖
-        ["ruRU"] = "Рисует маршруты патрулирования NPC, которых Questie показывает на карте мира.", -- AI 🤖
+        ["ruRU"] = "Рисует линии маршрутов NPC, которых Questie показывает на карте мира",
         ["zhCN"] = "绘制Questie在大地图上显示的NPC巡逻路线。", -- AI 🤖
         ["zhTW"] = "繪製Questie在大地圖上顯示的NPC巡邏路線。", -- AI 🤖
     },
@@ -574,7 +406,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Activer les points de route sur la minicarte", -- AI 🤖
         ["koKR"] = "미니맵 웨이포인트 활성화", -- AI 🤖
         ["ptBR"] = "Ativar pontos de rota no minimapa", -- AI 🤖
-        ["ruRU"] = "Точки маршрута на миникарте", -- AI 🤖
+        ["ruRU"] = "Линии маршрутов на миникарте",
         ["zhCN"] = "启用小地图航点", -- AI 🤖
         ["zhTW"] = "啟用小地圖航點", -- AI 🤖
     },
@@ -586,7 +418,7 @@ local mapOptionsLocales = {
         ["frFR"] = "Dessine les trajets de patrouille des PNJ que Questie affiche sur la minicarte. Les icônes de la minicarte doivent aussi être activées.", -- AI 🤖
         ["koKR"] = "Questie가 미니맵에 표시하는 NPC의 순찰 경로를 그립니다. 미니맵 아이콘도 활성화되어 있어야 합니다.", -- AI 🤖
         ["ptBR"] = "Desenha as rotas de patrulha dos NPCs que o Questie mostra no minimapa. Os ícones do minimapa também precisam estar ativados.", -- AI 🤖
-        ["ruRU"] = "Рисует маршруты патрулирования NPC, которых Questie показывает на миникарте. Значки на миникарте тоже должны быть включены.", -- AI 🤖
+        ["ruRU"] = "Рисует линии маршрутов NPC, которых Questie показывает на миникарте. Значки на миникарте тоже должны быть включены",
         ["zhCN"] = "绘制Questie在小地图上显示的NPC巡逻路线。小地图图标也必须启用。", -- AI 🤖
         ["zhTW"] = "繪製Questie在小地圖上顯示的NPC巡邏路線。小地圖圖示也必須啟用。", -- AI 🤖
     },
