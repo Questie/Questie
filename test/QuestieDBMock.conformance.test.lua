@@ -100,6 +100,8 @@ local function LoadProvider(expansion)
         local emulator = dofile("emulator/metadata.lua")
         client.reset()
         client.install({expansion = expansion or "Classic"})
+        -- Only the provider's own: one older than contract 6 sets none, and the mock's must not stand in for it.
+        _G.GetLibQuestieDB = nil
         local loaded = emulator.loadAddon("QuestieDB.toc", "QuestieDB", ".")
         getLibQuestieDB = _G.GetLibQuestieDB
         return loaded
@@ -116,6 +118,26 @@ local function LoadProvider(expansion)
     end
     assert(ok, lib)
     return lib, getLibQuestieDB
+end
+
+-- QuestieDB promises GetLibQuestieDB from this contract on (QuestieDB ADR 0017).
+local GET_LIB_QUESTIEDB_CONTRACT = 6
+
+---QuestieDB as Questie gets it in game, so the cases loading Questie's own files run against what VersionCheckDB
+---provides: GetLibQuestieDB's answer for Questie's contract, or, from a provider that has no GetLibQuestieDB or
+---refuses the contract, the raw library. (In game that fallback is the provider's global.)
+---@param lib table The provider's raw `LibQuestieDB`, as LoadProvider returns it
+---@param getLibQuestieDB function? The provider's `GetLibQuestieDB`, as LoadProvider returns it
+---@return table library
+---@return "GetLibQuestieDB"|"raw" source Which of the two it is
+local function QuestieLibrary(lib, getLibQuestieDB)
+    if type(getLibQuestieDB) == "function" then
+        local answered = getLibQuestieDB(RequiredContract(), "Questie")
+        if answered then
+            return answered, "GetLibQuestieDB"
+        end
+    end
+    return lib, "raw"
 end
 
 ---Every fixture ID per datatype, plus every Object behind the indexed names.
@@ -984,6 +1006,44 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
     end)
 end)
 
+-- The cases below load Questie's own files against QuestieLibrary. Both of its answers are covered: the one the
+-- real provider gives, and the fallback, which a provider of contract 6 or later only takes when it is broken.
+describe("QuestieLibrary on the real provider", function()
+    local provider, getLibQuestieDB
+
+    setup(function()
+        provider, getLibQuestieDB = LoadProvider()
+    end)
+
+    it("is GetLibQuestieDB's answer when the provider supports Questie's contract, else the raw library", function()
+        local required = RequiredContract()
+        local library, source = QuestieLibrary(provider, getLibQuestieDB)
+
+        if provider.contractVersion >= GET_LIB_QUESTIEDB_CONTRACT
+            and required >= provider.minSupportedContract and required <= provider.contractVersion then
+            assert.are_same("GetLibQuestieDB", source)
+            assert.are_equal(getLibQuestieDB(required, "Questie"), library)
+        else
+            assert.are_same("raw", source)
+            assert.are_equal(provider, library)
+        end
+    end)
+
+    it("falls back to the raw library from a provider without GetLibQuestieDB", function()
+        local library, source = QuestieLibrary(provider, nil)
+
+        assert.are_same("raw", source)
+        assert.are_equal(provider, library)
+    end)
+
+    it("falls back to the raw library when GetLibQuestieDB refuses Questie's contract", function()
+        local library, source = QuestieLibrary(provider, function() return nil, "QuestieDB contract mismatch." end)
+
+        assert.are_same("raw", source)
+        assert.are_equal(provider, library)
+    end)
+end)
+
 -- These integration cases use only the real provider, not the mock-conformance setup above.
 describe("Forever race encoding across provider and consumer", function()
     local foreverProvider, QuestiePlayer, QuestieDB, QuestieLib
@@ -992,7 +1052,7 @@ describe("Forever race encoding across provider and consumer", function()
     local flags = {"IsForever", "IsTBC", "IsWotlk", "IsCata", "IsMoP"}
 
     setup(function()
-        foreverProvider = LoadProvider("Forever")
+        foreverProvider = QuestieLibrary(LoadProvider("Forever"))
     end)
 
     before_each(function()
@@ -1091,7 +1151,7 @@ describe("PreloadEntityData on the real provider", function()
     end)
 
     it("loads exactly one entity type per resume in Source mode", function()
-        local provider = LoadProvider()
+        local provider = QuestieLibrary(LoadProvider())
         _G.LibQuestieDB = provider
         QuestieLoader:ProvideModule("LibQuestieDB", provider)
         dofile("Database/QuestieDB.lua")
@@ -1161,7 +1221,7 @@ describe("PetFood on the real provider", function()
     ---@param expansion string
     ---@return PetFood
     local function _LoadPetFood(expansion)
-        _G.LibQuestieDB = LoadProvider(expansion)
+        _G.LibQuestieDB = QuestieLibrary(LoadProvider(expansion))
         QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
         QuestieLoader:ImportModule("QuestieDB").QueryItemSingle = _G.LibQuestieDB.Item.Get
         dofile("Modules/QuestieMenu/PetFood.lua")
