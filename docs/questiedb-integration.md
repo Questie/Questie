@@ -24,7 +24,7 @@ are recorded in [ADR 0001](adr/0001-questietdb-is-the-only-entity-database.md),
 
 ## Initialization and compatibility
 
-Each flavor TOC declares `OptionalDeps: QuestieDB` and `X-QuestieDB-Contract: 6`. Build preflight
+Each flavor TOC declares `OptionalDeps: QuestieDB` and `X-QuestieDB-Contract: 8`. Build preflight
 checks that contract declarations are valid and consistent.
 
 No file reads the `LibQuestieDB` global except as the fallback below. While files load,
@@ -169,6 +169,10 @@ keeps the wrappers and calculations. Shared provider tables are read-only; decod
 merged correction maps are consumer-owned. MoP deliberately uses MoP Wowhead drops and Cata
 private-server drops. Contract 5 adds pet food, which Vanilla, TBC, Wrath and Forever have; it is `nil` on Cata
 and MoP, where pets no longer have to be fed.
+
+Contract 8 adds `LibQuestieDB.GetStartingReputation`. When [QuestieReputation](../Modules/QuestieReputation.lua)
+has no tracked standing for a faction, it uses the starting value for the player's race and class to check
+quest requirements. A tracked value, including zero, takes precedence.
 
 [Runtime support-data validation](support-validation.md) describes the bounded controls, protected
 decoding, initialization checkpoints, and failure reports. These checks are compatibility controls,

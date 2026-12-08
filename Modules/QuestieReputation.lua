@@ -9,6 +9,8 @@ local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type l10n
@@ -119,17 +121,6 @@ function QuestieReputation:Update(isInit)
     return factionChanged, newFaction
 end
 
-QuestieReputation.factionsStartingBelowNeutral = {
-    [87] = true, -- Bloodsail Buccaneeers
-    [576] = true, -- Timbermaw Hold
-    [910] = true, -- Brood of Nozdormu
-    [941] = true, -- The Maghar
-    [970] = true, -- Sporeggar
-    [978] = true, -- Kurenai
-    [1015] = true, -- Netherwing
-    [1171] = true, -- Therazane
-}
-
 ---@return boolean
 _ReachedNewStanding = function(previousValues, standingId)
     return (not previousValues) -- New faction
@@ -149,6 +140,17 @@ function QuestieReputation:GetPlayerReputations()
     return playerReputations
 end
 
+---Use the race and class starting value only until Questie tracks a standing for this faction.
+---@param factionID FactionId
+---@return number reputation
+local function _CurrentReputation(factionID)
+    local tracked = playerReputations[factionID]
+    if tracked then
+        return tracked[2]
+    end
+    return LibQuestieDB.GetStartingReputation(factionID)
+end
+
 ---@param requiredMinRep { [1]: number, [2]: number }? [1] = factionId, [2] = repValue
 ---@param requiredMaxRep { [1]: number, [2]: number }? [1] = factionId, [2] = repValue
 ---@return boolean AboveMinRep
@@ -156,51 +158,11 @@ end
 ---@return boolean BelowMaxRep
 ---@return boolean HasMaxFaction
 function QuestieReputation:HasFactionAndReputationLevel(requiredMinRep, requiredMaxRep)
-    local aboveMinRep, belowMaxRep, hasMinFaction, hasMaxFaction
+    local aboveMinRep = not requiredMinRep or _CurrentReputation(requiredMinRep[1]) >= requiredMinRep[2]
+    local belowMaxRep = not requiredMaxRep or _CurrentReputation(requiredMaxRep[1]) < requiredMaxRep[2]
 
-    if requiredMinRep then
-        local minFactionID = requiredMinRep[1]
-        local reqMinValue = requiredMinRep[2]
-
-        if playerReputations[minFactionID] then
-            hasMinFaction = true
-            aboveMinRep = playerReputations[minFactionID][2] >= reqMinValue
-        -- Consider undiscovered factions to be at 0 reputation in this check unless they start below neutral
-        elseif not QuestieReputation.factionsStartingBelowNeutral[minFactionID] then
-            hasMinFaction = true
-            aboveMinRep = 0 >= reqMinValue
-        -- Consider undiscovered factions to be at -36000 reputation in this check when they start below neutral
-        else
-            hasMinFaction = true
-            aboveMinRep = -36000 >= reqMinValue
-        end
-    else
-        -- If requiredMinRep is nil, we don't care about the reputation aka it fullfils it
-        aboveMinRep = true
-        hasMinFaction = true
-    end
-    if requiredMaxRep then
-        local maxFactionID = requiredMaxRep[1]
-        local reqMaxValue = requiredMaxRep[2]
-
-        if playerReputations[maxFactionID] then
-            hasMaxFaction = true
-            belowMaxRep = playerReputations[maxFactionID][2] < reqMaxValue
-        -- Consider undiscovered factions to be at 0 reputation in this check unless they start below neutral
-        elseif not QuestieReputation.factionsStartingBelowNeutral[maxFactionID] then
-            hasMaxFaction = true
-            belowMaxRep = 0 < reqMaxValue
-        -- Consider undiscovered factions to be at -36000 reputation in this check when they start below neutral
-        else
-            hasMaxFaction = true
-            belowMaxRep = -36000 < reqMaxValue
-        end
-    else
-        -- If requiredMaxRep is nil, we don't care about the reputation aka it fullfils it
-        belowMaxRep = true
-        hasMaxFaction = true
-    end
-    return aboveMinRep, hasMinFaction, belowMaxRep, hasMaxFaction
+    -- Both faction checks have an answer even before discovery. Keep the four results callers expect.
+    return aboveMinRep, true, belowMaxRep, true
 end
 
 --- Checkout https://github.com/Questie/Questie/wiki/Corrections#reputation-levels for more information
