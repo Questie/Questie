@@ -54,6 +54,11 @@ local PICTURES = "Interface\\AddOns\\Questie\\Icons\\Journey\\"
 local FACTIONS_PICTURE = PICTURES .. "reputation.png"
 local DUNGEONS_PICTURE = {file = PICTURES .. "dungeon.png"} -- Round, so it is shown whole
 local RAIDS_PICTURE = {file = PICTURES .. "raid.png"}
+-- Forever's Zephras Isle is a standalone world group, so it needs an explicit overview tile icon.
+local WORLD_GROUP_PICTURES = {
+    [16593] = "Interface\\Icons\\achievement_dungeon_skywall",
+    [2521] = "Interface\\Icons\\achievement_dungeon_skywall",
+}
 
 ---Neither works for every class: Mists has no atlas classicon- for the Monk, and Wrath and Cata have no icon ClassIcon_ for the Death
 ---Knight. Checked in the files of each build, and in the running client of Mists.
@@ -96,7 +101,7 @@ local function _GetPicture(groupId)
     if groupId and groupId == keys.RAIDS then
         return RAIDS_PICTURE
     end
-    return pictures[groupId] or DEFAULT_PICTURE
+    return pictures[groupId] or WORLD_GROUP_PICTURES[groupId] or DEFAULT_PICTURE
 end
 
 -- The tabs of the quests show them too
