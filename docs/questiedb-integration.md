@@ -24,7 +24,7 @@ are recorded in [ADR 0001](adr/0001-questietdb-is-the-only-entity-database.md),
 
 ## Initialization and compatibility
 
-Each flavor TOC declares `RequiredDeps: QuestieDB` and `X-QuestieDB-Contract: 6`. Build preflight
+Each flavor TOC declares `RequiredDeps: QuestieDB` and `X-QuestieDB-Contract: 7`. Build preflight
 checks that contract declarations are valid and consistent. At runtime,
 [`VersionCheckDB.Check`](../Modules/VersionCheckDB.lua) reads the active TOC's requirement.
 
@@ -154,7 +154,7 @@ merged correction maps are consumer-owned. MoP deliberately uses MoP Wowhead dro
 private-server drops. Contract 5 adds pet food, which Vanilla, TBC, Wrath and Forever have; it is `nil` on Cata
 and MoP, where pets no longer have to be fed.
 
-Contract 6 adds `LibQuestieDB.GetStartingReputation`. The client has no standing for a faction the player hasn't
+Contract 7 adds `LibQuestieDB.GetStartingReputation`. The client has no standing for a faction the player hasn't
 met, so [`QuestieReputation`](../Modules/QuestieReputation.lua) asks QuestieDB where the player's race and class
 start with it. QuestieDB answers from the client's Faction table.
 
