@@ -529,12 +529,23 @@ local function _GetHistory(quest)
 end
 
 ---@param quest Quest
+---@return string? frequency How often a repeatable quest can be done, when it is said
+local function _GetFrequency(quest)
+    if QuestieDB.IsDailyQuest(quest.Id) then
+        return l10n("Daily")
+    elseif QuestieDB.IsWeeklyQuest(quest.Id) then
+        return l10n("Weekly")
+    elseif QuestieDB.IsMonthlyQuest(quest.Id) then
+        return l10n("Monthly")
+    end
+end
+
+---@param quest Quest
 ---@return string[] tags
 local function _GetTags(quest)
     local tags = {}
-    if QuestieDB.IsDailyQuest(quest.Id) then table.insert(tags, l10n("Daily"))
-    elseif QuestieDB.IsWeeklyQuest(quest.Id) then table.insert(tags, l10n("Weekly"))
-    elseif QuestieDB.IsMonthlyQuest(quest.Id) then table.insert(tags, l10n("Monthly"))
+    local frequency = _GetFrequency(quest)
+    if frequency then table.insert(tags, frequency)
     elseif QuestieDB.IsRepeatable(quest.Id) then table.insert(tags, l10n("Repeatable")) end
     if QuestieDB.IsDungeonQuest(quest.Id) then table.insert(tags, l10n("Dungeon")) end
     if QuestieDB.IsRaidQuest(quest.Id) then table.insert(tags, l10n("Raid")) end
@@ -558,6 +569,14 @@ local function _GetFacts(quest)
     _AddFact(rows, isFaction and l10n("Required Faction") or l10n("Required Race"), raceString)
     _AddFact(rows, l10n("Required Class"), QuestieLib:GetClassString(QuestieDB.QueryQuestSingle(quest.Id, "requiredClasses")))
     _AddFact(rows, l10n("Required Profession"), table.concat(_GetRequiredProfessions(quest), ", "))
+    if QuestieDB.IsRepeatable(quest.Id) then
+        local frequency = _GetFrequency(quest)
+        if frequency then
+            _AddFact(rows, l10n("Repeatable"), frequency)
+        else
+            table.insert(rows, {type = "text", text = Questie:Colorize(l10n("Repeatable"), JourneyDetails.LABEL_COLOR)})
+        end
+    end
     _AddFact(rows, l10n("Quest ID"), quest.Id)
     return rows
 end

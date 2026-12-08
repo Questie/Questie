@@ -248,6 +248,50 @@ describe("JourneyQuestDetails", function()
         end
     end)
 
+    describe("a repeatable quest", function()
+        ---@param isDaily boolean?
+        ---@param isWeekly boolean?
+        ---@param isMonthly boolean?
+        local function Repeatable(isDaily, isWeekly, isMonthly)
+            QuestieDB.IsRepeatable = function() return true end
+            QuestieDB.IsDailyQuest = function() return isDaily == true end
+            QuestieDB.IsWeeklyQuest = function() return isWeekly == true end
+            QuestieDB.IsMonthlyQuest = function() return isMonthly == true end
+        end
+
+        it("should say so in the facts about the quest", function()
+            Repeatable()
+
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable"))
+        end)
+
+        it("should say how often it can be done, when it is daily, weekly or monthly", function()
+            Repeatable(true)
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable: Daily"))
+
+            Repeatable(false, true)
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable: Weekly"))
+
+            Repeatable(false, false, true)
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable: Monthly"))
+        end)
+
+        it("should come after the level and before the ID of the quest", function()
+            Repeatable(true)
+
+            local facts = Section(GetRows(), "Quest Information")
+
+            assert.are.equal("Repeatable: Daily", facts[#facts - 1])
+            assert.are.equal("Quest ID: 93036", facts[#facts])
+        end)
+
+        it("should not be said of a quest that can only be done once", function()
+            for _, fact in ipairs(Section(GetRows(), "Quest Information")) do
+                assert.is_nil(fact:find("Repeatable", 1, true), fact)
+            end
+        end)
+    end)
+
     it("should tell a faction from a single race", function()
         questFields[93036].requiredRaces = 1
         assert.is_not_nil(Find(GetRows(), "Required Race: Human"))
