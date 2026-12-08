@@ -60,14 +60,20 @@ local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 ---@field titleIsTranslated boolean? When the title is Blizzard's text, which the client translated already
 ---@field icon number|string
 ---@field iconAtlas string?
+---@field iconAtlasInactive string?
 ---@field iconSize number?
+---@field iconOffsetX number?
 ---@field iconCrop number?
 
 
 ---In display order
 ---@type JourneyTabInfo[]
 local TABS = {
-    {key = "quests", module = "quests", title = "Quests", icon = QUESTS_ICON, iconAtlas = "QuestNormal", iconSize = 32},
+    {
+        key = "quests", module = "quests", title = "Quests", icon = QUESTS_ICON,
+        iconAtlas = "questlog-tab-icon-quest", iconAtlasInactive = "questlog-tab-icon-quest-inactive",
+        iconSize = 32, iconOffsetX = -6,
+    },
     {key = "history", module = "myJourney", title = HISTORY, titleIsTranslated = true, icon = JourneyWindow.ICON, iconCrop = JourneyWindow.ICON_CROP},
 }
 

@@ -276,6 +276,18 @@ describe("QuestieOptionsWindow", function()
             assert.are_same({32, 32}, {tab.Icon:GetSize()})
         end)
 
+        it("should dim the active icon if the client lacks the inactive atlas", function()
+            ui.atlases = {Available = {}}
+            local tab = QuestieOptionsWindow.CreateSideTab(window, "quests", {
+                title = "Quests", iconAtlas = "Available", iconAtlasInactive = "Unavailable",
+            }, nil, function() end)
+
+            QuestieOptionsWindow.SetSideTabSelected(tab, false)
+
+            assert.are_equal("Available", tab.Icon.atlas)
+            assert.are_equal(0.65, tab.Icon.alpha)
+        end)
+
         it("should show the selected state, and dim the icon otherwise", function()
             local sideTab = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "A"}, nil, function() end)
 

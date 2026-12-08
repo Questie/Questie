@@ -171,14 +171,22 @@ end
 
 ---@param icon Texture
 ---@param tabData table Its iconCrop is the part of the icon that is cut off on each side, to zoom in on the rest
-local function _SetTabIcon(icon, tabData)
+---@param isSelected boolean? Nil when first created
+---@return boolean hasInactiveArt Whether the icon supplies its own inactive appearance
+local function _SetTabIcon(icon, tabData, isSelected)
+    local inactiveAtlas = isSelected == false and tabData.iconAtlasInactive
+    if inactiveAtlas and C_Texture.GetAtlasInfo(inactiveAtlas) then
+        icon:SetAtlas(inactiveAtlas)
+        return true
+    end
     if tabData.iconAtlas and C_Texture.GetAtlasInfo(tabData.iconAtlas) then
         icon:SetAtlas(tabData.iconAtlas)
-        return
+        return false
     end
     local crop = tabData.iconCrop or 0
     icon:SetTexture(tabData.icon or 134400)
     icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
+    return false
 end
 
 ---Makes a tab react to the mouse: the press animation, the tooltip, and the click.
@@ -276,15 +284,19 @@ function QuestieOptionsWindow.CreateSideTab(window, tabKey, tabData, previousSid
 
     -- Not parented to the background, so it can move on its own when the button is pressed
     local icon = sideTab:CreateTexture(nil, "ARTWORK")
+    local iconSize = tabData.iconSize or (isForever and 62 or 36)
     if isForever then
-        icon:SetPoint("CENTER", sideTab, "CENTER", -1, 0)
+        icon:SetPoint("CENTER", sideTab, "CENTER", tabData.iconOffsetX or -1, 0)
     else
-        icon:SetPoint("TOPLEFT", sideTab, "TOPLEFT", 1, -9)
+        local inset = (36 - iconSize) / 2
+        icon:SetPoint("TOPLEFT", sideTab, "TOPLEFT", 1 + inset, -9 - inset)
     end
     _SetTabIcon(icon, tabData)
-    local iconSize = tabData.iconSize or (isForever and 62 or 36)
     icon:SetSize(iconSize, iconSize)
     sideTab.Icon = icon
+    if tabData.iconAtlasInactive then
+        sideTab.StatefulIcon = tabData
+    end
 
     local mask = sideTab:CreateMaskTexture(nil, "ARTWORK")
     if isForever then
@@ -425,7 +437,8 @@ end
 ---@param isSelected boolean
 function QuestieOptionsWindow.SetSideTabSelected(sideTab, isSelected)
     sideTab.Selected:SetShown(isSelected)
-    sideTab.Icon:SetAlpha(isSelected and 1.0 or 0.65) -- Darkens the icons of inactive tabs
+    local hasInactiveArt = sideTab.StatefulIcon and _SetTabIcon(sideTab.Icon, sideTab.StatefulIcon, isSelected)
+    sideTab.Icon:SetAlpha((isSelected or hasInactiveArt) and 1.0 or 0.65)
 end
 
 return QuestieOptionsWindow

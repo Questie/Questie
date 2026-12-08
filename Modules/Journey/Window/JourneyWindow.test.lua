@@ -345,13 +345,22 @@ describe("JourneyWindow", function()
     end)
 
     describe("the side tabs", function()
-        it("should use the Instance Journal's Quests mark at its glyph size", function()
-            ui.atlases = {QuestNormal = {}}
+        it("should use the World Map's active and inactive Quest Log icons", function()
+            local active, inactive = "questlog-tab-icon-quest", "questlog-tab-icon-quest-inactive"
+            ui.atlases = {[active] = {}, [inactive] = {}}
             JourneyWindow.Show()
 
             local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
-            assert.are_equal("QuestNormal", tab.Icon.atlas)
+            assert.are_equal(active, tab.Icon.atlas)
             assert.are_same({32, 32}, {tab.Icon:GetSize()})
+            assert.are_equal(-6, select(4, tab.Icon:GetPoint(1)))
+
+            ClickTab("history")
+            assert.are_equal(inactive, tab.Icon.atlas)
+            assert.are_equal(1, tab.Icon.alpha)
+
+            ClickTab("quests")
+            assert.are_equal(active, tab.Icon.atlas)
         end)
 
         for _, tab in ipairs({{key = "quests", title = "Quests"}, {key = "history", title = "History"}}) do

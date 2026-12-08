@@ -48,6 +48,26 @@ local DUNGEONS = {
     [16732] = "ExcavationSite", [16919] = "HallOfThanes",
 }
 
+-- These Finder exports occupy only the top-left of their 64px files. Crop to the
+-- same centered 45px square inside the artwork on both the padded and inset variants.
+local PADDED_FINDER_ART = {
+    AQTemple = true, ArathiBasin = true, BlackfathomDeeps = true, BlackrockSpire = true, BlackwingLair = true,
+    Deadmines = true, DireMaul = true, Gnomeregan = true, MoltenCore = true, Naxxramas = true,
+    RagefireChasm = true, RazorfenDowns = true, RazorfenKraul = true, StormwindStockades = true, Stratholme = true,
+    SunkenTemple = true, Uldaman = true, WailingCaverns = true, WarsongGulch = true, ZulGurub = true,
+}
+local FINDER_CROP = {3.5 / 64, 48.5 / 64, 1 / 64, 46 / 64}
+-- Blizzard's Encounter Journal search results use this square in an instance banner.
+local JOURNAL_CROP = {43 / 256, 131 / 256, 4 / 128, 92 / 128}
+
+local function _PlacePicture(folder, name)
+    local file = ART .. folder .. "\\" .. name .. ".tga"
+    if PADDED_FINDER_ART[name] then
+        return {file = file, texCoords = FINDER_CROP}
+    end
+    return file
+end
+
 local sorts = QuestieDB.sortKeys
 -- Blizzard's calendar uses the top-left 91 pixels of its 128px textures. Center a
 -- tighter square on holidays whose start artwork leaves extra space at the bottom.
@@ -79,14 +99,14 @@ local CALENDAR_PICTURES = {
 function JourneyPlacePictures.GetDungeon(areaId)
     local name = DUNGEONS[areaId]
     if name then
-        return ART .. "Dungeons\\" .. name .. ".tga"
+        return _PlacePicture("Dungeons", name)
     end
     local uiMapId = ZoneDB:GetUiMapIdByAreaId(areaId)
     local journalId = uiMapId and _G.EJ_GetInstanceForMap and _G.EJ_GetInstanceForMap(uiMapId)
     if journalId and journalId > 0 and _G.EJ_GetInstanceInfo then
         local _, _, _, picture = _G.EJ_GetInstanceInfo(journalId)
         if picture and picture ~= 0 then
-            return {file = picture}
+            return {file = picture, texCoords = JOURNAL_CROP}
         end
     end
 end
@@ -103,7 +123,7 @@ function JourneyPlacePictures.GetZone(areaId)
         if name then break end
         areaId = ZoneDB:GetParentZoneId(areaId)
     end
-    return name and ART .. "Zones\\" .. name .. ".tga" or nil
+    return name and _PlacePicture("Zones", name) or nil
 end
 
 ---@param sortId number

@@ -26,9 +26,17 @@ describe("JourneyPlacePictures", function()
     end)
 
     it("uses Encounter Journal art when there is no bundled dungeon icon", function()
-        assert.are_same({file = 522349}, pictures.GetDungeon(4950))
+        assert.are_same({file = 522349, texCoords = {43 / 256, 131 / 256, 4 / 128, 92 / 128}}, pictures.GetDungeon(4950))
         _G.EJ_GetInstanceForMap = nil
         assert.is_nil(pictures.GetDungeon(4950))
+    end)
+
+    it("crops padded Finder artwork for dungeons, raids, and battlegrounds", function()
+        local crop = {3.5 / 64, 48.5 / 64, 1 / 64, 46 / 64}
+        assert.are_same(crop, pictures.GetDungeon(721).texCoords) -- Gnomeregan
+        assert.are_same(crop, pictures.GetDungeon(3456).texCoords) -- Naxxramas
+        assert.are_same(crop, pictures.GetZone(3358).texCoords) -- Arathi Basin
+        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\AlteracValley.tga]], pictures.GetZone(2597))
     end)
 
     it("uses the official calendar art for holidays with a calendar texture", function()

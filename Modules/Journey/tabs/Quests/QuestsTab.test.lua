@@ -485,6 +485,20 @@ describe("The Quests tab", function()
             assert.are_same({11 / 128, 80 / 128, 0, 69 / 128}, holiday.Picture.texCoord)
             assert.are_same({0.07, 0.93, 0.07, 0.93}, zone.Picture.texCoord)
         end)
+
+        it("should fill the same frame for dungeon and battleground pictures as zone pictures", function()
+            OpenSource("zone:" .. WESTFALL)
+            OpenSource("zone:" .. DEADMINES)
+            OpenSource("zone:" .. WARSONG)
+
+            local size = {TabButton("Westfall").Picture:GetSize()}
+            for _, name in ipairs({"The Deadmines", "Warsong Gulch"}) do
+                local tab = TabButton(name)
+                assert.are_same(size, {tab.Picture:GetSize()})
+                assert.is_true(tab.Frame:IsShown())
+                assert.are_same({3.5 / 64, 48.5 / 64, 1 / 64, 46 / 64}, tab.Picture.texCoord)
+            end
+        end)
     end)
 
     describe("closing a tab", function()
