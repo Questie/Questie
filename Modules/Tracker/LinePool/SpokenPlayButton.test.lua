@@ -5,15 +5,17 @@ describe("SpokenPlayButton", function()
     local SpokenPlayButton
     local queuedLines, playNow, remove
     local originalQuestieDB
-    local partOn, callbacks
+    local partOn, trackerPlayButtonsOn, callbacks
 
     before_each(function()
         queuedLines = {}
         partOn = true
+        trackerPlayButtonsOn = true
         _G.InCombatLockdown = function() return false end
         callbacks = {}
         _G.Spoken = {
             IsPartOn = function(_, part) return part == "quests" and partOn end,
+            ShowsPlayButtons = function(_, place) return place == "tracker" and trackerPlayButtonsOn end,
             RegisterCallback = function(_, event, callback) callbacks[event] = callback end,
         }
         originalQuestieDB = Questie.db
@@ -136,6 +138,25 @@ describe("SpokenPlayButton", function()
         assert.is_false(button:IsVisible())
     end)
 
+    it("should hide the play button when the tracker's play buttons are off in Spoken", function()
+        trackerPlayButtonsOn = false
+        local button = SpokenPlayButton.New(1, CreateFrame("Button"))
+
+        button:SetPlayButton(123)
+
+        assert.is_false(button:IsVisible())
+        assert.is_nil(button.mode)
+    end)
+
+    it("should show the play button when Spoken is too old to have the tracker setting", function()
+        _G.Spoken.ShowsPlayButtons = nil
+        local button = SpokenPlayButton.New(1, CreateFrame("Button"))
+
+        button:SetPlayButton(123)
+
+        assert.is_true(button:IsVisible())
+    end)
+
     it("should queue the redraw for after combat when Spoken's voice packs load in combat", function()
         local redraw = spy.new(function() end)
         local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
@@ -160,5 +181,15 @@ describe("SpokenPlayButton", function()
         callbacks.PART_SWITCHED("quests")
 
         assert.spy(redraw).was.called(2)
+    end)
+
+    it("should redraw when the tracker's play buttons are switched in Spoken", function()
+        local redraw = spy.new(function() end)
+
+        SpokenPlayButton.Initialize(redraw)
+        callbacks.PLAY_BUTTONS_SWITCHED("quest-log", false)
+        callbacks.PLAY_BUTTONS_SWITCHED("tracker", false)
+
+        assert.spy(redraw).was.called(1)
     end)
 end)

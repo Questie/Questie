@@ -45,7 +45,7 @@ local function _Toggle(playButton)
 end
 
 ---Spoken's voice packs load after the tracker is first drawn, so quests only then get their play button.
----The same redraw applies when the player switches Spoken's Quests part on or off.
+---The same redraw applies when the player switches Spoken's Quests part, or its tracker play buttons, on or off.
 ---@param redraw function
 function SpokenPlayButton.Initialize(redraw)
     -- The tracker ignores updates during combat, so the redraw has to wait for it to end
@@ -60,6 +60,11 @@ function SpokenPlayButton.Initialize(redraw)
     Spoken:RegisterCallback("VOICE_PACKS_LOADED", redrawWhenSafe)
     Spoken:RegisterCallback("PART_SWITCHED", function(part)
         if part == "quests" then
+            redrawWhenSafe()
+        end
+    end)
+    Spoken:RegisterCallback("PLAY_BUTTONS_SWITCHED", function(place)
+        if place == "tracker" then
             redrawWhenSafe()
         end
     end)
@@ -78,6 +83,12 @@ local function _HasSound(questId)
     return VoiceOver.DataModules:PrepareSound({event = VoiceOver.Enums.SoundEvent.QuestAccept, questID = questId}) and true or false
 end
 
+---Spoken versions before ShowsPlayButtons have no tracker setting, so their players keep the button.
+---@return boolean
+local function _ShownInSpoken()
+    return not Spoken.ShowsPlayButtons or Spoken:ShowsPlayButtons("tracker")
+end
+
 ---@param index number
 ---@param parent TrackerLineFrame
 ---@return Button
@@ -88,7 +99,7 @@ function SpokenPlayButton.New(index, parent)
     playButton:SetHighlightTexture("Interface\\BUTTONS\\UI-Panel-MinimizeButton-Highlight")
 
     function playButton:SetPlayButton(questId)
-        if questId and Questie.db.profile.trackerShowPlayButtons and Spoken:IsPartOn("quests") and _HasSound(questId) then
+        if questId and Questie.db.profile.trackerShowPlayButtons and Spoken:IsPartOn("quests") and _ShownInSpoken() and _HasSound(questId) then
             self.mode = questId
             _UpdateTexture(self)
             self:Show()
