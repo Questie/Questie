@@ -389,6 +389,34 @@ describe("JourneyQuestDetails", function()
             assert.are_same({{"quest", 10}}, opened)
         end)
 
+        -- What the quest is in the Journey doesn't tell whether the requirement is met: a parent that is completed isn't in the log
+        it("should mark the quest that is to be in the quest log with whether it is, not with what the player did with it", function()
+            questFields[93036].parentQuest = 10
+            questFields[93036].availableStartingWith = 11
+            categories[10] = {category = "completed"}
+            categories[11] = {category = "available"}
+            unmet.parentQuest, unmet.availableStartingWith = true, true
+            assert.are.equal("cross", Icon("Quest 10"))
+            assert.are.equal("cross", Icon("Quest 11"))
+
+            unmet.parentQuest, unmet.availableStartingWith = nil, nil
+            assert.are.equal("checkmark", Icon("Quest 10"))
+            assert.are.equal("checkmark", Icon("Quest 11"))
+        end)
+
+        -- A step is one line high, which cuts off a long text like several professions
+        it("should be rows of text that wrap, with the mark behind it, except for the quests", function()
+            questFields[93036].preQuestGroup = {92517}
+            questFields[93036].requiredRanks = {{164, 2}, {186, -1}}
+            local rows = GetRows()
+
+            assert.are.equal("step", Find(rows, "Quest 92517").type)
+            for _, text in ipairs({"Required Level: 5", "Required Profession: Blacksmithing (Journeyman), Not Mining (Apprentice)"}) do
+                assert.are.equal("text", Find(rows, text).type, text)
+                assert.is_not_nil(Find(rows, text).trailingIcon, text)
+            end
+        end)
+
         it("should name the spell that is to be learned, after the reputations", function()
             questFields[93036].requiredSpell = 3365
             questFields[93036].requiredMinRep = {72, 3000}

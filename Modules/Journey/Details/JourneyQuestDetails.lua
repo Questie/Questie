@@ -582,7 +582,8 @@ end
 ---@param isMet boolean Whether the player has it
 local function _AddRequirement(rows, label, value, isMet)
     if value ~= "" then
-        table.insert(rows, {type = "step", text = JourneyDetails.GetFactText(label, value), trailingIcon = Questie.icons[isMet and "checkmark" or "cross"]})
+        -- Text wraps, which a step doesn't: it is one line high
+        table.insert(rows, {type = "text", text = JourneyDetails.GetFactText(label, value), trailingIcon = Questie.icons[isMet and "checkmark" or "cross"]})
     end
 end
 
@@ -623,6 +624,8 @@ local function _GetRequirements(quest)
         if other.required then
             local step = _GetStep(other.required.value)
             step.tag = other.tag
+            -- Whether the player has it, not what they did with the quest: a parent that is completed isn't in the quest log
+            step.trailingIcon = Questie.icons[other.required.isMet and "checkmark" or "cross"]
             table.insert(rows, step)
         end
     end
