@@ -64,6 +64,17 @@ local function ProviderCheckoutPresent()
     return false
 end
 
+---The QuestieDB contract Questie's TOC requires. build.py checks that every TOC requires the same one.
+---@return number
+local function RequiredContract()
+    local file = assert(io.open("Questie_Vanilla.toc", "r"))
+    local toc = file:read("*a")
+    file:close()
+    local contract = toc:match("##%s*X%-QuestieDB%-Contract:%s*(%d+)")
+    assert(contract, "Questie_Vanilla.toc requires no X-QuestieDB-Contract")
+    return tonumber(contract)
+end
+
 ---Loads the provider in Source mode the way its own suite does, then restores every global the
 ---emulator replaced so the rest of this file, and the mock, keep Questie's test environment.
 ---@param expansion string? Provider content flavor; defaults to Classic.
@@ -319,20 +330,15 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
             end
         end)
 
-        it("supports the shared-enum contract and older consumer contracts", function()
+        -- Questie asks only for the contract its TOC requires (VersionCheckDB), so that is all this checks.
+        -- QuestieDB's own suite covers the rest of its range, which grows with every additive release.
+        it("accepts the contract Questie's TOC requires", function()
+            local required = RequiredContract()
             local seen = Conform(function(lib)
-                local ok, message = lib.RequireContract(5)
-                return {
-                    ok = ok, message = message,
-                    contract1 = lib.RequireContract(1), contract2 = lib.RequireContract(2),
-                    contract3 = lib.RequireContract(3), contract4 = lib.RequireContract(4),
-                    future = lib.RequireContract(6), nonNumeric = lib.RequireContract("5"),
-                }
+                local ok, message = lib.RequireContract(required)
+                return {ok = ok, message = message}
             end)
-            assert.are_same({
-                ok = true, contract1 = true, contract2 = true, contract3 = true, contract4 = true,
-                future = false, nonNumeric = false,
-            }, seen)
+            assert.are_same({ok = true}, seen)
         end)
     end)
 
