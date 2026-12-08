@@ -24,9 +24,18 @@ are recorded in [ADR 0001](adr/0001-questietdb-is-the-only-entity-database.md),
 
 ## Initialization and compatibility
 
-Each flavor TOC declares `RequiredDeps: QuestieDB` and `X-QuestieDB-Contract: 5`. Build preflight
-checks that contract declarations are valid and consistent. At runtime,
-[`VersionCheckDB.Check`](../Modules/VersionCheckDB.lua) reads the active TOC's requirement.
+Each flavor TOC declares `RequiredDeps: QuestieDB` and `X-QuestieDB-Contract: 6`. Build preflight
+checks that contract declarations are valid and consistent.
+
+Questie reaches QuestieDB only through [`QuestieDBProvider`](../Modules/QuestieDBProvider.lua),
+never through the `LibQuestieDB` global. It asks `GetLibQuestieDB(required, "Questie")` for the
+active TOC's requirement, and every file imports its `library` as `LibQuestieDB`. Asking by name
+lets QuestieDB warn the player when Questie's contract is going away and serve Questie a view
+that keeps working through the change (QuestieDB ADR 0017). The `library` forwards each lookup,
+so a test installing another QuestieDB is seen on the next lookup. When QuestieDB refuses the
+contract or is too old to have `GetLibQuestieDB`, it falls back to the global, so every file
+still loads and [`VersionCheckDB.Check`](../Modules/VersionCheckDB.lua) stops startup with its
+message.
 
 The relevant ordering in [`QuestieInit`](../Modules/QuestieInit.lua) is:
 

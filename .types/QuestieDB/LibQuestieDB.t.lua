@@ -41,9 +41,10 @@ function Support.Get(moduleName) end
 ---@field Object ObjectDB Object entity reads.
 ---@field contractVersion integer Public API and storage contract version.
 ---@field minSupportedContract integer Oldest supported consumer contract.
+---@field plannedMinSupportedContract integer Floor an upcoming release raises minSupportedContract to; QuestieDB warns the player about consumers below it.
 ---@field addonName string Loaded addon name.
 ---@field readMode QuestieDBReadMode Active source or baked reader.
----@field RequireContract fun(required: integer): boolean, string? Check whether this release supports a positive integer consumer contract.
+---@field RequireContract fun(required: integer, addonName: string?): boolean, string? Check whether this release supports a positive integer consumer contract; prefer GetLibQuestieDB.
 ---@field InvalidateCache fun(datatype?: QuestieDBDatatype, id?: number) Drop one entity cache, one datatype cache, or every cache.
 ---@field ApplyRegisteredCorrections fun(owner?: string): integer Apply pending Corrections for one owner or all pending owners.
 ---@field RegisterCorrection fun(owner: string, datatype: QuestieDBDatatype, name: string, func: QuestieDBCorrectionProvider, loadOrder?: number): QuestieDBCorrectionEntry Register a Static Correction.
@@ -62,3 +63,11 @@ function Support.Get(moduleName) end
 ---@field EraToForeverByUiMapId fun(uiMapId: integer, x: number, y: number): number, number Same projection using the point's Era UiMapID; other UiMapIDs pass through. No automatic flavor selection.
 ---@field ModeIndicator table Source-mode indicator API.
 LibQuestieDB = {}
+
+---Get QuestieDB for the contract the consumer was written against. Nil and a message when this
+---release doesn't support it. Added in contract 6; a missing function means an older QuestieDB.
+---@param contract integer
+---@param addonName string The consumer's addon name, the first value of `...` in its files.
+---@return LibQuestieDB? lib
+---@return string? message
+function GetLibQuestieDB(contract, addonName) end

@@ -164,6 +164,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         for month = 1, 12 do _G.CALENDAR_FULLDATE_MONTH_NAMES[month] = "Month " .. month end
 
         dofile("Modules/Libs/QuestieLoader.lua")
+        dofile("Modules/QuestieDBProvider.lua")
         dofile("Localization/l10n.lua")
         LoadQuestieDBMock()
         MockWhatIsNotTheJourney()

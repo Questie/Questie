@@ -9,6 +9,8 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
 
 local tinsert = table.insert
 

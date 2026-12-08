@@ -2,6 +2,8 @@
 local Phasing = QuestieLoader:CreateModule("Phasing")
 ---@type QuestLogCache
 local QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
 
 local _Phasing = {}
 local playerFaction

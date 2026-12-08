@@ -136,13 +136,13 @@ describe("QuestieInit", function()
 
         it("uses the TOC requirement instead of a hardcoded contract", function()
             C_AddOns.GetAddOnMetadata = function(addon, field)
-                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "6" end
+                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "7" end
                 if addon == "QuestieDB" and field == "Version" then return "1.1.1" end
             end
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 6; installed QuestieDB version: 1.1.1. " ..
-                "QuestieDB contract mismatch: this consumer needs version 6, the installed QuestieDB provides 5 " ..
+                "Questie requires QuestieDB contract 7; installed QuestieDB version: 1.1.1. " ..
+                "QuestieDB contract mismatch: this consumer needs version 7, the installed QuestieDB provides 6 " ..
                 "(supporting consumers back to 1). Update whichever is older.")
             assert.are_same({}, mock.setLocaleCalls)
         end)
@@ -157,12 +157,12 @@ describe("QuestieInit", function()
                 "Questie's TOC has a missing or invalid X-QuestieDB-Contract. Reinstall Questie.")
         end)
 
-        it("stops with an actionable error when the provider contract API is unavailable", function()
-            mock.lib.RequireContract = nil
+        it("stops with an actionable error when QuestieDB is too old to provide GetLibQuestieDB", function()
+            _G.GetLibQuestieDB = nil
 
             assert.has_error(function() _RunStage(1) end,
                 "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
-                "The provider contract API is unavailable. Install or update QuestieDB and reload.")
+                "The installed QuestieDB is too old to provide GetLibQuestieDB. Update QuestieDB and reload.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
         end)
 

@@ -37,6 +37,7 @@ describe("JourneyQuestDetails", function()
         }
 
         dofile("Modules/Libs/QuestieLoader.lua")
+        dofile("Modules/QuestieDBProvider.lua")
         dofile("Localization/l10n.lua")
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")

@@ -3024,6 +3024,7 @@ globals = {
     "Questie",
     "QuestieLoader",
     "LibQuestieDB",
+    "GetLibQuestieDB",
     "ICON_TYPE_COMPLETE",
     "ICON_TYPE_EVENT",
     "ICON_TYPE_GLOW",

@@ -292,8 +292,10 @@ describe("SupportValidation", function()
     end
 
     it("uses modern addon version metadata when available", function()
+        -- Only versions answer, so the report proves they came through C_AddOns. The provider also
+        -- reads Questie's X-QuestieDB-Contract here, which this test leaves unanswered.
         _G.C_AddOns = {GetAddOnMetadata = function(addon, key)
-            assert.are_equal("Version", key)
+            if key ~= "Version" then return nil end
             return ({Questie = "v11", QuestieDB = "v2"})[addon]
         end}
         local _, report = validation.ValidateQuestXP({}, 1)

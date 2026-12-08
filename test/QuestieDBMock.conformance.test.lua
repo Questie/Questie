@@ -79,6 +79,7 @@ end
 ---emulator replaced so the rest of this file, and the mock, keep Questie's test environment.
 ---@param expansion string? Provider content flavor; defaults to Classic.
 ---@return table lib The provider's `LibQuestieDB`
+---@return function? getLibQuestieDB The provider's `GetLibQuestieDB`, which the global restore below removes
 local function LoadProvider(expansion)
     local snapshot = {}
     for key, value in pairs(_G) do
@@ -93,12 +94,15 @@ local function LoadProvider(expansion)
     local lfs = require("lfs")
     local previousDirectory = lfs.currentdir()
     assert(lfs.chdir(PROVIDER_PATH))
+    local getLibQuestieDB
     local ok, lib = pcall(function()
         local client = dofile("emulator/client.lua")
         local emulator = dofile("emulator/metadata.lua")
         client.reset()
         client.install({expansion = expansion or "Classic"})
-        return emulator.loadAddon("QuestieDB.toc", "QuestieDB", ".")
+        local loaded = emulator.loadAddon("QuestieDB.toc", "QuestieDB", ".")
+        getLibQuestieDB = _G.GetLibQuestieDB
+        return loaded
     end)
     assert(lfs.chdir(previousDirectory))
 
@@ -111,7 +115,7 @@ local function LoadProvider(expansion)
         _G[key] = value
     end
     assert(ok, lib)
-    return lib
+    return lib, getLibQuestieDB
 end
 
 ---Every fixture ID per datatype, plus every Object behind the indexed names.
@@ -279,18 +283,21 @@ end
 
 describe("QuestieDBMock conformance with LibQuestieDB", function()
     local provider, cleanupProvider, fixtureIds
+    -- Each library publishes its own GetLibQuestieDB global; the mock's replaces the provider's.
+    local providerGetLibQuestieDB, mockGetLibQuestieDB
     ---@type QuestieDBMock
     local mock
     local caseNumber = 0
 
     setup(function()
-        provider = LoadProvider()
+        provider, providerGetLibQuestieDB = LoadProvider()
         cleanupProvider = RecordProviderWrites(provider)
         fixtureIds = FixtureIds(provider)
     end)
 
     before_each(function()
         mock = LoadQuestieDBMock()
+        mockGetLibQuestieDB = _G.GetLibQuestieDB
         SeedMock(mock, provider, fixtureIds)
         caseNumber = caseNumber + 1
     end)
@@ -339,6 +346,22 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
                 return {ok = ok, message = message}
             end)
             assert.are_same({ok = true}, seen)
+        end)
+
+        -- Questie reaches QuestieDB only through GetLibQuestieDB (QuestieDBProvider).
+        it("hands out the library through GetLibQuestieDB for Questie's contract", function()
+            local required = RequiredContract()
+            local getters = {[mock.lib] = mockGetLibQuestieDB, [provider] = providerGetLibQuestieDB}
+            local seen = Conform(function(lib)
+                local GetLibQuestieDB = getters[lib]
+                local handed = GetLibQuestieDB(required, "Questie")
+                local refused, message = GetLibQuestieDB(required + 1000, "Questie")
+                local nameless = pcall(GetLibQuestieDB, required)
+                return {sameLibrary = handed == lib, refused = refused, message = message, nameless = nameless}
+            end)
+            assert.are_same({sameLibrary = true, nameless = false}, {sameLibrary = seen.sameLibrary, nameless = seen.nameless})
+            assert.is_nil(seen.refused)
+            assert.matches("QuestieDB contract mismatch: this consumer needs version", seen.message, 1, true)
         end)
     end)
 
