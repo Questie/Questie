@@ -135,22 +135,15 @@ end
 ---@param kind ManualNoteKind
 ---@param id number
 ---@param onChanged fun() Called after it was clicked
----@param showOnMap fun()? Custom way to show the pin, such as opening the map at it
 ---@return JourneyDetails.Action action
 ---@return string state Differs when the action does
-function JourneyEntityDetails.GetMapAction(kind, id, onChanged, showOnMap)
+function JourneyEntityDetails.GetMapAction(kind, id, onChanged)
     local isShown = ManualNotes.IsShown(kind, id)
     local action = {
         isOn = isShown,
         tooltip = isShown and l10n("Remove from Map") or l10n("Show on Map"),
         onClick = function()
-            if ManualNotes.IsShown(kind, id) then
-                ManualNotes.Hide(kind, id)
-            elseif showOnMap then
-                showOnMap()
-            else
-                ManualNotes.Show(kind, id)
-            end
+            if ManualNotes.IsShown(kind, id) then ManualNotes.Hide(kind, id) else ManualNotes.Show(kind, id) end
             onChanged()
         end,
     }

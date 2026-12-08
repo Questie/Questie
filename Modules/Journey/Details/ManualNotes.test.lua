@@ -7,7 +7,7 @@ describe("ManualNotes", function()
     local ManualNotes
     local ui
     local originalQuestie
-    local notes, openedMap, canOpenMap, messages, flashNote
+    local notes, openedMap, canOpenMap, messages
 
     local ELWYNN, DEADMINES, WESTFALL = 12, 1581, 40
     local ELWYNN_MAP, WESTFALL_MAP = 1429, 1436
@@ -63,9 +63,6 @@ describe("ManualNotes", function()
             return canOpenMap
         end
 
-        local tracker = QuestieLoader:ImportModule("TrackerUtils")
-        flashNote = spy.new(function(_, id, map) assert(notes[id] and openedMap == map) end)
-        tracker.FlashManualNote = flashNote
         dofile("Modules/Journey/Details/ManualNotes.lua")
         ManualNotes = QuestieLoader:ImportModule("ManualNotes")
     end)
@@ -280,13 +277,6 @@ describe("ManualNotes", function()
 
             assert.are_same({197}, ShownNotes())
             assert.are.equal(ELWYNN_MAP, openedMap)
-            assert.spy(flashNote).was.called_with(QuestieLoader:ImportModule("TrackerUtils"), 197, ELWYNN_MAP)
-        end)
-
-        it("should pulse the object instead of the NPC of the same ID", function()
-            ManualNotes.OpenMap("object", 197, WESTFALL_MAP)
-
-            assert.spy(flashNote).was.called_with(QuestieLoader:ImportModule("TrackerUtils"), -197, WESTFALL_MAP)
         end)
 
         it("should say so when combat prevents it", function()
@@ -296,7 +286,6 @@ describe("ManualNotes", function()
 
             assert.are_same({"Can't open the map while in combat. Open it manually."}, messages)
             assert.are_same({197}, ShownNotes())
-            assert.spy(flashNote).was.not_called()
         end)
     end)
 end)

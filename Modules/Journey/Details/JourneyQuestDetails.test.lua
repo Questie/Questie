@@ -93,13 +93,11 @@ describe("JourneyQuestDetails", function()
         local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
         QuestieQuest.HideQuest = function(_, id) hidden[id] = true end
         QuestieQuest.UnhideQuest = function(_, id) hidden[id] = nil end
-        QuestieLoader:ImportModule("QuestieMap").manualFrames = {}
         QuestieLoader:ImportModule("JourneyWindow").OpenLink = function(kind, id) table.insert(opened, {kind, id}) end
 
         dofile("Modules/Journey/Window/JourneyIcon.lua")
         dofile("Modules/Journey/Details/JourneyDetails.lua")
         dofile("Modules/Journey/Details/JourneyLinks.lua")
-        QuestieLoader:ImportModule("TrackerUtils").FlashManualNote = function() end
         dofile("Modules/Journey/Details/ManualNotes.lua")
         dofile("Modules/Journey/Data/QuestieSearch.lua")
         dofile("Modules/Journey/Data/JourneyPrerequisites.lua")
@@ -145,14 +143,13 @@ describe("JourneyQuestDetails", function()
     end)
 
     ---@param fields table?
-    ---@param onChanged fun()?
     ---@return JourneyDetails.Row[]
-    local function GetRows(fields, onChanged)
+    local function GetRows(fields)
         local quest = {Id = 93036, name = "Infiltrating the Cult", Description = {"Speak with Sania."}}
         for key, value in pairs(fields or {}) do
             quest[key] = value
         end
-        return JourneyQuestDetails.GetRows(quest, onChanged)
+        return JourneyQuestDetails.GetRows(quest)
     end
 
     ---@param rows JourneyDetails.Row[]
@@ -622,7 +619,7 @@ describe("JourneyQuestDetails", function()
         }, Section(GetRows({Starts = {GameObject = {55, 56}}}), "Where"))
     end)
 
-    it("should open and pulse the object pin, then dim the button until the pin is removed", function()
+    it("should open the map at the object on each click of its location button", function()
         local shown, notes = {}, {}
         local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
         QuestieMap.manualFrames = {any = notes}
@@ -631,40 +628,25 @@ describe("JourneyQuestDetails", function()
             notes[-id] = {}
             table.insert(shown, "object " .. id)
         end
-        QuestieMap.UnloadManualFrames = function(_, id) notes[id] = nil end
+        QuestieMap.UnloadManualFrames = spy.new(function() end)
         QuestieLoader:ImportModule("QuestieCompat").OpenWorldMap = function(uiMapId)
             table.insert(shown, "map " .. uiMapId)
             return true
         end
-        local trackerUtils = QuestieLoader:ImportModule("TrackerUtils")
-        trackerUtils.FlashManualNote = spy.new(function() end)
-        local refresh = spy.new(function() end)
-        local quest = {Starts = {GameObject = {55}}}
-        local function GetLocationRow()
-            return Entities(GetRows(quest, refresh))["Half-eaten body"]
+        QuestieLoader:ImportModule("JourneyWindow").Hide = function() end
+
+        local function ClickLocation()
+            local action = Entities(GetRows({Starts = {GameObject = {55}}}))["Half-eaten body"].action
+            assert.are_same({true, "Show on Map"}, {action.isOn, action.tooltip})
+            action.onClick()
         end
+        ClickLocation()
+        ClickLocation()
 
-        local before = GetLocationRow()
-        assert.are_same({true, "Show on Map"}, {before.action.isOn, before.action.tooltip})
-        before.action.onClick()
-
-        assert.are_same({"object 55", "map 1429"}, shown)
-        assert.spy(trackerUtils.FlashManualNote).was.called_with(trackerUtils, -55, 1429)
-        local after = GetLocationRow()
-        assert.are_same({false, "Remove from Map"}, {after.action.isOn, after.action.tooltip})
-        assert.are_not.equal(before.state, after.state)
-
-        after.action.onClick()
-
-        assert.are_same({}, notes)
-        assert.are_same({"object 55", "map 1429"}, shown)
-        assert.are.equal(before.state, GetLocationRow().state)
-        assert.spy(refresh).was.called(2)
-
-        GetRows(quest, refresh)[3].onShowMap()
-
-        assert.is_false(GetLocationRow().action.isOn)
-        assert.spy(refresh).was.called(3)
+        -- The second click opens the map again with the existing pin.
+        assert.are_same({[-55] = {}}, notes)
+        assert.spy(QuestieMap.UnloadManualFrames).was.not_called()
+        assert.are_same({"object 55", "map 1429", "map 1429"}, shown)
     end)
 
     it("should be shown again once the item that starts it is loaded, to show it in its color", function()

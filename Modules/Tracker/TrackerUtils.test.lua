@@ -173,31 +173,6 @@ describe("TrackerUtils", function()
             assert.spy(tickers[1].Cancel).was.called()
             assert.are_same(16, icon._size)
         end)
-
-        it("should pulse only the manual note pins on the opened world map", function()
-            local minimap = CreateFrame("Button")
-            local otherZone = CreateFrame("Button")
-            minimap.miniMapIcon, minimap.UiMapID = true, 1429
-            otherZone.UiMapID, icon.UiMapID = 1436, 1429
-            minimap:SetWidth(16)
-            otherZone:SetWidth(16)
-            local getFrames = stub(QuestieMap, "GetManualFrames", function() return {icon, minimap, otherZone} end)
-            local afters = {}
-            _G.C_Timer.After = function(_, callback) table.insert(afters, callback) end
-
-            TrackerUtils:FlashManualNote(197, 1429)
-            tickers[1].callback()
-
-            assert.stub(getFrames).was.called_with(QuestieMap, 197)
-            assert.are_same({17, 16, 16}, {icon:GetWidth(), minimap:GetWidth(), otherZone:GetWidth()})
-            for _ = 1, 50 do
-                if #afters > 0 then break end
-                tickers[1].callback()
-            end
-            for _, callback in ipairs(afters) do callback() end
-            assert.are_equal(16, icon:GetWidth())
-            getFrames:revert()
-        end)
     end)
 
     describe("show on map", function()
