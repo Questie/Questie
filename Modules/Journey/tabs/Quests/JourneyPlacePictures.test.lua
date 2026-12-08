@@ -24,7 +24,7 @@ describe("JourneyPlacePictures", function()
     end)
 
     it("uses the parent's zone art for a subzone", function()
-        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\ElwynnForest.tga]], pictures.GetZone(87))
+        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\ElwynnForest.png]], pictures.GetZone(87))
         assert.is_nil(pictures.GetZone(9999))
     end)
 
@@ -45,7 +45,7 @@ describe("JourneyPlacePictures", function()
         assert.are_same(crop, pictures.GetDungeon(721).texCoords) -- Gnomeregan
         assert.are_same(crop, pictures.GetDungeon(3456).texCoords) -- Naxxramas
         assert.are_same(crop, pictures.GetZone(3358).texCoords) -- Arathi Basin
-        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\AlteracValley.tga]], pictures.GetZone(2597))
+        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\AlteracValley.png]], pictures.GetZone(2597))
     end)
 
     it("uses the official calendar art for holidays with a calendar texture", function()

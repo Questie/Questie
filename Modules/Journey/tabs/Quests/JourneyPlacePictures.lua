@@ -65,7 +65,7 @@ local FINDER_CROP = {3.5 / 64, 48.5 / 64, 1 / 64, 46 / 64}
 local JOURNAL_CROP = {43 / 256, 131 / 256, 4 / 128, 92 / 128}
 
 local function _PlacePicture(folder, name)
-    local file = ART .. folder .. "\\" .. name .. ".tga"
+    local file = ART .. folder .. "\\" .. name .. ".png"
     if PADDED_FINDER_ART[name] then
         return {file = file, texCoords = FINDER_CROP}
     end
