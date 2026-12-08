@@ -56,6 +56,7 @@ local DUNGEONS_PICTURE = {file = PICTURES .. "dungeon.png"} -- Round, so it is s
 local RAIDS_PICTURE = {file = PICTURES .. "raid.png"}
 -- Forever's Zephras Isle is a standalone world group, so it needs an explicit overview tile icon.
 local WORLD_GROUP_PICTURES = {
+    [8] = "Interface\\Icons\\achievement_dungeon_skywall", -- QuestieJourney.questCategoryKeys.ZEPHRAS_ISLE
     [16593] = "Interface\\Icons\\achievement_dungeon_skywall",
     [2521] = "Interface\\Icons\\achievement_dungeon_skywall",
 }

@@ -1021,6 +1021,7 @@ describe("JourneyOverviewPage", function()
 
     describe("GetGroupPicture", function()
         it("uses the native Zephras Isle icon for the overview tile", function()
+            assert.are_equal("Interface\\Icons\\achievement_dungeon_skywall", JourneyOverviewPage.GetGroupPicture(8))
             assert.are_equal("Interface\\Icons\\achievement_dungeon_skywall", JourneyOverviewPage.GetGroupPicture(16593))
             assert.are_equal("Interface\\Icons\\achievement_dungeon_skywall", JourneyOverviewPage.GetGroupPicture(2521))
         end)
