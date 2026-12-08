@@ -314,6 +314,7 @@ describe("JourneyDetails", function()
             assert.is_true(Part(1).LeadingIcon:IsShown())
             assert.are.equal("checkmark", Part(1).LeadingIcon:GetTexture())
             assert.are.equal(26, select(4, Part(1).Text:GetPoint(1)))
+            assert.are.equal(-4, select(5, Part(1).Text:GetPoint(1)))
 
             JourneyDetails.SetRows(details, {{type = "text", text = "Quest ID: 7"}})
 
