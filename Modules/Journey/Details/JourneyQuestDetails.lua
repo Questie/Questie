@@ -351,7 +351,8 @@ end
 ---@param rows JourneyDetails.Row[]
 ---@param person JourneyPerson
 ---@param quest Quest
-local function _AddPerson(rows, person, quest)
+---@param onChanged fun()
+local function _AddPerson(rows, person, quest, onChanged)
     local place, showOnMap = JourneyEntityDetails.GetPlace(person.kind, person.entity)
     local row = {
         type = "entity",
@@ -361,7 +362,11 @@ local function _AddPerson(rows, person, quest)
     }
     row.badges, row.state = _GetBadges(quest, person.starts, person.ends)
     if showOnMap then
-        row.action = {tooltip = l10n("Show on Map"), isOn = true, onClick = showOnMap}
+        local action, mapState = JourneyEntityDetails.GetMapAction(person.kind, person.entity.id, onChanged, showOnMap)
+        -- Keep Show on Map in color and dim the icon when it offers to remove the pin.
+        action.isOn = not action.isOn
+        row.action = action
+        row.state = row.state .. " " .. mapState
     end
     table.insert(rows, JourneyLinks.Link(row, person.kind, person.entity.id))
 
@@ -568,6 +573,7 @@ end
 function JourneyQuestDetails.GetRows(quest, onChanged)
     local category, reason, stateName = JourneyQuestCategories.Get(quest.Id)
     local people = _GetPeople(quest)
+    local refreshDetails = onChanged or JourneyWindow.Refresh
 
     ---@type JourneyDetails.Row[]
     local rows = {
@@ -576,7 +582,12 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
         {type = "status", text = JourneyQuestCategories.GetStatus(quest.Id)},
     }
     local showOnMap, setTomTomTarget = _GetWayToTarget(people, category)
-    rows[#rows].onShowMap = showOnMap
+    if showOnMap then
+        rows[#rows].onShowMap = function()
+            showOnMap()
+            refreshDetails()
+        end
+    end
     if Questie.db.char.hidden[quest.Id] then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("You hid it from the map"), "gray") .. " ", trailingIcon = JourneyIcon.HIDDEN})
     elseif QuestieCorrections.hiddenQuests[quest.Id] then
@@ -587,7 +598,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     table.insert(rows, {type = "text", text = strtrim(QuestieJourneyUtils.CreateObjectiveText(quest.Description))})
     if SHOWS_OBJECTIVES then
         local objectives = {}
-        _AddObjectives(objectives, quest, category, onChanged or JourneyWindow.Refresh)
+        _AddObjectives(objectives, quest, category, refreshDetails)
         if #objectives > 0 then
             table.insert(rows, {type = "gap", height = 4})
             for _, row in ipairs(objectives) do table.insert(rows, row) end
@@ -595,7 +606,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
 
     local who = {}
-    for _, person in ipairs(people) do _AddPerson(who, person, quest) end
+    for _, person in ipairs(people) do _AddPerson(who, person, quest, refreshDetails) end
     local startItem = quest.Starts and quest.Starts.Item and QuestieDB:GetItem(quest.Starts.Item[1])
     if startItem then
         local badges, state = _GetBadges(quest, true, false)
