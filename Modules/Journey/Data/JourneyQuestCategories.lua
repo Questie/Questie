@@ -314,10 +314,22 @@ function JourneyQuestCategories.GetIcon(questId, category)
     end
 end
 
+---@param reason string?
+---@param withoutReason boolean?
+---@return string
+local function _GetUnavailable(reason, withoutReason)
+    local cross = JourneyIcon.GetMarkup(Questie.icons["cross"])
+    if withoutReason then
+        return cross .. Questie:Colorize(l10n("Unavailable"), "red")
+    end
+    return cross .. Questie:Colorize(l10n("Unavailable") .. l10n(": "), "red") .. (reason or "")
+end
+
 ---What can be done with a quest, as the top of its details and its tooltip say it.
 ---@param questId QuestId
+---@param withoutReason boolean? Whether to leave out why a quest is unavailable, because it is shown somewhere else
 ---@return string text With an icon in front
-function JourneyQuestCategories.GetStatus(questId)
+function JourneyQuestCategories.GetStatus(questId, withoutReason)
     local category, reason, stateName = JourneyQuestCategories.Get(questId)
     if category == "log" then
         local state = JourneyQuestCategories.GetLogState(questId)
@@ -339,10 +351,12 @@ function JourneyQuestCategories.GetStatus(questId)
         elseif stateName == "LEVEL_TOO_LOW" then
             reason = ITEM_MIN_LEVEL:format(QuestieDB.QueryQuestSingle(questId, "requiredLevel"))
         end
-        return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. Questie:Colorize(l10n("Unavailable") .. l10n(": "), "red") .. (reason or "")
+        return _GetUnavailable(reason, withoutReason)
     elseif category == "unobtainable" then
-        return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. Questie:Colorize(l10n("Unavailable") .. l10n(": "), "red")
-            .. (reason or l10n("Exclusive quest completed"))
+        return _GetUnavailable(reason or l10n("Exclusive quest completed"), withoutReason)
+    end
+    if withoutReason then
+        return _GetUnavailable(nil, true)
     end
     return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. (QuestieDB.IsDoableVerbose(questId, true, true) or "")
 end
