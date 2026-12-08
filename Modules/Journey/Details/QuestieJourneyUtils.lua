@@ -20,6 +20,11 @@ end
 ---@param id AreaId
 ---@return string
 function QuestieJourneyUtils:GetZoneName(id)
+    local areaName = C_Map.GetAreaInfo(id)
+    if areaName then
+        return areaName
+    end
+
     for _, zones in pairs(l10n.zoneLookup) do
         if zones[id] then
             return l10n(zones[id])

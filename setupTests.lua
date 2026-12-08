@@ -107,6 +107,8 @@ _G.C_AddOns = {
         return false, true
     end
 }
+_G.C_Map = {GetAreaInfo = function() return nil end}
+
 _G.C_QuestLog = {IsQuestFlaggedCompleted = {}}
 setmetatable(_G.C_QuestLog.IsQuestFlaggedCompleted, {
     mockedReturnValue = false,
