@@ -79,7 +79,7 @@ describe("ContentPhases", function()
             local questToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase({}, 1)
 
             assert.is_true(questToBlacklist[7761]) -- Phase 3
-            assert.is_true(questToBlacklist[8411]) -- Phase 4
+            assert.is_true(questToBlacklist[8041]) -- Phase 4
             assert.is_true(questToBlacklist[8286]) -- Phase 5
         end)
 
