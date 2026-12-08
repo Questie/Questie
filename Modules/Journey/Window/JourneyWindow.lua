@@ -33,6 +33,7 @@ JourneyWindow.ICON = 136797
 JourneyWindow.ICON_CROP = 0.1875
 
 local QUESTS_ICON = [[Interface\GossipFrame\AvailableQuestIcon]]
+local ERA_QUESTS_ICON = [[Interface\AddOns\Questie\Icons\available.blp]]
 local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 
 ---@class JourneyTab
@@ -70,8 +71,11 @@ local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 ---@type JourneyTabInfo[]
 local TABS = {
     {
-        key = "quests", module = "quests", title = "Quests", icon = QUESTS_ICON,
-        iconAtlas = "questlog-tab-icon-quest", iconAtlasInactive = "questlog-tab-icon-quest-inactive",
+        key = "quests", module = "quests", title = "Quests",
+        -- Classic Era uses the same bundled exclamation mark as Journey's quest rows.
+        icon = Questie.IsClassic and ERA_QUESTS_ICON or QUESTS_ICON,
+        iconAtlas = not Questie.IsClassic and "questlog-tab-icon-quest" or nil,
+        iconAtlasInactive = not Questie.IsClassic and "questlog-tab-icon-quest-inactive" or nil,
         iconSize = 32, iconOffsetX = -6,
     },
     {key = "history", module = "myJourney", title = HISTORY, titleIsTranslated = true, icon = JourneyWindow.ICON, iconCrop = JourneyWindow.ICON_CROP},
