@@ -72,6 +72,28 @@ describe("MapIconFlash", function()
         return other
     end
 
+    it("should not flash, nor hide the other icons, when every frame is hidden", function()
+        local other = _AddOtherIcon()
+        icon.hidden = true
+
+        MapIconFlash.Flash({icon})
+
+        assert.is_nil(tickers[1])
+        assert.is_true(other:IsVisible())
+    end)
+
+    it("should flash only the frames that aren't hidden", function()
+        local other = _AddOtherIcon()
+        other.hidden = true
+        other:SetWidth(16)
+
+        MapIconFlash.Flash({icon, other})
+        tickers[1].callback()
+
+        assert.are_same(17, icon:GetWidth())
+        assert.are_same(16, other:GetWidth())
+    end)
+
     it("should animate the flash in steps of 0.065 seconds", function()
         MapIconFlash.Flash({icon})
 
@@ -194,6 +216,7 @@ describe("MapIconFlash", function()
             objectNote = CreateFrame("Button")
             objectNote:SetWidth(14)
             for _, frame in pairs({note, objectNote}) do
+                frame._loaded = true
                 frame:Show()
                 frame.IsShown = function(self) return self:IsVisible() end
             end
@@ -226,6 +249,52 @@ describe("MapIconFlash", function()
 
             assert.is_true(note:IsVisible())
             assert.is_false(objectNote:IsVisible())
+        end)
+
+        it("should wait for a note to be drawn before it flashes it", function()
+            note._loaded = false
+
+            MapIconFlash.FlashManual("npc", 197)
+
+            assert.is_true(note:IsVisible())
+            assert.are_same(1, #tickers)
+            assert.is_true(objectNote:IsVisible())
+
+            tickers[1].callback()
+            assert.are_same(1, #tickers)
+
+            note._loaded = true
+            tickers[1].callback()
+
+            assert.are_same(2, #tickers)
+            assert.is_false(objectNote:IsVisible())
+            tickers[2].callback()
+            assert.are_same(13, note:GetWidth())
+        end)
+
+        it("should not flash a note that was waited for when another flash started meanwhile", function()
+            note._loaded = false
+            MapIconFlash.FlashManual("npc", 197)
+            local waiting = tickers[1]
+
+            MapIconFlash.FlashManual("object", 55)
+            note._loaded = true
+            waiting.callback()
+
+            assert.spy(waiting.Cancel).was.called()
+            assert.are_same(2, #tickers)
+            tickers[2].callback()
+            assert.are_same(12, note:GetWidth())
+            assert.are_same(15, objectNote:GetWidth())
+        end)
+
+        it("should not flash a note that is hidden", function()
+            note.hidden = true
+
+            MapIconFlash.FlashManual("npc", 197)
+
+            assert.is_nil(tickers[1])
+            assert.is_true(objectNote:IsVisible())
         end)
 
         it("should do nothing without a note", function()
