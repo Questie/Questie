@@ -678,6 +678,17 @@ local function _GetRequirements(quest)
     return rows
 end
 
+---Why a quest is unavailable is said by its requirements
+---@param questId QuestId
+---@param category JourneyQuestCategory?
+---@return string
+local function _GetStatusText(questId, category)
+    if category == "log" or category == "available" or category == "repeatable" or category == "completed" then
+        return JourneyQuestCategories.GetStatus(questId)
+    end
+    return ""
+end
+
 ---@param quest Quest
 ---@param onChanged fun()? Called after the user changed something the rows show
 ---@return JourneyDetails.Row[]
@@ -689,7 +700,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     local rows = {
         {type = "page", text = QuestieLib:GetColoredQuestName(quest.Id, true, false, Questie.db.profile.showQuestIDs.journey), tag = table.concat(_GetTags(quest), ", ")},
         {type = "gap", height = 6},
-        {type = "status", text = JourneyQuestCategories.GetStatus(quest.Id, true)},
+        {type = "status", text = _GetStatusText(quest.Id, category)},
     }
     local showOnMap, setTomTomTarget = _GetWayToTarget(people, category)
     rows[#rows].onShowMap = showOnMap
