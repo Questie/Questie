@@ -176,6 +176,7 @@ function QuestieOptionsDefaults:Load()
             hideUntrackedQuestsMapIcons = false,
             hideUnfocusedQuestObjectiveIcons = false,
             showUntrackedTurnInIcons = true,
+            keepUntrackedObjectiveTooltips = false,
             showRepeatableQuests = true,
             showEventQuests = true,
             showDungeonQuests = true,

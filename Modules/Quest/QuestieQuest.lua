@@ -429,6 +429,12 @@ function QuestieQuest.IsReadyToTurnIn(quest)
     return complete == 1 or (complete == 0 and quest.isComplete == true)
 end
 
+---Whether objective tooltips stay registered for untracked quests (their icons stay hidden).
+---@return boolean
+function QuestieQuest.KeepsUntrackedTooltips()
+    return Questie.db.profile.keepUntrackedObjectiveTooltips and true or false
+end
+
 ---Whether a completed quest keeps its turn-in pin and tooltip while untracked quests are hidden.
 ---@param questId QuestId
 ---@return boolean
@@ -662,6 +668,9 @@ function QuestieQuest:AddToQuestLog(quest)
     -- see _QuestieFrame.ShouldBeHidden.
     if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest.KeepsUntrackedTurnIn(questId) then
         QuestieQuest:PopulateObjectiveNotes(quest)
+    elseif QuestieQuest.KeepsUntrackedTooltips() then
+        -- untracked: icons stay hidden, objective tooltips stay
+        QuestieQuest.RegisterObjectiveTooltips(quest)
     else
         QuestieTooltips:RemoveQuest(questId)
     end
