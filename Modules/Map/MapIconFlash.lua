@@ -73,9 +73,18 @@ local function _StopFlash()
     QuestieWaypoints.SetSolo(nil)
 end
 
+---A new request replaces the one that is waited for, also when it has nothing to flash.
+local function _CancelLoadWait()
+    if loadTicker then
+        loadTicker:Cancel()
+        loadTicker = nil
+    end
+end
+
 ---Pulses the given frames twice and hides every other world map icon meanwhile. A running flash is stopped first.
 ---@param frames table[] World map icons, not minimap icons
 function MapIconFlash.Flash(frames)
+    _CancelLoadWait()
     local isFlashed = {}
     for _, frame in pairs(frames) do
         if MapIconFlash.IsFlashable(frame) then
@@ -85,10 +94,6 @@ function MapIconFlash.Flash(frames)
     -- Nothing to see, which hiding the other icons would only take away
     if next(isFlashed) == nil then
         return
-    end
-    if loadTicker then
-        loadTicker:Cancel()
-        loadTicker = nil
     end
     _StopFlash()
 
@@ -164,6 +169,7 @@ end
 ---Flashes the world map icons of a quest. Nothing happens without any.
 ---@param questId QuestId
 function MapIconFlash.FlashQuest(questId)
+    _CancelLoadWait()
     local frames = {}
     for _, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
         if MapIconFlash.IsFlashable(frame) then
@@ -173,6 +179,19 @@ function MapIconFlash.FlashQuest(questId)
     if #frames > 0 then
         MapIconFlash.Flash(frames)
     end
+end
+
+---@param spawnId number
+---@return table<table, boolean> frames The frames that are registered for the note
+local function _GetRegisteredNoteFrames(spawnId)
+    local registered = {}
+    local names = QuestieMap.manualFrames["any"] and QuestieMap.manualFrames["any"][spawnId]
+    for _, name in pairs(names or {}) do
+        if _G[name] then
+            registered[_G[name]] = true
+        end
+    end
+    return registered
 end
 
 ---@param frames table[]
@@ -190,10 +209,10 @@ end
 ---@param kind "npc"|"object"
 ---@param id number
 function MapIconFlash.FlashManual(kind, id)
-    local names = QuestieMap.manualFrames["any"] and QuestieMap.manualFrames["any"][kind == "npc" and id or -id]
+    _CancelLoadWait()
+    local spawnId = kind == "npc" and id or -id
     local frames = {}
-    for _, name in pairs(names or {}) do
-        local frame = _G[name]
+    for frame in pairs(_GetRegisteredNoteFrames(spawnId)) do
         if MapIconFlash.IsFlashable(frame) then
             tinsert(frames, frame)
         end
@@ -203,16 +222,23 @@ function MapIconFlash.FlashManual(kind, id)
     end
 
     -- A note that was just added is drawn a little later, and has no size before
-    if loadTicker then
-        loadTicker:Cancel()
-        loadTicker = nil
-    end
     if _AreDrawn(frames) then
         MapIconFlash.Flash(frames)
         return
     end
     local ticker
     ticker = C_Timer.NewTicker(LOAD_CHECK_SECONDS, function()
+        -- The note was removed while it waited, which also unloads its frames for other icons
+        local registered = _GetRegisteredNoteFrames(spawnId)
+        for _, frame in ipairs(frames) do
+            if (not registered[frame]) then
+                ticker:Cancel()
+                if loadTicker == ticker then
+                    loadTicker = nil
+                end
+                return
+            end
+        end
         if _AreDrawn(frames) then
             ticker:Cancel()
             if loadTicker == ticker then
