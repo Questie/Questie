@@ -246,7 +246,18 @@ describe("JourneyQuestDetails", function()
     end)
 
     it("should say at the top what the player can do with it", function()
+        categories[93036] = {category = "available"}
+
         assert.are.equal("status of 93036", Status(GetRows()))
+    end)
+
+    -- The requirements say why
+    it("should not say at the top that it is unavailable", function()
+        for _, category in ipairs({"later", "unobtainable"}) do
+            categories[93036] = {category = category}
+
+            assert.are.equal("", Status(GetRows()), category)
+        end
     end)
 
     describe("a quest that can't be done yet", function()
