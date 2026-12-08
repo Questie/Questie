@@ -415,32 +415,40 @@ local function _GetWayToTarget(people, category)
     return nil, nil
 end
 
----Opens the map at the quest's own icons and flashes them, which a note for who starts or ends it would only repeat.
----The quest is at who starts it until it is in the log, then at the nearest objective or who ends it.
 ---@param quest Quest
 ---@param category JourneyQuestCategory?
----@return fun()? showOnMap Nil when the quest has no icons on the world map, or there is no map to open
-local function _GetShowQuestOnMap(quest, category)
-    local hasIcons = false
-    for _, frame in pairs(QuestieMap:GetFramesForQuest(quest.Id)) do
-        if (not frame.miniMapIcon) then
-            hasIcons = true
-            break
-        end
-    end
-    if (not hasIcons) then
-        return nil
-    end
-
+---@return UiMapId?
+local function _GetQuestMap(quest, category)
     local _, zoneId
     if category == "log" then
         _, zoneId = DistanceUtils.GetNearestSpawnForQuest(quest)
     else
         _, zoneId = DistanceUtils.GetNearestFinisherOrStarter(quest.Starts or {})
     end
-    local uiMapId = zoneId and ManualNotes.GetMap(zoneId)
-    return uiMapId and function()
-        if QuestieCompat.OpenWorldMap(uiMapId) then
+    return zoneId and ManualNotes.GetMap(zoneId)
+end
+
+---Opens the map at the quest's own icons and flashes them, which a note for who starts or ends it would only repeat.
+---The quest is at who starts it until it is in the log, then at the nearest objective or who ends it. That is looked up
+---when it is clicked, as the player moves and the quest changes while the page is shown.
+---@param quest Quest
+---@param category JourneyQuestCategory?
+---@return fun()? showOnMap Nil when the quest has no icons that can be seen on the world map, or there is no map to open
+local function _GetShowQuestOnMap(quest, category)
+    local hasIcons = false
+    for _, frame in pairs(QuestieMap:GetFramesForQuest(quest.Id)) do
+        if MapIconFlash.IsFlashable(frame) then
+            hasIcons = true
+            break
+        end
+    end
+    if (not hasIcons) or (not _GetQuestMap(quest, category)) then
+        return nil
+    end
+
+    return function()
+        local uiMapId = _GetQuestMap(quest, category)
+        if uiMapId and QuestieCompat.OpenWorldMap(uiMapId) then
             MapIconFlash.FlashQuest(quest.Id)
         else
             Questie:Print(l10n("Can't open the map while in combat. Open it manually."))
