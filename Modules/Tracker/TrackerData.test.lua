@@ -747,7 +747,7 @@ describe("TrackerData", function()
             QuestieLoader:ImportModule("QuestieAnnounce").AcceptedQuest = function() end
             QuestieLoader:ImportModule("QuestieNameplate").UpdateNameplate = function() end
             QuestieLoader:ImportModule("QuestiePartyObjectives").ScheduleUpdate = function() end
-            QuestieLoader:ImportModule("BreadcrumbQuests").CheckQuestBreadcrumbs = function() end
+            QuestieLoader:ImportModule("BreadcrumbQuests").CheckQuestAcceptance = function() end
             QuestieLoader:ImportModule("CompletedQuests").ScheduleUpdate = function() end
             dofile("Public/Enums.lua")
             QuestieLoader:ImportModule("QuestieAPI").PropagateQuestUpdate = function() end

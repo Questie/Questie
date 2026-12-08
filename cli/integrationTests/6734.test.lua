@@ -144,7 +144,7 @@ describe("Issue 6734 - The quest does not exist in QuestLogCache", function()
         QuestEventHandler = QuestieLoader:ImportModule("QuestEventHandler")
 
         local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
-        BreadcrumbQuests.CheckQuestBreadcrumbs = function() end
+        BreadcrumbQuests.CheckQuestAcceptance = function() end
         QuestieLoader:ImportModule("CompletedQuests").ScheduleUpdate = function() end
 
         dofile("Modules/Network/QuestiePartyObjectives.lua")
