@@ -46,6 +46,7 @@ describe("JourneyPlacePictures", function()
     end)
 
     it("uses Blizzard's built-in icons for zones and battlegrounds", function()
+        assert.are_equal([[Interface\Icons\achievement_zone_mulgore_01]], pictures.GetZone(215))
         assert.are_equal([[Interface\Icons\achievement_zone_arathibasin]], pictures.GetZone(3358))
         assert.are_equal([[Interface\Icons\achievement_zone_alteracvalley]], pictures.GetZone(2597))
         assert.are_equal([[Interface\Icons\achievement_zone_eyeofthestorm]], pictures.GetZone(3820))

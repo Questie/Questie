@@ -13,7 +13,7 @@ local ICONS = [[Interface\Icons\]]
 -- Zone and battleground entries use Blizzard's built-in achievement icons. Keeping these
 -- as client textures avoids bundling another copy of the artwork with the addon.
 local ZONE_ICONS = {
-    [14] = "achievement_zone_durotar", [215] = "achievement_zone_mulgore", [17] = "achievement_zone_barrens_01",
+    [14] = "achievement_zone_durotar", [215] = "achievement_zone_mulgore_01", [17] = "achievement_zone_barrens_01",
     [36] = "achievement_zone_alteracmountains_01", [45] = "achievement_zone_arathihighlands_01",
     [3] = "achievement_zone_badlands_01", [4] = "achievement_zone_blastedlands_01",
     [85] = "achievement_zone_tirisfalglades_01", [130] = "achievement_zone_silverpine_01",
