@@ -2864,6 +2864,7 @@ globals = {
     "WorldMapZoneDropDown",
     "WorldMapZoneMinimapDropDown_Update",
     "DevTools_Dump",
+    "HelpTip",
     "Menu",
     "MenuResponse",
     "MenuUtil",
