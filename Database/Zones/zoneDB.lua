@@ -236,6 +236,43 @@ function ZoneDB:GetLocalizedDungeonName(areaId)
     return nil
 end
 
+---@type table<AreaId, string>
+local zoneNameCache = {}
+
+---Returns the name of an area, preferring the client's name over Questie's own translations.
+---@param areaId AreaId
+---@return string zoneName l10n("Unknown Zone") when no source knows the area
+function ZoneDB.GetZoneName(areaId)
+    if zoneNameCache[areaId] then
+        return zoneNameCache[areaId]
+    end
+
+    if type(areaId) ~= "number" or areaId <= 0 then
+        return l10n("Unknown Zone")
+    end
+
+    local zoneName = C_Map.GetAreaInfo(areaId) or ZoneDB:GetLocalizedDungeonName(areaId)
+    if (not zoneName) then
+        for _, zones in pairs(l10n.zoneLookup) do
+            if zones[areaId] then
+                zoneName = l10n(zones[areaId])
+                break
+            end
+        end
+    end
+    if (not zoneName) and l10n.zoneCategoryLookup[9][areaId] then
+        zoneName = l10n(l10n.zoneCategoryLookup[9][areaId])
+    end
+
+    if (not zoneName) then
+        Questie.Debug(Questie.DEBUG_CRITICAL, "[ZoneDB.GetZoneName]: Unable to find a zone name for areaId", areaId)
+        return l10n("Unknown Zone")
+    end
+
+    zoneNameCache[areaId] = zoneName
+    return zoneName
+end
+
 ---@param areaId AreaId
 ---@return boolean
 function ZoneDB.IsDungeonZone(areaId)
