@@ -12,6 +12,8 @@ describe("QuestieReputation", function()
     local QuestieDB
     ---@type Expansions
     local Expansions
+    ---@type QuestieDBMock
+    local mock
 
     before_each(function()
         _G.GetNumFactions = spy.new(function()
@@ -40,7 +42,7 @@ describe("QuestieReputation", function()
         QuestieQuest.ResetAutoblacklistCategory = spy.new(function() end)
 
         -- QuestieDB binds the provider schema and queries at file load.
-        LoadQuestieDBMock()
+        mock = LoadQuestieDBMock()
         dofile("Database/QuestieDB.lua")
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.raceKeys = {HUMAN = 1}
@@ -142,6 +144,40 @@ describe("QuestieReputation", function()
             assert.is_true(hasMinFaction)
             assert.is_true(belowMaxRep)
             assert.is_true(hasMaxFaction)
+        end)
+
+        describe("for a faction the player hasn't met", function()
+            local TIMBERMAW_HOLD, STORMWIND, WINTERSABER_TRAINERS = 576, 72, 589
+            local HOSTILE, NEUTRAL = -6000, 0
+
+            it("compares where QuestieDB says the player starts with the minimum", function()
+                QuestieReputation:Update()
+                mock.startingReputation[TIMBERMAW_HOLD] = -3500 -- Hostile, not Hated
+
+                local aboveHostile = QuestieReputation:HasFactionAndReputationLevel({TIMBERMAW_HOLD, HOSTILE}, nil)
+                local aboveNeutral = QuestieReputation:HasFactionAndReputationLevel({TIMBERMAW_HOLD, NEUTRAL}, nil)
+
+                assert.are_same({true, false}, {aboveHostile, aboveNeutral})
+            end)
+
+            it("compares where QuestieDB says the player starts with the maximum", function()
+                QuestieReputation:Update()
+                mock.startingReputation[STORMWIND] = -42000 -- Hated, as every Horde race starts there
+
+                local _, _, belowHostile, hasMaxFaction = QuestieReputation:HasFactionAndReputationLevel(nil, {STORMWIND, HOSTILE})
+
+                assert.is_true(belowHostile)
+                assert.is_true(hasMaxFaction)
+            end)
+
+            it("uses the tracked standing once the player has met the faction", function()
+                QuestieReputation:Update() -- Tracks Wintersaber Trainers at 4500
+                mock.startingReputation[WINTERSABER_TRAINERS] = -42000
+
+                local aboveMinRep = QuestieReputation:HasFactionAndReputationLevel({WINTERSABER_TRAINERS, 4500}, nil)
+
+                assert.is_true(aboveMinRep)
+            end)
         end)
 
         it("should detect if the player does not know the Darkmoon Faire faction", function()

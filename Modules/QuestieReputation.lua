@@ -16,7 +16,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 local playerReputations = {}
 
-local _ReachedNewStanding, _WinterSaberChanged, _GetRewardMultiplier, _GetBuffMultiplier, _GetActiveDiplomatStacks, _FilterShaTarRewards
+local _ReachedNewStanding, _WinterSaberChanged, _CurrentReputation, _GetRewardMultiplier, _GetBuffMultiplier, _GetActiveDiplomatStacks, _FilterShaTarRewards
 
 -- Fast local references
 local ExpandFactionHeader, GetNumFactions, GetFactionInfo = QuestieCompat.ExpandFactionHeader, QuestieCompat.GetNumFactions, QuestieCompat.GetFactionInfo
@@ -119,17 +119,6 @@ function QuestieReputation:Update(isInit)
     return factionChanged, newFaction
 end
 
-QuestieReputation.factionsStartingBelowNeutral = {
-    [87] = true, -- Bloodsail Buccaneeers
-    [576] = true, -- Timbermaw Hold
-    [910] = true, -- Brood of Nozdormu
-    [941] = true, -- The Maghar
-    [970] = true, -- Sporeggar
-    [978] = true, -- Kurenai
-    [1015] = true, -- Netherwing
-    [1171] = true, -- Therazane
-}
-
 ---@return boolean
 _ReachedNewStanding = function(previousValues, standingId)
     return (not previousValues) -- New faction
@@ -149,6 +138,18 @@ function QuestieReputation:GetPlayerReputations()
     return playerReputations
 end
 
+---The player's reputation with a faction. The client has no standing for a faction the player hasn't
+---met, so QuestieDB answers where the player's race and class start with it, from the client's Faction table.
+---@param factionID FactionId
+---@return number reputation
+_CurrentReputation = function(factionID)
+    local tracked = playerReputations[factionID]
+    if tracked then
+        return tracked[2]
+    end
+    return LibQuestieDB.GetStartingReputation(factionID)
+end
+
 ---@param requiredMinRep { [1]: number, [2]: number }? [1] = factionId, [2] = repValue
 ---@param requiredMaxRep { [1]: number, [2]: number }? [1] = factionId, [2] = repValue
 ---@return boolean AboveMinRep
@@ -162,18 +163,8 @@ function QuestieReputation:HasFactionAndReputationLevel(requiredMinRep, required
         local minFactionID = requiredMinRep[1]
         local reqMinValue = requiredMinRep[2]
 
-        if playerReputations[minFactionID] then
-            hasMinFaction = true
-            aboveMinRep = playerReputations[minFactionID][2] >= reqMinValue
-        -- Consider undiscovered factions to be at 0 reputation in this check unless they start below neutral
-        elseif not QuestieReputation.factionsStartingBelowNeutral[minFactionID] then
-            hasMinFaction = true
-            aboveMinRep = 0 >= reqMinValue
-        -- Consider undiscovered factions to be at -36000 reputation in this check when they start below neutral
-        else
-            hasMinFaction = true
-            aboveMinRep = -36000 >= reqMinValue
-        end
+        hasMinFaction = true
+        aboveMinRep = _CurrentReputation(minFactionID) >= reqMinValue
     else
         -- If requiredMinRep is nil, we don't care about the reputation aka it fullfils it
         aboveMinRep = true
@@ -183,18 +174,8 @@ function QuestieReputation:HasFactionAndReputationLevel(requiredMinRep, required
         local maxFactionID = requiredMaxRep[1]
         local reqMaxValue = requiredMaxRep[2]
 
-        if playerReputations[maxFactionID] then
-            hasMaxFaction = true
-            belowMaxRep = playerReputations[maxFactionID][2] < reqMaxValue
-        -- Consider undiscovered factions to be at 0 reputation in this check unless they start below neutral
-        elseif not QuestieReputation.factionsStartingBelowNeutral[maxFactionID] then
-            hasMaxFaction = true
-            belowMaxRep = 0 < reqMaxValue
-        -- Consider undiscovered factions to be at -36000 reputation in this check when they start below neutral
-        else
-            hasMaxFaction = true
-            belowMaxRep = -36000 < reqMaxValue
-        end
+        hasMaxFaction = true
+        belowMaxRep = _CurrentReputation(maxFactionID) < reqMaxValue
     else
         -- If requiredMaxRep is nil, we don't care about the reputation aka it fullfils it
         belowMaxRep = true
