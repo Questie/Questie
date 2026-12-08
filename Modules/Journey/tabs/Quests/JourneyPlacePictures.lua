@@ -10,35 +10,38 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local ART = [[Interface\AddOns\Questie\Icons\Journey\]]
 local ICONS = [[Interface\Icons\]]
 
--- Zone and battleground pictures shared with Spoken. See Icons/Journey/ARTWORK.md.
-local ZONES = {
-    [14] = "Durotar", [215] = "Mulgore", [17] = "Barrens", [36] = "AlteracMountains",
-    [45] = "ArathiHighlands", [3] = "Badlands", [4] = "BlastedLands", [85] = "TirisfalGlades",
-    [130] = "Silverpine", [28] = "WesternPlaguelands", [139] = "EasternPlaguelands",
-    [267] = "HillsbradFoothills", [47] = "Hinterlands", [1] = "DunMorogh", [51] = "SearingGorge",
-    [46] = "BurningSteppes", [12] = "ElwynnForest", [41] = "DeadwindPass", [10] = "Duskwood",
-    [38] = "LochModan", [44] = "RedridgeMountains", [33] = "Stranglethorn", [8] = "SwampOfSorrows",
-    [40] = "Westfall", [11] = "Wetlands", [141] = "Teldrassil", [148] = "Darkshore", [331] = "Ashenvale",
-    [400] = "ThousandNeedles", [406] = "Stonetalon", [405] = "Desolace", [357] = "Feralas",
-    [15] = "DustwallowMarsh", [440] = "Tanaris", [16] = "Azshara", [361] = "Felwood",
-    [490] = "UngoroCrater", [493] = "Moonglade", [1377] = "Silithus", [618] = "Winterspring",
-    [1519] = "Stormwind", [1637] = "Orgrimmar", [1537] = "Ironforge", [1638] = "ThunderBluff",
-    [1657] = "Darnassus", [1497] = "Undercity", [616] = "MountHyjal",
-    [16593] = "ZephrasIsle", [16606] = "DarkspearIslands", [16591] = "Riverglades", [16651] = "Shendralas",
-}
+-- Zone and battleground entries use Blizzard's built-in achievement icons. Keeping these
+-- as client textures avoids bundling another copy of the artwork with the addon.
 local ZONE_ICONS = {
+    [14] = "achievement_zone_durotar", [215] = "achievement_zone_mulgore", [17] = "achievement_zone_barrens_01",
+    [36] = "achievement_zone_alteracmountains_01", [45] = "achievement_zone_arathihighlands_01",
+    [3] = "achievement_zone_badlands_01", [4] = "achievement_zone_blastedlands_01",
+    [85] = "achievement_zone_tirisfalglades_01", [130] = "achievement_zone_silverpine_01",
+    [28] = "achievement_zone_westernplaguelands_01", [139] = "achievement_zone_easternplaguelands",
+    [267] = "achievement_zone_hillsbradfoothills", [47] = "achievement_zone_hinterlands_01",
+    [1] = "achievement_zone_dunmorogh", [51] = "achievement_zone_searinggorge_01",
+    [46] = "achievement_zone_burningsteppes_01", [12] = "achievement_zone_elwynnforest",
+    [41] = "achievement_zone_deadwindpass", [10] = "achievement_zone_duskwood",
+    [38] = "achievement_zone_lochmodan", [44] = "achievement_zone_redridgemountains",
+    [33] = "achievement_zone_stranglethorn_01", [8] = "achievement_zone_swampsorrows_01",
+    [40] = "achievement_zone_westfall_01", [11] = "achievement_zone_wetlands_01",
+    [141] = "achievement_zone_teldrassil", [148] = "achievement_zone_darkshore_01",
+    [331] = "achievement_zone_ashenvale", [400] = "achievement_zone_thousandneedles_01",
+    [406] = "achievement_zone_stonetalon_01", [405] = "achievement_zone_desolace",
+    [357] = "achievement_zone_feralas", [15] = "achievement_zone_dustwallowmarsh",
+    [440] = "achievement_zone_tanaris", [16] = "achievement_zone_azshara",
+    [361] = "achievement_zone_felwood", [490] = "achievement_zone_ungorocrater_01",
+    [493] = "achievement_zone_moonglade", [1377] = "achievement_zone_silithus",
+    [618] = "achievement_zone_winterspring", [1519] = "achievement_zone_stormwind",
+    [1637] = "achievement_zone_orgrimmar", [1537] = "achievement_zone_ironforge",
+    [1638] = "achievement_zone_thunderbluff", [1657] = "achievement_zone_darnassus",
+    [1497] = "achievement_zone_undercity", [616] = "achievement_zone_mount-hyjal",
+    [2597] = "achievement_zone_alteracvalley", [3277] = "achievement_zone_warsonggulch",
+    [3358] = "achievement_zone_arathibasin", [3820] = "achievement_zone_eyeofthestorm",
+    [4384] = "achievement_zone_strandoftheancients", [4710] = "achievement_zone_isleofconquest",
     [16593] = "achievement_dungeon_skywall", -- Zephras Isle's native Forever zone icon
     [2521] = "achievement_dungeon_skywall", -- Map ID used by Forever's Journey data
-}
-
--- Battleground and instance entries use area IDs, including instances without a UI map on some clients.
-local BATTLEGROUNDS = {
-    [2597] = "AlteracValley", [3277] = "WarsongGulch", [3358] = "ArathiBasin", [16606] = "DarkspearIslands",
-}
-local BATTLEGROUND_ICONS = {
-    [3820] = "spell_nature_eyeofthestorm", -- Eye of the Storm Mark of Honor
-    [4384] = "inv_jewelry_amulet_01", -- Strand of the Ancients Mark of Honor
-    [4710] = "inv_jewelry_necklace_27", -- Isle of Conquest Mark of Honor
+    [16606] = "achievement_zone_echoisles", -- Darkspear Islands' native icon on Forever
 }
 local DUNGEONS = {
     [209] = "ShadowfangKeep", [491] = "RazorfenKraul", [717] = "StormwindStockades", [718] = "WailingCaverns",
@@ -105,18 +108,13 @@ end
 ---@param areaId AreaId
 ---@return JourneyOverviewRows.Picture?
 function JourneyPlacePictures.GetZone(areaId)
-    local icon = BATTLEGROUND_ICONS[areaId]
-    if icon then return ICONS .. icon end
-    local name = BATTLEGROUNDS[areaId]
+    local icon
     for _ = 1, 6 do
-        if not areaId or areaId == 0 or name then break end
+        if not areaId or areaId == 0 then break end
         icon = ZONE_ICONS[areaId]
         if icon then return ICONS .. icon end
-        name = ZONES[areaId]
-        if name then break end
         areaId = ZoneDB:GetParentZoneId(areaId)
     end
-    return name and _PlacePicture("Zones", name) or nil
 end
 
 ---@param sortId number

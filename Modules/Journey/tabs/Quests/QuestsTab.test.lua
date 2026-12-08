@@ -452,10 +452,10 @@ describe("The Quests tab", function()
         end)
 
         for _, case in ipairs({
-            {place = "a zone", source = "zone:" .. WESTFALL, label = "Zone", picture = ART .. "Zones\\Westfall.png"},
-            {place = "a capital city", source = "zone:" .. STORMWIND_CITY, label = "Zone", picture = ART .. "Zones\\Stormwind.png"},
+            {place = "a zone", source = "zone:" .. WESTFALL, label = "Zone", picture = [[Interface\Icons\achievement_zone_westfall_01]]},
+            {place = "a capital city", source = "zone:" .. STORMWIND_CITY, label = "Zone", picture = [[Interface\Icons\achievement_zone_stormwind]]},
             {place = "a dungeon", source = "zone:" .. DEADMINES, label = "Dungeon", picture = ART .. "Dungeons\\Deadmines.png"},
-            {place = "a battleground", source = "zone:" .. WARSONG, label = "Battleground", picture = ART .. "Zones\\WarsongGulch.png"},
+            {place = "a battleground", source = "zone:" .. WARSONG, label = "Battleground", picture = [[Interface\Icons\achievement_zone_warsonggulch]]},
             {place = "a raid", source = "zone:" .. MOLTEN_CORE, label = "Raid", picture = ART .. "Dungeons\\MoltenCore.png"},
             {place = "a holiday", sort = "WINTER_VEIL", label = "Events", picture = 235485},
             {place = "an event without art", sort = "SPECIALTEMP", label = "Events", picture = "picture of group 13"},

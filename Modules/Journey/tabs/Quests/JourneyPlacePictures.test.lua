@@ -23,8 +23,8 @@ describe("JourneyPlacePictures", function()
         _G.EJ_GetInstanceForMap, _G.EJ_GetInstanceInfo = originalGetInstance, originalGetInfo
     end)
 
-    it("uses the parent's zone art for a subzone", function()
-        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\ElwynnForest.png]], pictures.GetZone(87))
+    it("uses the parent's zone icon for a subzone", function()
+        assert.are_equal([[Interface\Icons\achievement_zone_elwynnforest]], pictures.GetZone(87))
         assert.is_nil(pictures.GetZone(9999))
     end)
 
@@ -40,11 +40,15 @@ describe("JourneyPlacePictures", function()
         assert.is_nil(pictures.GetDungeon(4950))
     end)
 
-    it("uses full-sized PNG artwork for dungeons, raids, and battlegrounds", function()
+    it("uses bundled full-sized artwork for dungeons and raids", function()
         assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Dungeons\Gnomeregan.png]], pictures.GetDungeon(721))
         assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Dungeons\Naxxramas.png]], pictures.GetDungeon(3456))
-        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\ArathiBasin.png]], pictures.GetZone(3358))
-        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\AlteracValley.png]], pictures.GetZone(2597))
+    end)
+
+    it("uses Blizzard's built-in icons for zones and battlegrounds", function()
+        assert.are_equal([[Interface\Icons\achievement_zone_arathibasin]], pictures.GetZone(3358))
+        assert.are_equal([[Interface\Icons\achievement_zone_alteracvalley]], pictures.GetZone(2597))
+        assert.are_equal([[Interface\Icons\achievement_zone_eyeofthestorm]], pictures.GetZone(3820))
     end)
 
     it("uses the official calendar art for holidays with a calendar texture", function()
