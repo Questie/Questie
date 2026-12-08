@@ -49,21 +49,21 @@ local DUNGEONS = {
 }
 
 local sorts = QuestieDB.sortKeys
--- Blizzard texture names verified via Wowhead's holiday items. They are loaded from the game.
-local EVENTS = {
-    [sorts.AHN_QIRAJ_WAR] = "inv_hammer_25",
-    [sorts.HALLOWS_END] = "inv_misc_food_59",
-    [sorts.DAY_OF_THE_DEAD] = "inv_misc_marrigolds_01",
-    [sorts.DARKMOON_FAIRE] = "inv_misc_ticket_darkmoon_01",
-    [sorts.LUNAR_FESTIVAL] = "inv_misc_elvencoins",
-    [sorts.MIDSUMMER] = "inv_summerfest_fireflower",
-    [sorts.BREWFEST] = "inv_drink_08",
-    [sorts.NOBLEGARDEN] = "achievement_noblegarden_chocolate_egg",
-    [sorts.PILGRIMS_BOUNTY] = "inv_misc_herb_07",
-    [sorts.LOVE_IS_IN_THE_AIR] = "inv_jewelry_ring_03",
-    [sorts.CHILDRENS_WEEK] = "ability_hunter_beastcall",
-    [sorts.HARVEST_FESTIVAL] = "inv_misc_horn_03",
-    [sorts.WINTER_VEIL] = "inv_misc_plant_03",
+-- Blizzard's calendar start textures are also available when the event is out of season.
+-- Verified against the Wowhead event records and the WoW file list (Interface/Calendar/Holidays).
+local CALENDAR_PICTURES = {
+    [sorts.HALLOWS_END] = {file = 235462}, -- Calendar_HallowsEndStart
+    [sorts.DAY_OF_THE_DEAD] = {file = 307365}, -- Calendar_DayOfTheDeadStart
+    [sorts.DARKMOON_FAIRE] = {file = 235448}, -- Calendar_DarkMoonFaireElwynnStart, for the shared Faire tab
+    [sorts.LUNAR_FESTIVAL] = {file = 235471}, -- Calendar_LunarFestivalStart
+    [sorts.MIDSUMMER] = {file = 235474}, -- Calendar_MidsummerStart
+    [sorts.BREWFEST] = {file = 235442}, -- Calendar_BrewfestStart
+    [sorts.NOBLEGARDEN] = {file = 235477}, -- Calendar_NoblegardenStart
+    [sorts.PILGRIMS_BOUNTY] = {file = 235465}, -- Calendar_HarvestFestivalStart, shared by both holidays
+    [sorts.LOVE_IS_IN_THE_AIR] = {file = 235468}, -- Calendar_LoveInTheAirStart
+    [sorts.CHILDRENS_WEEK] = {file = 235445}, -- Calendar_ChildrensWeekStart
+    [sorts.HARVEST_FESTIVAL] = {file = 235465}, -- Calendar_HarvestFestivalStart
+    [sorts.WINTER_VEIL] = {file = 235485}, -- Calendar_WinterVeilStart
 }
 
 ---@param areaId AreaId
@@ -101,6 +101,5 @@ end
 ---@param sortId number
 ---@return JourneyOverviewRows.Picture?
 function JourneyPlacePictures.GetEvent(sortId)
-    local name = EVENTS[sortId]
-    return name and ICONS .. name or nil
+    return CALENDAR_PICTURES[sortId]
 end

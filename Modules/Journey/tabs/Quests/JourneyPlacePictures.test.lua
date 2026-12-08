@@ -30,4 +30,14 @@ describe("JourneyPlacePictures", function()
         _G.EJ_GetInstanceForMap = nil
         assert.is_nil(pictures.GetDungeon(4950))
     end)
+
+    it("uses the official calendar art for holidays with a calendar texture", function()
+        local sorts = QuestieLoader:ImportModule("QuestieDB").sortKeys
+        assert.are_same({file = 235485}, pictures.GetEvent(sorts.WINTER_VEIL))
+        assert.are_same({file = 235462}, pictures.GetEvent(sorts.HALLOWS_END))
+        assert.are_same({file = 235465}, pictures.GetEvent(sorts.PILGRIMS_BOUNTY))
+        assert.are_same({file = 235465}, pictures.GetEvent(sorts.HARVEST_FESTIVAL))
+        assert.is_nil(pictures.GetEvent(sorts.AHN_QIRAJ_WAR))
+        assert.is_nil(pictures.GetEvent(sorts.SPECIALTEMP))
+    end)
 end)

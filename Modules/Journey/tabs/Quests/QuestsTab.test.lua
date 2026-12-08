@@ -457,7 +457,7 @@ describe("The Quests tab", function()
             {place = "a dungeon", source = "zone:" .. DEADMINES, label = "Dungeon", picture = ART .. "Dungeons\\Deadmines.tga"},
             {place = "a battleground", source = "zone:" .. WARSONG, label = "Battleground", picture = ART .. "Zones\\WarsongGulch.tga"},
             {place = "a raid", source = "zone:" .. MOLTEN_CORE, label = "Raid", picture = ART .. "Dungeons\\MoltenCore.tga"},
-            {place = "a holiday", sort = "WINTER_VEIL", label = "Events", picture = [[Interface\Icons\inv_misc_plant_03]]},
+            {place = "a holiday", sort = "WINTER_VEIL", label = "Events", picture = 235485},
             {place = "an event without art", sort = "SPECIALTEMP", label = "Events", picture = "picture of group 13"},
             {place = "a class", sort = "MAGE", label = "Class", picture = "classicon-mage"},
             {place = "a profession", sort = "ALCHEMY", label = "Professions", picture = 136240}, -- Trade_Alchemy
