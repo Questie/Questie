@@ -345,6 +345,7 @@ describe("JourneyQuestDetails", function()
             questFields[93036].requiredMaxRep = {87, -3000}
             questFields[93036].requiredRaces = 77
             questFields[93036].requiredClasses = 128
+            unmet.requiredRaces = true
 
             assert.are_same({
                 "Quest 92517", "Quest 94568", "Level: 5", "Maximum Level: 20", "Profession: Blacksmithing (210)",
@@ -361,15 +362,17 @@ describe("JourneyQuestDetails", function()
             questFields[93036].requiredRaces = 77
             questFields[93036].requiredClasses = 128
             local texts = {"Level: 5", "Maximum Level: 20", "Profession: Blacksmithing (210)", "Stormwind: Friendly",
-                "Bloodsail Buccaneers: below Unfriendly", "Faction: Alliance", "Class: Mage"}
+                "Bloodsail Buccaneers: below Unfriendly", "Class: Mage"}
             for _, text in ipairs(texts) do
                 assert.are.equal("checkmark", Icon(text), text)
             end
+            assert.is_nil(Find(GetRows(), "Faction: Alliance"))
 
             for _, field in ipairs({"requiredLevel", "requiredMaxLevel", "requiredSkill", "requiredMinRep", "requiredMaxRep",
                 "requiredRaces", "requiredClasses"}) do
                 unmet[field] = true
             end
+            table.insert(texts, "Faction: Alliance")
             for _, text in ipairs(texts) do
                 assert.are.equal("cross", Icon(text), text)
             end
@@ -492,6 +495,7 @@ describe("JourneyQuestDetails", function()
         end)
 
         it("should tell a faction from a single race", function()
+            unmet.requiredRaces = true
             questFields[93036].requiredRaces = 1
             assert.is_not_nil(Find(GetRows(), "Race: Human"))
 
@@ -678,6 +682,7 @@ describe("JourneyQuestDetails", function()
         -- GetShown shows all when the race masks would leave out every one, which they are wrong for then
         it("should still show the other faction's quest when the only other one isn't in the database", function()
             questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
+            unmet.requiredRaces = true
             questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
             questFields[93036].preQuestSingle = {404404, 94568}
 
@@ -695,6 +700,7 @@ describe("JourneyQuestDetails", function()
             questFields[92517] = {requiredRaces = QuestieDB.raceKeys.ALL_HORDE}
             questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
             questFields[10] = {}
+            unmet.requiredRaces = true
             questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
             questFields[93036].preQuestSingle = {92517, 94568, 10}
 

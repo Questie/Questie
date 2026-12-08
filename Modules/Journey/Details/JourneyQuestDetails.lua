@@ -668,7 +668,7 @@ local function _GetRequirements(quest)
     end
 
     local races, classes = required.requiredRaces, required.requiredClasses
-    if races then
+    if races and not races.isMet then
         local isFaction = races.value == QuestieDB.raceKeys.ALL_ALLIANCE or races.value == QuestieDB.raceKeys.ALL_HORDE
         _AddRequirement(rows, isFaction and l10n("Faction") or l10n("Race"), QuestieLib:GetRaceString(races.value), races.isMet)
     end
@@ -689,7 +689,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     local rows = {
         {type = "page", text = QuestieLib:GetColoredQuestName(quest.Id, true, false, Questie.db.profile.showQuestIDs.journey), tag = table.concat(_GetTags(quest), ", ")},
         {type = "gap", height = 6},
-        {type = "status", text = JourneyQuestCategories.GetStatus(quest.Id)},
+        {type = "status", text = JourneyQuestCategories.GetStatus(quest.Id, true)},
     }
     local showOnMap, setTomTomTarget = _GetWayToTarget(people, category)
     rows[#rows].onShowMap = showOnMap
