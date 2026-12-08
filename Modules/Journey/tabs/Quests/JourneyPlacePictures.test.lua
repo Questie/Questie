@@ -25,6 +25,10 @@ describe("JourneyPlacePictures", function()
         assert.is_nil(pictures.GetZone(9999))
     end)
 
+    it("uses Zephras Isle's native zone icon", function()
+        assert.are_equal([[Interface\Icons\achievement_dungeon_skywall]], pictures.GetZone(16593))
+    end)
+
     it("uses Encounter Journal art when there is no bundled dungeon icon", function()
         assert.are_same({file = 522349, texCoords = {43 / 256, 131 / 256, 4 / 128, 92 / 128}}, pictures.GetDungeon(4950))
         _G.EJ_GetInstanceForMap = nil

@@ -26,6 +26,9 @@ local ZONES = {
     [1657] = "Darnassus", [1497] = "Undercity", [616] = "MountHyjal",
     [16593] = "ZephrasIsle", [16606] = "DarkspearIslands", [16591] = "Riverglades", [16651] = "Shendralas",
 }
+local ZONE_ICONS = {
+    [16593] = "achievement_dungeon_skywall", -- Zephras Isle's native Forever zone icon
+}
 
 -- Battleground and instance entries use area IDs, including instances without a UI map on some clients.
 local BATTLEGROUNDS = {
@@ -115,6 +118,8 @@ end
 ---@return JourneyOverviewRows.Picture?
 function JourneyPlacePictures.GetZone(areaId)
     local icon = BATTLEGROUND_ICONS[areaId]
+    if icon then return ICONS .. icon end
+    icon = ZONE_ICONS[areaId]
     if icon then return ICONS .. icon end
     local name = BATTLEGROUNDS[areaId]
     for _ = 1, 6 do
