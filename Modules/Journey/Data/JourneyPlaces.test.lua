@@ -72,7 +72,7 @@ describe("JourneyPlaces", function()
         QuestieJourney.zoneMap = {[ELWYNN_FOREST] = {[1] = true, [2] = true}, [MAGE] = {[3] = true}}
         QuestieJourney.factionMap = {[STORMWIND] = {[2] = true}}
 
-        QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function(_, zoneId)
+        QuestieLoader:ImportModule("ZoneDB").GetZoneName = function(zoneId)
             return zoneId == TIRISFAL_GLADES and "Tirisfal Glades" or "Unknown Zone"
         end
         currentZoneId = ELWYNN_FOREST

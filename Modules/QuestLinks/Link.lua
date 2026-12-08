@@ -14,8 +14,6 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
----@type TrackerUtils
-local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type QuestieEvent
 local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 ---@type l10n
@@ -357,9 +355,9 @@ _GetQuestStarter = function(quest)
             starterName = npc.name
 
             if npc.zoneID ~= 0 then
-                starterZoneName = TrackerUtils:GetZoneNameByID(npc.zoneID)
+                starterZoneName = ZoneDB.GetZoneName(npc.zoneID)
             else
-                starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
             end
         elseif quest.Starts.Item ~= nil then
             local item = QuestieDB:GetItem(quest.Starts.Item[1])
@@ -376,23 +374,23 @@ _GetQuestStarter = function(quest)
                 end
 
                 if item.zoneID ~= 0 then
-                    starterZoneName = TrackerUtils:GetZoneNameByID(dropStart.zoneID)
+                    starterZoneName = ZoneDB.GetZoneName(dropStart.zoneID)
                 else
-                    starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                    starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
                 end
             else
-                starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
             end
         elseif quest and quest.Starts and quest.Starts.GameObject and quest.Starts.GameObject[1] then
             local object = QuestieDB:GetObject(quest.Starts.GameObject[1])
             starterName = object.name
             if object.zoneID ~= 0 then
-                starterZoneName = TrackerUtils:GetZoneNameByID(object.zoneID)
+                starterZoneName = ZoneDB.GetZoneName(object.zoneID)
             else
-                starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
             end
         else
-            starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+            starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
         end
 
         return starterName, starterZoneName
@@ -410,20 +408,20 @@ _GetQuestFinisher = function(quest)
         finisherName = npc.name
 
         if npc.zoneID ~= 0 then
-            finisherZoneName = TrackerUtils:GetZoneNameByID(npc.zoneID)
+            finisherZoneName = ZoneDB.GetZoneName(npc.zoneID)
         else
-            finisherZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+            finisherZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
         end
     elseif quest.Finisher.GameObject then
         local object = QuestieDB:GetObject(quest.Finisher.GameObject[1])
         finisherName = object.name
         if object.zoneID ~= 0 then
-            finisherZoneName = TrackerUtils:GetZoneNameByID(object.zoneID)
+            finisherZoneName = ZoneDB.GetZoneName(object.zoneID)
         else
-            finisherZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+            finisherZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
         end
     else
-        finisherZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+        finisherZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
     end
 
     return finisherName, finisherZoneName

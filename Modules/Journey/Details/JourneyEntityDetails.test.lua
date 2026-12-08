@@ -75,6 +75,14 @@ describe("JourneyEntityDetails", function()
             [ELWYNN] = "Elwynn Forest", [WESTFALL] = "Westfall", [STORMWIND] = "Stormwind City", [ZONE_WITHOUT_MAP] = "Nowhere",
         }}
         l10n.zoneCategoryLookup = {[9] = {[DEADMINES] = "The Deadmines"}}
+        ZoneDB.GetZoneName = function(zoneId)
+            for _, zones in pairs(l10n.zoneLookup) do
+                if zones[zoneId] then
+                    return l10n(zones[zoneId])
+                end
+            end
+            return l10n.zoneCategoryLookup[9][zoneId]
+        end
         QuestieLoader:ImportModule("TrackerUtils").SetTomTomTarget = function(_, ...) table.insert(tomTomTargets, {...}) end
         local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
         JourneyWindow.Hide = function() windowHidden = true end

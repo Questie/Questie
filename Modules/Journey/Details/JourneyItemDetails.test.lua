@@ -77,6 +77,14 @@ describe("JourneyItemDetails", function()
         ZoneDB.GetDungeonLocation = function() end
         ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId ~= ZONE_WITHOUT_MAP and 1000 + zoneId or nil end
         l10n.zoneCategoryLookup = {[9] = {}}
+        ZoneDB.GetZoneName = function(zoneId)
+            for _, zones in pairs(l10n.zoneLookup) do
+                if zones[zoneId] then
+                    return l10n(zones[zoneId])
+                end
+            end
+            return l10n.zoneCategoryLookup[9][zoneId]
+        end
         QuestieLoader:ImportModule("JourneyWindow").OpenLink = function(kind, id) table.insert(openedLinks, {kind, id}) end
 
         dofile("Modules/Libs/QuestieLib.lua")

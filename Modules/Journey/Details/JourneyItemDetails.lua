@@ -24,8 +24,8 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
----@type QuestieJourneyUtils
-local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
+---@type ZoneDB
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type l10n
@@ -105,7 +105,7 @@ end
 ---@param entry JourneyItemSourceEntry
 ---@return string tag Where it is, and how likely it drops the item
 local function _GetSourceTag(entry)
-    local tag = QuestieJourneyUtils:GetZoneName(entry.zoneId)
+    local tag = ZoneDB.GetZoneName(entry.zoneId)
     if entry.dropRate then
         tag = tag .. "   " .. QuestieLib.FormatDropRate(entry.dropRate) .. "%"
     end

@@ -12,8 +12,8 @@ local JourneyPlaces = QuestieLoader:ImportModule("JourneyPlaces")
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
----@type QuestieJourneyUtils
-local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
+---@type ZoneDB
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestieSearch
@@ -108,7 +108,7 @@ function JourneyResultsPage.GetNote(node)
         zoneId = QuestieDB.QueryObjectSingle(node.value, "zoneID")
     end
     if zoneId and zoneId > 0 then
-        return QuestieJourneyUtils:GetZoneName(zoneId)
+        return ZoneDB.GetZoneName(zoneId)
     end
 end
 

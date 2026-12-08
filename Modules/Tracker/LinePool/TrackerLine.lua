@@ -8,6 +8,8 @@ local TrackerLine = QuestieLoader:CreateModule("TrackerLine")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker") -- TODO: Remove this explicit dependency
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
+---@type ZoneDB
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type TrackerShortcuts
 local TrackerShortcuts = QuestieLoader:ImportModule("TrackerShortcuts")
 ---@type TrackerBaseFrame
@@ -87,7 +89,7 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         if type(zoneId) == "string" then
             self.expandZone.zoneId = zoneId
         elseif type(zoneId) == "number" then
-            self.ZoneId = TrackerUtils:GetZoneNameByID(zoneId)
+            self.ZoneId = ZoneDB.GetZoneName(zoneId)
             self.expandZone.zoneId = zoneId
         end
     end
