@@ -513,7 +513,7 @@ describe("JourneyWindow", function()
         it("should show it in the quests once the window is open", function()
             QuestieJourney.OpenTab = spy.new(function() return true end)
 
-            JourneyWindow.OpenEntity("item", 247824)
+            assert.is_true(JourneyWindow.OpenEntity("item", 247824))
 
             assert.spy(QuestieJourney.OpenTab).was.called_with("quests")
             assert.are_same({{"item", 247824}}, opened)
@@ -522,7 +522,7 @@ describe("JourneyWindow", function()
         it("should show nothing when the window can't open, as while Questie loads or in combat", function()
             QuestieJourney.OpenTab = spy.new(function() return false end)
 
-            JourneyWindow.OpenEntity("quest", 299)
+            assert.is_false(JourneyWindow.OpenEntity("quest", 299))
 
             assert.are_same({}, opened)
         end)

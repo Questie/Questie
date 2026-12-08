@@ -86,9 +86,9 @@ local levelReasonCachePlayerLevel, levelReasonCacheMinLevel
 ---@type table<QuestId, true>
 local offeredHiddenStarts = {}
 
---- Whether each quest of QuestStartItems.startItems missed its items at the last bag update
+--- Whether the running pass found the start items of a quest missing, for the quests it has read the bags for so far
 ---@type table<QuestId, boolean>
-local startItemsMissing = {}
+local startItemsReadByPass = {}
 
 --- Quests that were hidden after talking to an NPC
 ---@type table<QuestId, boolean>
@@ -409,10 +409,13 @@ end
 
 ---@param questId QuestId
 local function _RestoreOfferedQuest(questId)
+    if QuestStartItems.hiddenStarts[questId] then
+        -- The offer shows the hidden steps are done, which Questie can't see otherwise. Remembered also while the option
+        -- is off, so turning it on later doesn't grey the quest again.
+        offeredHiddenStarts[questId] = true
+    end
     local greyedReason = greyedQuests[questId]
     if greyedReason and greyedReason.kind == "hiddenStart" then
-        -- The offer shows the hidden steps are done, which Questie can't see otherwise
-        offeredHiddenStarts[questId] = true
         greyedQuests[questId] = nil
         availableQuests[questId] = true
         _RedrawQuest(questId)
@@ -609,6 +612,7 @@ local function _UpdateDrawnAvailableIcons(questId)
 end
 
 _CalculateAndDrawAvailableQuests = function()
+    startItemsReadByPass = {}
     -- Localize the variables for speeeeed
     local debugEnabled = Questie.db.profile.debugEnabled
 
@@ -816,6 +820,9 @@ _CalculateGreyedQuests = function(levelCandidates, doableCandidates, playerLevel
         end
         if not reason then
             local missingItems = UnavailableQuests.GetMissingStartItems(questId)
+            if QuestStartItems.startItems[questId] then
+                startItemsReadByPass[questId] = missingItems ~= nil
+            end
             if missingItems then
                 reason = {kind = "startItem", items = missingItems}
             end
@@ -889,13 +896,13 @@ function AvailableQuests.UpdateStartItemQuests()
     if not Questie.db.profile.showUnavailableQuestsGreyed then
         return
     end
-    local anyStateChanged = false
+    local passReadOutdated = false
     for questId in pairs(QuestStartItems.startItems) do
         local missingItems = UnavailableQuests.GetMissingStartItems(questId)
-        local isMissing = missingItems ~= nil
-        if startItemsMissing[questId] ~= isMissing then
-            startItemsMissing[questId] = isMissing
-            anyStateChanged = true
+        -- A running pass that hasn't read the bags for this quest yet will see the change itself
+        local readByPass = startItemsReadByPass[questId]
+        if readByPass ~= nil and readByPass ~= (missingItems ~= nil) then
+            passReadOutdated = true
         end
 
         -- A running pass decides these quests itself, see below
@@ -917,8 +924,8 @@ function AvailableQuests.UpdateStartItemQuests()
         end
     end
 
-    -- The running pass may have read the bags before the change. Any other bag change needs no second pass.
-    if passRunning and anyStateChanged then
+    -- The running pass read the bags before the change. Any other bag change needs no second pass.
+    if passRunning and passReadOutdated then
         AvailableQuests.CalculateAndDrawAll()
     end
 end
@@ -997,20 +1004,18 @@ end
 ---or the missing item, as a link in the chat while the player types there. A level gap or hidden steps have nothing to
 ---show, so the click does what it does on any icon.
 ---@param reason UnavailableReason
----@return boolean shown @False when the reason has nothing to show
+---@return boolean shown @False when the reason has nothing to show or the Journey refused to open, e.g. in combat
 local function _OpenUnavailableReason(reason)
     if reason.kind == "preQuest" then
-        JourneyWindow.OpenEntity("quest", reason.questIds[1])
-        return true
+        return JourneyWindow.OpenEntity("quest", reason.questIds[1])
     elseif reason.kind == "startItem" then
         local itemId = reason.items[1][1]
         local _, itemLink = QuestieCompat.GetItemInfo(itemId)
         if itemLink and ChatEdit_GetActiveWindow() then
             ChatEdit_InsertLink(itemLink)
-        else
-            JourneyWindow.OpenEntity("item", itemId)
+            return true
         end
-        return true
+        return JourneyWindow.OpenEntity("item", itemId)
     end
     return false
 end

@@ -186,6 +186,36 @@ describe("UnavailableQuests", function()
             assert.are_same({kind = "preQuest", questIds = {4}}, UnavailableQuests.GetPreQuestReason(1, IsReachable))
         end)
 
+        it("should return a reachable quest exclusive to a missing group entry", function()
+            questData[1] = {preQuestGroup = {3, 4}}
+            questData[3] = {exclusiveTo = {5}}
+            reachable[4], reachable[5] = true, true
+            local seenCompleted
+            QuestieDB.IsDoable = function()
+                seenCompleted = Questie.db.char.complete[5]
+                return true
+            end
+
+            assert.are_same({kind = "preQuest", questIds = {5, 4}}, UnavailableQuests.GetPreQuestReason(1, IsReachable))
+            assert.is_true(seenCompleted)
+        end)
+
+        it("should prefer a group entry's own quest over one exclusive to it", function()
+            questData[1] = {preQuestGroup = {3}}
+            questData[3] = {exclusiveTo = {5}}
+            reachable[3], reachable[5] = true, true
+
+            assert.are_same({kind = "preQuest", questIds = {3}}, UnavailableQuests.GetPreQuestReason(1, IsReachable))
+        end)
+
+        it("should not take an exclusive quest for a negative group entry", function()
+            questData[1] = {preQuestGroup = {-3}}
+            questData[3] = {exclusiveTo = {5}}
+            reachable[5] = true
+
+            assert.is_nil(UnavailableQuests.GetPreQuestReason(1, IsReachable))
+        end)
+
         it("should return nil for a quest without pre-quests", function()
             questData[1] = {}
 

@@ -460,7 +460,7 @@ function QuestieOptionsEngine.tabs.general:Initialize()
                         type = "checkbox",
                         order = 3.4,
                         title = "Show unavailable quests",
-                        tooltip = "Show quests you can't accept yet, marked with a red X. Alt-click one to see what is missing.",
+                        tooltip = "Show quests you can't accept yet, marked with a red X. Hover over one to see why, or Alt-click it to open the missing quest or item.",
                         width = "full",
                         get = function() return Questie.db.profile.showUnavailableQuestsGreyed end,
                         set = function(_, value)

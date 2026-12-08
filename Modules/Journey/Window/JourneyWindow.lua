@@ -284,10 +284,13 @@ end
 ---Questie loads or in combat, see QuestieJourney.OpenTab.
 ---@param kind JourneyKind
 ---@param id number
+---@return boolean opened @False when the window refused to open
 function JourneyWindow.OpenEntity(kind, id)
-    if QuestieJourney.OpenTab("quests") then
-        _QuestieJourney.quests.Open(kind, id)
+    if not QuestieJourney.OpenTab("quests") then
+        return false
     end
+    _QuestieJourney.quests.Open(kind, id)
+    return true
 end
 
 ---@return boolean

@@ -1,5 +1,6 @@
 local TestUtils = dofile("setupTests.lua")
 dofile("Modules/Quest/ActiveQuests.lua")
+dofile("Database/Corrections/QuestStartItems.lua") -- plain data, read when an NPC offers a quest
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
@@ -2432,6 +2433,24 @@ describe("AvailableQuests", function()
             _G.UnitGUID, _G.GetQuestID = originalUnitGUID, originalGetQuestID
         end)
 
+        it("should remember a hidden-start offer made while the option is off", function()
+            local originalUnitGUID, originalGetQuestID = _G.UnitGUID, _G.GetQuestID
+            Questie.db.profile.showUnavailableQuestsGreyed = false
+            QuestStartItems.hiddenStarts = {[QUEST_B] = true}
+            RunPass()
+
+            _G.UnitGUID = function() return nil end
+            _G.GetQuestID = function() return QUEST_B end
+            AvailableQuests.ValidateAvailableQuestsFromQuestDetail()
+            _G.UnitGUID, _G.GetQuestID = originalUnitGUID, originalGetQuestID
+
+            Questie.db.profile.showUnavailableQuestsGreyed = true
+            RunPass()
+
+            assert.is_nil(AvailableQuests.__greyedQuests[QUEST_B])
+            assert.is_true(AvailableQuests.__availableQuests[QUEST_B])
+        end)
+
         it("should not grey a quest with hidden steps while the option is off", function()
             Questie.db.profile.showUnavailableQuestsGreyed = false
             QuestStartItems.hiddenStarts = {[QUEST_B] = true}
@@ -2503,27 +2522,55 @@ describe("AvailableQuests", function()
                 assert.spy(QuestieMap.UnloadQuestFrames).was.not_called()
             end)
 
-            it("should queue a pass when the item state changes while a pass runs", function()
-                AvailableQuests.CalculateAndDrawAll() -- left running
-                AvailableQuests.__greyedQuests[QUEST_B] = {kind = "startItem", items = {{247824, 1}}}
+            ---Starts a pass and runs its calculation, but leaves it running, as before its draws finished.
+            local function StartPassAndReadBags()
+                AvailableQuests.CalculateAndDrawAll()
+                submittedJobs[1].threadFunction()
+            end
+
+            it("should queue a pass when the bags changed after the running pass read them", function()
+                StartPassAndReadBags() -- the item is carried
+                UnavailableQuests.GetMissingStartItems = function() return {{247824, 1}} end
 
                 AvailableQuests.UpdateStartItemQuests()
+
+                local passRunning, passQueued = AvailableQuests.__getPassState()
+                assert.is_true(passRunning)
+                assert.is_true(passQueued)
+            end)
+
+            it("should queue a pass even when an earlier bag update saw the same as now", function()
+                UnavailableQuests.GetMissingStartItems = function() return {{247824, 1}} end
+                AvailableQuests.UpdateStartItemQuests() -- missing
+                UnavailableQuests.GetMissingStartItems = function() return nil end
+                StartPassAndReadBags() -- carried
+                UnavailableQuests.GetMissingStartItems = function() return {{247824, 1}} end
+
+                AvailableQuests.UpdateStartItemQuests() -- missing again
 
                 local _, passQueued = AvailableQuests.__getPassState()
                 assert.is_true(passQueued)
-                assert.is_not_nil(AvailableQuests.__greyedQuests[QUEST_B])
-                assert.spy(QuestieMap.UnloadQuestFrames).was.not_called()
             end)
 
-            it("should not queue a pass for a bag change that leaves the item state alone", function()
-                AvailableQuests.UpdateStartItemQuests()
-                AvailableQuests.CalculateAndDrawAll() -- left running
+            it("should not queue a pass when the bags match what the running pass read", function()
+                StartPassAndReadBags()
 
                 AvailableQuests.UpdateStartItemQuests()
 
                 local passRunning, passQueued = AvailableQuests.__getPassState()
                 assert.is_true(passRunning)
                 assert.is_false(passQueued)
+            end)
+
+            it("should not queue a pass before the running pass read the bags", function()
+                AvailableQuests.CalculateAndDrawAll() -- not calculated yet
+                UnavailableQuests.GetMissingStartItems = function() return {{247824, 1}} end
+
+                AvailableQuests.UpdateStartItemQuests()
+
+                local _, passQueued = AvailableQuests.__getPassState()
+                assert.is_false(passQueued)
+                assert.spy(QuestieMap.UnloadQuestFrames).was.not_called()
             end)
 
             it("should do nothing while the option is off", function()
@@ -2587,7 +2634,7 @@ describe("AvailableQuests", function()
                     JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
                     QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
                     originalOpenEntity, originalGetItemInfo = JourneyWindow.OpenEntity, QuestieCompat.GetItemInfo
-                    JourneyWindow.OpenEntity = spy.new(function() end)
+                    JourneyWindow.OpenEntity = spy.new(function() return true end)
                     QuestieCompat.GetItemInfo = function() return "Thunder Applejack", "|Hitem:247824|h[Thunder Applejack]|h" end
                     _G.ChatEdit_GetActiveWindow = function() return nil end
                     _G.ChatEdit_InsertLink = spy.new(function() end)
@@ -2612,10 +2659,20 @@ describe("AvailableQuests", function()
                     assert.spy(_G.ChatEdit_InsertLink).was.not_called()
                 end)
 
+                it("should leave the click to the icon when the Journey can't open, as in combat", function()
+                    JourneyWindow.OpenEntity = spy.new(function() return false end)
+
+                    local reason = {kind = "preQuest", questIds = {33}}
+                    assert.is_false(DrawGreyed(reason)(reason))
+                    QuestieMap.DrawWorldIcon = spy.new(function() return {} end)
+                    local itemReason = {kind = "startItem", items = {{247824, 1}}}
+                    assert.is_false(DrawGreyed(itemReason)(itemReason))
+                end)
+
                 it("should put the missing item's link into the chat while the player types there", function()
                     _G.ChatEdit_GetActiveWindow = function() return {} end
                     local reason = {kind = "startItem", items = {{247824, 1}}}
-                    DrawGreyed(reason)(reason)
+                    assert.is_true(DrawGreyed(reason)(reason))
 
                     assert.spy(_G.ChatEdit_InsertLink).was.called_with("|Hitem:247824|h[Thunder Applejack]|h")
                     assert.spy(JourneyWindow.OpenEntity).was.not_called()

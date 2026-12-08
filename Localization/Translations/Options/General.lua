@@ -352,18 +352,19 @@ local generalOptionsLocales = {
         ["zhTW"] = "顯示無法接取的任務",
     },
     -- Original in English, rest translated by DeepL. The German, French, Portuguese and Russian first sentences were changed
-    -- from commands to the player into a description of the option.
-    ["Show quests you can't accept yet, marked with a red X. Alt-click one to see what is missing."] = {
+    -- from commands to the player into a description of the option, and the Russian one says "задания" like the rest of Questie.
+    -- The Spanish and Portuguese second sentences were changed to the feminine, as quests are "misiones" and "missões".
+    ["Show quests you can't accept yet, marked with a red X. Hover over one to see why, or Alt-click it to open the missing quest or item."] = {
         ["enUS"] = true,
-        ["deDE"] = "Zeigt Quests an, die du noch nicht annehmen kannst – gekennzeichnet mit einem roten X. Klicke mit Alt-Taste darauf, um zu sehen, was fehlt.",
-        ["esES"] = "Muestra las misiones que aún no puedes aceptar, marcadas con una X roja. Haz clic con la tecla Alt pulsada sobre una de ellas para ver qué te falta.",
-        ["esMX"] = "Muestra las misiones que aún no puedes aceptar, marcadas con una X roja. Haz clic con la tecla Alt presionada en una de ellas para ver qué te falta.",
-        ["frFR"] = "Affiche les quêtes que vous ne pouvez pas encore accepter, signalées par un X rouge. Cliquez dessus tout en appuyant sur la touche Alt pour voir ce qui manque.",
-        ["koKR"] = "아직 수락할 수 없는 퀘스트를 빨간색 X 표시로 보여줍니다. 퀘스트를 Alt 키를 누른 채 클릭하면 무엇이 부족한지 확인할 수 있습니다.",
-        ["ptBR"] = "Mostra as missões que você ainda não pode aceitar, marcadas com um X vermelho. Clique com a tecla Alt pressionada em uma delas para ver o que está faltando.",
-        ["ruRU"] = "Показывает квесты, которые вы пока не можете принять, отмеченные красным крестиком. Нажмите Alt и щелкните по одному из них, чтобы увидеть, чего не хватает.",
-        ["zhCN"] = "显示你尚无法接取的任务，并用红色“X”标记。按住 Alt 键点击其中一个，即可查看缺失的内容。",
-        ["zhTW"] = "顯示你目前還無法接取的任務，並以紅色 X 標記。按住 Alt 鍵點擊其中一個，即可查看缺少哪些條件。",
+        ["deDE"] = "Zeigt Quests an, die du noch nicht annehmen kannst – gekennzeichnet mit einem roten X. Fahre mit der Maus darüber, um zu sehen, warum, oder klicke bei gedrückter Alt-Taste darauf, um die fehlende Quest oder den fehlenden Gegenstand zu öffnen.",
+        ["esES"] = "Muestra las misiones que aún no puedes aceptar, marcadas con una X roja. Pasa el cursor por encima de una de ellas para ver por qué, o haz clic con la tecla Alt pulsada para abrir la misión o el objeto que falta.",
+        ["esMX"] = "Muestra las misiones que aún no puedes aceptar, marcadas con una X roja. Pasa el cursor por encima de una para ver por qué, o haz clic con la tecla Alt presionada para abrir la misión o el objeto que falta.",
+        ["frFR"] = "Affiche les quêtes que vous ne pouvez pas encore accepter, signalées par un X rouge. Passez la souris dessus pour découvrir pourquoi, ou cliquez tout en appuyant sur la touche Alt pour afficher la quête ou l'objet manquant.",
+        ["koKR"] = "아직 수락할 수 없는 퀘스트를 빨간색 X 표시로 보여줍니다. 항목 위에 마우스를 올리면 그 이유를 확인할 수 있으며, Alt 키를 누른 채 클릭하면 누락된 퀘스트나 아이템을 열 수 있습니다.",
+        ["ptBR"] = "Mostra as missões que você ainda não pode aceitar, marcadas com um X vermelho. Passe o mouse sobre uma delas para saber o motivo, ou clique nela com a tecla Alt pressionada para abrir a missão ou o item que está faltando.",
+        ["ruRU"] = "Показывает задания, которые вы пока не можете принять, отмеченные красным крестиком. Наведите курсор на один из них, чтобы узнать причину, или щелкните по нему, удерживая клавишу Alt, чтобы открыть недостающее задание или предмет.",
+        ["zhCN"] = "显示你尚无法接取的任务，并用红色“X”标记。将鼠标悬停在其中一个上即可查看原因，或按住 Alt 键点击它以打开缺失的任务或物品。",
+        ["zhTW"] = "顯示你目前還無法接取的任務，並以紅色 X 標記。將游標懸停在其中一項上即可查看原因，或按住 Alt 鍵點擊該項目以開啟缺失的任務或物品。",
     },
     ["Isle of Quel'Danas Phase"] = {
         ["enUS"] = true,

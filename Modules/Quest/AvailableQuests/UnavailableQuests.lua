@@ -81,6 +81,26 @@ local function _IsPreQuestGroupEntryDone(preQuestId, completedQuests)
     return false
 end
 
+---Finds a quest the player can do now that fulfils a pre-quest group entry. A positive entry is also fulfilled by a quest
+---of its exclusiveTo list, like QuestieDB:IsPreQuestGroupFulfilled; a negative entry only by its own quest.
+---@param preQuestId QuestId
+---@param isReachable fun(questId: QuestId): boolean
+---@return QuestId?
+local function _GetReachableGroupEntry(preQuestId, isReachable)
+    if preQuestId < 0 then
+        return isReachable(-preQuestId) and -preQuestId or nil
+    end
+    if isReachable(preQuestId) then
+        return preQuestId
+    end
+    for _, exclusiveId in ipairs(QuestieDB.QueryQuestSingle(preQuestId, "exclusiveTo") or {}) do
+        if isReachable(exclusiveId) then
+            return exclusiveId
+        end
+    end
+    return nil
+end
+
 ---Runs QuestieDB.IsDoable as if the given quests were completed, so only blocks other than those pre-quests remain.
 ---The completed quests are read through Questie.db.char.complete, which a proxy stands in for during the call.
 ---@param questId QuestId
@@ -128,8 +148,8 @@ function UnavailableQuests.GetPreQuestReason(questId, isReachable)
         end
         for _, preQuestId in ipairs(preQuestGroup) do
             if not _IsPreQuestGroupEntryDone(preQuestId, completedQuests) then
-                local id = math.abs(preQuestId)
-                if not isReachable(id) then
+                local id = _GetReachableGroupEntry(preQuestId, isReachable)
+                if not id then
                     -- All of them are needed, so one out of reach keeps the quest out of reach
                     return nil
                 end
