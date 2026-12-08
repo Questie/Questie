@@ -82,9 +82,6 @@ Database\Corrections\questTagInfoCorrections.lua
 Database\Corrections\HardcoreBlacklist.lua
 Database\Corrections\SeasonOfDiscovery.lua
 Database\Corrections\ContentPhases\ContentPhases.lua
-Database\Corrections\ContentPhases\Anniversary.lua
-Database\Corrections\ContentPhases\SeasonOfDiscovery.lua
-Database\Corrections\ContentPhases\SeasonOfMastery.lua
 Database\Corrections\ContentPhases\Forever.lua
 Database\Corrections\Holidays\QuestieEvent.lua
 Database\Corrections\Holidays\quests\ChildrensWeek.lua
