@@ -16,6 +16,8 @@ local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 local QuestieOptionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 
 local WINDOW_WIDTH, WINDOW_HEIGHT = 1000, 665
 local ABOVE_CENTER = 15
@@ -138,6 +140,11 @@ local function _SelectTab(tabKey)
         tab.OnSelected()
     end
     tab.Refresh()
+
+    if tabKey == "history" then
+        JourneyHints.Acknowledge("history")
+    end
+    JourneyHints.Update()
 end
 
 ---Not for opening the window, which refreshes its tab even when it is the same one.
@@ -214,6 +221,7 @@ local function _CreateWindow()
         sideTabs[tab.key] = QuestieOptionsWindow.CreateSideTab(window, tab.key, tab, previousSideTab, _OnSideTabClicked)
         previousSideTab = sideTabs[tab.key]
     end
+    JourneyHints.Register("history", function() return sideTabs.history end)
 
     QuestieOptionsWindow.CreateLinkTab(window, "settings", {title = "Questie Options", icon = SETTINGS_ICON}, function()
         JourneyWindow.Hide()
@@ -250,6 +258,7 @@ function JourneyWindow.ShowAgain()
     if window and not window:IsShown() then
         window:Show()
         JourneyWindow.Refresh()
+        JourneyHints.Update()
     end
 end
 

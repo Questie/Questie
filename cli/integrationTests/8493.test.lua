@@ -26,7 +26,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
     local GLOBALS = {
         "Questie", "GetUnitName", "UnitLevel", "UnitClassBase", "date", "time", "YES", "NO", "IsModifiedClick",
         "CALENDAR_FULLDATE_MONTH_NAMES", "ERR_QUEST_ACCEPTED_S", "ERR_QUEST_COMPLETE_S", "UnitFactionGroup", "GetRealmName",
-        "CALENDAR_WEEKDAY_NAMES", "LibQuestieDB",
+        "CALENDAR_WEEKDAY_NAMES", "LibQuestieDB", "HelpTip",
     }
     -- Blizzard's texts the Journey shows, in English
     local GLOBAL_STRINGS = {
@@ -162,6 +162,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         _G.CALENDAR_FULLDATE_MONTH_NAMES = {}
         _G.CALENDAR_WEEKDAY_NAMES = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
         for name, text in pairs(GLOBAL_STRINGS) do _G[name] = text end
+        _G.HelpTip = {ButtonStyle = {}, Point = {}, Show = function() end, Hide = function() end}
         for month = 1, 12 do _G.CALENDAR_FULLDATE_MONTH_NAMES[month] = "Month " .. month end
 
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -173,7 +174,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             "Options/QuestieOptionsControls",
             -- The Journey, in the order of the TOC files
             "Journey/Data/JourneyData", "Journey/Data/JourneyNeededFor", "Journey/Data/JourneyPrerequisites", "Journey/QuestieJourney",
-            "Journey/Data/JourneyThread",
+            "Journey/Data/JourneyThread", "Journey/JourneyHints",
             "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox", "Journey/Window/JourneyIcon", "Journey/Details/JourneyNameColors",
             "Journey/Window/JourneyList", "Journey/Window/JourneyTree", "Journey/Details/JourneyDetails", "Journey/Details/JourneyLinks", "Journey/Details/JourneyLinkInput",
             "Journey/Details/ManualNotes", "Journey/Details/JourneyRawData", "Journey/Details/JourneyEntityDetails", "Journey/Details/JourneyItemDetails",

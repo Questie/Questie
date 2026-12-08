@@ -20,7 +20,7 @@ describe("The Quests tab", function()
     local NAMES = {[WOLVES] = "Wolves", [KOBOLDS] = "Kobolds", [BOARS] = "Boars", [DEFIAS] = "Defias", [VANCLEEF] = "VanCleef"}
     local GLOBALS = {
         "Questie", "GetUnitName",
-        "HISTORY", "OVERVIEW", "ZONE", "FACTION", "LFG_TYPE_DUNGEON", "BATTLEGROUND",
+        "HISTORY", "OVERVIEW", "ZONE", "FACTION", "LFG_TYPE_DUNGEON", "BATTLEGROUND", "HelpTip",
     }
 
     ---@param questIds table<QuestId, string> The category of each quest
@@ -128,6 +128,7 @@ describe("The Quests tab", function()
         end
         _G.HISTORY, _G.OVERVIEW, _G.ZONE, _G.FACTION = "History", "Overview", "Zone", "Faction"
         _G.LFG_TYPE_DUNGEON, _G.BATTLEGROUND = "Dungeon", "Battleground"
+        _G.HelpTip = {ButtonStyle = {}, Point = {}, Show = function() end, Hide = function() end}
         _G.GetUnitName = function() return "Thrall" end
         _G.Questie = {
             started = true,
@@ -149,7 +150,7 @@ describe("The Quests tab", function()
         QuestieLoader:ImportModule("JourneyNeededFor").Start = function() end
         for _, path in ipairs({
             "Libs/ThreadLib", "Options/QuestieOptionsUtils", "Options/QuestieOptionsControls", "Options/QuestieOptionsWindow",
-            "Journey/QuestieJourney", "Journey/Data/JourneyThread", "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox",
+            "Journey/QuestieJourney", "Journey/Data/JourneyThread", "Journey/JourneyHints", "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox",
             "Journey/Window/JourneyIcon", "Journey/Window/JourneyList", "Journey/Window/JourneyTree", "Journey/Details/JourneyDetails", "Journey/tabs/Quests/JourneyPage",
             "Journey/tabs/Quests/JourneyQuestsPage", "Journey/tabs/Quests/JourneyOverviewRows", "Journey/tabs/Quests/JourneyTabBar", "Journey/tabs/Quests/QuestsTab",
         }) do
