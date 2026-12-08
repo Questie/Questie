@@ -10,7 +10,7 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local ART = [[Interface\AddOns\Questie\Icons\Journey\]]
 local ICONS = [[Interface\Icons\]]
 
--- Zone and battleground entries use Blizzard's built-in achievement icons. Keeping these
+-- Most zone and battleground entries use Blizzard's built-in achievement icons. Keeping these
 -- as client textures avoids bundling another copy of the artwork with the addon.
 local ZONE_ICONS = {
     [14] = "achievement_zone_durotar", [215] = "achievement_zone_mulgore_01", [17] = "achievement_zone_barrens_01",
@@ -32,16 +32,17 @@ local ZONE_ICONS = {
     [440] = "achievement_zone_tanaris", [16] = "achievement_zone_azshara",
     [361] = "achievement_zone_felwood", [490] = "achievement_zone_ungorocrater_01",
     [493] = "achievement_zone_moonglade", [1377] = "achievement_zone_silithus",
-    [618] = "achievement_zone_winterspring", [1519] = "achievement_zone_stormwind",
-    [1637] = "achievement_zone_orgrimmar", [1537] = "achievement_zone_ironforge",
-    [1638] = "achievement_zone_thunderbluff", [1657] = "achievement_zone_darnassus",
-    [1497] = "achievement_zone_undercity", [616] = "achievement_zone_mount-hyjal",
+    [618] = "achievement_zone_winterspring", [616] = "achievement_zone_mount-hyjal",
     [2597] = "achievement_zone_alteracvalley", [3277] = "achievement_zone_warsonggulch",
     [3358] = "achievement_zone_arathibasin", [3820] = "achievement_zone_eyeofthestorm",
     [4384] = "achievement_zone_strandoftheancients", [4710] = "achievement_zone_isleofconquest",
     [16593] = "achievement_dungeon_skywall", -- Zephras Isle's native Forever zone icon
     [2521] = "achievement_dungeon_skywall", -- Map ID used by Forever's Journey data
     [16606] = "achievement_zone_echoisles", -- Darkspear Islands' native icon on Forever
+}
+local CITIES = {
+    [1497] = "Undercity", [1519] = "Stormwind", [1537] = "Ironforge",
+    [1637] = "Orgrimmar", [1638] = "ThunderBluff", [1657] = "Darnassus",
 }
 local DUNGEONS = {
     [209] = "ShadowfangKeep", [491] = "RazorfenKraul", [717] = "StormwindStockades", [718] = "WailingCaverns",
@@ -108,10 +109,11 @@ end
 ---@param areaId AreaId
 ---@return JourneyOverviewRows.Picture?
 function JourneyPlacePictures.GetZone(areaId)
-    local icon
     for _ = 1, 6 do
         if not areaId or areaId == 0 then break end
-        icon = ZONE_ICONS[areaId]
+        local city = CITIES[areaId]
+        if city then return _PlacePicture("Zones", city) end
+        local icon = ZONE_ICONS[areaId]
         if icon then return ICONS .. icon end
         areaId = ZoneDB:GetParentZoneId(areaId)
     end

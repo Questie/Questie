@@ -453,7 +453,7 @@ describe("The Quests tab", function()
 
         for _, case in ipairs({
             {place = "a zone", source = "zone:" .. WESTFALL, label = "Zone", picture = [[Interface\Icons\achievement_zone_westfall_01]]},
-            {place = "a capital city", source = "zone:" .. STORMWIND_CITY, label = "Zone", picture = [[Interface\Icons\achievement_zone_stormwind]]},
+            {place = "a capital city", source = "zone:" .. STORMWIND_CITY, label = "Zone", picture = ART .. "Zones\\Stormwind.png"},
             {place = "a dungeon", source = "zone:" .. DEADMINES, label = "Dungeon", picture = ART .. "Dungeons\\Deadmines.png"},
             {place = "a battleground", source = "zone:" .. WARSONG, label = "Battleground", picture = [[Interface\Icons\achievement_zone_warsonggulch]]},
             {place = "a raid", source = "zone:" .. MOLTEN_CORE, label = "Raid", picture = ART .. "Dungeons\\MoltenCore.png"},

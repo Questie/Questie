@@ -52,6 +52,16 @@ describe("JourneyPlacePictures", function()
         assert.are_equal([[Interface\Icons\achievement_zone_eyeofthestorm]], pictures.GetZone(3820))
     end)
 
+    it("uses bundled PNG artwork for the six Classic capital cities", function()
+        local capitals = {
+            [1497] = "Undercity", [1519] = "Stormwind", [1537] = "Ironforge",
+            [1637] = "Orgrimmar", [1638] = "ThunderBluff", [1657] = "Darnassus",
+        }
+        for id, name in pairs(capitals) do
+            assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\]] .. name .. ".png", pictures.GetZone(id))
+        end
+    end)
+
     it("uses the official calendar art for holidays with a calendar texture", function()
         local sorts = QuestieLoader:ImportModule("QuestieDB").sortKeys
         assert.are_same({file = 235485, texCoords = {11 / 128, 80 / 128, 0, 69 / 128}}, pictures.GetEvent(sorts.WINTER_VEIL))
