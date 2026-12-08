@@ -10,8 +10,7 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local ART = [[Interface\AddOns\Questie\Icons\Journey\]]
 local ICONS = [[Interface\Icons\]]
 
--- Most zone and battleground entries use Blizzard's built-in achievement icons. Keeping these
--- as client textures avoids bundling another copy of the artwork with the addon.
+-- Built-in zone and battleground textures. Verify paths against the WoW community listfile.
 local ZONE_ICONS = {
     [14] = "achievement_zone_durotar", [215] = "achievement_zone_mulgore_01", [17] = "achievement_zone_barrens_01",
     [36] = "achievement_zone_alteracmountains_01", [45] = "achievement_zone_arathihighlands_01",
@@ -25,20 +24,20 @@ local ZONE_ICONS = {
     [38] = "achievement_zone_lochmodan", [44] = "achievement_zone_redridgemountains",
     [33] = "achievement_zone_stranglethorn_01", [8] = "achievement_zone_swampsorrows_01",
     [40] = "achievement_zone_westfall_01", [11] = "achievement_zone_wetlands_01",
-    [141] = "achievement_zone_teldrassil", [148] = "achievement_zone_darkshore_01",
-    [331] = "achievement_zone_ashenvale", [400] = "achievement_zone_thousandneedles_01",
+    [141] = "achievement_zone_darnassus", [148] = "achievement_zone_darkshore_01",
+    [331] = "achievement_zone_ashenvale_01", [400] = "achievement_zone_thousandneedles_01",
     [406] = "achievement_zone_stonetalon_01", [405] = "achievement_zone_desolace",
     [357] = "achievement_zone_feralas", [15] = "achievement_zone_dustwallowmarsh",
-    [440] = "achievement_zone_tanaris", [16] = "achievement_zone_azshara",
+    [440] = "achievement_zone_tanaris_01", [16] = "achievement_zone_azshara_01",
     [361] = "achievement_zone_felwood", [490] = "achievement_zone_ungorocrater_01",
-    [493] = "achievement_zone_moonglade", [1377] = "achievement_zone_silithus",
-    [618] = "achievement_zone_winterspring", [616] = "achievement_zone_mount-hyjal",
-    [2597] = "achievement_zone_alteracvalley", [3277] = "achievement_zone_warsonggulch",
-    [3358] = "achievement_zone_arathibasin", [3820] = "achievement_zone_eyeofthestorm",
-    [4384] = "achievement_zone_strandoftheancients", [4710] = "achievement_zone_isleofconquest",
+    [493] = "spell_arcane_teleportmoonglade", [1377] = "achievement_zone_silithus_01",
+    [618] = "achievement_zone_winterspring", [616] = 409547, -- Explore Mount Hyjal
+    [2597] = "achievement_bg_winav", [3277] = "achievement_bg_winwsg",
+    [3358] = "achievement_bg_winab", [3820] = "achievement_bg_wineos",
+    [4384] = "achievement_bg_winsoa", [4710] = "inv_shield_61", -- Isle of Conquest Victory
     [16593] = "achievement_dungeon_skywall", -- Zephras Isle's native Forever zone icon
     [2521] = "achievement_dungeon_skywall", -- Map ID used by Forever's Journey data
-    [16606] = "achievement_zone_echoisles", -- Darkspear Islands' native icon on Forever
+    [16606] = "inv_misc_rune_14", -- Darkspear Islands Mark of Honor
 }
 local CITIES = {
     [1497] = "Undercity", [1519] = "Stormwind", [1537] = "Ironforge",
@@ -114,7 +113,7 @@ function JourneyPlacePictures.GetZone(areaId)
         local city = CITIES[areaId]
         if city then return _PlacePicture("Zones", city) end
         local icon = ZONE_ICONS[areaId]
-        if icon then return ICONS .. icon end
+        if icon then return type(icon) == "number" and icon or ICONS .. icon end
         areaId = ZoneDB:GetParentZoneId(areaId)
     end
 end
