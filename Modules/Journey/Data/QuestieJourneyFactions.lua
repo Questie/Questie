@@ -19,7 +19,7 @@ local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local factionIDs = LibQuestieDB.Enum.factionIDs
 

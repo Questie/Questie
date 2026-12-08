@@ -31,7 +31,7 @@ local QuestieProfiler = QuestieLoader:ImportModule("Profiler")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 QuestieOptionsEngine.tabs.advanced = { ... }
 local optionsDefaults = QuestieOptionsDefaults:Load()

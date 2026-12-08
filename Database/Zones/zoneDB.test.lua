@@ -15,6 +15,7 @@ describe("ZoneDB", function()
 
     before_each(function()
         originalLoadstring = _G.loadstring
+        mock = LoadQuestieDBMock()
         dofile("Database/SupportValidation.lua")
         QuestieLoader:ImportModule("SupportValidation").ValidateZones = function() return true end
         _G["Questie"] = {db = {profile = {}}}
@@ -24,7 +25,6 @@ describe("ZoneDB", function()
             GetAreaInfo = function() return nil end,
         }
 
-        mock = LoadQuestieDBMock()
         -- Focused provider-shaped inputs, not a copy of the zone database.
         -- Fresh tables keep dungeon mutations and alternative IDs isolated between tests.
         zoneData = {

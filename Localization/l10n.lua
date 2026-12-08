@@ -9,7 +9,7 @@ local l10n = QuestieLoader:CreateModule("l10n")
 local _l10n = {}
 
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 l10n.translations = {}
 
 -- Questie owns UI strings and UI locale selection. QuestieDB owns entity localization.

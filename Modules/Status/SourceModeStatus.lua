@@ -7,7 +7,7 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local SOURCE_ICON = {texture = "Interface\\AddOns\\Questie\\Icons\\green_plus.png"}
 local PROJECT_NAMES = {

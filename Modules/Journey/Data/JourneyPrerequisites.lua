@@ -6,7 +6,7 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local OTHER_FACTION = {Alliance = "Horde", Horde = "Alliance"}
 

@@ -348,7 +348,7 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
             assert.are_same({ok = true}, seen)
         end)
 
-        -- Questie reaches QuestieDB only through GetLibQuestieDB (QuestieDBProvider).
+        -- Questie reaches QuestieDB only through GetLibQuestieDB (VersionCheckDB).
         it("hands out the library through GetLibQuestieDB for Questie's contract", function()
             local required = RequiredContract()
             local getters = {[mock.lib] = mockGetLibQuestieDB, [provider] = providerGetLibQuestieDB}
@@ -1006,6 +1006,7 @@ describe("Forever race encoding across provider and consumer", function()
         end
         Questie.IsForever = true
         _G.LibQuestieDB = foreverProvider
+        QuestieLoader:ProvideModule("LibQuestieDB", foreverProvider)
         _G.UnitRace = function() return "High Order Skyborne", "Skyborne", 95 end
         _G.UnitFactionGroup = function() return "Alliance" end
         _G.UnitClass = function() return "Mage", "MAGE", 8 end
@@ -1092,6 +1093,7 @@ describe("PreloadEntityData on the real provider", function()
     it("loads exactly one entity type per resume in Source mode", function()
         local provider = LoadProvider()
         _G.LibQuestieDB = provider
+        QuestieLoader:ProvideModule("LibQuestieDB", provider)
         dofile("Database/QuestieDB.lua")
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 
@@ -1160,6 +1162,7 @@ describe("PetFood on the real provider", function()
     ---@return PetFood
     local function _LoadPetFood(expansion)
         _G.LibQuestieDB = LoadProvider(expansion)
+        QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
         QuestieLoader:ImportModule("QuestieDB").QueryItemSingle = _G.LibQuestieDB.Item.Get
         dofile("Modules/QuestieMenu/PetFood.lua")
         local PetFood = QuestieLoader:ImportModule("PetFood")

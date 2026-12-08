@@ -11,7 +11,7 @@ local SupportValidation = QuestieLoader:ImportModule("SupportValidation")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local support = LibQuestieDB.Support.Get("QuestXP")
 -- Shared, read-only base XP; invalid support stays nil for Init's validation report.

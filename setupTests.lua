@@ -90,8 +90,6 @@ end
 -- QuestieDB is installed per test file by test/QuestieDBMock.lua; never inherit another file's fake.
 _G.LibQuestieDB = nil
 _G.GetLibQuestieDB = nil
--- Every module reads QuestieDB through the provider, which follows whatever a test installs.
-dofile("Modules/QuestieDBProvider.lua")
 
 _G.Enum = {
     ItemQuality = {Poor = 0, Standard = 1},

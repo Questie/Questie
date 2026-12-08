@@ -34,7 +34,7 @@ local BASE_OWNER = "QuestieDB"
 ---@field sequence integer Creation order, breaking order ties.
 
 ---@class QuestieDBMock
----@field lib table The installed `LibQuestieDB` fake, also reachable as `_G.LibQuestieDB` and through `_G.GetLibQuestieDB`.
+---@field lib table The installed `LibQuestieDB` fake, also reachable as `_G.LibQuestieDB`, through `_G.GetLibQuestieDB`, and as the module `LibQuestieDB`.
 ---@field base table<QuestieDBMockDatatype, QuestieDBMockRows> Base rows; seed them through `SetBaseRow`.
 ---@field registrations table<string, QuestieDBMockRegistration[]> Function entries and data slots per owner, in creation order.
 ---@field applyCount table<string, number> `Apply()` calls per owner.
@@ -833,6 +833,8 @@ local function LoadQuestieDBMock()
     mock.lib = lib
     _G.LibQuestieDB = lib
     _G.GetLibQuestieDB = GetLibQuestieDB
+    -- As VersionCheckDB provides QuestieDB in game. Modules loaded before this keep the table they got.
+    QuestieLoader:ProvideModule("LibQuestieDB", lib)
     LoadQuestieDBMetaMock()
 
     return mock

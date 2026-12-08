@@ -3023,7 +3023,6 @@ globals = {
     -----------------------------------------------------> Project Specific
     "Questie",
     "QuestieLoader",
-    "GetLibQuestieDB",
     "ICON_TYPE_COMPLETE",
     "ICON_TYPE_EVENT",
     "ICON_TYPE_GLOW",
@@ -3058,6 +3057,6 @@ globals = {
     "WithIdSettings",
 }
 
--- Questie reads QuestieDB only through QuestieDBProvider; tests install their fakes as the global.
-files["**/*.test.lua"] = {globals = {"LibQuestieDB"}}
-files["Modules/QuestieDBProvider.lua"] = {read_globals = {"LibQuestieDB"}}
+-- Questie reads QuestieDB only as the module VersionCheckDB provides; tests install their fakes as the globals.
+files["**/*.test.lua"] = {globals = {"LibQuestieDB", "GetLibQuestieDB"}}
+files["Modules/VersionCheckDB.lua"] = {read_globals = {"LibQuestieDB", "GetLibQuestieDB"}}

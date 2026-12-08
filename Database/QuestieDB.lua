@@ -48,7 +48,7 @@ local ContentPhases = QuestieLoader:ImportModule("ContentPhases")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 ---@type QuestieQuestPrivate
 local _QuestieQuest = QuestieQuest.private
 
@@ -199,8 +199,8 @@ QuestieDB.activeChildQuests = {}
 QuestieDB._CreatureLevelCache = {}
 
 -------------------------------------------------------------------------------------------------
--- Provider binding, at file load. QuestieDB is a required dependency, so `LibQuestieDB` (through
--- QuestieDBProvider) exists before this file runs; only the ID maps and caches wait for `Initialize`, because they follow
+-- Provider binding, at file load. QuestieDB is a required dependency, so `LibQuestieDB` exists
+-- before this file runs; only the ID maps and caches wait for `Initialize`, because they follow
 -- the composed view Questie's own Policy Corrections change during Login Initialization.
 -------------------------------------------------------------------------------------------------
 

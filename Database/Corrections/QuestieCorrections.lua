@@ -20,7 +20,7 @@ local BlacklistFilter = QuestieLoader:ImportModule("BlacklistFilter")
 ---@type IsleOfQuelDanas
 local IsleOfQuelDanas = QuestieLoader:ImportModule("IsleOfQuelDanas")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 ---@type table<ItemId, boolean>
 QuestieCorrections.questItemBlacklist = {}

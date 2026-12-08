@@ -22,7 +22,6 @@ describe("JourneyQuestDetails", function()
     before_each(function()
         originalQuestie, originalUnitLevel, originalStrtrim = _G.Questie, _G.UnitLevel, _G.strtrim
         originalLibQuestieDB = _G.LibQuestieDB
-        LoadQuestieDBMock()
         for name, text in pairs(GLOBAL_STRINGS) do
             originalStrings[name] = _G[name]
             _G[name] = text
@@ -37,7 +36,7 @@ describe("JourneyQuestDetails", function()
         }
 
         dofile("Modules/Libs/QuestieLoader.lua")
-        dofile("Modules/QuestieDBProvider.lua")
+        LoadQuestieDBMock()
         dofile("Localization/l10n.lua")
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")

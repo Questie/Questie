@@ -22,7 +22,7 @@ local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type LibQuestieDB
-local LibQuestieDB = QuestieLoader:ImportModule("QuestieDBProvider").library
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 -- Provider-owned support: bind at file load because other modules already need the zone IDs.
 -- Keep these tables read-only and leave malformed containers for Initialize to report.

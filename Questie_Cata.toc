@@ -47,7 +47,6 @@ embeds.xml
 
 Modules\VersionCheck.lua
 Modules\Status\QuestieStatus.lua
-Modules\QuestieDBProvider.lua
 Modules\VersionCheckDB.lua
 
 Modules\Expansions.lua
