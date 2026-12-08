@@ -347,23 +347,25 @@ describe("JourneyWindow", function()
     end)
 
     describe("the side tabs", function()
-        it("should use the bundled quest exclamation mark on the Classic Era client", function()
-            _G.Questie.IsClassic, _G.Questie.IsForever = true, false
-            dofile("Modules/Journey/Window/JourneyWindow.lua")
-            ui.atlases = {["questlog-tab-icon-quest"] = {}, ["questlog-tab-icon-quest-inactive"] = {}}
-            JourneyWindow.Show()
+        for _, client in ipairs({{name = "Classic Era", isClassic = true}, {name = "another Classic client", isClassic = false}}) do
+            it("should use the bundled quest exclamation mark on " .. client.name, function()
+                _G.Questie.IsClassic, _G.Questie.IsForever = client.isClassic, false
+                dofile("Modules/Journey/Window/JourneyWindow.lua")
+                ui.atlases = {["questlog-tab-icon-quest"] = {}, ["questlog-tab-icon-quest-inactive"] = {}}
+                JourneyWindow.Show()
 
-            local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
-            assert.are_equal([[Interface\AddOns\Questie\Icons\available.blp]], tab.Icon.texture)
-            assert.is_nil(tab.Icon.atlas)
-            assert.are_same({32, 32}, {tab.Icon:GetSize()})
-            assert.are_equal(1, tab.Icon.alpha)
+                local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
+                assert.are_equal([[Interface\AddOns\Questie\Icons\available.blp]], tab.Icon.texture)
+                assert.is_nil(tab.Icon.atlas)
+                assert.are_same({32, 32}, {tab.Icon:GetSize()})
+                assert.are_equal(1, tab.Icon.alpha)
 
-            ClickTab("history")
-            assert.are_equal(0.65, tab.Icon.alpha)
-        end)
+                ClickTab("history")
+                assert.are_equal(0.65, tab.Icon.alpha)
+            end)
+        end
 
-        it("should use the World Map's active and inactive Quest Log icons", function()
+        it("should use the World Map's active and inactive Quest Log icons on Forever", function()
             local active, inactive = "questlog-tab-icon-quest", "questlog-tab-icon-quest-inactive"
             ui.atlases = {[active] = {}, [inactive] = {}}
             JourneyWindow.Show()
