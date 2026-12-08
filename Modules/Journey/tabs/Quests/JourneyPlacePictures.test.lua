@@ -40,11 +40,10 @@ describe("JourneyPlacePictures", function()
         assert.is_nil(pictures.GetDungeon(4950))
     end)
 
-    it("crops padded Finder artwork for dungeons, raids, and battlegrounds", function()
-        local crop = {3.5 / 64, 48.5 / 64, 1 / 64, 46 / 64}
-        assert.are_same(crop, pictures.GetDungeon(721).texCoords) -- Gnomeregan
-        assert.are_same(crop, pictures.GetDungeon(3456).texCoords) -- Naxxramas
-        assert.are_same(crop, pictures.GetZone(3358).texCoords) -- Arathi Basin
+    it("uses full-sized PNG artwork for dungeons, raids, and battlegrounds", function()
+        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Dungeons\Gnomeregan.png]], pictures.GetDungeon(721))
+        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Dungeons\Naxxramas.png]], pictures.GetDungeon(3456))
+        assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\ArathiBasin.png]], pictures.GetZone(3358))
         assert.are_equal([[Interface\AddOns\Questie\Icons\Journey\Zones\AlteracValley.png]], pictures.GetZone(2597))
     end)
 

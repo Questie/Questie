@@ -52,24 +52,11 @@ local DUNGEONS = {
     [16732] = "ExcavationSite", [16919] = "HallOfThanes",
 }
 
--- These Finder exports occupy only the top-left of their 64px files. Crop to the
--- same centered 45px square inside the artwork on both the padded and inset variants.
-local PADDED_FINDER_ART = {
-    AQTemple = true, ArathiBasin = true, BlackfathomDeeps = true, BlackrockSpire = true, BlackwingLair = true,
-    Deadmines = true, DireMaul = true, Gnomeregan = true, MoltenCore = true, Naxxramas = true,
-    RagefireChasm = true, RazorfenDowns = true, RazorfenKraul = true, StormwindStockades = true, Stratholme = true,
-    SunkenTemple = true, Uldaman = true, WailingCaverns = true, WarsongGulch = true, ZulGurub = true,
-}
-local FINDER_CROP = {3.5 / 64, 48.5 / 64, 1 / 64, 46 / 64}
 -- Blizzard's Encounter Journal search results use this square in an instance banner.
 local JOURNAL_CROP = {43 / 256, 131 / 256, 4 / 128, 92 / 128}
 
 local function _PlacePicture(folder, name)
-    local file = ART .. folder .. "\\" .. name .. ".png"
-    if PADDED_FINDER_ART[name] then
-        return {file = file, texCoords = FINDER_CROP}
-    end
-    return file
+    return ART .. folder .. "\\" .. name .. ".png"
 end
 
 local sorts = QuestieDB.sortKeys

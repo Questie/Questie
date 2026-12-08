@@ -496,7 +496,7 @@ describe("The Quests tab", function()
                 local tab = TabButton(name)
                 assert.are_same(size, {tab.Picture:GetSize()})
                 assert.is_true(tab.Frame:IsShown())
-                assert.are_same({3.5 / 64, 48.5 / 64, 1 / 64, 46 / 64}, tab.Picture.texCoord)
+                assert.are_same({0.07, 0.93, 0.07, 0.93}, tab.Picture.texCoord)
             end
         end)
     end)
