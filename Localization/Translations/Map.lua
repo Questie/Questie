@@ -14,6 +14,19 @@ local mapLocales = {
         ["zhCN"] = "你确定要隐藏任务 %s 吗？\n如果此任务实际上并不存在，请向开发团队报告！",
         ["zhTW"] = "是否確定要隱藏任務 '%s'? \n如果實際上這個任務並不存在，請回報給開發團隊!",
     },
+    -- The first sentence of the entry above, translations included
+    ["Are you sure you want to hide the quest '%s'?"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Bist du sicher, dass du die Quest '%s' verstecken möchtest?",
+        ["esES"] = "¿Estás seguro que quieres ocultar la misión '%s'?",
+        ["esMX"] = "¿Estás seguro que quieres ocultar la misión '%s'?",
+        ["frFR"] = "Êtes-vous sûr de vouloir cacher la quête « %s » ?",
+        ["koKR"] = "정말 '%s' 퀘스트를 숨길까요?",
+        ["ptBR"] = "Você tem certeza que deseja ocultar a missão '%s'?",
+        ["ruRU"] = "Вы уверены, что хотите скрыть задание '%s'?",
+        ["zhCN"] = "你确定要隐藏任务 %s 吗？",
+        ["zhTW"] = "是否確定要隱藏任務 '%s'?",
+    },
     ["Unknown Zone"] = {
         ["enUS"] = true,
         ["deDE"] = "Unbekannte Zone",

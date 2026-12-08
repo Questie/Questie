@@ -2,6 +2,32 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local tooltipsUILocales = {
+    -- Original in English, rest translated by DeepL. The full stop was removed from the Korean.
+    ["Requires special hints first"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Erfordert zunächst spezielle Hinweise",
+        ["esES"] = "Requiere primero algunas pistas especiales",
+        ["esMX"] = "Requiere recibir primero algunas pistas especiales",
+        ["frFR"] = "Nécessite au préalable des indices spéciaux",
+        ["koKR"] = "먼저 특별한 힌트가 필요합니다",
+        ["ptBR"] = "É necessário receber dicas especiais primeiro",
+        ["ruRU"] = "Сначала требуются специальные подсказки",
+        ["zhCN"] = "需要先查看特殊提示",
+        ["zhTW"] = "需先顯示特殊提示",
+    },
+    -- Original in English, rest translated by DeepL. The word for bags was changed to the one in Questie's "Bags" entry.
+    ["Requires %s in bags"] = {
+        ["enUS"] = true,
+        ["deDE"] = "%s muss in den Taschen vorhanden sein",
+        ["esES"] = "Requiere tener %s en las bolsas",
+        ["esMX"] = "Requiere tener %s en las bolsas",
+        ["frFR"] = "Nécessite la présence de %s dans les sacs",
+        ["koKR"] = "가방에 %s가 있어야 함",
+        ["ptBR"] = "Requer que %s esteja nas bolsas",
+        ["ruRU"] = "Требуется наличие %s в сумках",
+        ["zhCN"] = "需背包中拥有%s",
+        ["zhTW"] = "需將 %s 放入背包中",
+    },
     ["You are on this quest"] = {
         ["enUS"] = true,
         ["deDE"] = "Diese Quest ist für dich aktiv",

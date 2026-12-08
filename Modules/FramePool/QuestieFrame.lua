@@ -45,6 +45,9 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@field waypointPaths WaypointPath[]? Patrol paths of the NPC, shared by all icons with this data.
 ---@field DropperRank number? The cmangos rank of a monster killed for the item starting the quest: 0 normal, 1 elite, 2 rare elite, 3 boss, 4 rare.
 ---@field StarterInDungeon true? The starter is inside a dungeon. On the world map, its icons stand at the dungeon's entrance.
+---@field Unavailable true? The quest can't be accepted yet. Its icon gets a red close-icon badge.
+---@field UnavailableReason UnavailableReason? Why the quest can't be accepted yet, for the tooltip
+---@field OpenUnavailableReason (fun(reason: UnavailableReason): boolean)? Shows what UnavailableReason names, on an Alt-click. False when it has nothing to show.
 
 ---@class IconTexture : Texture
 ---@field r number
@@ -74,9 +77,10 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
 
     newFrame:SetSize(16, 16) -- irrelevant as gets resized when used
 
-    -- IconFrame has 3 textures:
+    -- IconFrame has 4 textures:
     --     .texture is the main texture
     --     .overlayTexture infront of the main one
+    --     .unavailableBadge infront of both, marking a quest that can't be accepted yet
     --     .glowTexture behind the main one
     --   All these textures are always in the "OVERLAY" drawlayer and each texture has sublayer set to define ordering within the IconFrame.
     -- IconFrames itself are ordered behind/infront of each other by FrameLevel.
@@ -98,6 +102,12 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     overlayTexture:SetSnapToPixelGrid(false)
     overlayTexture:Hide()
 
+    local unavailableBadge = newFrame:CreateTexture(nil, "OVERLAY", nil, 2)
+    -- Placed over the icon's top-right corner when shown, see _PlaceUnavailableBadge
+    unavailableBadge:SetTexelSnappingBias(0)
+    unavailableBadge:SetSnapToPixelGrid(false)
+    unavailableBadge:Hide()
+
     ---@type IconTexture
     local glowTexture = newFrame:CreateTexture(nil, "OVERLAY", nil, -1)
     glowTexture:SetPoint("CENTER", 0, 0) -- Center of the newFrame
@@ -111,6 +121,7 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     texture.OLDSetVertexColor = texture.SetVertexColor
     texture.SetVertexColor = _QuestieFrame.SetVertexColor
     texture.overlay = overlayTexture
+    texture.unavailableBadge = unavailableBadge
     texture:SetVertexColor(1, 1, 1, 1)
 
     -- Replace SetVertexColor method
@@ -121,6 +132,7 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     newFrame.texture = texture
     newFrame.glowTexture = glowTexture
     newFrame.overlayTexture = overlayTexture
+    newFrame.unavailableBadge = unavailableBadge
 
     newFrame:SetScript("OnEnter", OnEnter); --Script Toolip
     newFrame:SetScript("OnLeave", _QuestieFrame.OnLeave) --Script Exit Tooltip
@@ -201,6 +213,9 @@ function _QuestieFrame.SetVertexColor(self, r, g, b, a)
     if self.overlay then
         self.overlay:SetAlpha(self.a)
     end
+    if self.unavailableBadge then
+        self.unavailableBadge:SetAlpha(self.a)
+    end
 end
 
 -- Right clicks fall through to the map, so Blizzard zooms out/pings securely without causing taints.
@@ -237,12 +252,21 @@ function _QuestieFrame.OnClick(self, button)
         -- This will work in either the WorldMapFrame or the MiniMapFrame as long as there is an icon
         if uiMapId and button == "LeftButton" then
             local frameData = self.data
-            if ChatEdit_GetActiveWindow() and frameData.QuestData then
+            -- OpenUnavailableReason is handed in by the module that drew the icon, which knows where to show the reason
+            if IsAltKeyDown() and frameData.OpenUnavailableReason and frameData.OpenUnavailableReason(frameData.UnavailableReason) then
+                Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieFrame.OnClick] Showed why quest", frameData.Id, "can't be accepted yet")
+            elseif ChatEdit_GetActiveWindow() and frameData.QuestData then
                 ChatEdit_InsertLink(QuestieLink.GetQuestLinkStringById(frameData.Id))
             else
                 if frameData.Type == "available" and IsShiftKeyDown() then
                     local questName = QuestieLib:GetColoredQuestName(frameData.Id, Questie.db.profile.enableTooltipsQuestLevel, false, Questie.db.profile.showQuestIDs.tooltip)
-                    local confirmText = l10n("Are you sure you want to hide the quest '%s'?\nIf this quest isn't actually available, please report it to us!", questName)
+                    local confirmText
+                    if frameData.Unavailable then
+                        -- Shown as not available on purpose, so there is nothing to report
+                        confirmText = l10n("Are you sure you want to hide the quest '%s'?", questName)
+                    else
+                        confirmText = l10n("Are you sure you want to hide the quest '%s'?\nIf this quest isn't actually available, please report it to us!", questName)
+                    end
                     Popup.Show("QUESTIE_CONFIRMHIDE", confirmText, nil, frameData.Id)
                 elseif frameData.Type == "manual" and IsShiftKeyDown() and (not frameData.ManualTooltipData.disableShiftToRemove) then
                     QuestieMap:UnloadManualFrames(frameData.id)
@@ -272,6 +296,21 @@ end
 
 -- A quest log hover grows its map icons and shows a larger white glow than the always-glow one.
 local HOVER_ICON_SCALE = 1.2
+-- A quest that can't be accepted yet keeps its icon and gets Questie's close icon, in red, as a badge on top. Its centre
+-- sits just inside the icon's right edge, a bit below the top, so the badge mostly reaches past the icon.
+local UNAVAILABLE_BADGE_SIZE = 0.8 -- of the icon
+local UNAVAILABLE_BADGE_OFFSET_X, UNAVAILABLE_BADGE_OFFSET_Y = 0.42, 0.3 -- from the icon's centre, as shares of the icon
+
+---Places the badge of a quest that can't be accepted yet over the icon's top-right corner, sized to the icon.
+---@param self IconFrame
+---@param scale number 1, or HOVER_ICON_SCALE while the icon is highlighted
+local function _PlaceUnavailableBadge(self, scale)
+    local width, height = self:GetWidth() * scale, self:GetHeight() * scale
+    local badge = self.unavailableBadge
+    badge:ClearAllPoints()
+    badge:SetPoint("CENTER", self, "CENTER", width * UNAVAILABLE_BADGE_OFFSET_X, height * UNAVAILABLE_BADGE_OFFSET_Y)
+    badge:SetSize(width * UNAVAILABLE_BADGE_SIZE, height * UNAVAILABLE_BADGE_SIZE)
+end
 local HOVER_GLOW_SCALE = 1.5
 
 ---Shows the glow an icon has when no quest log hover highlights it.
@@ -307,6 +346,7 @@ local function _ShowHoverGlow(self)
         iconTexture:SetPoint("CENTER", self, "CENTER")
         iconTexture:SetSize(width * HOVER_ICON_SCALE, height * HOVER_ICON_SCALE)
     end
+    _PlaceUnavailableBadge(self, HOVER_ICON_SCALE)
 
     self.glowTexture:SetSize(width * HOVER_ICON_SCALE * HOVER_GLOW_SCALE, height * HOVER_ICON_SCALE * HOVER_GLOW_SCALE)
     local _, _, _, alpha = self.texture:GetVertexColor()
@@ -321,6 +361,7 @@ local function _RestoreIconTextures(self)
     self.texture:SetAllPoints(self)
     self.overlayTexture:ClearAllPoints()
     self.overlayTexture:SetAllPoints(self)
+    _PlaceUnavailableBadge(self, 1)
 end
 
 ---Keeps the hover textures sized to the frame when it is resized, such as when a queued icon is drawn.
@@ -328,6 +369,8 @@ end
 function _QuestieFrame.OnSizeChanged(self)
     if self.questLogHovered then
         _ShowHoverGlow(self)
+    elseif self.data and self.data.Unavailable then
+        _PlaceUnavailableBadge(self, 1)
     end
 end
 
@@ -404,20 +447,21 @@ local function _GetStarterLook(starterType)
     return Questie.icons["loot"], 0.07 -- the loot bag leaves its corner empty, about a pixel on the map
 end
 
----Draws the quest's icon on the overlay as a badge in the icon's top-right corner. The texture coordinates shrink it
----into place and the clamp mode leaves the rest of the overlay clear, so the badge follows the icon's size by itself.
+---Draws a picture as a badge in the icon's top-right corner. The texture coordinates shrink it into place and the clamp
+---mode leaves the rest of the texture clear, so the badge follows the icon's size by itself.
 ---Every supported client has the CLAMPTOBLACKADDITIVE wrap mode: Blizzard's own UI uses it in
 ---Blizzard_Channels/VoiceActivityNotification.xml on classic_era, classic_anniversary, classic_titan, 4.4.2 and classic,
 ---and in Blizzard_CommunitiesSecure/CommunitiesAddDialog.xml on forever.
----@param overlay Texture
----@param questIcon string
+---@param badgeTexture Texture
+---@param picture string
+---@param size number The badge's size, as a share of the icon.
 ---@param inset number
-local function _ShowStarterBadge(overlay, questIcon, inset)
-    local left = 1 - STARTER_BADGE_SIZE - inset -- the badge's edges, as shares of the icon
+local function _ShowCornerBadge(badgeTexture, picture, size, inset)
+    local left = 1 - size - inset -- the badge's edges, as shares of the icon
     local top = inset
-    overlay:SetTexture(questIcon, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    overlay:SetTexCoord(-left / STARTER_BADGE_SIZE, (1 - left) / STARTER_BADGE_SIZE, -top / STARTER_BADGE_SIZE, (1 - top) / STARTER_BADGE_SIZE)
-    overlay:Show()
+    badgeTexture:SetTexture(picture, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    badgeTexture:SetTexCoord(-left / size, (1 - left) / size, -top / size, (1 - top) / size)
+    badgeTexture:Show()
 end
 
 ---Shows the quest's icon on the frame: as the picture, or as the badge of a starter whose picture is what starts the
@@ -428,7 +472,7 @@ end
 function _QuestieFrame.SetQuestIcon(self, questIcon)
     if self.data.StarterType then
         local _, badgeInset = _GetStarterLook(self.data.StarterType)
-        _ShowStarterBadge(self.overlayTexture, questIcon, badgeInset)
+        _ShowCornerBadge(self.overlayTexture, questIcon, STARTER_BADGE_SIZE, badgeInset)
     else
         self.texture:SetTexture(questIcon)
     end
@@ -482,9 +526,21 @@ function _QuestieFrame.UpdateTexture(self, texture)
         self:SetSize(16, 16)
     end
 
-    -- Party member objectives (ones the local player does not need) are dimmed so they are
-    -- visually distinct from the player's own quest icons. Frame alpha composes with the
-    -- texture/minimap fade alpha. Runs on every draw, so recycled frames reset to 1.
+    if self.data.Unavailable then
+        -- The close icon is white, so the vertex colour turns it red
+        self.unavailableBadge:SetTexture(Questie.icons["tracker_close"])
+        self.unavailableBadge:SetTexCoord(0, 1, 0, 1)
+        _PlaceUnavailableBadge(self, self.questLogHovered and HOVER_ICON_SCALE or 1)
+        self.unavailableBadge:Show()
+        self.unavailableBadge:SetVertexColor(1, 0, 0)
+        self.unavailableBadge:SetAlpha(alpha)
+    else
+        self.unavailableBadge:Hide()
+    end
+
+    -- Party member objectives (ones the local player does not need) are dimmed so they are visually distinct
+    -- from the player's own quest icons. Frame alpha composes with the texture/minimap fade alpha.
+    -- Runs on every draw, so recycled frames reset to 1.
     if self.data.ObjectiveData and self.data.ObjectiveData.IsPartyObjective then
         self:SetAlpha(0.5)
     else
@@ -543,6 +599,7 @@ function _QuestieFrame.Unload(self)
     self:Hide()
     self.glowTexture:Hide()
     self.overlayTexture:Hide()
+    self.unavailableBadge:Hide()
     self:SetFlattensRenderLayers(false) -- a starter draws as one piece; townsfolk icons drawn on it next keep the default
     self.data = nil -- Just to be safe
     self.x = nil

@@ -280,6 +280,16 @@ function JourneyWindow.OpenLink(kind, id)
     _QuestieJourney.quests.Open(kind, id)
 end
 
+---Opens the window on a quest, NPC, object or item from outside it, like an Alt-click on a map icon. Nothing opens while
+---Questie loads or in combat, see QuestieJourney.OpenTab.
+---@param kind JourneyKind
+---@param id number
+function JourneyWindow.OpenEntity(kind, id)
+    if QuestieJourney.OpenTab("quests") then
+        _QuestieJourney.quests.Open(kind, id)
+    end
+end
+
 ---@return boolean
 function JourneyWindow.IsShown()
     return window ~= nil and window:IsShown()

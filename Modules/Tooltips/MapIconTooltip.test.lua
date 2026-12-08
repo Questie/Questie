@@ -531,6 +531,107 @@ describe("MapIconTooltip objective wording", function()
         end)
     end)
 
+    describe("unavailable quests", function()
+        local rendered, QuestieDB, originalDB
+
+        before_each(function()
+            rendered = {}
+            local db = QuestieLoader:ImportModule("QuestieDB")
+            originalDB = {IsWeeklyQuest = db.IsWeeklyQuest, IsMonthlyQuest = db.IsMonthlyQuest, IsDailyQuest = db.IsDailyQuest,
+                IsRepeatable = db.IsRepeatable, QueryQuestSingle = db.QueryQuestSingle}
+            originalDB.GetLocale = _G.GetLocale
+            _G.GetLocale = function() return "enUS" end
+            local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+            QuestieLib.GetEffectiveQuestLevel = function() return 10, 0 end
+            QuestieLib.GetColoredQuestName = function(_, questId) return "Quest " .. questId end
+            QuestieLoader:ImportModule("QuestieReputation").GetReputationReward = function() return {} end
+            QuestieLoader:ImportModule("QuestieEvent").activeQuests = {}
+            QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+            QuestieDB.IsWeeklyQuest = function() return false end
+            QuestieDB.IsMonthlyQuest = function() return false end
+            QuestieDB.IsDailyQuest = function() return false end
+            QuestieDB.IsRepeatable = function() return false end
+            QuestieDB.QueryQuestSingle = function(questId, key)
+                if key == "name" then return "Pre " .. questId end
+            end
+            QuestieDB.QueryItemSingle = function() return "Thunder Applejack" end
+            QuestieLoader:ImportModule("TooltipLayout").CreateRows = function()
+                local function Add(_, left, right)
+                    rendered[#rendered + 1] = left
+                    if type(right) == "string" then rendered[#rendered + 1] = right end
+                end
+                return {AddLine = Add, AddDoubleLine = Add}
+            end
+        end)
+
+        after_each(function()
+            _G.GetLocale = originalDB.GetLocale
+            originalDB.GetLocale = nil
+            for name, fn in pairs(originalDB) do
+                QuestieDB[name] = fn
+            end
+        end)
+
+        local function HasRow(text)
+            for _, line in ipairs(rendered) do
+                if line:find(text, 1, true) then return true end
+            end
+            return false
+        end
+
+        ---@param reason UnavailableReason?
+        local function ShowStarter(reason)
+            local starter = {x = 50, y = 50, AreaID = 1, texture = icon.texture,
+                data = {Id = 10, Type = "available", Name = "Sergeant De Vries", QuestData = {},
+                    Unavailable = reason and true or nil, UnavailableReason = reason}}
+            MapIconTooltip.ShowOnTooltip(starter, GameTooltip, nil, {starter})
+        end
+
+        it("should tag a greyed quest as unavailable", function()
+            ShowStarter({kind = "level", requiredLevel = 12})
+
+            assert.is_true(HasRow("(Unavailable)"))
+        end)
+
+        it("should name the level a greyed quest needs", function()
+            ShowStarter({kind = "level", requiredLevel = 12})
+
+            assert.is_true(HasRow("Required Level: 12"))
+        end)
+
+        it("should name the missing pre-quests", function()
+            ShowStarter({kind = "preQuest", questIds = {3, 4}})
+
+            assert.is_true(HasRow("Missing Requirement: Pre 3, Pre 4"))
+        end)
+
+        it("should name the item the player has to carry", function()
+            ShowStarter({kind = "startItem", items = {{247824, 1}}})
+
+            assert.is_true(HasRow("Requires [Thunder Applejack] in bags"))
+        end)
+
+        it("should say that a quest with hidden steps needs hints first", function()
+            ShowStarter({kind = "hiddenStart"})
+
+            assert.is_true(HasRow("Requires special hints first"))
+        end)
+
+        it("should name how many of an item the player has to carry when it is more than one", function()
+            ShowStarter({kind = "startItem", items = {{247824, 3}}})
+
+            assert.is_true(HasRow("Requires 3x [Thunder Applejack] in bags"))
+        end)
+
+        it("should show an available quest without a reason", function()
+            ShowStarter(nil)
+
+            assert.is_true(HasRow("(Available)"))
+            assert.is_false(HasRow("(Unavailable)"))
+            assert.is_false(HasRow("Requires"))
+        end)
+    end)
+
     describe("manual icons", function()
         local rendered
 

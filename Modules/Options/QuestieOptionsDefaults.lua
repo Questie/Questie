@@ -152,6 +152,7 @@ function QuestieOptionsDefaults:Load()
             manualLevelOffset = 7,
             minLevelFilter = 1,
             maxLevelFilter = 10,
+            showUnavailableQuestsGreyed = false,
             enabled = true,
             autocomplete = false,
             autoModifier = "shift",

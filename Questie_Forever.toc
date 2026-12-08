@@ -79,6 +79,7 @@ Database\Corrections\QuestieItemBlacklist.lua
 Database\Corrections\QuestieNPCBlacklist.lua
 Database\Corrections\QuestieQuestBlacklist.lua
 Database\Corrections\questTagInfoCorrections.lua
+Database\Corrections\QuestStartItems.lua
 Database\Corrections\HardcoreBlacklist.lua
 Database\Corrections\SeasonOfDiscovery.lua
 Database\Corrections\ContentPhases\ContentPhases.lua
@@ -211,6 +212,7 @@ Modules\Map\Waypoints\WaypointMinimap.lua
 
 # Quest
 Modules\Quest\AvailableQuests\IsLevelRequirementFulfilled.lua
+Modules\Quest\AvailableQuests\UnavailableQuests.lua
 Modules\Quest\AvailableQuests\AvailableQuests.lua
 Modules\Quest\QuestLogCache.lua
 Modules\Quest\ActiveQuests.lua

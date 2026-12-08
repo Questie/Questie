@@ -67,9 +67,11 @@ describe("EventHandler event dispatch", function()
         savedSkillCallbacks = {
             Update = QuestieProfessions.Update,
             CalculateAndDrawAll = AvailableQuests.CalculateAndDrawAll,
+            UpdateStartItemQuests = AvailableQuests.UpdateStartItemQuests,
         }
         QuestieProfessions.Update = spy.new(function() return false, false end)
         AvailableQuests.CalculateAndDrawAll = spy.new(function() end)
+        AvailableQuests.UpdateStartItemQuests = spy.new(function() end)
         local TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
         TrackerSuperTrack.OnQuestAccepted = function() end
         TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
@@ -96,6 +98,7 @@ describe("EventHandler event dispatch", function()
         Expansions.Current = originalExpansion
         QuestieProfessions.Update = savedSkillCallbacks.Update
         AvailableQuests.CalculateAndDrawAll = savedSkillCallbacks.CalculateAndDrawAll
+        AvailableQuests.UpdateStartItemQuests = savedSkillCallbacks.UpdateStartItemQuests
         ProfessionStations.HideUnlearned = originalHideUnlearned
     end)
 
@@ -225,9 +228,17 @@ describe("EventHandler event dispatch", function()
             QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
 
             assert.is_nil(callbacks.TRACKED_RECIPE_UPDATE)
-            assert.is_nil(bucketEvents.BAG_UPDATE_DELAYED)
             assert.is_nil(callbacks.ITEM_DATA_LOAD_RESULT)
+            -- The bag bucket stays for quests offered only while carrying an item, but leaves the tracker alone
+            bucketEvents.BAG_UPDATE_DELAYED.callback()
+            assert.spy(QuestieTracker.Update).was.not_called()
         end)
+    end)
+
+    it("should update the quests offered only while carrying an item on bag changes", function()
+        bucketEvents.BAG_UPDATE_DELAYED.callback()
+
+        assert.spy(AvailableQuests.UpdateStartItemQuests).was.called(1)
     end)
 
     it("registers skill chat directly without a bucket or message relay", function()

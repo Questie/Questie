@@ -298,14 +298,18 @@ function EventHandler:RegisterLateEvents()
         Questie:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", AchievementEventHandler.PlayerEquipmentChanged)
     end
 
-    if TrackerRecipes.IsSupported() then
+    local isRecipeTrackingSupported = TrackerRecipes.IsSupported()
+    -- A bucket, because QuestieTracker temporarily registers BAG_UPDATE_DELAYED as a plain event for quest items
+    Questie:RegisterBucketEvent("BAG_UPDATE_DELAYED", 0.5, function()
+        -- Some quests are only offered while the player carries an item, so their greyed icons follow the bags
+        AvailableQuests.UpdateStartItemQuests()
+        if isRecipeTrackingSupported and TrackerRecipes.HasTrackedRecipes() then
+            _EventHandler.UpdateTracker()
+        end
+    end)
+
+    if isRecipeTrackingSupported then
         Questie:RegisterEvent("TRACKED_RECIPE_UPDATE", _EventHandler.UpdateTracker)
-        -- A bucket, because QuestieTracker temporarily registers BAG_UPDATE_DELAYED as a plain event for quest items
-        Questie:RegisterBucketEvent("BAG_UPDATE_DELAYED", 0.5, function()
-            if TrackerRecipes.HasTrackedRecipes() then
-                _EventHandler.UpdateTracker()
-            end
-        end)
         -- C_Item.RequestLoadItemDataByID answers with ITEM_DATA_LOAD_RESULT, not GET_ITEM_INFO_RECEIVED
         Questie:RegisterEvent("ITEM_DATA_LOAD_RESULT", function(_, itemId, success)
             if success and TrackerRecipes.OnItemInfoReceived(itemId) then

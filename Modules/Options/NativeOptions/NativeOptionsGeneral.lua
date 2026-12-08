@@ -456,6 +456,18 @@ function QuestieOptionsEngine.tabs.general:Initialize()
                             end, "maxLevelFilter set to " .. value)
                         end,
                     },
+                    showUnavailableQuestsGreyed = {
+                        type = "checkbox",
+                        order = 3.4,
+                        title = "Show unavailable quests",
+                        tooltip = "Show quests you can't accept yet, marked with a red X. Alt-click one to see what is missing.",
+                        width = "full",
+                        get = function() return Questie.db.profile.showUnavailableQuestsGreyed end,
+                        set = function(_, value)
+                            Questie.db.profile.showUnavailableQuestsGreyed = value
+                            AvailableQuests.CalculateAndDrawAll()
+                        end,
+                    },
                 },
             },
             tooltip_options_group = {

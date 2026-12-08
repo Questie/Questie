@@ -392,7 +392,14 @@ describe("AvailableQuests", function()
             function overlayTexture:SetTexCoord() end
             function overlayTexture:Show() self.shown = true end
             function overlayTexture:Hide() self.shown = false end
-            return {data = data, miniMapIcon = isMinimapIcon, texture = texture, overlayTexture = overlayTexture,
+            local unavailableBadge = {}
+            function unavailableBadge:SetTexture(file) self.file = file end
+            function unavailableBadge:SetTexCoord() end
+            function unavailableBadge:SetVertexColor() end
+            function unavailableBadge:SetAlpha() end
+            function unavailableBadge:Show() self.shown = true end
+            function unavailableBadge:Hide() self.shown = false end
+            return {data = data, miniMapIcon = isMinimapIcon, texture = texture, overlayTexture = overlayTexture, unavailableBadge = unavailableBadge,
                 SetSize = function() end, SetAlpha = function() end, SetFlattensRenderLayers = function() end,
                 UpdateTexture = QuestieFrame.private.UpdateTexture, SetQuestIcon = QuestieFrame.private.SetQuestIcon}
         end
@@ -2179,6 +2186,460 @@ describe("AvailableQuests", function()
                 submittedJobs[1].threadFunction()
 
                 assert.are_same({[3] = true}, AvailableQuests.__availableQuests)
+            end)
+        end)
+    end)
+
+    describe("greyed quests", function()
+        local QUEST_A, QUEST_B = 2, 3
+        local UnavailableQuests, QuestStartItems
+        local originalGetFramesForQuest, originalUnloadQuestFrames, originalRemoveQuest, originalLowLevelStyle
+        local originalLowLevelConstants
+        local originals
+        local submittedJobs
+        local doable, levelFulfilled
+
+        before_each(function()
+            UnavailableQuests = QuestieLoader:ImportModule("UnavailableQuests")
+            QuestStartItems = QuestieLoader:ImportModule("QuestStartItems")
+            originals = {
+                GetMissingStartItems = UnavailableQuests.GetMissingStartItems,
+                GetLevelReason = UnavailableQuests.GetLevelReason,
+                GetPreQuestReason = UnavailableQuests.GetPreQuestReason,
+                startItems = QuestStartItems.startItems,
+                hiddenStarts = QuestStartItems.hiddenStarts,
+            }
+            originalGetFramesForQuest = QuestieMap.GetFramesForQuest
+            originalUnloadQuestFrames = QuestieMap.UnloadQuestFrames
+            originalRemoveQuest = QuestieTooltips.RemoveQuest
+            originalLowLevelStyle = Questie.db.profile.lowLevelStyle
+            originalLowLevelConstants = {Questie.LOWLEVEL_NONE, Questie.LOWLEVEL_ALL, Questie.LOWLEVEL_OFFSET, Questie.LOWLEVEL_RANGE}
+
+            doable, levelFulfilled = {}, {}
+            -- The availability pass captures these at load, so this describe loads AvailableQuests again.
+            QuestieDB.IsDoable = function(questId) return doable[questId] ~= false end
+            QuestieDB.IsComplete = function() return 0 end
+            QuestieLoader:ImportModule("AvailableQuests").IsLevelRequirementsFulfilled = function(questId)
+                return levelFulfilled[questId] ~= false
+            end
+            dofile("Modules/Quest/AvailableQuests/AvailableQuests.lua")
+            AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
+            AvailableQuests.Initialize()
+            TestUtils.clearTable(AvailableQuests.__availableQuests)
+            TestUtils.clearTable(AvailableQuests.__availableQuestsByNpc)
+            TestUtils.clearTable(AvailableQuests.__unavailableQuestsDeterminedByTalking)
+            TestUtils.clearTable(AvailableQuests.__greyedQuests)
+
+            UnavailableQuests.GetMissingStartItems = spy.new(function() return nil end)
+            UnavailableQuests.GetLevelReason = spy.new(function() return nil end)
+            UnavailableQuests.GetPreQuestReason = spy.new(function() return nil end)
+            QuestStartItems.startItems = {}
+            QuestStartItems.hiddenStarts = {}
+
+            QuestieDB.QuestPointers = {[QUEST_A] = true, [QUEST_B] = true}
+            QuestieDB.autoBlacklist = {}
+            QuestieDB.IsRepeatable = function() return false end
+            QuestieDB.IsPvPQuest = function() return false end
+            QuestieDB.IsDungeonQuest = function() return false end
+            QuestieDB.IsRaidQuest = function() return false end
+            QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {}
+            QuestieLoader:ImportModule("QuestieQuestBlacklist").AQWarEffortQuests = {}
+            Questie.db.char.complete = {}
+            Questie.db.char.hidden = {}
+            -- Questie.lua defines these and tests don't load it; unset, every style would compare equal
+            Questie.LOWLEVEL_NONE, Questie.LOWLEVEL_ALL, Questie.LOWLEVEL_OFFSET, Questie.LOWLEVEL_RANGE = 1, 2, 3, 4
+            Questie.db.profile.lowLevelStyle = Questie.LOWLEVEL_NONE
+            Questie.db.profile.showUnavailableQuestsGreyed = true
+            IsleOfQuelDanas.quests = {}
+            ActiveQuests.Reset()
+            QuestiePlayer.GetPlayerLevel = function() return 20 end
+            QuestieMap.questIdFrames = {}
+            QuestieMap.GetFramesForQuest = function() return {} end
+            QuestieMap.UnloadQuestFrames = spy.new(function() end)
+            QuestieTooltips.RemoveQuest = function() end
+
+            submittedJobs = {}
+            ThreadLib.Thread = function(threadFunction, _, _, callbackFunction, _, threadName)
+                table.insert(submittedJobs, {threadFunction = threadFunction, callbackFunction = callbackFunction, threadName = threadName})
+                return {Cancel = function() end}
+            end
+        end)
+
+        after_each(function()
+            UnavailableQuests.GetMissingStartItems = originals.GetMissingStartItems
+            UnavailableQuests.GetLevelReason = originals.GetLevelReason
+            UnavailableQuests.GetPreQuestReason = originals.GetPreQuestReason
+            QuestStartItems.startItems = originals.startItems
+            QuestStartItems.hiddenStarts = originals.hiddenStarts
+            QuestieMap.GetFramesForQuest = originalGetFramesForQuest
+            QuestieMap.UnloadQuestFrames = originalUnloadQuestFrames
+            QuestieTooltips.RemoveQuest = originalRemoveQuest
+            Questie.db.profile.lowLevelStyle = originalLowLevelStyle
+            Questie.LOWLEVEL_NONE, Questie.LOWLEVEL_ALL, Questie.LOWLEVEL_OFFSET, Questie.LOWLEVEL_RANGE = unpack(originalLowLevelConstants, 1, 4)
+            Questie.db.profile.showUnavailableQuestsGreyed = false
+        end)
+
+        local function RunPass()
+            AvailableQuests.CalculateAndDrawAll()
+            local pass = submittedJobs[1]
+            pass.threadFunction()
+            pass.callbackFunction()
+            submittedJobs = {}
+        end
+
+        it("should not grey anything while the option is off", function()
+            Questie.db.profile.showUnavailableQuestsGreyed = false
+            doable[QUEST_B] = false
+            UnavailableQuests.GetPreQuestReason = spy.new(function() return {kind = "preQuest", questIds = {QUEST_A}} end)
+
+            RunPass()
+
+            assert.are_same({[QUEST_A] = true}, AvailableQuests.__availableQuests)
+            assert.are_same({}, AvailableQuests.__greyedQuests)
+            assert.spy(UnavailableQuests.GetPreQuestReason).was.not_called()
+            assert.spy(UnavailableQuests.GetMissingStartItems).was.not_called()
+        end)
+
+        it("should grey a quest whose pre-quest the player can do now", function()
+            local reason = {kind = "preQuest", questIds = {QUEST_A}}
+            doable[QUEST_B] = false
+            local reachableA
+            UnavailableQuests.GetPreQuestReason = spy.new(function(_, isReachable)
+                reachableA = isReachable(QUEST_A)
+                return reason
+            end)
+
+            RunPass()
+
+            assert.are_same({[QUEST_A] = true}, AvailableQuests.__availableQuests)
+            assert.are_equal(reason, AvailableQuests.__greyedQuests[QUEST_B])
+            assert.is_true(reachableA)
+            assert.spy(QuestieMap.UnloadQuestFrames).was.called_with(QuestieMap, QUEST_B)
+        end)
+
+        it("should grey a quest a few levels above the player", function()
+            local reason = {kind = "level", requiredLevel = 22}
+            levelFulfilled[QUEST_B] = false
+            UnavailableQuests.GetLevelReason = spy.new(function() return reason end)
+
+            RunPass()
+
+            assert.are_equal(reason, AvailableQuests.__greyedQuests[QUEST_B])
+            assert.is_nil(AvailableQuests.__availableQuests[QUEST_B])
+        end)
+
+        it("should work out a quest's level reason once while the player's level stays the same", function()
+            levelFulfilled[QUEST_B] = false
+            UnavailableQuests.GetLevelReason = spy.new(function() return {kind = "level", requiredLevel = 22} end)
+
+            RunPass()
+            RunPass()
+
+            assert.spy(UnavailableQuests.GetLevelReason).was.called(1)
+            assert.are_same({kind = "level", requiredLevel = 22}, AvailableQuests.__greyedQuests[QUEST_B])
+
+            QuestiePlayer.GetPlayerLevel = function() return 21 end
+            RunPass()
+
+            assert.spy(UnavailableQuests.GetLevelReason).was.called(2)
+        end)
+
+        it("should remember that a quest has no level reason", function()
+            levelFulfilled[QUEST_B] = false
+
+            RunPass()
+            RunPass()
+
+            assert.spy(UnavailableQuests.GetLevelReason).was.called(1)
+            assert.is_nil(AvailableQuests.__greyedQuests[QUEST_B])
+        end)
+
+        it("should not grey a level-blocked quest that is blocked for good otherwise", function()
+            levelFulfilled[QUEST_B] = false
+            doable[QUEST_B] = false
+            UnavailableQuests.GetLevelReason = spy.new(function() return {kind = "level", requiredLevel = 22} end)
+
+            RunPass()
+
+            assert.is_nil(AvailableQuests.__greyedQuests[QUEST_B])
+        end)
+
+        it("should not grey quests outside a set level range", function()
+            Questie.db.profile.lowLevelStyle = Questie.LOWLEVEL_RANGE
+            levelFulfilled[QUEST_B] = false
+            UnavailableQuests.GetLevelReason = spy.new(function() return {kind = "level", requiredLevel = 22} end)
+
+            RunPass()
+
+            assert.spy(UnavailableQuests.GetLevelReason).was.not_called()
+            assert.is_nil(AvailableQuests.__greyedQuests[QUEST_B])
+        end)
+
+        it("should grey a quest above the player's level within a set level range", function()
+            Questie.db.profile.lowLevelStyle = Questie.LOWLEVEL_RANGE
+            QuestieLib.GetEffectiveQuestLevel = function(questId)
+                if questId == QUEST_B then
+                    return 25, 0, 0 -- requiredLevel missing in the data
+                end
+                return 18, 15, 0
+            end
+
+            RunPass()
+
+            assert.are_same({kind = "level", requiredLevel = 25}, AvailableQuests.__greyedQuests[QUEST_B])
+            assert.are_same({[QUEST_A] = true}, AvailableQuests.__availableQuests)
+        end)
+
+        it("should grey a quest the player has to carry an item for", function()
+            UnavailableQuests.GetMissingStartItems = spy.new(function(questId)
+                return questId == QUEST_B and {{247824, 1}} or nil
+            end)
+
+            RunPass()
+
+            assert.are_same({kind = "startItem", items = {{247824, 1}}}, AvailableQuests.__greyedQuests[QUEST_B])
+            assert.are_same({[QUEST_A] = true}, AvailableQuests.__availableQuests)
+        end)
+
+        it("should grey a quest that is only offered after hidden steps", function()
+            QuestStartItems.hiddenStarts = {[QUEST_B] = true}
+
+            RunPass()
+
+            assert.are_same({kind = "hiddenStart"}, AvailableQuests.__greyedQuests[QUEST_B])
+            assert.are_same({[QUEST_A] = true}, AvailableQuests.__availableQuests)
+        end)
+
+        it("should draw a quest with hidden steps normally once an NPC offers it", function()
+            local originalUnitGUID, originalGetQuestID = _G.UnitGUID, _G.GetQuestID
+            QuestStartItems.hiddenStarts = {[QUEST_B] = true}
+            RunPass()
+            QuestieMap.UnloadQuestFrames = spy.new(function() end)
+
+            _G.UnitGUID = function() return nil end
+            _G.GetQuestID = function() return QUEST_B end
+            AvailableQuests.ValidateAvailableQuestsFromQuestDetail()
+
+            assert.is_nil(AvailableQuests.__greyedQuests[QUEST_B])
+            assert.is_true(AvailableQuests.__availableQuests[QUEST_B])
+            assert.spy(QuestieMap.UnloadQuestFrames).was.called_with(QuestieMap, QUEST_B)
+
+            submittedJobs = {} -- the redraw's draw job
+            RunPass()
+
+            assert.is_nil(AvailableQuests.__greyedQuests[QUEST_B])
+            assert.is_true(AvailableQuests.__availableQuests[QUEST_B])
+            _G.UnitGUID, _G.GetQuestID = originalUnitGUID, originalGetQuestID
+        end)
+
+        it("should not grey a quest with hidden steps while the option is off", function()
+            Questie.db.profile.showUnavailableQuestsGreyed = false
+            QuestStartItems.hiddenStarts = {[QUEST_B] = true}
+
+            RunPass()
+
+            assert.are_same({}, AvailableQuests.__greyedQuests)
+            assert.is_true(AvailableQuests.__availableQuests[QUEST_B])
+        end)
+
+        it("should draw a quest normally again once it is no longer greyed", function()
+            doable[QUEST_B] = false
+            UnavailableQuests.GetPreQuestReason = spy.new(function() return {kind = "preQuest", questIds = {QUEST_A}} end)
+            RunPass()
+            QuestieMap.UnloadQuestFrames = spy.new(function() end)
+
+            doable[QUEST_B] = nil
+            RunPass()
+
+            assert.are_same({}, AvailableQuests.__greyedQuests)
+            assert.is_true(AvailableQuests.__availableQuests[QUEST_B])
+            assert.spy(QuestieMap.UnloadQuestFrames).was.called_with(QuestieMap, QUEST_B)
+        end)
+
+        it("should remove greyed quests when the option is turned off", function()
+            doable[QUEST_B] = false
+            UnavailableQuests.GetPreQuestReason = spy.new(function() return {kind = "preQuest", questIds = {QUEST_A}} end)
+            RunPass()
+
+            Questie.db.profile.showUnavailableQuestsGreyed = false
+            RunPass()
+
+            assert.are_same({}, AvailableQuests.__greyedQuests)
+            assert.is_nil(AvailableQuests.__availableQuests[QUEST_B])
+        end)
+
+        describe("UpdateStartItemQuests", function()
+            before_each(function()
+                QuestStartItems.startItems = {[QUEST_B] = {{247824, 1}}}
+            end)
+
+            it("should draw a greyed quest normally once the player carries its item", function()
+                AvailableQuests.__greyedQuests[QUEST_B] = {kind = "startItem", items = {{247824, 1}}}
+
+                AvailableQuests.UpdateStartItemQuests()
+
+                assert.is_nil(AvailableQuests.__greyedQuests[QUEST_B])
+                assert.is_true(AvailableQuests.__availableQuests[QUEST_B])
+                assert.spy(QuestieMap.UnloadQuestFrames).was.called_with(QuestieMap, QUEST_B)
+            end)
+
+            it("should grey an available quest once the player no longer carries its item", function()
+                AvailableQuests.__availableQuests[QUEST_B] = true
+                UnavailableQuests.GetMissingStartItems = function() return {{247824, 1}} end
+
+                AvailableQuests.UpdateStartItemQuests()
+
+                assert.are_same({kind = "startItem", items = {{247824, 1}}}, AvailableQuests.__greyedQuests[QUEST_B])
+                assert.is_nil(AvailableQuests.__availableQuests[QUEST_B])
+            end)
+
+            it("should leave quests greyed for another reason alone", function()
+                local reason = {kind = "level", requiredLevel = 22}
+                AvailableQuests.__greyedQuests[QUEST_B] = reason
+
+                AvailableQuests.UpdateStartItemQuests()
+
+                assert.are_equal(reason, AvailableQuests.__greyedQuests[QUEST_B])
+                assert.spy(QuestieMap.UnloadQuestFrames).was.not_called()
+            end)
+
+            it("should queue a pass when the item state changes while a pass runs", function()
+                AvailableQuests.CalculateAndDrawAll() -- left running
+                AvailableQuests.__greyedQuests[QUEST_B] = {kind = "startItem", items = {{247824, 1}}}
+
+                AvailableQuests.UpdateStartItemQuests()
+
+                local _, passQueued = AvailableQuests.__getPassState()
+                assert.is_true(passQueued)
+                assert.is_not_nil(AvailableQuests.__greyedQuests[QUEST_B])
+                assert.spy(QuestieMap.UnloadQuestFrames).was.not_called()
+            end)
+
+            it("should not queue a pass for a bag change that leaves the item state alone", function()
+                AvailableQuests.UpdateStartItemQuests()
+                AvailableQuests.CalculateAndDrawAll() -- left running
+
+                AvailableQuests.UpdateStartItemQuests()
+
+                local passRunning, passQueued = AvailableQuests.__getPassState()
+                assert.is_true(passRunning)
+                assert.is_false(passQueued)
+            end)
+
+            it("should do nothing while the option is off", function()
+                Questie.db.profile.showUnavailableQuestsGreyed = false
+                AvailableQuests.__greyedQuests[QUEST_B] = {kind = "startItem", items = {{247824, 1}}}
+
+                AvailableQuests.UpdateStartItemQuests()
+
+                assert.is_not_nil(AvailableQuests.__greyedQuests[QUEST_B])
+            end)
+        end)
+
+        describe("DrawAvailableQuest", function()
+            local originalGetNPC, originalDrawWorldIcon, originalRegisterQuestStartTooltip, originalGetQuestIcon
+
+            before_each(function()
+                originalGetNPC = QuestieDB.GetNPC
+                originalDrawWorldIcon = QuestieMap.DrawWorldIcon
+                originalRegisterQuestStartTooltip = QuestieTooltips.RegisterQuestStartTooltip
+                originalGetQuestIcon = QuestieLib.GetQuestIcon
+                QuestieDB.GetNPC = function() return {id = NPC_ID, name = "Sergeant", spawns = {[12] = {{24, 73}}}} end
+                QuestieMap.DrawWorldIcon = spy.new(function() return {} end)
+                QuestieTooltips.RegisterQuestStartTooltip = function() return "Sergeant" end
+                QuestieLib.GetQuestIcon = function() return 6 end
+            end)
+
+            after_each(function()
+                QuestieDB.GetNPC = originalGetNPC
+                QuestieMap.DrawWorldIcon = originalDrawWorldIcon
+                QuestieTooltips.RegisterQuestStartTooltip = originalRegisterQuestStartTooltip
+                QuestieLib.GetQuestIcon = originalGetQuestIcon
+            end)
+
+            it("should draw a greyed quest's icons as unavailable and keep it from its NPC's offered quests", function()
+                local reason = {kind = "startItem", items = {{247824, 1}}}
+                AvailableQuests.__greyedQuests[QUEST_ID] = reason
+
+                ---@diagnostic disable-next-line: missing-fields
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {NPC = {NPC_ID}}})
+
+                local data = QuestieMap.DrawWorldIcon.calls[1].vals[2]
+                assert.is_true(data.Unavailable)
+                assert.are_same(reason, data.UnavailableReason)
+                assert.is_nil(AvailableQuests.__availableQuestsByNpc[NPC_ID] and AvailableQuests.__availableQuestsByNpc[NPC_ID][QUEST_ID])
+            end)
+
+            describe("Alt-click on a greyed quest's icon", function()
+                local JourneyWindow, QuestieCompat
+                local originalOpenEntity, originalGetItemInfo
+
+                ---@param reason UnavailableReason
+                ---@return fun(reason: UnavailableReason): boolean open What the drawn icon calls on an Alt-click
+                local function DrawGreyed(reason)
+                    AvailableQuests.__greyedQuests[QUEST_ID] = reason
+                    ---@diagnostic disable-next-line: missing-fields
+                    AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {NPC = {NPC_ID}}})
+                    return QuestieMap.DrawWorldIcon.calls[1].vals[2].OpenUnavailableReason
+                end
+
+                before_each(function()
+                    JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+                    QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+                    originalOpenEntity, originalGetItemInfo = JourneyWindow.OpenEntity, QuestieCompat.GetItemInfo
+                    JourneyWindow.OpenEntity = spy.new(function() end)
+                    QuestieCompat.GetItemInfo = function() return "Thunder Applejack", "|Hitem:247824|h[Thunder Applejack]|h" end
+                    _G.ChatEdit_GetActiveWindow = function() return nil end
+                    _G.ChatEdit_InsertLink = spy.new(function() end)
+                end)
+
+                after_each(function()
+                    JourneyWindow.OpenEntity, QuestieCompat.GetItemInfo = originalOpenEntity, originalGetItemInfo
+                end)
+
+                it("should open the missing quest in the Journey", function()
+                    local reason = {kind = "preQuest", questIds = {33, 34}}
+                    assert.is_true(DrawGreyed(reason)(reason))
+
+                    assert.spy(JourneyWindow.OpenEntity).was.called_with("quest", 33)
+                end)
+
+                it("should open the missing item in the Journey", function()
+                    local reason = {kind = "startItem", items = {{247824, 1}}}
+                    DrawGreyed(reason)(reason)
+
+                    assert.spy(JourneyWindow.OpenEntity).was.called_with("item", 247824)
+                    assert.spy(_G.ChatEdit_InsertLink).was.not_called()
+                end)
+
+                it("should put the missing item's link into the chat while the player types there", function()
+                    _G.ChatEdit_GetActiveWindow = function() return {} end
+                    local reason = {kind = "startItem", items = {{247824, 1}}}
+                    DrawGreyed(reason)(reason)
+
+                    assert.spy(_G.ChatEdit_InsertLink).was.called_with("|Hitem:247824|h[Thunder Applejack]|h")
+                    assert.spy(JourneyWindow.OpenEntity).was.not_called()
+                end)
+
+                it("should show nothing for a level gap or hidden steps, so the click works as on any icon", function()
+                    for _, reason in ipairs({{kind = "level", requiredLevel = 22}, {kind = "hiddenStart"}}) do
+                        QuestieMap.DrawWorldIcon = spy.new(function() return {} end)
+                        assert.is_false(DrawGreyed(reason)(reason))
+                    end
+
+                    assert.spy(JourneyWindow.OpenEntity).was.not_called()
+                    assert.spy(_G.ChatEdit_InsertLink).was.not_called()
+                end)
+            end)
+
+            it("should draw an available quest's icons normally and list it for its NPC", function()
+                ---@diagnostic disable-next-line: missing-fields
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {NPC = {NPC_ID}}})
+
+                local data = QuestieMap.DrawWorldIcon.calls[1].vals[2]
+                assert.is_nil(data.Unavailable)
+                assert.is_nil(data.OpenUnavailableReason)
+                assert.is_true(AvailableQuests.__availableQuestsByNpc[NPC_ID][QUEST_ID])
             end)
         end)
     end)

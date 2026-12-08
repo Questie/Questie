@@ -89,6 +89,71 @@ describe("QuestieFrame", function()
             "Are you sure you want to hide the quest 'Quest 123'?\nIf this quest isn't actually available, please report it to us!", nil, 123)
     end)
 
+    it("should show what a greyed quest is missing on an Alt-click, instead of hiding the quest", function()
+        local Popup = QuestieLoader:ImportModule("QuestiePopup")
+        Popup.Show = spy.new(function() end)
+        local originalIsAltKeyDown = _G.IsAltKeyDown
+        _G.WorldMapFrame = {IsShown = function() return false end}
+        _G.ChatEdit_GetActiveWindow = function() return nil end
+        _G.IsAltKeyDown = function() return true end
+        _G.IsShiftKeyDown = function() return true end
+        _G.IsControlKeyDown = function() return false end
+        local reason = {kind = "preQuest", questIds = {33}}
+        QuestieFrameInstance.UiMapID = 1
+        QuestieFrameInstance.data.Type = "available"
+        QuestieFrameInstance.data.UnavailableReason = reason
+        QuestieFrameInstance.data.OpenUnavailableReason = spy.new(function() return true end)
+
+        QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+
+        assert.spy(QuestieFrameInstance.data.OpenUnavailableReason).was.called_with(reason)
+        assert.spy(Popup.Show).was.not_called()
+        _G.IsAltKeyDown = originalIsAltKeyDown
+    end)
+
+    it("should handle an Alt-click like any other when the reason has nothing to show", function()
+        local originalIsAltKeyDown = _G.IsAltKeyDown
+        _G.WorldMapFrame = {IsShown = function() return false end}
+        _G.ChatEdit_GetActiveWindow = function() return {} end
+        _G.ChatEdit_InsertLink = spy.new(function() end)
+        _G.IsAltKeyDown = function() return true end
+        _G.IsShiftKeyDown = function() return false end
+        _G.IsControlKeyDown = function() return false end
+        local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+        QuestieLink.GetQuestLinkStringById = function(id) return "link " .. id end
+        QuestieFrameInstance.UiMapID = 1
+        QuestieFrameInstance.data.Type = "available"
+        QuestieFrameInstance.data.QuestData = {}
+        QuestieFrameInstance.data.UnavailableReason = {kind = "level", requiredLevel = 22}
+        QuestieFrameInstance.data.OpenUnavailableReason = spy.new(function() return false end)
+
+        QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+
+        assert.spy(QuestieFrameInstance.data.OpenUnavailableReason).was.called(1)
+        assert.spy(_G.ChatEdit_InsertLink).was.called_with("link 123")
+        _G.IsAltKeyDown = originalIsAltKeyDown
+    end)
+
+    it("should not ask to report a greyed quest that is hidden", function()
+        local Popup = QuestieLoader:ImportModule("QuestiePopup")
+        Popup.Show = spy.new(function() end)
+        local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+        QuestieLib.GetColoredQuestName = function(_, id)
+            return "Quest " .. id
+        end
+        _G.WorldMapFrame = {IsShown = function() return false end}
+        _G.ChatEdit_GetActiveWindow = function() return nil end
+        _G.IsShiftKeyDown = function() return true end
+        _G.IsControlKeyDown = function() return false end
+        QuestieFrameInstance.UiMapID = 1
+        QuestieFrameInstance.data.Type = "available"
+        QuestieFrameInstance.data.Unavailable = true
+
+        QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+
+        assert.spy(Popup.Show).was.called_with("QUESTIE_CONFIRMHIDE", "Are you sure you want to hide the quest 'Quest 123'?", nil, 123)
+    end)
+
     it("should not change the world map on right click", function()
         local originalWorldMapFrame, originalIsModifierKeyDown, originalIsControlKeyDown = _G.WorldMapFrame, _G.IsModifierKeyDown, _G.IsControlKeyDown
         _G.WorldMapFrame = {
@@ -303,7 +368,7 @@ describe("QuestieFrame", function()
             QuestieWaypoints.RemoveOwner = spy.new(function() end)
             local function Region() return {Hide = function() end, SetVertexColor = function() end} end
             local icon = {_loaded = true, data = {Id = 123}, minimapTwin = {}, texture = Region(), glowTexture = Region(),
-                overlayTexture = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
+                overlayTexture = Region(), unavailableBadge = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
                 Hide = function() end, SetFlattensRenderLayers = function() end}
 
             QuestieFrame.private.Unload(icon)
@@ -324,7 +389,7 @@ describe("QuestieFrame", function()
             QuestieWaypoints.RemoveOwner = function() end
             local function Region() return {Hide = function() end, SetVertexColor = function() end} end
             local icon = {_loaded = true, _hidden_by_flash = true, data = {Id = 123}, texture = Region(), glowTexture = Region(),
-                overlayTexture = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
+                overlayTexture = Region(), unavailableBadge = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
                 Hide = function() end, SetFlattensRenderLayers = function() end}
 
             QuestieFrame.private.Unload(icon)
@@ -360,6 +425,7 @@ describe("QuestieFrame", function()
         local QUEST_ICON = "available.blp"
         local LOOT_ICON = "loot.blp"
         local OBJECT_ICON = "object.blp"
+        local CLOSE_ICON = "tracker_close.tga"
         local savedIcons, savedCreateFrame
 
         ---A texture that remembers what it draws.
@@ -374,7 +440,10 @@ describe("QuestieFrame", function()
             function texture:SetAlpha(alpha) self.alpha = alpha end
             function texture:Show() self.shown = true end
             function texture:Hide() self.shown = false end
-            texture.SetAllPoints, texture.SetPoint, texture.SetSize = function() end, function() end, function() end
+            function texture:ClearAllPoints() self.point = nil end
+            function texture:SetPoint(...) self.point = {...} end
+            function texture:SetSize(width, height) self.width, self.height = width, height end
+            texture.SetAllPoints = function() end
             texture.SetTexelSnappingBias, texture.SetSnapToPixelGrid = function() end, function() end
             return texture
         end
@@ -384,7 +453,7 @@ describe("QuestieFrame", function()
             local noop = function() end
             _G.CreateFrame = function()
                 return {CreateTexture = function() return FakeTexture() end, ShouldButtonPassThrough = function() return true end,
-                    SetSize = noop, SetAlpha = noop, SetScript = noop, RegisterForClicks = noop, Hide = noop,
+                    SetSize = noop, GetWidth = function() return 16 end, GetHeight = function() return 16 end, SetAlpha = noop, SetScript = noop, RegisterForClicks = noop, Hide = noop,
                     GetName = function() return "QuestieFrame1" end,
                     SetFlattensRenderLayers = function(self, flatten) self.flattensRenderLayers = flatten end}
             end
@@ -405,7 +474,7 @@ describe("QuestieFrame", function()
 
         before_each(function()
             savedIcons, savedCreateFrame = Questie.icons, _G.CreateFrame
-            Questie.icons = {loot = LOOT_ICON, object = OBJECT_ICON}
+            Questie.icons = {loot = LOOT_ICON, object = OBJECT_ICON, tracker_close = CLOSE_ICON}
             QuestieWaypoints.OwnerChanged = function() end
         end)
 
@@ -423,6 +492,24 @@ describe("QuestieFrame", function()
             assert.is_true(starter.flattensRenderLayers)
             -- Other icons keep drawing across each other, which leaves an objective's glow behind its neighbours
             assert.is_false(giver.flattensRenderLayers)
+        end)
+
+        it("should mark a quest that can't be accepted yet with a red close badge, and not a frame reused for another", function()
+            local frame = IconFrame()
+
+            frame.data = {Type = "available", Id = 123, StarterType = "itemFromMonster", Unavailable = true}
+            frame:UpdateTexture(QUEST_ICON)
+            assert.are.equal(CLOSE_ICON, frame.unavailableBadge.file)
+            assert.is_true(frame.unavailableBadge.shown)
+            assert.are.same({1, 0, 0}, frame.unavailableBadge.color)
+            -- Most of the icon's size, centred just inside its right edge a bit below the top, so it mostly reaches past the icon
+            assert.are.same({16 * 0.8, 16 * 0.8}, {frame.unavailableBadge.width, frame.unavailableBadge.height})
+            assert.are.same({"CENTER", frame, "CENTER", 16 * 0.42, 16 * 0.3}, frame.unavailableBadge.point)
+            -- The quest's own icon stays as it is
+            assert.are.equal(QUEST_ICON, frame.overlayTexture.file)
+
+            Draw(frame, nil)
+            assert.is_false(frame.unavailableBadge.shown)
         end)
 
         it("should draw a quest started by an NPC as its own icon without a badge", function()
@@ -952,6 +1039,7 @@ describe("QuestieFrame", function()
                 data = {Type = "monster", ObjectiveData = {Color = {0.5, 0.25, 0.75}}},
                 texture = CreateIconTexture(),
                 overlayTexture = CreateIconTexture(),
+                unavailableBadge = CreateIconTexture(),
                 glowTexture = {
                     shown = false,
                     width = 16,
@@ -977,6 +1065,7 @@ describe("QuestieFrame", function()
 
             assert.are.equal(16 * 1.2, icon.texture:GetWidth())
             assert.are.equal(16 * 1.2, icon.overlayTexture:GetWidth())
+            assert.are.equal(16 * 1.2 * 0.8, icon.unavailableBadge:GetWidth())
             assert.is_false(icon.texture.fillsFrame)
             assert.is_true(icon.glowTexture:IsShown())
             assert.are.equal(16 * 1.2 * 1.5, icon.glowTexture:GetWidth())
@@ -994,6 +1083,7 @@ describe("QuestieFrame", function()
 
             assert.are.equal(16, icon.texture:GetWidth())
             assert.are.equal(16, icon.overlayTexture:GetWidth())
+            assert.are.equal(16 * 0.8, icon.unavailableBadge:GetWidth())
             assert.is_true(icon.texture.fillsFrame)
             assert.is_false(icon.glowTexture:IsShown())
         end)
@@ -1049,11 +1139,24 @@ describe("QuestieFrame", function()
 
         it("should ignore size changes while not highlighted", function()
             local icon = CreateHoverIcon()
+            icon.unavailableBadge.SetSize = spy.new(function() end)
 
             QuestieFrame.private.OnSizeChanged(icon)
 
             assert.is_true(icon.texture.fillsFrame)
             assert.are.equal(16, icon.texture:GetWidth())
+            assert.spy(icon.unavailableBadge.SetSize).was.not_called()
+        end)
+
+        it("should keep an unavailable quest's badge sized to the frame while not highlighted", function()
+            local icon = CreateHoverIcon()
+            icon.data = {Unavailable = true}
+            icon.GetWidth = function() return 20 end
+            icon.GetHeight = function() return 20 end
+
+            QuestieFrame.private.OnSizeChanged(icon)
+
+            assert.are.equal(20 * 0.8, icon.unavailableBadge:GetWidth())
         end)
 
         it("should keep the hover textures in step when the icon is rescaled", function()
@@ -1095,10 +1198,13 @@ describe("QuestieFrame", function()
                     SetVertexColor = function() end,
                     ClearAllPoints = function() end,
                     SetAllPoints = function(self) self.fillsFrame = true end,
+                    SetPoint = function() end,
+                    SetSize = function() end,
                 }
             end
             local icon = {_loaded = true, data = {Id = 123}, texture = Texture(), glowTexture = Texture(),
-                overlayTexture = Texture(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
+                GetWidth = function() return 16 end, GetHeight = function() return 16 end,
+                overlayTexture = Texture(), unavailableBadge = Texture(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
                 Hide = function() end, SetFlattensRenderLayers = function() end, questLogHovered = true}
 
             QuestieFrame.private.Unload(icon)

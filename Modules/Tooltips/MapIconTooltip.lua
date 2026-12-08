@@ -70,6 +70,31 @@ local function FormatLabelWithColon(label)
     end
 end
 
+---Says why a greyed quest can't be accepted yet.
+---@param reason UnavailableReason
+---@return string
+function _MapIconTooltip.GetUnavailableReasonText(reason)
+    if reason.kind == "level" then
+        return FormatLabelWithColon(l10n("Required Level")) .. " " .. reason.requiredLevel
+    elseif reason.kind == "preQuest" then
+        local names = {}
+        for _, questId in ipairs(reason.questIds) do
+            names[#names + 1] = QuestieDB.QueryQuestSingle(questId, "name") or ("#" .. questId)
+        end
+        return FormatLabelWithColon(l10n("Missing Requirement")) .. " " .. table.concat(names, ", ")
+    elseif reason.kind == "hiddenStart" then
+        return l10n("Requires special hints first")
+    end
+
+    local items = {}
+    for _, item in ipairs(reason.items) do
+        -- Brackets, as in an item link, tell an item apart from a quest name
+        local itemName = "[" .. (QuestieDB.QueryItemSingle(item[1], "name") or ("#" .. item[1])) .. "]"
+        items[#items + 1] = item[2] > 1 and (item[2] .. "x " .. itemName) or itemName
+    end
+    return l10n("Requires %s in bags", table.concat(items, ", "))
+end
+
 function MapIconTooltip:Show()
     -- A hovered patrol path opened its NPC's tooltip; that NPC's OnLeave must run before this one.
     WaypointHover.End(self)
@@ -265,6 +290,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
     local indent = 6 -- 6 UI units is around two spaces.
     local indentScale = 1.5
     local indentHalf, indentHalfWidth = TooltipLayout.CreateIndentUI(indent / 2) -- 3
+    local indentOne = TooltipLayout.CreateIndentUI(indent) -- 6
     local indentTwo, indentTwoWidth = TooltipLayout.CreateIndentUI(indent * (indentScale ^ 1)) -- 9
     local indentThree = TooltipLayout.CreateIndentUI(indent * (indentScale ^ 2)) -- 13.5
     local indentSix = TooltipLayout.CreateIndentUI(indent * (indentScale ^ 3)) -- 20.25
@@ -377,6 +403,11 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                             -- We indent the same width as the reputation icon
                             tooltipRows:AddDoubleLine(indentReputation .. " " .. questData.title, rewardString, 1, 1, 1, 1, 1, 0);
                         end
+                    end
+                    if questData.unavailableReason then
+                        -- Starts where the quest title does, plus about two spaces
+                        local titleIndent = shift and "" or (indentReputation .. " ")
+                        tooltipRows:AddLine(titleIndent .. indentOne .. _MapIconTooltip.GetUnavailableReasonText(questData.unavailableReason), 1, 0.3, 0.3)
                     end
                     -- Add dungeon information if this is a dungeon quest
                     if shift and quest then
@@ -641,6 +672,8 @@ end
 local function _GetQuestTag(quest)
     if quest.Type == "complete" then
         return l10n("(") .. l10n("Complete") .. l10n(")");
+    elseif quest.Unavailable then
+        return l10n("(") .. l10n("Unavailable") .. l10n(")");
     else
         local questTagId, questTagName = QuestieDB.GetQuestTagInfo(quest.Id)
 
@@ -694,6 +727,7 @@ function _MapIconTooltip:GetAvailableOrCompleteTooltip(icon)
     tip.title = QuestieLib:GetColoredQuestName(icon.data.Id, Questie.db.profile.enableTooltipsQuestLevel, false, Questie.db.profile.showQuestIDs.tooltip)
     tip.subData = icon.data.QuestData.Description
     tip.questId = icon.data.Id;
+    tip.unavailableReason = icon.data.UnavailableReason
 
     return tip
 end

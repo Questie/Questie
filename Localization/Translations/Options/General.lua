@@ -338,6 +338,33 @@ local generalOptionsLocales = {
         ["zhCN"] = "要显示的最高任务等级",
         ["zhTW"] = "要顯示的最高任務等級",
     },
+    -- Original in English, rest translated by DeepL
+    ["Show unavailable quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Nicht verfügbare Quests anzeigen",
+        ["esES"] = "Mostrar misiones no disponibles",
+        ["esMX"] = "Mostrar misiones no disponibles",
+        ["frFR"] = "Afficher les quêtes indisponibles",
+        ["koKR"] = "수락할 수 없는 퀘스트 표시",
+        ["ptBR"] = "Mostrar missões indisponíveis",
+        ["ruRU"] = "Показывать недоступные квесты",
+        ["zhCN"] = "显示不可接取的任务",
+        ["zhTW"] = "顯示無法接取的任務",
+    },
+    -- Original in English, rest translated by DeepL. The German, French, Portuguese and Russian first sentences were changed
+    -- from commands to the player into a description of the option.
+    ["Show quests you can't accept yet, marked with a red X. Alt-click one to see what is missing."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Zeigt Quests an, die du noch nicht annehmen kannst – gekennzeichnet mit einem roten X. Klicke mit Alt-Taste darauf, um zu sehen, was fehlt.",
+        ["esES"] = "Muestra las misiones que aún no puedes aceptar, marcadas con una X roja. Haz clic con la tecla Alt pulsada sobre una de ellas para ver qué te falta.",
+        ["esMX"] = "Muestra las misiones que aún no puedes aceptar, marcadas con una X roja. Haz clic con la tecla Alt presionada en una de ellas para ver qué te falta.",
+        ["frFR"] = "Affiche les quêtes que vous ne pouvez pas encore accepter, signalées par un X rouge. Cliquez dessus tout en appuyant sur la touche Alt pour voir ce qui manque.",
+        ["koKR"] = "아직 수락할 수 없는 퀘스트를 빨간색 X 표시로 보여줍니다. 퀘스트를 Alt 키를 누른 채 클릭하면 무엇이 부족한지 확인할 수 있습니다.",
+        ["ptBR"] = "Mostra as missões que você ainda não pode aceitar, marcadas com um X vermelho. Clique com a tecla Alt pressionada em uma delas para ver o que está faltando.",
+        ["ruRU"] = "Показывает квесты, которые вы пока не можете принять, отмеченные красным крестиком. Нажмите Alt и щелкните по одному из них, чтобы увидеть, чего не хватает.",
+        ["zhCN"] = "显示你尚无法接取的任务，并用红色“X”标记。按住 Alt 键点击其中一个，即可查看缺失的内容。",
+        ["zhTW"] = "顯示你目前還無法接取的任務，並以紅色 X 標記。按住 Alt 鍵點擊其中一個，即可查看缺少哪些條件。",
+    },
     ["Isle of Quel'Danas Phase"] = {
         ["enUS"] = true,
         ["deDE"] = "Insel von Quel'Danas Phase",

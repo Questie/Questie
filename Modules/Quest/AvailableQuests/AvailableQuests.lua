@@ -34,6 +34,10 @@ local DailyQuestComms = QuestieLoader:ImportModule("DailyQuestComms")
 local DailyQuestCommsBlacklist = QuestieLoader:ImportModule("DailyQuestCommsBlacklist")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type UnavailableQuests
+local UnavailableQuests = QuestieLoader:ImportModule("UnavailableQuests")
+---@type QuestStartItems
+local QuestStartItems = QuestieLoader:ImportModule("QuestStartItems")
 
 local GetQuestGreenRange = QuestieCompat.GetQuestGreenRange
 local yield = coroutine.yield
@@ -65,6 +69,27 @@ AvailableQuests.__availableQuests = availableQuests
 local availableQuestsByNpc = {}
 AvailableQuests.__availableQuestsByNpc = availableQuestsByNpc
 
+--- Quests the player can't accept yet, drawn greyed when showUnavailableQuestsGreyed is set. Disjoint from availableQuests.
+--- They stay out of availableQuestsByNpc: an NPC not offering them is no news, so the gossip checks must not hide them.
+---@type table<QuestId, UnavailableReason>
+local greyedQuests = {}
+AvailableQuests.__greyedQuests = greyedQuests
+
+--- The level reason of each quest that failed the level check, false for none. Most quests fail it, so the reasons are
+--- kept while the player's level and the lowest shown level stay the same, like the level check's own cache.
+---@type table<QuestId, UnavailableReason|false>
+local levelReasonCache = {}
+---@type Level?, Level?
+local levelReasonCachePlayerLevel, levelReasonCacheMinLevel
+
+--- Quests with hidden starts that an NPC offered this session: the hidden steps are done, so they are drawn normally.
+---@type table<QuestId, true>
+local offeredHiddenStarts = {}
+
+--- Whether each quest of QuestStartItems.startItems missed its items at the last bag update
+---@type table<QuestId, boolean>
+local startItemsMissing = {}
+
 --- Quests that were hidden after talking to an NPC
 ---@type table<QuestId, boolean>
 local unavailableQuestsDeterminedByTalking
@@ -78,6 +103,7 @@ local playerFaction
 local QIsComplete, IsLevelRequirementsFulfilled, IsDoable = QuestieDB.IsComplete, AvailableQuests.IsLevelRequirementsFulfilled, QuestieDB.IsDoable
 
 local _CalculateAndDrawAvailableQuests, _DrawAvailableQuest, _DrawChildQuests, _AddStarter
+local _CalculateGreyedQuests, _RedrawQuest, _UpdateGreyedReason
 local _GetIconScaleForAvailable, _HasProperDistanceToAlreadyAddedSpawns
 local _ScheduleDailyResetTimer, _MarkQuestAsUnavailableFromNPC, _CanNpcOfferQuestToPlayer
 
@@ -286,10 +312,16 @@ function AvailableQuests.DrawAvailableQuest(quest) -- prevent recursion
                 return
             end
 
-            if (not availableQuestsByNpc[npc.id]) then
-                availableQuestsByNpc[npc.id] = {}
+            if greyedQuests[quest.Id] then
+                if availableQuestsByNpc[npc.id] then
+                    availableQuestsByNpc[npc.id][quest.Id] = nil
+                end
+            else
+                if (not availableQuestsByNpc[npc.id]) then
+                    availableQuestsByNpc[npc.id] = {}
+                end
+                availableQuestsByNpc[npc.id][quest.Id] = true
             end
-            availableQuestsByNpc[npc.id][quest.Id] = true
 
             if limit == 0 or added < limit then
                 added = added + _AddStarter(npc, quest, "m_" .. npc.id, (limit == 0 and 0) or (limit - added))
@@ -314,6 +346,7 @@ end
 ---@param onComplete function? Optional callback invoked after the starter/finisher frames are unloaded.
 function AvailableQuests.RemoveQuest(questId, onComplete)
     availableQuests[questId] = nil
+    greyedQuests[questId] = nil
     ThreadLib.ThreadCallbackInstant(function()
         QuestieMap:UnloadQuestFrames(questId)
     end, function()
@@ -328,6 +361,7 @@ end
 function AvailableQuests.RecreateFailedQuest(quest)
     local questId = quest.Id
     availableQuests[questId] = nil
+    greyedQuests[questId] = nil
     lastNpcGuid = nil
 
     ThreadLib.ThreadCallbackInstant(function()
@@ -375,6 +409,16 @@ end
 
 ---@param questId QuestId
 local function _RestoreOfferedQuest(questId)
+    local greyedReason = greyedQuests[questId]
+    if greyedReason and greyedReason.kind == "hiddenStart" then
+        -- The offer shows the hidden steps are done, which Questie can't see otherwise
+        offeredHiddenStarts[questId] = true
+        greyedQuests[questId] = nil
+        availableQuests[questId] = true
+        _RedrawQuest(questId)
+        return
+    end
+
     if not unavailableQuestsDeterminedByTalking[questId] then
         return
     end
@@ -386,6 +430,7 @@ local function _RestoreOfferedQuest(questId)
     end
     local quest = QuestieDB.GetQuest(questId)
     if quest then
+        greyedQuests[questId] = nil
         availableQuests[questId] = true
         AvailableQuests.DrawAvailableQuest(quest)
     end
@@ -600,6 +645,11 @@ _CalculateAndDrawAvailableQuests = function()
     local isEraContent = Expansions.Current == Expansions.Era
     local IsSoD = Questie.IsSoD
 
+    local showGreyed = Questie.db.profile.showUnavailableQuestsGreyed
+    local isRangeStyle = Questie.db.profile.lowLevelStyle == Questie.LOWLEVEL_RANGE
+    -- Quests that failed only the level check or only IsDoable, to be checked for greying once availableQuests is known
+    local levelCandidates, doableCandidates = {}, {}
+
     -- We create a local function here to improve readability but use the localized variables above.
     -- The order of checks is important here to bring the speed to a max
     local questsToRemove = {}
@@ -629,9 +679,21 @@ _CalculateAndDrawAvailableQuests = function()
             return
         end
 
-        if ((not IsLevelRequirementsFulfilled(questId, minLevel, maxLevel, playerLevel)) or (not IsDoable(questId, debugEnabled))) then
+        local isLevelFulfilled = IsLevelRequirementsFulfilled(questId, minLevel, maxLevel, playerLevel)
+        if (not isLevelFulfilled) or (not IsDoable(questId, debugEnabled)) then
             --If the quests are not within level range we want to unload them
             --(This is for when people level up or change settings etc)
+
+            if showGreyed then
+                if not isLevelFulfilled then
+                    -- A set level range is the player's choice, so nothing outside it is greyed in
+                    if not isRangeStyle then
+                        levelCandidates[#levelCandidates + 1] = questId
+                    end
+                else
+                    doableCandidates[#doableCandidates + 1] = questId
+                end
+            end
 
             if availableQuests[questId] then
                 questsToRemove[#questsToRemove + 1] = questId
@@ -656,11 +718,48 @@ _CalculateAndDrawAvailableQuests = function()
         end
     end
 
+    ---@type table<QuestId, UnavailableReason>
+    local newGreyed = {}
+    if showGreyed then
+        newGreyed = _CalculateGreyedQuests(levelCandidates, doableCandidates, playerLevel, minLevel, isRangeStyle, activeQuests)
+    end
+
+    -- Quests switching between greyed and normal are redrawn, so their icons and gossip bookkeeping follow
+    ---@type table<QuestId, boolean>
+    local redrawn = {}
+    for questId in pairs(greyedQuests) do
+        if not newGreyed[questId] then
+            greyedQuests[questId] = nil
+            if availableQuests[questId] then
+                redrawn[questId] = true
+                _RedrawQuest(questId)
+            else
+                questsToRemove[#questsToRemove + 1] = questId
+            end
+        end
+    end
+    for questId, reason in pairs(newGreyed) do
+        local oldReason = greyedQuests[questId]
+        greyedQuests[questId] = reason
+        if oldReason then
+            if oldReason ~= reason then
+                _UpdateGreyedReason(questId, reason)
+            end
+        else
+            redrawn[questId] = true
+            _RedrawQuest(questId)
+        end
+    end
+
     -- Process removals in a separate yielding loop to avoid a spike when many quests
     -- are unloaded at once (e.g. switching from "show all levels" to default).
     local yieldCount = 0
     for i = 1, #questsToRemove do
-        AvailableQuests.RemoveQuest(questsToRemove[i])
+        local questId = questsToRemove[i]
+        -- A quest that turned greyed was redrawn above
+        if not greyedQuests[questId] then
+            AvailableQuests.RemoveQuest(questId)
+        end
 
         yieldCount = yieldCount + 1
         if yieldCount >= QUESTS_PER_YIELD then
@@ -670,18 +769,157 @@ _CalculateAndDrawAvailableQuests = function()
     end
 
     yieldCount = 0
+    for _, quests in ipairs({availableQuests, greyedQuests}) do
+        for questId in pairs(quests) do
+            -- Party objectives can exist without starter frames for the same quest.
+            if (not redrawn[questId]) and (not _UpdateDrawnAvailableIcons(questId)) then
+                _DrawAvailableQuest(questId)
+            end
+
+            -- Reset the yieldCount
+            yieldCount = yieldCount + 1
+            if yieldCount > QUESTS_PER_YIELD then
+                yieldCount = 0
+                yield()
+            end
+        end
+    end
+end
+
+---Decides which quests to draw greyed. Quests already in availableQuests that can't be accepted yet move over, the
+---rest come from the candidates that failed exactly one of the level check and IsDoable.
+---@param levelCandidates QuestId[]
+---@param doableCandidates QuestId[]
+---@param playerLevel Level
+---@param minLevel Level
+---@param isRangeStyle boolean
+---@param activeQuests table<QuestId, any>
+---@return table<QuestId, UnavailableReason>
+_CalculateGreyedQuests = function(levelCandidates, doableCandidates, playerLevel, minLevel, isRangeStyle, activeQuests)
+    local greyed = {}
+
     for questId in pairs(availableQuests) do
-        -- Party objectives can exist without starter frames for the same quest.
-        if not _UpdateDrawnAvailableIcons(questId) then
+        local reason
+        if isRangeStyle then
+            -- A set level range can show quests above the player's level
+            local level, requiredLevel = QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
+            if requiredLevel == 0 then
+                -- Missing in the data, so the quest's level stands in, like in the level check
+                requiredLevel = level
+            end
+            if requiredLevel > playerLevel then
+                reason = {kind = "level", requiredLevel = requiredLevel}
+            end
+        end
+        if (not reason) and QuestStartItems.hiddenStarts[questId] and (not offeredHiddenStarts[questId]) then
+            reason = {kind = "hiddenStart"}
+        end
+        if not reason then
+            local missingItems = UnavailableQuests.GetMissingStartItems(questId)
+            if missingItems then
+                reason = {kind = "startItem", items = missingItems}
+            end
+        end
+        if reason then
+            greyed[questId] = reason
+        end
+    end
+    for questId in pairs(greyed) do
+        availableQuests[questId] = nil
+    end
+
+    if levelReasonCachePlayerLevel ~= playerLevel or levelReasonCacheMinLevel ~= minLevel then
+        levelReasonCache = {}
+        levelReasonCachePlayerLevel, levelReasonCacheMinLevel = playerLevel, minLevel
+    end
+    for i = 1, #levelCandidates do
+        local questId = levelCandidates[i]
+        local reason = levelReasonCache[questId]
+        if reason == nil then
+            reason = UnavailableQuests.GetLevelReason(questId, playerLevel, minLevel) or false
+            levelReasonCache[questId] = reason
+        end
+        if reason and IsDoable(questId) then
+            greyed[questId] = reason
+        end
+    end
+
+    -- Only quests the player can take now unlock a greyed follow-up, not other greyed ones
+    local function _IsReachable(questId)
+        return (availableQuests[questId] or activeQuests[questId]) and true or false
+    end
+    for i = 1, #doableCandidates do
+        local questId = doableCandidates[i]
+        local reason = UnavailableQuests.GetPreQuestReason(questId, _IsReachable)
+        if reason then
+            greyed[questId] = reason
+        end
+    end
+
+    return greyed
+end
+
+---Unloads a quest's icons and draws it again in its current state: available, greyed or gone.
+---@param questId QuestId
+_RedrawQuest = function(questId)
+    ThreadLib.ThreadCallbackInstant(function()
+        QuestieMap:UnloadQuestFrames(questId)
+    end, function()
+        QuestieTooltips:RemoveQuest(questId)
+        if availableQuests[questId] or greyedQuests[questId] then
             _DrawAvailableQuest(questId)
         end
+    end)
+end
 
-        -- Reset the yieldCount
-        yieldCount = yieldCount + 1
-        if yieldCount > QUESTS_PER_YIELD then
-            yieldCount = 0
-            yield()
+---A greyed quest can stay greyed for another reason, e.g. a different pre-quest. Its icons show the reason in their tooltip.
+---@param questId QuestId
+---@param reason UnavailableReason
+_UpdateGreyedReason = function(questId, reason)
+    for _, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
+        if frame and frame.data and frame.data.Type == "available" then
+            frame.data.UnavailableReason = reason
         end
+    end
+end
+
+---Follows the player's bags for quests only offered while carrying an item: such a quest turns greyed or normal
+---without a full pass. A quest greyed for its start item passed every other check in the last pass.
+function AvailableQuests.UpdateStartItemQuests()
+    if not Questie.db.profile.showUnavailableQuestsGreyed then
+        return
+    end
+    local anyStateChanged = false
+    for questId in pairs(QuestStartItems.startItems) do
+        local missingItems = UnavailableQuests.GetMissingStartItems(questId)
+        local isMissing = missingItems ~= nil
+        if startItemsMissing[questId] ~= isMissing then
+            startItemsMissing[questId] = isMissing
+            anyStateChanged = true
+        end
+
+        -- A running pass decides these quests itself, see below
+        if not passRunning then
+            local reason = greyedQuests[questId]
+            if reason and reason.kind == "startItem" then
+                if missingItems then
+                    reason.items = missingItems
+                else
+                    greyedQuests[questId] = nil
+                    availableQuests[questId] = true
+                    _RedrawQuest(questId)
+                end
+            elseif availableQuests[questId] and missingItems then
+                availableQuests[questId] = nil
+                greyedQuests[questId] = {kind = "startItem", items = missingItems}
+                _RedrawQuest(questId)
+            end
+        end
+    end
+
+    -- The running pass may have read the bags before the change. Any other bag change needs no second pass.
+    if passRunning and anyStateChanged then
+        AvailableQuests.CalculateAndDrawAll()
     end
 end
 
@@ -755,6 +993,28 @@ local function _IsFriendlyToPlayer(npc)
     return friendlyToFaction == "AH" or friendlyToFaction == (playerFaction == "Alliance" and "A" or "H")
 end
 
+---Shows what a quest that can't be accepted yet waits for, on an Alt-click of its icon: the missing quest in the Journey,
+---or the missing item, as a link in the chat while the player types there. A level gap or hidden steps have nothing to
+---show, so the click does what it does on any icon.
+---@param reason UnavailableReason
+---@return boolean shown @False when the reason has nothing to show
+local function _OpenUnavailableReason(reason)
+    if reason.kind == "preQuest" then
+        JourneyWindow.OpenEntity("quest", reason.questIds[1])
+        return true
+    elseif reason.kind == "startItem" then
+        local itemId = reason.items[1][1]
+        local _, itemLink = QuestieCompat.GetItemInfo(itemId)
+        if itemLink and ChatEdit_GetActiveWindow() then
+            ChatEdit_InsertLink(itemLink)
+        else
+            JourneyWindow.OpenEntity("item", itemId)
+        end
+        return true
+    end
+    return false
+end
+
 ---@param starter Object|NPC Either an object or an NPC from QuestieDB.
 ---@param quest Quest A Quest from QuestieDB.
 ---@param tooltipKey string The tooltip key. For objects it's "o_<ID>", for NPCs it's "m_<ID>", for items it's "im_<ID>" or "io_<ID".
@@ -794,6 +1054,7 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
     -- An NPC dropping the starting item is killed for it, unless it is friendly to the player.
     local killedForItem = starterType == "itemFromMonster" and not _IsFriendlyToPlayer(starter)
     local dropperRank = killedForItem and starter.rank or nil
+    local unavailableReason = greyedQuests[quest.Id]
 
     local starterIcons = {}
     local starterLocs = {}
@@ -818,6 +1079,9 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
                         StarterType = starterType,
                         StarterInDungeon = dungeons[zone] and true or nil,
                         DropperRank = dropperRank,
+                        Unavailable = unavailableReason and true or nil,
+                        UnavailableReason = unavailableReason,
+                        OpenUnavailableReason = unavailableReason and _OpenUnavailableReason or nil,
                     }
 
                     if (coords[1] == -1 or coords[2] == -1) then
@@ -864,6 +1128,9 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
                         IsObjectiveNote = false,
                         StarterType = starterType,
                         DropperRank = dropperRank,
+                        Unavailable = unavailableReason and true or nil,
+                        UnavailableReason = unavailableReason,
+                        OpenUnavailableReason = unavailableReason and _OpenUnavailableReason or nil,
                     }
                     starterIcons[zone] = QuestieMap:DrawWorldIcon(data, zone, waypoints[1][1][1], waypoints[1][1][2])
                     starterLocs[zone] = {waypoints[1][1][1], waypoints[1][1][2]}
