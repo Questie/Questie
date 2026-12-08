@@ -655,11 +655,29 @@ describe("JourneyQuestCategories", function()
     end)
 
     describe("GetProgress", function()
-        it("should show nothing to count for a quest with one thing to do, or none", function()
+        it("should show the count for a quest with a single thing to do, and nothing for a quest with none", function()
             objectives[WOLVES] = {{Collected = 0, Needed = 1}}
 
-            assert.is_nil(JourneyQuestCategories.GetProgress(WOLVES))
+            assert.are.equal("0/1", JourneyQuestCategories.GetProgress(WOLVES))
             assert.is_nil(JourneyQuestCategories.GetProgress(KOBOLDS))
+        end)
+
+        it("should show how far a quest is that is still to be done", function()
+            objectives[WOLVES] = {{Collected = 2, Needed = 5}}
+
+            assert.are.equal("2/5", JourneyQuestCategories.GetProgress(WOLVES))
+        end)
+
+        it("should add up all the objectives of a quest", function()
+            objectives[WOLVES] = {{Collected = 2, Needed = 5}, {Collected = 1, Needed = 3}}
+
+            assert.are.equal("3/8", JourneyQuestCategories.GetProgress(WOLVES))
+        end)
+
+        it("should count an objective without numbers as nothing", function()
+            objectives[WOLVES] = {{Collected = 1, Needed = 2}, {}}
+
+            assert.are.equal("1/2", JourneyQuestCategories.GetProgress(WOLVES))
         end)
 
         it("should say that a quest is complete, in green, or failed, in red", function()

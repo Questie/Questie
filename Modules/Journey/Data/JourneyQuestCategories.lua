@@ -195,7 +195,7 @@ function JourneyQuestCategories.GetProgress(questId)
         collected = collected + (objective.Collected or 0)
         needed = needed + (objective.Needed or 0)
     end
-    return needed > 1 and collected .. "/" .. needed or nil
+    return needed > 0 and collected .. "/" .. needed or nil
 end
 
 ---@param timestamp number
