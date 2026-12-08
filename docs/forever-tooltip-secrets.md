@@ -1,5 +1,19 @@
 # Forever tooltip secrets: display versus inspection
 
+## Secret-value handling rules
+
+Apply these rules when changing paths that can receive secret values or inaccessible tables on an active client. Ordinary public-value paths do not need speculative restrictions. The Forever captures below are build/context-specific evidence, not guarantees for every client or tooltip.
+
+- In tainted addon execution, keep secrets opaque. Do not compare them, do arithmetic on them, measure their length, parse them, or sort them in Lua. Do not derive public identity, routing, aggregation, or cache metadata from them. Even `if secretValue ~= 0 then` is forbidden.
+- Never use a secret as a table key, including sets and indirect helper/metatable lookups. Do not index a secret table value or measure/iterate a forbidden table; `rawget`, `rawset`, and metatables are not bypasses.
+- On active clients exposing `canaccesstable`, use it before accessing a table whose accessibility is uncertain. `issecrettable` reports secrecy, not access permission; ordinary Lua `type` checks and API absence do not establish permission.
+- A secret may be stored as an opaque value in an accessible table, but storage does not declassify it. Preserve established display-only forwarding and inspect downstream consumers before introducing new storage or caching.
+- `type(value)` is public, not the secret's contents. A non-boolean secret can be presence-tested (`if secretNumber then`), but zero is truthy. A secret boolean cannot drive `if`, `not`, `and`, or `or`; this includes `value or default` and `value and result`.
+- Forward opaque values only through Lua paths and native APIs whose contracts accept them from tainted callers. Formatting, concatenation, and rendering can preserve secrecy; they do not permit inspecting the output or treating widget measurements as public layout data. Do not reject valid display inputs merely because they are secret.
+- Verify secret-argument acceptance, conditional return secrecy, and permission to branch independently. Threat-state, detailed threat-value, unit-comparison, and unit-identity predicates are separate contracts; a unit token or another API's contract is not sufficient evidence.
+
+Use the matching generated declarations and native usage described in [client source and contract review](classic-api-availability.md#client-source-and-contract-review). [Warcraft Wiki: Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values) provides supporting guidance. The [synthetic results](#synthetic-live-results) and [Blizzard source analysis](#what-blizzards-code-says) below distinguish permitted display from inspection, while the [hovered-object API audit](forever-object-tooltip-api-audit.md) records the later Forever-specific investigation.
+
 ## Scope and evidence
 
 Initial investigation: Forever 1.60.1, build 70291. Matching Gethe `forever` source: `9465cb273b5513495d8ecc12fbb19930dd6b8957`.

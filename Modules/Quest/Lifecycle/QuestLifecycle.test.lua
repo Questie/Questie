@@ -69,6 +69,7 @@ describe("QuestLifecycle", function()
         -- Stub out functions in QuestieQuest that are not under test here
         QuestieQuest.PopulateQuestLogInfo = spy.new(function() end)
         QuestieQuest.PopulateObjectiveNotes = spy.new(function() end)
+        QuestieQuest.CheckQuestSourceItem = spy.new(function() return true end)
     end)
 
     describe("AcceptQuest", function()
@@ -427,6 +428,34 @@ describe("QuestLifecycle", function()
             assert.spy(QuestieQuest.CheckQuestSourceItem).was.called_with(QuestieQuest, questId, true)
             assert.spy(QuestieQuest.UpdateQuest).was.not_called()
             assert.spy(AvailableQuests.RemoveQuest).was.called(1)
+        end)
+
+        it("resets and redraws again while a source item remains missing", function()
+            quest.sourceItemId = 254871
+            QuestieQuest.CheckQuestSourceItem = spy.new(function() return false end)
+
+            QuestLifecycle:UpdateQuest(questId)
+            local acceptance = ActiveQuests.Get(questId)
+            QuestLifecycle:UpdateQuest(questId)
+
+            assert.are_not.equal(acceptance, ActiveQuests.Get(questId))
+            assert.spy(AvailableQuests.RemoveQuest).was.called(2)
+            assert.spy(QuestieQuest.UpdateQuest).was.not_called()
+        end)
+
+        it("resets again if the source item returns and is subsequently lost", function()
+            quest.sourceItemId = 254871
+            local ownsItem = false
+            QuestieQuest.CheckQuestSourceItem = spy.new(function() return ownsItem end)
+
+            QuestLifecycle:UpdateQuest(questId)
+            ownsItem = true
+            QuestLifecycle:UpdateQuest(questId)
+            ownsItem = false
+            QuestLifecycle:UpdateQuest(questId)
+
+            assert.spy(AvailableQuests.RemoveQuest).was.called(2)
+            assert.spy(QuestieQuest.UpdateQuest).was.called(1)
         end)
 
         it("should redraw overlapping resets only for the latest one", function()

@@ -774,6 +774,21 @@ describe("QuestEventHandler", function()
             assert.spy(QuestieAnnounce.AcceptedQuest).was.not_called()
         end)
 
+        it("adopts a late native quest even after the objective-scan window expires", function()
+            local now = 100
+            _G.GetTime = function() return now end
+            QuestEventHandler.QuestWatchUpdate(QUEST_ID)
+            now = 130
+
+            QuestEventHandler.QuestLogUpdate()
+
+            assert.spy(QuestLogCache.CheckForChanges).was.called_with({})
+            assert.is_true(QuestEventHandler.IsQuestAccepted(UNLISTED_ID))
+            assert.spy(QuestLifecycle.AdoptQuest).was.called_with(QuestLifecycle, UNLISTED_ID)
+            assert.spy(QuestieJourney.AcceptQuest).was.not_called()
+            assert.spy(QuestieAnnounce.AcceptedQuest).was.not_called()
+        end)
+
         it("is left to its own lifecycle while Questie tracks it, e.g. removed and awaiting the abandon check", function()
             _G.C_Timer.NewTicker = function() return {Cancel = function() end} end
             QuestEventHandler.QuestRemoved(UNLISTED_ID)
@@ -944,7 +959,7 @@ describe("QuestEventHandler", function()
                     {text = "Other Item: 2/10", type = "item", numFulfilled = 2, numRequired = 10, finished = false},
                 },
             }
-            _G.C_QuestLog = {GetQuestObjectives = function(questId) return questObjectives[questId] end}
+            _G.C_QuestLog = {GetQuestObjectives = spy.new(function(questId) return questObjectives[questId] end)}
 
             -- Keep objective parsing real; database name repair and rendering are outside this seam.
             local repairMissingItemNames = QuestieLib.RepairMissingItemNames
@@ -974,6 +989,35 @@ describe("QuestEventHandler", function()
         after_each(function()
             for _, name in ipairs(globalNames) do _G[name] = savedGlobals[name] end
             Questie.RegisterEvent, Questie.RegisterBucketEvent = unpack(savedRegistration)
+        end)
+
+        it("stops native objective requests during continuous idle events and resumes immediately on progress", function()
+            _InitializeQuestLog()
+            C_QuestLog.GetQuestObjectives:clear()
+            for _ = 1, 20 do
+                _AdvanceTime(1)
+                callbacks.QUEST_LOG_UPDATE("QUEST_LOG_UPDATE")
+            end
+            assert.spy(C_QuestLog.GetQuestObjectives).was.called(40) -- Two quests within the original 20-second window.
+
+            C_QuestLog.GetQuestObjectives:clear()
+            for _ = 1, 40 do
+                _AdvanceTime(1)
+                callbacks.QUEST_LOG_UPDATE("QUEST_LOG_UPDATE")
+            end
+            assert.spy(C_QuestLog.GetQuestObjectives).was.not_called()
+            assert.are.equal(0, _PendingRetries())
+            assert.spy(QuestieAPI.PropagateQuestUpdate).was.not_called()
+
+            questObjectives[QUEST_ID][1].text = "Item: 6/10"
+            questObjectives[QUEST_ID][1].numFulfilled = 6
+            callbacks.UNIT_QUEST_LOG_CHANGED("UNIT_QUEST_LOG_CHANGED", "player")
+            callbacks.QUEST_LOG_UPDATE("QUEST_LOG_UPDATE")
+
+            assert.spy(C_QuestLog.GetQuestObjectives).was.called(2)
+            assert.are.equal(6, QuestLogCache.GetQuest(QUEST_ID).objectives[1].numFulfilled)
+            assert.spy(QuestieAPI.PropagateQuestUpdate).was.called_with(
+                QUEST_ID, {1}, QuestieAPI.Enums.QuestUpdateTriggerReason.QUEST_UPDATED)
         end)
 
         it("publishes banked item decreases while another quest still needs recovery", function()
@@ -1211,10 +1255,10 @@ describe("QuestEventHandler", function()
 
             QuestEventHandler.QuestLogUpdate()
 
-            assert.spy(QuestLogCache.CheckForChanges).was.not_called()
+            assert.spy(QuestLogCache.CheckForChanges).was.called_with({})
             assert.spy(retryTimers[1].Cancel).was.not_called()
             retryTimers[1].callback()
-            assert.spy(QuestLogCache.CheckForChanges).was.called(1)
+            assert.spy(QuestLogCache.CheckForChanges).was.called_with({[QUEST_ID] = true})
             assert.are.equal(1, #retryTimers)
         end)
 
@@ -1268,7 +1312,7 @@ describe("QuestEventHandler", function()
 
             QuestEventHandler.QuestLogUpdate()
 
-            assert.spy(QuestLogCache.CheckForChanges).was.not_called()
+            assert.spy(QuestLogCache.CheckForChanges).was.called_with({})
             assert.spy(QuestieTracker.Update).was.called(1)
         end)
 
@@ -1324,7 +1368,7 @@ describe("QuestEventHandler", function()
             QuestEventHandler.CriteriaUpdate()
             QuestEventHandler.QuestLogUpdate()
 
-            assert.spy(QuestLogCache.CheckForChanges).was.not_called()
+            assert.spy(QuestLogCache.CheckForChanges).was.called_with({})
         end)
     end)
 

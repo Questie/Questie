@@ -67,6 +67,7 @@ end
 ---@param questId QuestId
 ---@param quest Quest
 local function _RedrawLoggedQuest(questId, quest)
+    QuestieQuest:CheckQuestSourceItem(questId, true)
     -- Remove the starter/finisher frames first, then draw objective notes once the
     -- unload coroutine has finished. This prevents the draw coroutines from racing
     -- with the unload coroutine and leaving stale entries in questIdFrames.
@@ -180,8 +181,8 @@ function QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
     end)
 end
 
----Updates a logged quest after its quest log entry changed. A quest that fell back to incomplete after it was complete,
----or lost the item it starts with, is reset and drawn again; any other quest is drawn for its current state.
+---Updates a logged quest after its quest log entry changed. A quest that fell back to incomplete after it was complete
+---or lost its source item is reset and drawn again.
 ---@param questId QuestId
 function QuestLifecycle:UpdateQuest(questId)
     local quest = QuestieDB.GetQuest(questId)
@@ -191,12 +192,12 @@ function QuestLifecycle:UpdateQuest(questId)
 
     if quest:IsComplete() == 0 and (quest.WasComplete or
         (quest.sourceItemId > 0 and QuestieQuest:CheckQuestSourceItem(questId, false) == false)) then
-        Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestLifecycle:UpdateQuest] Quest was once complete or Quest Item(s) were removed. Resetting quest.")
+        Questie.Debug(Questie.DEBUG_DEVELOP,
+            "[QuestLifecycle:UpdateQuest] Quest was once complete or Quest Item(s) were removed. Resetting quest.")
 
         _ResetProgress(quest)
         -- Work still pending from before the reset must not draw over the redraw below
         ActiveQuests.Add(questId, quest)
-        QuestieQuest:CheckQuestSourceItem(questId, true)
         Questie.db.char.collapsedQuests[questId] = nil
         _RedrawLoggedQuest(questId, quest)
         return
