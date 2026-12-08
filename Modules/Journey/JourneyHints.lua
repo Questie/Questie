@@ -11,17 +11,19 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field text string
 ---@field point string Where the hint is placed at the frame it points at, a key of HelpTip.Point
 ---@field useParentStrata boolean? For the frames of the Journey, which are above the strata hints are shown in
+---@field delay number? Seconds to wait after the step before it, before it is shown
 
 ---@type JourneyHints.Step[]
 local STEPS = {
     -- At the left of the button, as the tracker can be below it
     {key = "minimap", text = "The Journey has been rebuilt! Click the Questie icon to take a look.", point = "LeftEdgeCenter"},
-    {key = "zone", text = "Your current zone is always in the first tab.", point = "BottomEdgeCenter", useParentStrata = true},
-    {key = "plus", text = "Click + to open the overview and find quests, places or items.", point = "BottomEdgeCenter", useParentStrata = true},
-    {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true},
+    {key = "zone", text = "Here you find the quests of your current zone.", point = "BottomEdgeCenter", useParentStrata = true},
+    {key = "plus", text = "Click + to start a new tab and browse all quest categories.", point = "BottomEdgeCenter", useParentStrata = true},
+    {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true, delay = 2},
 }
 
 local currentIndex = 1
+local isWaiting = false
 
 ---@type table<string, fun(): Frame?>
 local anchorGetters = {}
@@ -47,7 +49,7 @@ function JourneyHints.Update()
     local step = STEPS[currentIndex]
     local getAnchor = step and anchorGetters[step.key]
     local anchor = getAnchor and getAnchor()
-    if (not anchor) or (not anchor:IsVisible()) then
+    if isWaiting or (not anchor) or (not anchor:IsVisible()) then
         return
     end
     if shown and shown.anchor ~= anchor then
@@ -79,6 +81,16 @@ function JourneyHints.Acknowledge(key)
     end
     _HideShown()
     currentIndex = currentIndex + 1
+
+    local nextStep = STEPS[currentIndex]
+    if nextStep and nextStep.delay then
+        isWaiting = true
+        C_Timer.After(nextStep.delay, function()
+            isWaiting = false
+            JourneyHints.Update()
+        end)
+        return
+    end
     JourneyHints.Update()
 end
 

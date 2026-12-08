@@ -3,7 +3,7 @@ dofile("setupTests.lua")
 describe("JourneyHints", function()
     ---@type JourneyHints
     local JourneyHints
-    local shown, hidden
+    local shown, hidden, timers
     local anchors
 
     local function Anchor(isVisible)
@@ -16,7 +16,8 @@ describe("JourneyHints", function()
     end
 
     before_each(function()
-        shown, hidden = {}, {}
+        shown, hidden, timers = {}, {}, {}
+        _G.C_Timer = {After = function(seconds, callback) table.insert(timers, {seconds = seconds, callback = callback}) end}
         _G.HelpTip = {
             ButtonStyle = {GotIt = 4},
             Point = {BottomEdgeCenter = 5, LeftEdgeCenter = 11},
@@ -36,7 +37,7 @@ describe("JourneyHints", function()
     end)
 
     after_each(function()
-        _G.HelpTip = nil
+        _G.HelpTip, _G.C_Timer = nil, nil
     end)
 
     it("should show the hint of the first step first", function()
@@ -117,6 +118,7 @@ describe("JourneyHints", function()
         JourneyHints.Acknowledge("minimap")
         JourneyHints.Acknowledge("zone")
         JourneyHints.Acknowledge("plus")
+        timers[1].callback()
 
         local last = shown[#shown]
         assert.are.equal(anchors.history, last.anchor)
@@ -127,6 +129,10 @@ describe("JourneyHints", function()
         for _, key in ipairs({"minimap", "zone", "plus", "history"}) do
             JourneyHints.Update()
             JourneyHints.Acknowledge(key)
+            if timers[1] then
+                timers[1].callback()
+                timers = {}
+            end
         end
         local count = #shown
 
@@ -149,5 +155,46 @@ describe("JourneyHints", function()
         assert.are.equal(4, info.buttonStyle)
         assert.are.equal(5, info.targetPoint)
         assert.is_true(info.autoEdgeFlipping)
+    end)
+
+    describe("the delay before the last hint", function()
+        local function AcknowledgeUntilHistory()
+            JourneyHints.Update()
+            for _, key in ipairs({"minimap", "zone", "plus"}) do
+                JourneyHints.Acknowledge(key)
+            end
+        end
+
+        it("should wait 2 seconds before showing the last hint", function()
+            AcknowledgeUntilHistory()
+
+            assert.are.equal(3, #shown)
+            assert.are.equal(1, #timers)
+            assert.are.equal(2, timers[1].seconds)
+        end)
+
+        it("should show the last hint when the delay is over", function()
+            AcknowledgeUntilHistory()
+
+            timers[1].callback()
+
+            assert.are.equal(anchors.history, shown[4].anchor)
+        end)
+
+        it("should not show the last hint before the delay is over, whatever triggers an update", function()
+            AcknowledgeUntilHistory()
+
+            JourneyHints.Update()
+
+            assert.are.equal(3, #shown)
+        end)
+
+        it("should not delay the hints before it", function()
+            JourneyHints.Update()
+            JourneyHints.Acknowledge("minimap")
+
+            assert.are.equal(0, #timers)
+            assert.are.equal(anchors.zone, shown[2].anchor)
+        end)
     end)
 end)
