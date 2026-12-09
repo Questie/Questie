@@ -979,12 +979,6 @@ function QuestieDB.IsDoable(questId, debugPrint)
         end
     end
 
-    -- Invasion quests (Naxxramas launch on Era and Wotlk prepatch)
-    if not ContentPhases.IsInvasionActive[Expansions.Current] and QuestieQuestBlacklist.InvasionQuests[questId] then
-        if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Invasion event quest " .. questId .. " is not active") end
-        return false
-    end
-
     -- Check if this is one of those arena rating quests
     -- Quests only present in TBC and only these IDs
     if Expansions.Current == Expansions.Tbc and (questId == 95158 or questId == 95251 or questId == 95252) then
@@ -1081,6 +1075,11 @@ function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequire
                 return Decided()
             end
         end
+        if (QuestieQuestBlacklist.InvasionQuests[questId] or QuestieQuestBlacklist.WotlkInvasionQuests[questId]) and (not ContentPhases.IsInvasionActiveForCurrentFlavor()) then
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), "Invasion event quest " .. questId .. " is not active", true, DoableStates.EVENT_INACTIVE) then
+                return Decided()
+            end
+        end
         if Decide(l10n("Unknown")..l10n(": ")..l10n("Automatically blacklisted"), msg, true, DoableStates.BLACKLISTED) then
             return Decided()
         end
@@ -1089,13 +1088,6 @@ function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequire
     -- AQ War Effort quests (one-time world event that has ended for all realms)
     if (not Questie.IsSoD) and QuestieQuestBlacklist.AQWarEffortQuests[questId] then
         if Decide(l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), "AQ event quest " .. questId .. " is not active", true, DoableStates.EVENT_INACTIVE) then
-            return Decided()
-        end
-    end
-
-    -- Invasion quests (Naxxramas launch on Era and Wotlk prepatch)
-    if not ContentPhases.IsInvasionActive[Expansions.Current] and QuestieQuestBlacklist.InvasionQuests[questId] then
-        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), "Invasion event quest " .. questId .. " is not active", true, DoableStates.EVENT_INACTIVE) then
             return Decided()
         end
     end
