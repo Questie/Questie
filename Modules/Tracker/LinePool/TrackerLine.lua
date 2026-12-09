@@ -82,6 +82,10 @@ local function _StartPreview(line)
         line.mapPreview = MapPreview.Start(quest.Id, objective.NativeIndex or objective.Index)
     elseif line.mode == "quest" and quest then
         line.mapPreview = MapPreview.Start(quest.Id)
+    elseif line.mode == "objective" and quest and objective == nil and line.onClickMode == "quest" then
+        -- A quest's line without an objective, such as its "Quest Complete!" or its timer, previews the whole
+        -- quest, which grows its turn-in once it is complete. Achievement lines carry their achievement as Quest.
+        line.mapPreview = MapPreview.Start(quest.Id)
     end
 end
 
