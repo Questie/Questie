@@ -390,9 +390,10 @@ end
 local function _FitPicture(self)
     local scale = self.pictureScale
     local width = scale and self:GetWidth() * scale
-    if width == self._pictureWidth then return end
-    self._pictureWidth = width
     local height = scale and self:GetHeight() * scale
+    -- A frame can change one side at a time, as a flash's SetWidth and SetHeight do.
+    if width == self._pictureWidth and height == self._pictureHeight then return end
+    self._pictureWidth, self._pictureHeight = width, height
     _Anchor(self.texture, self, width, height)
     _Anchor(self.overlayTexture, self, width, height)
 end

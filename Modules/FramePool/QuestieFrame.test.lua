@@ -495,11 +495,11 @@ describe("QuestieFrame", function()
             function picture:SetSize(width, height) self.size = {width, height} end
             return picture
         end
-        local scripts, size = {}, 10
+        local scripts, size, height = {}, 10, 10
         local savedCreateFrame = _G.CreateFrame
         _G.CreateFrame = function()
             return {CreateTexture = function() return Picture() end, ShouldButtonPassThrough = function() return true end,
-                GetWidth = function() return size end, GetHeight = function() return size end,
+                GetWidth = function() return size end, GetHeight = function() return height end,
                 GetName = function() return "QuestieFrame1" end, SetScript = function(_, name, script) scripts[name] = script end,
                 SetSize = noop, RegisterForClicks = noop, Hide = noop}
         end
@@ -508,11 +508,16 @@ describe("QuestieFrame", function()
         icon.glowTexture.IsShown = function() return false end
         icon.pictureScale = 1.5
 
-        size = 16
-        scripts.OnSizeChanged(icon, size, size)
-
+        size, height = 16, 16
+        scripts.OnSizeChanged(icon, size, height)
         assert.are.same({24, 24}, icon.texture.size)
         assert.are.same({24, 24}, icon.overlayTexture.size)
+
+        -- A flash sets the width and the height one at a time.
+        height = 20
+        scripts.OnSizeChanged(icon, size, height)
+        assert.are.same({24, 30}, icon.texture.size)
+        assert.are.same({24, 30}, icon.overlayTexture.size)
     end)
 
     describe("hovering", function()
