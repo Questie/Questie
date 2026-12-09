@@ -1147,7 +1147,7 @@ local function _RefreshMarkers(entry, quest, objective, pointsByKey)
             end
             local alpha = frame.texture.a
             frame:UpdateTexture(Questie.usedIcons[data.Icon])
-            -- UpdateTexture resets the base size; cached markers skip ProcessQueue's map scaling.
+            -- UpdateTexture resets the base size; cached markers skip the draw queue's map scaling.
             QuestieMap.utils.RescaleIcon(frame, QuestieMap.GetScaleValue())
             if alpha then
                 local texture = frame.texture
