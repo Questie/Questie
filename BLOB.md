@@ -13,8 +13,9 @@ Questie blobs is the opt-in objective style that marks each objective's spawns a
 | Hover a marker | The marker grows. Its quest is in the spotlight, as for any Questie objective icon: the quest's objective icons show fully opaque with their glow ring grown, and other quests' objective icons dim. Quest givers, turn-ins and townsfolk keep their look. All of its objective's areas show, every one highlighted, and other quests' areas dim with their markers. Its patrol paths highlight. | The minimap icon grows. All of its objective's areas show on the minimap, every one highlighted. Its patrol paths highlight. Nothing dims. |
 | Hover an area | Only that area lights up, and the marker icon attached to it grows. Overlapping areas each grow their own marker. Nothing dims. | The same, with the marker's minimap icon. |
 | Click a marker | Shows or hides its objective's areas. | The same, with a plain left-click on its minimap icon. With chat open, the click inserts the quest link instead. |
-| Hover a tracker objective | Its icons grow and its quest is in the spotlight. Its patrol paths highlight, and its areas show, every one highlighted, on both maps. This works in both icon modes; only blob mode has areas. | Its areas and paths, as on the world map. |
-| Hover a tracker quest title | The same for every objective of the quest. | |
+| Hover a tracker objective | Its icons grow and its quest is in the spotlight. Its patrol paths highlight, and its areas show, every one highlighted, on both maps. This works in both icon modes; only blob mode has areas. | Its icons grow, and its areas and paths show, as on the world map. Nothing dims. |
+| Hover a tracker quest title | The same for every objective of the quest, and its turn-in icon grows once it is complete. | The same, on the minimap. |
+| Hover a quest's line without an objective in the tracker, such as its "Quest Complete!" or its timer | The same as its title. | The same as its title. |
 | Hover a quest in the map's quest log (Wrath, Cata, Mists and Forever) | Its icons grow, its markers among them in blob mode. Nothing dims and no areas show. | Its minimap icons grow. |
 | Shift- or Ctrl-click a hovered patrol path | Hides the NPC, or sets a TomTom waypoint, as on its icon. Plain clicks stay the map's. | |
 
@@ -91,7 +92,7 @@ Six looks were mocked up in game and compared side by side (`hover-compare-*.png
 |---|---|---|
 | Two hover looks | Master added its own (#8521): hovering a quest in the tracker or the map's quest log grew its icons 1.2× with a white glow. David: "keep blobs implementation". `IconHighlight` stays the one look; master's `SetHoverHighlight` is gone. | `e00574448` |
 | Quest log hover | Kept from master, which follows Blizzard's `SetHighlightedQuestPOI` events without hooking its frames. David: "Grow its icons i guess": `IconHighlight` marks grow the quest's icons, without the spotlight or areas. In blob mode the markers grow too, as they are among the quest's icons. | `e00574448`, `bc136b608` |
-| Tracker hover | Master's tracker hooks were dropped for the tracker's `MapPreview`, which grows the hovered objective's world map icons, or all of the quest's objective icons for its title, and puts the quest in the spotlight. Master's grew every icon of the quest on both maps instead, quest givers and turn-ins included: see Still open. Taken from master: after a redraw, the line under the cursor previews what it shows. | `bc136b608`, `7533c69b7` |
+| Tracker hover | Master's tracker hooks were dropped for the tracker's `MapPreview`, which grows the hovered objective's world map icons, or all of the quest's objective icons for its title, and puts the quest in the spotlight. Master's grew every icon of the quest on both maps, turn-ins included, from any line of the quest. Taken from master: after a redraw, the line under the cursor previews what it shows; a preview grows the quest's minimap icons too, by marks only, so the areas and paths don't preview twice; a whole quest's preview grows its turn-in; and a quest's line without an objective, such as its "Quest Complete!", previews the whole quest. Achievement lines carry their achievement as the line's quest, so they still preview nothing, where master's hover grew the icons of any quest with the achievement's ID. | `bc136b608`, `7533c69b7`, `d09a25361`, `477b551f9` |
 | A grown icon resized | Also from master's version: the frame's `OnSizeChanged` refits a grown picture, so Show on Map's pulse shows on icons a tracker preview grows. Shown glow rings follow the pulse too. | `5bc653a7b`, `08d5f599f` |
 | Turning Questie on from a map's icon toggle | Master's world map button and minimap Ctrl+Right Click showed only the icons that exist, and blob mode draws no areas while Questie is off. They now draw every note, as the other ways of turning Questie on do. | `783030b11` |
 | Show on Map | Master moved the flash into `MapIconFlash`. The tracker hands it the objective's markers again, and it no longer resizes an icon recycled for other data mid-flash. Areas follow the flash through the markers' visibility, so `MapIconFlash` does not import `QuestiePolygon`. | `e00574448` |
@@ -131,14 +132,11 @@ These weren't asked of David. They are recorded here for review.
 - **Small known gaps, accepted for now:**
   - When the minimap projects again, the old cursor is checked once before the real one in the same frame.
   - Icons drawn anew during a spotlight, such as by a progress update, show at full opacity until the hover ends.
-  - In normal mode a large quest's tracker preview costs a frame hitch: quest 317's title hovers 608 icons in 8.3 ms and ends in 5.3 ms.
+  - In normal mode a large quest's tracker preview costs a frame hitch: quest 317's title hovers 608 icons in 8.3 ms and ends in 5.3 ms. Growing its minimap icons adds about 9 µs per icon: quest 93's 105 grew in 0.9 ms (2026-12-09).
   - Sweeping the cursor across many icons dims and undims the whole map each time. To judge by feel; a short fade could follow.
   - Other quests' patrol paths don't dim with their icons; only icons and areas do.
   - A tracker preview started with the world map closed doesn't dim the map if it opens during the preview.
   - The duplicate turn-in icons the new hover made visible are master's bug, filed as [#8067](https://github.com/Questie/Questie/issues/8067).
-- **From master's tracker hover, not kept (2026-12-09):**
-  - Hovering a completed quest's title grows nothing: `MapPreview` leaves turn-ins out, where master grew the turn-in icon.
-  - Tracker hover grows no minimap icons; master's did, and the map's quest log hover still does.
 - **In-game checks with a real mouse:**
   - The new hover look in both icon modes, with glows on and off, and with the tracker's focus fade.
   - Area and marker hover on both maps.
