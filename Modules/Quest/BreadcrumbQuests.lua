@@ -31,7 +31,7 @@ local function _AbandonQuest(questId)
     return false
 end
 
---- Abandons the given quest and prints a message referencing the incomplete breadcrumb quest.
+--- Abandons the given quest and prints a message explaining what accepting it would make unavailable.
 ---@param questId number
 ---@param breadcrumbQuestId number
 ---@return boolean @Whether the quest was abandoned
@@ -41,7 +41,7 @@ function BreadcrumbQuests.AbandonQuest(questId, breadcrumbQuestId)
     end
     local questLink = QuestieLink:GetQuestHyperLink(questId)
     local breadcrumbLink = QuestieLink:GetQuestHyperLink(breadcrumbQuestId)
-    Questie:Print(l10n("Automatically abandoned quest %s because breadcrumb quest %s is not completed.", questLink or "no quest name", breadcrumbLink or "no quest name"))
+    Questie:Print(l10n("Automatically abandoned quest %s because accepting it would make %s unavailable.", questLink or "no quest name", breadcrumbLink or "no quest name"))
     return true
 end
 
@@ -111,7 +111,7 @@ local function _ProtectOneWayExclusiveQuests(questId)
     for _, protectedId in ipairs(protectedIds) do
         protectedLabels[#protectedLabels + 1] = _GetQuestLabel(protectedId)
     end
-    Questie:Print(l10n("Automatically abandoned quest %s because accepting it would block %s.",
+    Questie:Print(l10n("Automatically abandoned quest %s because accepting it would make %s unavailable.",
         _GetQuestLabel(questId), table.concat(protectedLabels, ", ")))
     return true
 end

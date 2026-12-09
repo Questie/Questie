@@ -66,7 +66,7 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.SelectQuestLogEntry).was.called_with(4)
             assert.spy(_G.AbandonQuest).was.called(1)
             assert.spy(Questie.Print).was.called_with(Questie,
-                "Automatically abandoned quest Frostmane Hold because accepting it would block Senir's Observations.")
+                "Automatically abandoned quest Frostmane Hold because accepting it would make Senir's Observations unavailable.")
         end)
 
         it("allows acceptance in the safe order", function()
@@ -98,7 +98,7 @@ describe("BreadcrumbQuests", function()
 
             assert.spy(_G.AbandonQuest).was.called(1)
             assert.spy(Questie.Print).was.called_with(Questie,
-                "Automatically abandoned quest Frostmane Hold because accepting it would block Senir's Observations.")
+                "Automatically abandoned quest Frostmane Hold because accepting it would make Senir's Observations unavailable.")
         end)
 
         it("allows acceptance when the blocked quest is already active or belongs to another race", function()
@@ -163,7 +163,7 @@ describe("BreadcrumbQuests", function()
 
         assert.is_true(result)
         assert.spy(Questie.Print).was.called_with(Questie,
-            "Automatically abandoned quest no quest name because breadcrumb quest no quest name is not completed.")
+            "Automatically abandoned quest no quest name because accepting it would make no quest name unavailable.")
     end)
 
     it("should do nothing when all breadcrumbs are completed", function()

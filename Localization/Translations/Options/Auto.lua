@@ -350,29 +350,17 @@ local autoOptionsLocales = {
         ["zhCN"] = "如果你在线索任务完成前接取后续任务，或接取任务会导致你无法完成另一个原本可以先做的任务，则自动放弃所接取的任务。如果交付任务会使另一个当前可接取的任务变得无法接取，则阻止交付。交付保护不适用于可重复任务。", -- 🤖
         ["zhTW"] = "如果你在線索任務完成前接受後續任務，或接受任務會讓你無法完成另一個原本可以先做的任務，則會自動放棄所接受的任務。如果交回任務會使另一個目前可接受的任務變得無法接受，則會阻止交回。交回保護不適用於可重複任務。", -- 🤖
     },
-    ["Automatically abandoned quest %s because accepting it would block %s."] = {
+    ["Automatically abandoned quest %s because accepting it would make %s unavailable."] = {
         ["enUS"] = true,
-        ["deDE"] = "Quest %s wurde automatisch abgebrochen, weil ihre Annahme %s sperren würde.", -- 🤖
-        ["esES"] = "Se ha abandonado automáticamente la misión %s porque aceptarla impediría hacer %s.", -- 🤖
-        ["esMX"] = "Se abandonó automáticamente la misión %s porque aceptarla impediría hacer %s.", -- 🤖
-        ["frFR"] = "La quête %s a été abandonnée automatiquement, car l’accepter bloquerait %s.", -- 🤖
+        ["deDE"] = "Quest %s wurde automatisch abgebrochen, weil ihre Annahme %s nicht verfügbar machen würde.", -- 🤖
+        ["esES"] = "Se ha abandonado automáticamente la misión %s porque aceptarla haría que %s dejara de estar disponible.", -- 🤖
+        ["esMX"] = "Se abandonó automáticamente la misión %s porque aceptarla haría que %s dejara de estar disponible.", -- 🤖
+        ["frFR"] = "La quête %s a été abandonnée automatiquement, car l’accepter rendrait %s indisponible.", -- 🤖
         ["koKR"] = "%s 퀘스트를 수락하면 %s 퀘스트를 진행할 수 없게 되므로 자동으로 포기했습니다.", -- 🤖
-        ["ptBR"] = "A missão %s foi abandonada automaticamente porque aceitá-la impediria você de fazer %s.", -- 🤖
+        ["ptBR"] = "A missão %s foi abandonada automaticamente porque aceitá-la deixaria %s indisponível.", -- 🤖
         ["ruRU"] = "Задание %s автоматически отменено, поскольку его принятие сделало бы недоступным %s.", -- 🤖
-        ["zhCN"] = "已自动放弃任务 %s，因为接取它会导致无法接取 %s。", -- 🤖
-        ["zhTW"] = "已自動放棄任務 %s，因為接受它會導致無法接受 %s。", -- 🤖
-    },
-    ["Automatically abandoned quest %s because breadcrumb quest %s is not completed."] = {
-        ["enUS"] = true,
-        ["deDE"] = "Quest %s wurde automatisch abgebrochen, weil die Brotkrumen-Quest %s nicht abgeschlossen ist.",
-        ["esES"] = "La misión %s fue abandonada automáticamente porque la misión de rastro %s no está completada.",
-        ["esMX"] = "La misión %s fue abandonada automáticamente porque la misión de migajas %s no está completada.",
-        ["frFR"] = "La quête %s est abandonnée automatiquement car la quête d'orientation %s n'est pas terminée.",
-        ["koKR"] = "%s 퀘스트를 자동으로 포기했습니다. 길잡이 퀘스트 %s가 완료되지 않았기 때문입니다.",
-        ["ptBR"] = "A missão %s foi abandonada automaticamente porque a missão de encaminhamento %s não foi concluída.",
-        ["ruRU"] = "Задание %s автоматически отменено, так как задание-наводка %s не завершено",
-        ["zhCN"] = "已自动放弃任务 %s，因为线索任务 %s 未完成",
-        ["zhTW"] = "已自動放棄任務 %s，因為線索任務 %s 未完成",
+        ["zhCN"] = "已自动放弃任务 %s，因为接取它会使 %s 无法接取。", -- 🤖
+        ["zhTW"] = "已自動放棄任務 %s，因為接受它會讓 %s 無法接受。", -- 🤖
     },
     ["Further Auto customization is coming in a future Questie update."] = {
         ["enUS"] = true,
