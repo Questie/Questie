@@ -9,6 +9,7 @@ describe("JourneyPlacePictures", function()
         local zoneDB = QuestieLoader:ImportModule("ZoneDB")
         zoneDB.GetParentZoneId = function(_, id)
             if id == 87 then return 12 end
+            if id == 5291 then return 5042 end -- Jagged Wastes in Deepholm
             if id == 16622 then return 16593 end
         end
         zoneDB.GetUiMapIdByAreaId = function(_, id) return id == 4950 and 293 or nil end
@@ -55,6 +56,22 @@ describe("JourneyPlacePictures", function()
         assert.are_equal([[Interface\Icons\achievement_bg_winav]], pictures.GetZone(2597))
         assert.are_equal([[Interface\Icons\achievement_bg_wineos]], pictures.GetZone(3820))
         assert.are_equal([[Interface\Icons\inv_misc_rune_14]], pictures.GetZone(16606))
+    end)
+
+    it("uses Blizzard icons for the expansion zones", function()
+        local expected = {
+            [3483] = "achievement_zone_hellfirepeninsula_01",
+            [3519] = "achievement_zone_terrokar",
+            [3537] = "achievement_zone_boreantundra_01",
+            [5042] = "achievement_zone_deepholm",
+            [5145] = "achievement_zone_vashjir",
+            [5291] = "achievement_zone_deepholm",
+            [5785] = "achievement_zone_jadeforest",
+            [6757] = "inv_misc_pocketwatch_01",
+        }
+        for areaId, icon in pairs(expected) do
+            assert.are_equal([[Interface\Icons\]] .. icon, pictures.GetZone(areaId))
+        end
     end)
 
     it("uses bundled PNG artwork for the six Classic capital cities", function()
