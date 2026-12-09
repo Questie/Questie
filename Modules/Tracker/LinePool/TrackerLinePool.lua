@@ -372,27 +372,43 @@ function TrackerLinePool.RefreshHighlight()
     TrackerQuestTooltip.Hide()
 
     local highestIndex = TrackerLinePool.GetHighestIndex()
-    for i = 1, highestIndex do
-        TrackerLine.RefreshPreview(linePool[i])
-    end
+    ---@type TrackerLineFrame?
+    local hoveredLine
     for i = 1, highestIndex do
         local line = linePool[i]
         if line:IsVisible() and (line:IsMouseOver() or _IsButtonHovered(line)) then
-            -- A zone header highlights its zone, like hovering its expand zone button does.
-            -- The header line is taller than the button, so the bottom strip only hits the line.
-            local expandZone = line.expandZone
-            if expandZone and expandZone:IsVisible() then
-                TrackerLinePool.OnHighlightEnter(expandZone)
-            else
-                TrackerLinePool.OnHighlightEnter(line)
-            end
-            if not _IsButtonHovered(line) then
-                TrackerQuestTooltip.Show(line)
-            end
-            TrackerQuestLogButton.Attach(line)
-            return
+            hoveredLine = line
+            break
         end
     end
+    local onLineItself = hoveredLine ~= nil and (not _IsButtonHovered(hoveredLine))
+
+    -- The maps preview what the line under the cursor shows, as its tooltip does. The redraw can have changed it,
+    -- or moved another line under a cursor resting on the quest log button, without any line's OnEnter or OnLeave.
+    for i = 1, highestIndex do
+        local line = linePool[i]
+        if line == hoveredLine and onLineItself then
+            TrackerLine.StartPreview(line)
+        else
+            TrackerLine.EndPreview(line)
+        end
+    end
+
+    if not hoveredLine then
+        return
+    end
+    -- A zone header highlights its zone, like hovering its expand zone button does.
+    -- The header line is taller than the button, so the bottom strip only hits the line.
+    local expandZone = hoveredLine.expandZone
+    if expandZone and expandZone:IsVisible() then
+        TrackerLinePool.OnHighlightEnter(expandZone)
+    else
+        TrackerLinePool.OnHighlightEnter(hoveredLine)
+    end
+    if onLineItself then
+        TrackerQuestTooltip.Show(hoveredLine)
+    end
+    TrackerQuestLogButton.Attach(hoveredLine)
 end
 
 ---@param questId QuestId

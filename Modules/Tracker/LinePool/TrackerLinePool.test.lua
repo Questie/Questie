@@ -90,7 +90,9 @@ describe("TrackerLinePool", function()
     end)
 
     describe("RefreshHighlight", function()
-        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog, originalRefreshPreview
+        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog, originalStartPreview, originalEndPreview
+        ---@type table<table, true> The lines whose map preview runs
+        local previewing
 
         local function _Hoverable(object)
             object.mouseOver = false
@@ -126,8 +128,10 @@ describe("TrackerLinePool", function()
                 lines[#lines + 1] = line
                 return line
             end
-            originalRefreshPreview = TrackerLine.RefreshPreview
-            TrackerLine.RefreshPreview = spy.new(function() end)
+            originalStartPreview, originalEndPreview = TrackerLine.StartPreview, TrackerLine.EndPreview
+            previewing = {}
+            TrackerLine.StartPreview = function(line) previewing[line] = true end
+            TrackerLine.EndPreview = function(line) previewing[line] = nil end
             TrackerItemButton.New = function()
                 local button = _Hoverable({Hide = function() end})
                 function button:GetParent() return self.parent end
@@ -149,7 +153,8 @@ describe("TrackerLinePool", function()
 
         after_each(function()
             QuestieLoader:ImportModule("TrackerLine").New = originalTrackerLineNew
-            QuestieLoader:ImportModule("TrackerLine").RefreshPreview = originalRefreshPreview
+            QuestieLoader:ImportModule("TrackerLine").StartPreview = originalStartPreview
+            QuestieLoader:ImportModule("TrackerLine").EndPreview = originalEndPreview
             QuestieLoader:ImportModule("TrackerItemButton").New = originalItemButtonNew
             _G.C_QuestLog = originalQuestLog
         end)
@@ -168,15 +173,31 @@ describe("TrackerLinePool", function()
             assert.spy(TrackerQuestTooltip.Show).was.called_with(lines[3])
         end)
 
-        it("should let every shown line's map preview follow what the line shows after a redraw", function()
-            local TrackerLine = QuestieLoader:ImportModule("TrackerLine")
+        it("should preview only the line now under the mouse after a redraw, ending the preview of the line it was", function()
+            -- The mouse rests on the quest log button, which a redraw moves to the line now below it without an OnEnter.
+            previewing[lines[1]] = true
+            lines[2].mouseOver = true
 
             TrackerLinePool.RefreshHighlight()
 
-            assert.spy(TrackerLine.RefreshPreview).was.called(3)
-            for i = 1, 3 do
-                assert.spy(TrackerLine.RefreshPreview).was.called_with(lines[i])
-            end
+            assert.are.same({[lines[2]] = true}, previewing)
+        end)
+
+        it("should preview no line whose button is hovered after a redraw, as hovering the button doesn't", function()
+            previewing[lines[2]] = true
+            lines[2].questFocus.mouseOver = true
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.are.same({}, previewing)
+        end)
+
+        it("should end every preview after a redraw that leaves no line under the mouse", function()
+            previewing[lines[1]], previewing[lines[3]] = true, true
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.are.same({}, previewing)
         end)
 
         it("should move the quest log button over the line now under the mouse after a redraw", function()
