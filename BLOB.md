@@ -15,6 +15,10 @@ Questie blobs is the opt-in objective style that marks each objective's spawns a
 | Click a marker | Shows or hides its objective's areas. | The same, with a plain left-click on its minimap icon. With chat open, the click inserts the quest link instead. |
 | Hover a tracker objective | Its icons grow and its quest is in the spotlight. Its patrol paths highlight, and its areas show, every one highlighted, on both maps. This works in both icon modes; only blob mode has areas. | Its areas and paths, as on the world map. |
 | Hover a tracker quest title | The same for every objective of the quest. | |
+| Hover a quest in the map's quest log (Wrath, Cata, Mists and Forever) | Its icons grow, its markers among them in blob mode. Nothing dims and no areas show. | Its minimap icons grow. |
+| Shift- or Ctrl-click a hovered patrol path | Hides the NPC, or sets a TomTom waypoint, as on its icon. Plain clicks stay the map's. | |
+
+When the tracker redraws under a still cursor, a hovered line previews what it shows now.
 
 **Tooltips:**
 - A marker's tooltip and an area's tooltip follow the same rule. They list the areas at that spot and the icons around it, using the distance icon tooltips already use (1% on zone maps).
@@ -78,6 +82,20 @@ Six looks were mocked up in game and compared side by side (`hover-compare-*.png
 | Quest givers, turn-ins, notes | A layer of their own. David: "objectives and relations should be their own pipes". Hovering one grows it but starts no spotlight, since it has nothing of its own to show, and a spotlight never dims them, whichever quest they belong to. They look different from objective icons already; dimming them only hid where the next turn-in is. |
 | Draw order | David: "we have the blizzard quest offers and quest pins etc, shouldn't we just add ourselves above or below Blizzards own Quest pins?" Questie's world map icons have their own block of frame levels, just below Blizzard's active quest pins, instead of fixed levels from 2016 shared with flight points and other points of interest. Below, so Blizzard's one pin per quest stays clickable over our many icons, and the player's arrow stays on top. In the block: tiers by icon type as before, then lower on the map in front. A grown (hovered) icon goes in front of the others in its tier, never above a higher tier: at first it went in front of all, and a hovered townsfolk note, drawn 20% larger, then covered the smaller objective icon on the same NPC so the cursor could not reach it (Innkeeper Thulfram and Rhapsody Malt, 2026-10-18). The minimap keeps fixed levels, two per tier. |
 | Settings | None for now. The dim level (0.5), ring growth (1.5×) and icon growth (1.35×) are constants until item 16. |
+
+### Merging master (2026-12-09)
+
+`blob` took in 401 commits from master through a merge, `e00574448`, rather than a third rebase. David: "I have no problems doing merges, i like merges in general". A trial replay of blob's 139 commits stopped 16 times, against one resolution for the merge, and the merge keeps PR #8073's history and the commit hashes cited here.
+
+| Topic | Decision | Commit |
+|---|---|---|
+| Two hover looks | Master added its own (#8521): hovering a quest in the tracker or the map's quest log grew its icons 1.2× with a white glow. David: "keep blobs implementation". `IconHighlight` stays the one look; master's `SetHoverHighlight` is gone. | `e00574448` |
+| Quest log hover | Kept from master, which follows Blizzard's `SetHighlightedQuestPOI` events without hooking its frames. David: "Grow its icons i guess": `IconHighlight` marks grow the quest's icons, without the spotlight or areas. In blob mode the markers grow too, as they are among the quest's icons. | `e00574448`, `bc136b608` |
+| Tracker hover | Master's tracker hooks were dropped: the tracker's `MapPreview` already grows the quest's icons. Taken from master: a redraw under a still cursor previews what the line shows now. | `bc136b608`, `0f0ae51c0` |
+| A grown icon resized | Also from master's version: the frame's `OnSizeChanged` refits a grown picture, so Show on Map's pulse shows on icons a tracker preview grows. | `5bc653a7b` |
+| Show on Map | Master moved the flash into `MapIconFlash`. The tracker hands it the objective's markers again, and it no longer resizes an icon recycled for other data mid-flash. Areas follow the flash through the markers' visibility, so `MapIconFlash` does not import `QuestiePolygon`. | `e00574448` |
+| Migration | Blob's 55 is now 60, after master's 55 to 59. | `e00574448` |
+| `Icons/loot.png` | Master's fully opaque one. Both sides had fixed the same see-through edge. | `e00574448` |
 
 ## Technical choices made while building
 
