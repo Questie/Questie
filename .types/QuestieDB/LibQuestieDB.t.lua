@@ -44,7 +44,7 @@ function Support.Get(moduleName) end
 ---@field plannedMinSupportedContract integer Floor an upcoming release raises minSupportedContract to; QuestieDB warns the player about consumers below it.
 ---@field addonName string Loaded addon name.
 ---@field readMode QuestieDBReadMode Active source or baked reader.
----@field RequireContract fun(required: integer, addonName: string?): boolean, string? Check whether this release supports a positive integer consumer contract; prefer GetLibQuestieDB.
+---@field RequireContract fun(required: integer, addonName: string?): boolean, string? Check whether this release supports a positive integer consumer contract. New code uses GetLibQuestieDB, which makes the same check and replaces this; it goes away with the LibQuestieDB global. Not a quiet query: an unsupported contract makes QuestieDB tell the player to update; read contractVersion instead.
 ---@field InvalidateCache fun(datatype?: QuestieDBDatatype, id?: number) Drop one entity cache, one datatype cache, or every cache.
 ---@field ApplyRegisteredCorrections fun(owner?: string): integer Apply pending Corrections for one owner or all pending owners.
 ---@field RegisterCorrection fun(owner: string, datatype: QuestieDBDatatype, name: string, func: QuestieDBCorrectionProvider, loadOrder?: number): QuestieDBCorrectionEntry Register a Static Correction.
@@ -64,8 +64,8 @@ function Support.Get(moduleName) end
 ---@field ModeIndicator table Source-mode indicator API.
 local Library = {}
 
----The library as a global, for consumers released before contract 6. It is going away, and
----QuestieDB tells the player to update any addon that reads it.
+---The library as a global, for consumers released before contract 6. It is going away, and an
+---upcoming release tells the player to update any addon that still reads it.
 ---@deprecated Use `GetLibQuestieDB(contract, addonName)`, which returns the library.
 ---@type LibQuestieDB
 LibQuestieDB = Library
