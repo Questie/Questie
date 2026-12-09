@@ -755,8 +755,13 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
                         local fulfilled = objectiveEntry.fulfilled;
                         local required = objectiveEntry.required;
                         local replacedText = QuestieLib.ReplaceObjectiveTextProgress(nativeText, fulfilled, required)
-                        -- Event objectives (triggerEnd) show no counter on the local player either
-                        local fallbackText = objective.Type == "event" and remoteText or (tostring(fulfilled) .. "/" .. tostring(required) .. " " .. remoteText)
+                        local fallbackText
+                        if objective.Type == "event" then
+                            -- Event objectives (triggerEnd) show no counter; mark completion in text since minimal color mode can't
+                            fallbackText = (fulfilled >= required) and (remoteText .. " " .. l10n("(") .. l10n("Complete") .. l10n(")")) or remoteText
+                        else
+                            fallbackText = tostring(fulfilled) .. "/" .. tostring(required) .. " " .. remoteText
+                        end
                         remoteText = remoteColor .. (replacedText or fallbackText)
                             .. colorizedPlayerName
                     else
