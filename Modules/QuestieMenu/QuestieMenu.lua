@@ -27,14 +27,14 @@ local QuestiePopup = QuestieLoader:ImportModule("QuestiePopup")
 local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 ---@type Townsfolk
 local Townsfolk = QuestieLoader:ImportModule("Townsfolk")
----@type Moonwell
-local Moonwell = QuestieLoader:ImportModule("Moonwell")
+---@type ProfessionStations
+local ProfessionStations = QuestieLoader:ImportModule("ProfessionStations")
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 ---@type QuestieTraceMenu
 local QuestieTraceMenu = QuestieLoader:ImportModule("QuestieTraceMenu")
-
-local LibDropDown = LibStub:GetLibrary("LibUIDropDownMenuQuestie-4.0")
+---@type QuestieMenuBuilder
+local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
 
 local tinsert = tinsert
 
@@ -48,7 +48,6 @@ local _townsfolk_texturemap = {
     ["Spirit Healer"] = "Interface\\raidframe\\raid-icon-rez",
     ["Weapon Master"] = QuestieLib.AddonPath.."Icons\\weaponmaster.blp",
     ["Mailbox"] = "Interface\\Minimap\\tracking\\mailbox",
-    ["Moonwell"] = "Interface\\Icons\\inv_fabric_moonrag_01.blp",
     ["Profession Trainers"] = "Interface\\Minimap\\tracking\\profession",
     ["Ammo"] = "Interface\\Minimap\\tracking\\ammunition",
     ["Bags"] = 133634,--select(10, GetItemInfo(4496)) -- small brown pouch
@@ -99,11 +98,17 @@ local _townsfolk_order = {
     "Barber",
     "Arcane Reforger",
     "Transmogrifier",
+    "Alchemy Lab",
+    "Anvil",
+    "Forge",
+    "Moonwell",
     "Spirit Healer",
 }
 
-local _spawned = {} -- used to check if we have already spawned an icon for this npc
+---@type table<NpcId, string|number> The townsfolk key an NPC's icon was drawn for; an NPC on several lists is drawn once
+local _spawned = {}
 local _spawnTickers = {} -- pending spawn ticker per townsfolk key, cancelled when the key is untracked
+local _objectKeys = {["Mailbox"] = true, ["Meeting Stones"] = true} -- townsfolk that are objects instead of NPCs
 
 ---@param id NpcId
 ---@param key string
@@ -113,7 +118,7 @@ local function getNpcTitle(id, key)
     local npcTitle = Questie:Colorize(npcName, "white")
 
     local subName = QuestieDB.QueryNPCSingle(id, "subName")
-    if (not subName) then
+    if (not subName) or subName == "" then
         local trainerName = QuestieProfessions.GetTrainerName(key)
         if trainerName then
             subName = l10n(trainerName)
@@ -141,28 +146,113 @@ local function isTracked(key)
     return Questie.db.profile.townsfolkConfig[key] or isTrackedAsKnownProfession(key)
 end
 
+---@param key string|number
+---@return number[]? ids NPCs, or objects for the keys in _objectKeys; nil when this character has no such list
+local function getIds(key)
+    return Townsfolk.townsfolk[key] or
+            Questie.db.char.townsfolk[key] or
+            Townsfolk.professionTrainers[key] or
+            Questie.db.char.vendorList[key]
+end
+
+---@param key string|number
+---@return string
+local function getIcon(key)
+    return _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
+end
+
+---Removes every NPC icon of a townsfolk key, including those of NPCs that are no longer on its list
+---@param key string|number
+---@return boolean anyRemoved
+local function hideNpcs(key)
+    -- Stop a spawn still in progress, or it keeps drawing icons after they were removed
+    if _spawnTickers[key] then
+        _spawnTickers[key]:Cancel()
+        _spawnTickers[key] = nil
+    end
+    QuestieMap:ResetManualFrames(key)
+    local anyRemoved = false
+    for id, drawnForKey in pairs(_spawned) do
+        if drawnForKey == key then
+            _spawned[id] = nil
+            anyRemoved = true
+        end
+    end
+    return anyRemoved
+end
+
+---Draws the NPCs of a townsfolk key that have no icon yet
+---@param key string|number
+---@param ids NpcId[]
+local function showNpcs(key, ids)
+    local icon = getIcon(key)
+    local faction = UnitFactionGroup("Player")
+    local timer
+    local e = 1
+    local max = (#ids)+1
+    if _spawnTickers[key] then
+        _spawnTickers[key]:Cancel()
+    end
+    timer = C_Timer.NewTicker(0.01, function()
+        local start = e
+        while e < max and e-start < 32 do
+            local id = ids[e]
+            if (not _spawned[id]) then
+                local friendly = QuestieDB.QueryNPCSingle(id, "friendlyToFaction")
+                if ((not friendly) or friendly == "AH" or (faction == "Alliance" and friendly == "A") or (faction == "Horde" and friendly == "H")) and (not QuestieCorrections.questNPCBlacklist[id]) then
+                    local npcTitle = getNpcTitle(id, key)
+
+                    QuestieMap:ShowNPC(id, icon, 1.2, npcTitle, {}, true, key, true)
+                    _spawned[id] = key
+                end
+            end
+            e = e + 1
+        end
+        if e == max then
+            timer:Cancel()
+            if _spawnTickers[key] == timer then
+                _spawnTickers[key] = nil
+            end
+        end
+    end)
+    _spawnTickers[key] = timer
+end
+
+---Draws the NPCs of every tracked list that have no icon yet
+local function drawTrackedNpcs()
+    local keys = {}
+    for key in pairs(Questie.db.profile.townsfolkConfig) do
+        keys[key] = true
+    end
+    for key in pairs(Townsfolk.professionTrainers) do
+        keys[key] = true
+    end
+    for key in pairs(keys) do
+        local ids = getIds(key)
+        if ids and isTracked(key) and (not _objectKeys[key]) then
+            showNpcs(key, ids)
+        end
+    end
+end
+
 local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("QuestieMap"):ShowNPC(525, nil, 1, "teaste", {}, true)
-    if key == "Moonwell" then
-        if Questie.db.profile.townsfolkConfig[key] and (not forceRemove) then
-            Moonwell:ShowAll()
+    if ProfessionStations.stations[key] then
+        if (not forceRemove) and Questie.db.profile.townsfolkConfig[key] and ProfessionStations.IsStationAvailable(key) then
+            ProfessionStations.ShowAll(key)
         else
-            Moonwell:HideAll()
+            ProfessionStations.HideAll(key)
         end
         return
     end
 
-    local ids = Townsfolk.townsfolk[key] or
-            Questie.db.char.townsfolk[key] or
-            Townsfolk.professionTrainers[key] or
-            Questie.db.char.vendorList[key]
-
+    local ids = getIds(key)
     if (not ids) then
         Questie.Debug(Questie.DEBUG_INFO, "Invalid townsfolk key", tostring(key))
         return
     end
 
-    local icon = _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
-    if key == "Mailbox" or key == "Meeting Stones" then -- object type townsfolk
+    if _objectKeys[key] then
+        local icon = getIcon(key)
         if isTracked(key) and (not forceRemove) then
             for _, id in pairs(ids) do
                 if key == "Meeting Stones" then
@@ -181,128 +271,48 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
         end
     else
         if isTracked(key) and (not forceRemove) then
-            local faction = UnitFactionGroup("Player")
-            local timer
-            local e = 1
-            local max = (#ids)+1
-            if _spawnTickers[key] then
-                _spawnTickers[key]:Cancel()
-            end
-            timer = C_Timer.NewTicker(0.01, function()
-                local start = e
-                while e < max and e-start < 32 do
-                    local id = ids[e]
-                    if (not _spawned[id]) then
-                        local friendly = QuestieDB.QueryNPCSingle(id, "friendlyToFaction")
-                        if ((not friendly) or friendly == "AH" or (faction == "Alliance" and friendly == "A") or (faction == "Horde" and friendly == "H")) and (not QuestieCorrections.questNPCBlacklist[id]) then
-                            local npcTitle = getNpcTitle(id, key)
-
-                            QuestieMap:ShowNPC(id, icon, 1.2, npcTitle, {}, true, key, true)
-                            _spawned[id] = true
-                        end
-                    end
-                    e = e + 1
-                end
-                if e == max then
-                    timer:Cancel()
-                    if _spawnTickers[key] == timer then
-                        _spawnTickers[key] = nil
-                    end
-                end
-            end)
-            _spawnTickers[key] = timer
+            showNpcs(key, ids)
         else
-            -- Stop a spawn still in progress, or it keeps drawing icons after they were removed
-            if _spawnTickers[key] then
-                _spawnTickers[key]:Cancel()
-                _spawnTickers[key] = nil
-            end
-            for _, id in pairs(ids) do
-                QuestieMap:UnloadManualFrames(id, key)
-                _spawned[id] = nil
+            local anyRemoved = hideNpcs(key)
+            if anyRemoved and (not forceRemove) then
+                -- Another tracked list may need an NPC that was drawn for this one
+                drawTrackedNpcs()
             end
         end
     end
 end
 
 local function build(key)
-    local icon = _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
+    local station = ProfessionStations.stations[key]
+    local icon = (station and station.icon) or getIcon(key)
 
     return {
         text = l10n(tostring(key)),
         func = function() Questie.db.profile.townsfolkConfig[key] = not Questie.db.profile.townsfolkConfig[key] toggle(key) end,
         icon=icon,
-        notCheckable=false,
-        checked=Questie.db.profile.townsfolkConfig[key],
-        isNotRadio=true,
+        checked=function() return Questie.db.profile.townsfolkConfig[key] end,
         keepShownOnClick=true
     }
 end
 
-local refreshProfessionButtons
-
----@param profMenu table The menuList this entry belongs to
-local function buildProfession(key, localizedText, profMenu)
-    local icon = _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
+local function buildProfession(key, localizedText)
+    local icon = getIcon(key)
 
     return {
         text = localizedText,
-        func = function(button)
-            -- Locked rows still get clicks forwarded from their icon, which bypasses the disabled button
+        func = function()
+            -- A locked row must never be toggled, even if the click reaches it despite being disabled
             if not isTrackedAsKnownProfession(key) then
                 Questie.db.profile.townsfolkConfig[key] = not Questie.db.profile.townsfolkConfig[key]
                 toggle(key)
             end
-            -- Unchecking a known profession leaves it tracked through "Known Professions", so it turns gray.
-            -- This also restores the check the dropdown flipped before calling us on a locked row.
-            refreshProfessionButtons(profMenu, button:GetParent())
         end,
-        arg1=key,
         icon=icon,
-        notCheckable=false,
         checked=function() return isTracked(key) end,
         -- Gray, locked check while the trainer is tracked only through "Known Professions"
-        disabled=isTrackedAsKnownProfession(key),
-        isNotRadio=true,
+        disabled=function() return isTrackedAsKnownProfession(key) end,
         keepShownOnClick=true
     }
-end
-
----Redraws the profession entries of an open dropdown list after "Known Professions" was toggled
----@param profMenu table The menuList the dropdown list was built from
----@param listFrame Frame The dropdown list showing profMenu
-function refreshProfessionButtons(profMenu, listFrame)
-    for _, info in pairs(profMenu) do
-        if info.arg1 then
-            info.disabled = isTrackedAsKnownProfession(info.arg1)
-        end
-    end
-
-    local listFrameName = listFrame:GetName()
-    for i = 1, listFrame.numButtons or 0 do
-        local buttonName = listFrameName .. "Button" .. i
-        local button = _G[buttonName]
-        local key = button.arg1
-        if key and Townsfolk.professionTrainers[key] then
-            local locked = isTrackedAsKnownProfession(key)
-            local checked = isTracked(key)
-            local check, uncheck = _G[buttonName .. "Check"], _G[buttonName .. "UnCheck"]
-
-            button:SetEnabled(not locked)
-            _G[buttonName .. "InvisibleButton"]:SetShown(locked)
-            check:SetShown(checked)
-            uncheck:SetShown(not checked)
-            check:SetDesaturated(locked)
-            check:SetAlpha(locked and 0.5 or 1)
-            uncheck:SetDesaturated(locked)
-            uncheck:SetAlpha(locked and 0.5 or 1)
-            if checked then
-                button:LockHighlight()
-            else
-                button:UnlockHighlight()
-            end
-        end
-    end
 end
 
 ---Syncs the map with "Known Professions": shows trainers of known professions and hides those of
@@ -318,15 +328,36 @@ function QuestieMenu.RefreshKnownProfessionTrainers()
     end
 end
 
+---Rebuilds the vendor lists that depend on the player's level and pet, and redraws the tracked ones that changed
+function QuestieMenu.RefreshPlayerVendors()
+    local anyHidden = false
+    for _, key in ipairs(Townsfolk:UpdatePlayerVendors()) do
+        if isTracked(key) then
+            hideNpcs(key)
+            anyHidden = true
+        end
+    end
+    if anyHidden then
+        -- Not only the changed lists: an NPC that left one of them may still be on another tracked list
+        drawTrackedNpcs()
+    end
+end
+
 function QuestieMenu:OnLogin(forceRemove) -- toggle all icons
-    Townsfolk:UpdatePlayerVendors()
+    for _, key in ipairs(Townsfolk:UpdatePlayerVendors()) do
+        -- QuestieQuest:SmoothReset gets here twice, and a toggle only adds icons, so remove those of the earlier list
+        hideNpcs(key)
+    end
 
     if (not Questie.db.profile.townsfolkConfig) then
         Questie.db.profile.townsfolkConfig = {
             ["Flight Master"] = true,
             ["Mailbox"] = true,
             ["Meeting Stones"] = true,
-            ["Moonwell"] = false
+            ["Moonwell"] = false,
+            ["Anvil"] = false,
+            ["Forge"] = false,
+            ["Alchemy Lab"] = false,
         }
     end
     for key in pairs(Questie.db.profile.townsfolkConfig) do
@@ -347,33 +378,7 @@ function QuestieMenu:OnLogin(forceRemove) -- toggle all icons
     end
 end
 
-local div = { -- from libEasyMenu code
-    hasArrow = false,
-    dist = 0,
-    isTitle = true,
-    isUninteractable = true,
-    notCheckable = true,
-    iconOnly = true,
-    isSeparator = true,
-    icon = "Interface\\Common\\UI-TooltipDivider-Transparent",
-    tCoordLeft = 0,
-    tCoordRight = 1,
-    tCoordTop = 0,
-    tCoordBottom = 1,
-    tSizeX = 0,
-    tSizeY = 8,
-    tFitDropDownSizeX = true,
-    text="",
-    iconInfo = {
-        tCoordLeft = 0,
-        tCoordRight = 1,
-        tCoordTop = 0,
-        tCoordBottom = 1,
-        tSizeX = 0,
-        tSizeY = 8,
-        tFitDropDownSizeX = true
-    },
-}
+local div = { isDivider = true }
 -- On Forever ReloadUI is blocked when called from the dropdown's click handler, so the reload happens in this dialog's button
 QuestiePopup.Dialogs["QUESTIE_MENU_RELOAD_UI"] = {
     text = "", -- we set it in OnShow
@@ -405,16 +410,15 @@ function QuestieMenu.buildProfessionMenu()
     local profMenuData = {}
     local ridingMenu = {}
 
-    tinsert(profMenu, { text= l10n("Known Professions"), func = function(button)
+    tinsert(profMenu, { text= l10n("Known Professions"), func = function()
         Questie.db.profile.townsfolkKnownProfessions = not Questie.db.profile.townsfolkKnownProfessions
         QuestieMenu.RefreshKnownProfessionTrainers()
-        refreshProfessionButtons(profMenu, button:GetParent())
-    end, icon="Interface\\Minimap\\tracking\\profession", notCheckable=false, checked=function() return Questie.db.profile.townsfolkKnownProfessions end, isNotRadio=true, keepShownOnClick=true})
+    end, icon="Interface\\Minimap\\tracking\\profession", checked=function() return Questie.db.profile.townsfolkKnownProfessions end, keepShownOnClick=true})
     tinsert(profMenu, div)
 
     for key, _ in pairs(Townsfolk.professionTrainers) do
         local localizedKey = l10n(QuestieProfessions:GetProfessionName(key))
-        profMenuData[localizedKey] = buildProfession(key, localizedKey, profMenu)
+        profMenuData[localizedKey] = buildProfession(key, localizedKey)
         if secondaryProfessions[key] then
             tinsert(secondaryProfMenuSorted, localizedKey)
         elseif ridingProfessions[key] then
@@ -456,9 +460,20 @@ function QuestieMenu.buildVendorMenu()
 end
 
 function QuestieMenu.buildTownsfolkMenu()
+    -- Refresh the player's professions so station entries reflect freshly
+    -- learned (or unlearned) skills instead of the bucketed event state
+    local isProfUpdate, isNewProfession = QuestieProfessions:Update()
+    if isProfUpdate or isNewProfession then
+        AvailableQuests.CalculateAndDrawAll()
+    end
+
     local townsfolkMenu = {}
     for _, key in ipairs(_townsfolk_order) do
-        if Townsfolk.townsfolk[key] or Questie.db.char.townsfolk[key] then
+        if ProfessionStations.stations[key] then
+            if ProfessionStations.IsStationAvailable(key) then
+                tinsert(townsfolkMenu, build(key))
+            end
+        elseif Townsfolk.townsfolk[key] or Questie.db.char.townsfolk[key] then
             tinsert(townsfolkMenu, build(key))
         end
     end
@@ -466,25 +481,26 @@ function QuestieMenu.buildTownsfolkMenu()
 end
 
 ---Shows the main Questie menu and its optional QuestieTrace entry.
----@param hideDelay number|nil
-function QuestieMenu:Show(hideDelay)
+---@param anchorFrame Frame? Opens the menu to the right of this frame instead of at the cursor
+---Opens the Journey instead of the settings. They stay open when the Journey doesn't, like in combat.
+---@param tabKey string
+local function _OpenJourneyTab(tabKey)
+    if QuestieJourney.OpenTab(tabKey) then
+        QuestieOptionsEngine:HideFrame()
+    end
+end
+
+function QuestieMenu:Show(anchorFrame)
     if not Questie.db.profile.townsfolkConfig then
         Questie.db.profile.townsfolkConfig = {}
     end
-    if not QuestieMenu.menu then
-        QuestieMenu.menu = LibDropDown:Create_UIDropDownMenu("QuestieTownsfolkMenuFrame", UIParent)
-    end
     local menuTable = QuestieMenu.buildTownsfolkMenu()
-    local hasTailoring = QuestieProfessions:HasProfessionAndSkillLevel({professionKeys.TAILORING, 1})
-    if hasTailoring then
-        tinsert(menuTable, build("Moonwell"))
-    end
     tinsert(menuTable, { text= l10n("Available Quest"), func = function()
         local value = not Questie.db.profile.showAvailableQuests
         Questie.db.profile.showAvailableQuests = value
         QuestieQuest:ToggleNotes(value)
         QuestieQuest:SmoothReset()
-    end, icon=QuestieLib.AddonPath.."Icons\\available.blp", notCheckable=false, checked=Questie.db.profile.showAvailableQuests, isNotRadio=true, keepShownOnClick=true})
+    end, icon=QuestieLib.AddonPath.."Icons\\available.blp", checked=function() return Questie.db.profile.showAvailableQuests end, keepShownOnClick=true})
     tinsert(menuTable, { text= l10n("Trivial Quest"), func = function()
         local value = Questie.db.profile.lowLevelStyle == Questie.LOWLEVEL_ALL
         if value then
@@ -494,15 +510,15 @@ function QuestieMenu:Show(hideDelay)
         end
         AvailableQuests.ResetLevelRequirementCache()
         AvailableQuests.CalculateAndDrawAll()
-    end, icon=QuestieLib.AddonPath.."Icons\\available_gray.blp", notCheckable=false, checked=Questie.db.profile.lowLevelStyle==Questie.LOWLEVEL_ALL, isNotRadio=true, keepShownOnClick=true})
+    end, icon=QuestieLib.AddonPath.."Icons\\available_gray.blp", checked=function() return Questie.db.profile.lowLevelStyle==Questie.LOWLEVEL_ALL end, keepShownOnClick=true})
     tinsert(menuTable, { text= l10n("Objective"), func = function()
         local value = not Questie.db.profile.enableObjectives
         Questie.db.profile.enableObjectives = value
         QuestieQuest:ToggleNotes(value)
         QuestieQuest:SmoothReset()
-    end, icon=QuestieLib.AddonPath.."Icons\\event.blp", notCheckable=false, checked=Questie.db.profile.enableObjectives, isNotRadio=true, keepShownOnClick=true})
-    tinsert(menuTable, {text= l10n("Profession Trainers"), func = function() end, keepShownOnClick=true, hasArrow=true, menuList=QuestieMenu.buildProfessionMenu(), notCheckable=true})
-    tinsert(menuTable, {text= l10n("Vendor"), func = function() end, keepShownOnClick=true, hasArrow=true, menuList=QuestieMenu.buildVendorMenu(), notCheckable=true})
+    end, icon=QuestieLib.AddonPath.."Icons\\event.blp", checked=function() return Questie.db.profile.enableObjectives end, keepShownOnClick=true})
+    tinsert(menuTable, {text= l10n("Profession Trainers"), menuList=QuestieMenu.buildProfessionMenu()})
+    tinsert(menuTable, {text= l10n("Vendor"), menuList=QuestieMenu.buildVendorMenu()})
 
     tinsert(menuTable, div)
 
@@ -510,37 +526,19 @@ function QuestieMenu:Show(hideDelay)
         if button == "RightButton" then
             QuestieTraceMenu.Toggle(api)
         else
-            QuestieMenu:Hide()
             api.ShowExportWindow()
+            return MenuResponse.CloseAll
         end
     end)
     if traceMenu then
         tinsert(menuTable, traceMenu)
     end
 
-    tinsert(menuTable, { text= l10n('Advanced Search'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("search");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('Advanced Search'), func=function() _OpenJourneyTab("search") end})
 
-    tinsert(menuTable, { text= l10n('Quests by Zone'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("zone");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('Quests by Zone'), func=function() _OpenJourneyTab("zone") end})
 
-    tinsert(menuTable, { text= l10n('Quests by Faction'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("faction");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('Quests by Faction'), func=function() _OpenJourneyTab("faction") end})
 
     tinsert(menuTable, { text= l10n("Questie Options"), func=function()
         if QuestieJourney:IsShown() then
@@ -549,68 +547,52 @@ function QuestieMenu:Show(hideDelay)
         QuestieOptionsEngine:ShowFrame();
     end})
 
-    tinsert(menuTable, { text= l10n('My Journey'), func=function()
-        QuestieOptionsEngine:HideFrame();
-        QuestieJourney.tabGroup:SelectTab("journey");
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
-    end})
+    tinsert(menuTable, { text= l10n('My Journey'), func=function() _OpenJourneyTab("journey") end})
 
     if Questie.db.profile.debugEnabled then
+        -- TEMP: testing whether ReloadUI works directly from a MenuUtil entry on Forever
         tinsert(menuTable, { text= l10n('Reload UI'), func=function()
-            if Questie.IsForever then
-                -- With Forever the ReloadUI API is restricted with "#hwevent", which means it needs a direct user interaction (e.g. a button click).
-                QuestiePopup.Show("QUESTIE_MENU_RELOAD_UI")
-            else
-                ReloadUI()
-            end
+            ReloadUI()
         end})
     end
     tinsert(menuTable, {text= CANCEL, func=function() end})
-    LibDropDown:EasyMenu(menuTable, QuestieMenu.menu, "cursor", -80, -15, "MENU", hideDelay or 2)
+    QuestieMenuBuilder.Show(menuTable, anchorFrame)
 end
 
 function QuestieMenu:Hide()
-    LibDropDown:CloseDropDownMenus()
+    QuestieMenuBuilder.Close()
 end
 
 function QuestieMenu.IsOpen()
-   return LibDropDown:getOpen()
+    return QuestieMenuBuilder.IsOpen()
 end
 
-function QuestieMenu:ShowTownsfolk(hideDelay)
+---@param anchorFrame Frame? Opens the menu below this frame instead of at the cursor
+function QuestieMenu:ShowTownsfolk(anchorFrame)
     if not Questie.db.profile.townsfolkConfig then
         Questie.db.profile.townsfolkConfig = {}
-    end
-    if not QuestieMenu.menuTowns then
-        QuestieMenu.menuTowns = LibDropDown:Create_UIDropDownMenu("QuestieTownsfolkMenuFrameTownsfolk", UIParent)
     end
     local menuTable = QuestieMenu.buildTownsfolkMenu()
     tinsert(menuTable, {text= CANCEL, func=function() end})
-    LibDropDown:EasyMenu(menuTable, QuestieMenu.menuTowns, "cursor", -80, -15, "MENU", hideDelay)
+    QuestieMenuBuilder.Show(menuTable, anchorFrame, "TOPLEFT", "BOTTOMLEFT")
 end
 
-function QuestieMenu:ShowProfessions(hideDelay)
+---@param anchorFrame Frame? Opens the menu below this frame instead of at the cursor
+function QuestieMenu:ShowProfessions(anchorFrame)
     if not Questie.db.profile.townsfolkConfig then
         Questie.db.profile.townsfolkConfig = {}
-    end
-    if not QuestieMenu.menuProfs then
-        QuestieMenu.menuProfs = LibDropDown:Create_UIDropDownMenu("QuestieTownsfolkMenuFrameProfs", UIParent)
     end
     local menuTable = QuestieMenu.buildProfessionMenu()
     tinsert(menuTable, {text= CANCEL, func=function() end})
-    LibDropDown:EasyMenu(menuTable, QuestieMenu.menuProfs, "cursor", -75, -15, "MENU", hideDelay)
+    QuestieMenuBuilder.Show(menuTable, anchorFrame, "TOPLEFT", "BOTTOMLEFT")
 end
 
-function QuestieMenu:ShowVendors(hideDelay)
+---@param anchorFrame Frame? Opens the menu below this frame instead of at the cursor
+function QuestieMenu:ShowVendors(anchorFrame)
     if not Questie.db.profile.townsfolkConfig then
         Questie.db.profile.townsfolkConfig = {}
     end
-    if not QuestieMenu.menuVendors then
-        QuestieMenu.menuVendors = LibDropDown:Create_UIDropDownMenu("QuestieTownsfolkMenuFrameVendors", UIParent)
-    end
     local menuTable = QuestieMenu.buildVendorMenu()
     tinsert(menuTable, {text= CANCEL, func=function() end})
-    LibDropDown:EasyMenu(menuTable, QuestieMenu.menuVendors, "cursor", -60, -15, "MENU", hideDelay)
+    QuestieMenuBuilder.Show(menuTable, anchorFrame, "TOPLEFT", "BOTTOMLEFT")
 end

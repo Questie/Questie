@@ -23,7 +23,8 @@ describe("QuestgiverFrame greeting icons", function()
         "QuestFrameGreetingPanel", "QuestFrameGreetingPanel_OnShow", "hooksecurefunc",
         "GossipAvailableQuestButtonMixin", "UnitGUID", "GetActiveQuestID", "GetAvailableQuestInfo",
         "GetActiveTitle", "GetAvailableTitle", "GetNumActiveQuests", "GetNumAvailableQuests",
-        "QuestTitleButton1", "QuestTitleButton2", "QuestTitleButton1QuestIcon",
+        "QuestTitleButton1", "QuestTitleButton2", "QuestTitleButton3", "QuestTitleButton4",
+        "QuestTitleButton1QuestIcon", "QuestTitleButton2QuestIcon", "QuestTitleButton3QuestIcon", "QuestTitleButton4QuestIcon",
     }
     local npcGuid = "Creature-0-0-0-0-123-0"
 
@@ -173,6 +174,88 @@ describe("QuestgiverFrame greeting icons", function()
         assert.spy(QuestieDB.GetQuestIDFromName).was.called_with("Offered Quest", npcGuid, true)
         assert.spy(icon.SetTexture).was.called_with(icon, "available")
         assert.spy(Questie.Error).was.not_called()
+    end)
+
+    describe("Classic numbered buttons", function()
+        local activeTitles = {"Active Done", "Active Open"}
+        local availableTitles = {"Offered One", "Offered Two"}
+        local questIds = {["Active Done"] = 101, ["Active Open"] = 102, ["Offered One"] = 201, ["Offered Two"] = 202}
+        local completedQuests
+
+        -- Blizzard's Classic QuestFrameGreetingPanel_OnShow names buttons 1..n, active quests first.
+        -- Active buttons get ID i, available buttons get ID i - numActiveQuests (classic_era 1.15.9 QuestFrame.lua).
+        local function SetUpClassicGreeting(numActive, numAvailable)
+            local icons = {}
+            for i = 1, numActive + numAvailable do
+                local isActive = i <= numActive
+                local button = GreetingButton(isActive and i or i - numActive, isActive and 1 or 0)
+                icons[i] = button.Icon
+                button.Icon = nil
+                _G["QuestTitleButton" .. i] = button
+                _G["QuestTitleButton" .. i .. "QuestIcon"] = icons[i]
+            end
+            _G.GetNumActiveQuests = function() return numActive end
+            _G.GetNumAvailableQuests = function() return numAvailable end
+            return icons
+        end
+
+        ---@param icon table
+        ---@return string texture
+        local function LastTexture(icon)
+            local calls = icon.SetTexture.calls
+            return calls[#calls].vals[2]
+        end
+
+        before_each(function()
+            _G.GetActiveQuestID = nil
+            _G.GetAvailableQuestInfo = function() return false, false, false, false end
+            _G.GetActiveTitle = spy.new(function(index) return activeTitles[index] end)
+            _G.GetAvailableTitle = spy.new(function(index) return availableTitles[index] end)
+            completedQuests = {[101] = true}
+            mocks[1].invokes(function(questId) return completedQuests[questId] and 1 or 0 end)
+            mocks[5].invokes(function(title) return questIds[title] end)
+        end)
+
+        it("resolves active and available buttons by their own list index", function()
+            local icons = SetUpClassicGreeting(2, 2)
+
+            QuestgiverFrame.GreetingMark()
+
+            assert.spy(icons[1].SetTexture).was.called_with(icons[1], "complete")
+            assert.spy(icons[2].SetTexture).was.called_with(icons[2], "incomplete")
+            assert.spy(icons[3].SetTexture).was.called_with(icons[3], "available")
+            assert.spy(icons[4].SetTexture).was.called_with(icons[4], "available")
+            assert.spy(_G.GetActiveTitle).was.called_with(1)
+            assert.spy(_G.GetActiveTitle).was.called_with(2)
+            assert.spy(_G.GetAvailableTitle).was.called_with(1)
+            assert.spy(_G.GetAvailableTitle).was.called_with(2)
+            assert.spy(_G.GetAvailableTitle).was.not_called_with(3)
+            assert.spy(QuestieDB.GetQuestIDFromName).was.called_with("Active Done", npcGuid, false)
+            assert.spy(QuestieDB.GetQuestIDFromName).was.called_with("Offered Two", npcGuid, true)
+            assert.spy(Questie.Error).was.not_called()
+        end)
+
+        it("keeps Questie's icons after the XML-bound OnShow and later native rebuilds", function()
+            local icons = SetUpClassicGreeting(1, 1)
+            completedQuests[101] = nil
+            rebuildGreeting = function()
+                for _, icon in ipairs(icons) do
+                    icon:SetTexture("blizzard")
+                end
+            end
+
+            QuestFrameGreetingPanel:Show()
+
+            assert.are.equal("incomplete", LastTexture(icons[1]))
+            assert.are.equal("available", LastTexture(icons[2]))
+
+            -- The quest log update completes the active quest, then Blizzard rebuilds the open greeting.
+            completedQuests[101] = true
+            _G.QuestFrameGreetingPanel_OnShow()
+
+            assert.are.equal("complete", LastTexture(icons[1]))
+            assert.are.equal("available", LastTexture(icons[2]))
+        end)
     end)
 
     it("leaves native icons alone when the option is disabled", function()

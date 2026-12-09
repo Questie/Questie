@@ -168,6 +168,10 @@ local function _CreateDriver()
     driver:SetScript("OnUpdate", _Update)
     -- Closing the map ends the hover through the stack. Views stay drawn for reopening the same map.
     WorldMapLayers.AddLayer("paths", layer)
+    -- A post-hook, so the map handles the click securely before a path's icon gets it.
+    WorldMapFrame.ScrollContainer:HookScript("OnMouseUp", function(_, button)
+        WaypointHover.Click(button)
+    end)
 end
 
 ---Redraws on the next frame the map is open, after paths, their visibility or their highlight

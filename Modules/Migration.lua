@@ -96,7 +96,6 @@ local migrationFunctions = {
     end,
     [12] = function()
         Questie.db.profile.autoAccept.rejectSharedInBattleground = false
-        Questie.db.profile.tutorialRejectInBattlegroundsDone = false
     end,
     [13] = function()
         Questie.db.profile.questAnnounceIncompleteBreadcrumb = true
@@ -339,6 +338,73 @@ local migrationFunctions = {
         Questie.db.profile.usePfQuestIcons = nil
     end,
     [55] = function()
+        -- The Isle of Quel'Danas phase lives in the global scope; this profile copy was never read by the phase logic
+        Questie.db.profile.isleOfQuelDanasPhase = nil
+    end,
+    [56] = function()
+        -- The default progress sound changed from "ObjectiveProgress" to "Map Ping". Keep the old default for
+        -- users who have progress sounds enabled and never picked a sound themselves.
+        local profile = Questie.db.profile
+        if profile.soundOnObjectiveProgress and rawget(profile, "objectiveProgressSoundChoiceName") == nil then
+            profile.objectiveProgressSoundChoiceName = "ObjectiveProgress"
+        end
+    end,
+    [57] = function()
+        -- Hide untracked quests no longer hides completed turn-in pins. Players who want those pins
+        -- hidden again can turn this off.
+        Questie.db.profile.showUntrackedTurnInIcons = true
+    end,
+    [58] = function()
+        -- The tracker's single sort setting became a zone sort and a quest sort, each with its own direction.
+        -- A profile without a saved value used the former default, which the new defaults match.
+        local formerSorts = {
+            byZone = {zoneSort = "alphabetical", questSort = "level"},
+            byZonePlayerProximity = {zoneSort = "proximity", questSort = "proximity"},
+            byZonePlayerProximityReversed = {zoneSort = "proximity", zoneSortReversed = true, questSort = "proximity", questSortReversed = true},
+            byLevel = {zoneSort = "none", questSort = "level"},
+            byLevelReversed = {zoneSort = "none", questSort = "level", questSortReversed = true},
+            byComplete = {zoneSort = "none", questSort = "complete"},
+            byCompleteReversed = {zoneSort = "none", questSort = "complete", questSortReversed = true},
+            byLatest = {zoneSort = "none", questSort = "latest"},
+            byLatestReversed = {zoneSort = "none", questSort = "latest", questSortReversed = true},
+            byProximity = {zoneSort = "none", questSort = "proximity"},
+            byProximityReversed = {zoneSort = "none", questSort = "proximity", questSortReversed = true},
+        }
+        local profile = Questie.db.profile
+        local sorts = formerSorts[profile.trackerSortObjectives]
+        if sorts then
+            profile.trackerZoneSort = sorts.zoneSort
+            profile.trackerZoneSortReversed = sorts.zoneSortReversed or false
+            profile.trackerQuestSort = sorts.questSort
+            profile.trackerQuestSortReversed = sorts.questSortReversed or false
+        end
+        profile.trackerSortObjectives = nil
+    end,
+    [59] = function()
+        -- Each "Show <type> IDs" setting became a choice of places. Whoever showed the IDs gets them in all the places there are for them.
+        local profile = Questie.db.profile
+        if profile.enableTooltipsQuestID then
+            profile.showQuestIDs = {tooltip = true, journey = true, tracker = true}
+        end
+        if profile.enableTooltipsNPCID then
+            profile.showNPCIDs = {tooltip = true, journey = true}
+        end
+        if profile.enableTooltipsObjectID then
+            profile.showObjectIDs = {tooltip = true, journey = true}
+        end
+        if profile.enableTooltipsItemID then
+            profile.showItemIDs = {tooltip = true, journey = true}
+        end
+        if profile.enableTooltipsSpellID then
+            profile.showSpellIDs = {tooltip = true}
+        end
+        profile.enableTooltipsQuestID = nil
+        profile.enableTooltipsNPCID = nil
+        profile.enableTooltipsObjectID = nil
+        profile.enableTooltipsItemID = nil
+        profile.enableTooltipsSpellID = nil
+    end,
+    [60] = function()
         -- Existing profiles keep their objective style until the player selects Questie blobs.
         if Questie.db.profile.enableQuestiePolygons == nil then
             Questie.db.profile.enableQuestiePolygons = false

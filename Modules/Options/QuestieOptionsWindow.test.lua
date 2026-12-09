@@ -15,6 +15,16 @@ describe("QuestieOptionsWindow", function()
         end
     end
 
+    ---@param settings table? Replaces some of the settings
+    ---@return Frame window
+    local function CreateWindow(settings)
+        local windowSettings = {name = "TestWindow", title = "Test", strata = "HIGH", width = 600, height = 500}
+        for key, value in pairs(settings or {}) do
+            windowSettings[key] = value
+        end
+        return QuestieOptionsWindow.Create(windowSettings)
+    end
+
     before_each(function()
         ui = FakeUI.Install()
         originalIsForever = Questie.IsForever
@@ -32,25 +42,111 @@ describe("QuestieOptionsWindow", function()
         ui.Restore()
     end)
 
-    describe("Create", function()
-        it("should start hidden and close with the Escape key", function()
-            local window = QuestieOptionsWindow.Create()
+    describe("AddSearchBox", function()
+        it("should forward search text changes", function()
+            local searchText
+            local window = CreateWindow()
+            QuestieOptionsWindow.AddSearchBox(window, function(text) searchText = text end)
 
-            assert.is_false(window:IsShown())
-            assert.are_same({"QuestieStandaloneSettings"}, UISpecialFrames)
+            window.searchBox:SetText("tracker")
+            window.searchBox.scripts.OnTextChanged(window.searchBox, true)
+
+            assert.are.equal("tracker", searchText)
         end)
 
-        it("should take its height from the screen", function()
-            local window = QuestieOptionsWindow.Create()
+        -- The placeholder would stay behind the typed text if the window replaced the template's own handling
+        it("should show the search box's placeholder only while it is empty", function()
+            local window = CreateWindow()
+            QuestieOptionsWindow.AddSearchBox(window, function() end)
+            assert.are.equal("Search", window.searchBox.Instructions.text)
 
-            assert.are.equal(700, window:GetHeight())
+            window.searchBox:SetText("tracker")
+            window.searchBox.scripts.OnTextChanged(window.searchBox, true)
+            assert.is_false(window.searchBox.Instructions:IsShown())
+
+            window.searchBox:SetText("")
+            window.searchBox.scripts.OnTextChanged(window.searchBox, true)
+            assert.is_true(window.searchBox.Instructions:IsShown())
+        end)
+
+    end)
+
+    describe("Create", function()
+        it("should start hidden and close with the Escape key", function()
+            local window = CreateWindow({name = "SomeWindow"})
+
+            assert.is_false(window:IsShown())
+            assert.are.equal("SomeWindow", window:GetName())
+            assert.are_same({"SomeWindow"}, UISpecialFrames)
+        end)
+
+        it("should have the given size, and nothing to change it with", function()
+            local window = CreateWindow({width = 600, height = 500})
+
+            assert.are_same({600, 500}, {window:GetSize()})
+            assert.are_same({}, ui.FindByTemplate(window, "PanelResizeButtonTemplate"))
+        end)
+
+        describe("with a minimum size", function()
+            local window, grip
+
+            before_each(function()
+                window = CreateWindow({minWidth = 300, minHeight = 200})
+                grip = ui.FindByTemplate(window, "PanelResizeButtonTemplate")[1]
+            end)
+
+            it("should be resized down to it with the grip", function()
+                assert.are.equal(window, grip.target)
+                assert.are_same({300, 200}, {grip.minWidth, grip.minHeight})
+            end)
+
+            it("should stop resizing when the window hides, because the mouse-up never arrives", function()
+                window:Show()
+                grip:OnMouseDown()
+                assert.is_true(window.isSizing)
+
+                window:Hide()
+
+                assert.is_false(window.isSizing)
+                assert.is_false(grip:IsActive())
+            end)
+
+            it("should tell the size it was resized to when the grip is released, also when the window hides then", function()
+                local sizes = {}
+                window = CreateWindow({minWidth = 300, minHeight = 200, onResized = function(width, height)
+                    table.insert(sizes, {width, height})
+                end})
+                grip = ui.FindByTemplate(window, "PanelResizeButtonTemplate")[1]
+                window:Show()
+
+                grip:OnMouseDown()
+                window:SetSize(700, 450)
+                assert.are_same({}, sizes)
+                grip:OnMouseUp()
+                assert.are_same({{700, 450}}, sizes)
+
+                grip:OnMouseDown()
+                window:SetSize(650, 420)
+                window:Hide()
+                assert.are_same({{700, 450}, {650, 420}}, sizes)
+            end)
+
+            it("should leave the window alone when it hides while it isn't being resized", function()
+                local stops = 0
+                window.StopMovingOrSizing = function() stops = stops + 1 end
+                window:Show()
+
+                window:Hide()
+
+                assert.are.equal(0, stops)
+            end)
         end)
 
         describe("dragging", function()
             local window, dragBar, moving
 
             before_each(function()
-                window = QuestieOptionsWindow.Create()
+                window = CreateWindow()
                 dragBar = FindChildWithScript(window, "OnMouseDown")
                 moving = false
                 window.StartMoving = function() moving = true end
@@ -82,11 +178,76 @@ describe("QuestieOptionsWindow", function()
         end)
     end)
 
+    for _, client in ipairs({{name = "Forever", isForever = true}, {name = "Classic", isForever = false}}) do
+        describe("CreateLinkTab with the " .. client.name .. " art", function()
+            local window, linkTab, clicks
+
+            before_each(function()
+                Questie.IsForever = client.isForever
+                clicks = 0
+                window = CreateWindow()
+                linkTab = QuestieOptionsWindow.CreateLinkTab(
+                    window, "journey", {title = "My Journey", icon = 136797, iconCrop = 0.1875}, function() clicks = clicks + 1 end
+                )
+            end)
+
+            it("should be on the left edge of the window, where the side tabs are not", function()
+                local sideTab = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "A"}, nil, function() end)
+
+                local linkPoint, sidePoint = linkTab.points[1], sideTab.points[1]
+                assert.are_same({"TOPRIGHT", "TOPLEFT"}, {linkPoint[1], linkPoint[3]})
+                assert.are_same({"TOPLEFT", "TOPRIGHT"}, {sidePoint[1], sidePoint[3]})
+                assert.are.equal(window, linkPoint[2])
+            end)
+
+            it("should leave the metal of the window's edge visible", function()
+                -- It is 2 px wide on Classic, with its center on the window's left edge
+                assert.is_true(linkTab.points[1][4] <= (client.isForever and 1 or 0))
+            end)
+
+            it("should be level with the second side tab", function()
+                local first = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "A"}, nil, function() end)
+                local second = QuestieOptionsWindow.CreateSideTab(window, "b", {title = "B"}, first, function() end)
+                local secondY = first.points[1][5] - first:GetHeight() + second.points[1][5]
+
+                assert.are.equal(secondY, linkTab.points[1][5])
+            end)
+
+            it("should only act when it is clicked", function()
+                assert.are.equal(0, clicks)
+
+                linkTab.button.scripts.OnClick(linkTab.button)
+
+                assert.are.equal(1, clicks)
+            end)
+
+            it("should say where it leads while hovered", function()
+                linkTab.button.scripts.OnEnter(linkTab.button)
+
+                assert.are.equal("My Journey", GameTooltip.text)
+                assert.is_nil(GameTooltip.lines)
+            end)
+
+            it("should nudge its icon while pressed", function()
+                local point = linkTab.Icon.points[#linkTab.Icon.points]
+                local startX, startY = point[4], point[5]
+
+                linkTab.button.scripts.OnMouseDown(linkTab.button, "LeftButton")
+                point = linkTab.Icon.points[#linkTab.Icon.points]
+                assert.are_same({startX + 1, startY - 1}, {point[4], point[5]})
+
+                linkTab.button.scripts.OnMouseUp(linkTab.button, "LeftButton")
+                point = linkTab.Icon.points[#linkTab.Icon.points]
+                assert.are_same({startX, startY}, {point[4], point[5]})
+            end)
+        end)
+    end
+
     describe("CreateSideTab", function()
         local window
 
         before_each(function()
-            window = QuestieOptionsWindow.Create()
+            window = CreateWindow()
         end)
 
         it("should tell which tab was selected", function()
@@ -125,6 +286,18 @@ describe("QuestieOptionsWindow", function()
 
             assert.are.equal("Title", GameTooltip.text)
             assert.are_same({"Subtitle"}, GameTooltip.lines)
+        end)
+
+        it("should show the title as it is when it is translated already", function()
+            local debugMessages = {}
+            Questie.db.profile.debugEnabled = true
+            Questie.Debug = function(_, message) table.insert(debugMessages, message) end
+            local sideTab = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "Verlauf", titleIsTranslated = true}, nil, function() end)
+
+            sideTab.button.scripts.OnEnter(sideTab.button)
+
+            assert.are.equal("Verlauf", GameTooltip.text)
+            assert.are_same({}, debugMessages)
         end)
 
         it("should hide its tooltip when the window closes under the mouse", function()

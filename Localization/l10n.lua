@@ -1,11 +1,15 @@
 ---@class l10n
 ---@field continentLookup table
 ---@field zoneLookup table
+---@field factionLookup table<FactionId, table<string, string>> The names of factions, in each language
 ---@field zoneCategoryLookup table
 ---@field questCategoryLookup table
 ---@field translations table<string, table<string, string|boolean>>
 local l10n = QuestieLoader:CreateModule("l10n")
 local _l10n = {}
+
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 l10n.translations = {}
 
 -- Questie owns UI strings and UI locale selection. QuestieDB owns entity localization.
@@ -89,6 +93,7 @@ function _l10n:translate(key, ...)
     if not translationEntry then
         if Questie.db.profile.debugEnabled then
             Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing completely!")
+            Questie.Debug(Questie.DEBUG_ELEVATED, debugstack())
         end
         return format(key, unpack(args))
     end
@@ -97,6 +102,7 @@ function _l10n:translate(key, ...)
     if not translationValue then
         if Questie.db.profile.debugEnabled then
             Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing the entry for language", locale, "!")
+            Questie.Debug(Questie.DEBUG_ELEVATED, debugstack())
         end
         return format(key, unpack(args))
     end

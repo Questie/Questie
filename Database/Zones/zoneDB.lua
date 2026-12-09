@@ -21,6 +21,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 -- Provider-owned support: bind at file load because other modules already need the zone IDs.
 -- Keep these tables read-only and leave malformed containers for Initialize to report.
@@ -137,12 +139,21 @@ function ZoneDB:GetDungeons()
     return dungeons
 end
 
+-- Positive quest categories that are not geographic zones and never have a map
+---@type table<AreaId, boolean>
+local NON_MAP_CATEGORY_AREA_IDS = {
+    [16941] = true, -- Crafting
+}
+
 ---@param areaId AreaId
----@return UiMapId
+---@return UiMapId? uiMapId nil when the area has no map, such as a dungeon drawn at its entrance or a quest category like Crafting
 function ZoneDB:GetUiMapIdByAreaId(areaId)
     local uiMapId = areaIdToUiMapId[areaId]
-    if (not uiMapId) then
+    -- Some dungeons have no map (e.g. WoW Forever's City of Dalaran); they are drawn at their entrance instead.
+    -- Report only areas that are missing from the data.
+    if (not uiMapId) and Questie.db.profile.debugEnabled and (not ZoneDB.IsDungeonZone(areaId)) and (not NON_MAP_CATEGORY_AREA_IDS[areaId]) then
         Questie.Debug(Questie.DEBUG_CRITICAL, "No UiMapId found for AreaId: " .. tostring(areaId))
+        Questie.Debug(Questie.DEBUG_CRITICAL, debugstack())
     end
 
     return uiMapId
@@ -227,6 +238,43 @@ function ZoneDB:GetLocalizedDungeonName(areaId)
     return nil
 end
 
+---@type table<AreaId, string>
+local zoneNameCache = {}
+
+---Returns the name of an area, preferring the client's name over Questie's own translations.
+---@param areaId AreaId
+---@return string zoneName l10n("Unknown Zone") when no source knows the area
+function ZoneDB.GetZoneName(areaId)
+    if type(areaId) ~= "number" or areaId <= 0 then
+        return l10n("Unknown Zone")
+    end
+
+    if zoneNameCache[areaId] then
+        return zoneNameCache[areaId]
+    end
+
+    local zoneName = C_Map.GetAreaInfo(areaId) or ZoneDB:GetLocalizedDungeonName(areaId)
+    if (not zoneName) then
+        for _, zones in pairs(l10n.zoneLookup) do
+            if zones[areaId] then
+                zoneName = l10n(zones[areaId])
+                break
+            end
+        end
+    end
+    if (not zoneName) and l10n.zoneCategoryLookup[9][areaId] then
+        zoneName = l10n(l10n.zoneCategoryLookup[9][areaId])
+    end
+
+    if (not zoneName) then
+        Questie.Debug(Questie.DEBUG_CRITICAL, "[ZoneDB.GetZoneName]: Unable to find a zone name for areaId", areaId)
+        return l10n("Unknown Zone")
+    end
+
+    zoneNameCache[areaId] = zoneName
+    return zoneName
+end
+
 ---@param areaId AreaId
 ---@return boolean
 function ZoneDB.IsDungeonZone(areaId)
@@ -287,8 +335,8 @@ do
                         local startedBy = _QueryQuestSingle(questId, "startedBy")
 
                         if startedBy then
-                            zoneMap = _ZoneDB.GetZonesWithQuestsFromNPCs(zoneMap, startedBy[1])
-                            zoneMap = _ZoneDB.GetZonesWithQuestsFromObjects(zoneMap, startedBy[2])
+                            zoneMap = _ZoneDB.GetZonesWithQuestsFromNPCs(zoneMap, questId, startedBy[1])
+                            zoneMap = _ZoneDB.GetZonesWithQuestsFromObjects(zoneMap, questId, startedBy[2])
                         end
                         if yield then
                             count = count + extraYield
@@ -300,8 +348,8 @@ do
 
                         local finishedBy = _QueryQuestSingle(questId, "finishedBy")
                         if finishedBy then
-                            zoneMap = _ZoneDB.GetZonesWithQuestsFromNPCs(zoneMap, finishedBy[1])
-                            zoneMap = _ZoneDB.GetZonesWithQuestsFromObjects(zoneMap, finishedBy[2])
+                            zoneMap = _ZoneDB.GetZonesWithQuestsFromNPCs(zoneMap, questId, finishedBy[1])
+                            zoneMap = _ZoneDB.GetZonesWithQuestsFromObjects(zoneMap, questId, finishedBy[2])
                         end
                         if yield then count = count + extraYield end
                     end
@@ -354,19 +402,21 @@ function _ZoneDB.IsSpecialQuest(zoneOrSort)
 end
 
 ---@param zones any @ I have no idea what this is does or looks
+---@param questId QuestId
 ---@param npcIds NpcId[]
 ---@return any @ Ditto
-function _ZoneDB.GetZonesWithQuestsFromNPCs(zones, npcIds)
+function _ZoneDB.GetZonesWithQuestsFromNPCs(zones, questId, npcIds)
     if (not npcIds) then
         return zones
     end
 
-    for npcId in pairs(npcIds) do
+    for _, npcId in ipairs(npcIds) do
         local spawns = QuestieDB.QueryNPCSingle(npcId, "spawns")
         if spawns then
-            for zone in pairs(spawns) do
+            for spawnZone in pairs(spawns) do
+                local zone = ZoneDB:GetParentZoneId(spawnZone) or spawnZone
                 if not zones[zone] then zones[zone] = {} end
-                zones[zone][npcId] = true
+                zones[zone][questId] = true
             end
         end
     end
@@ -375,19 +425,21 @@ function _ZoneDB.GetZonesWithQuestsFromNPCs(zones, npcIds)
 end
 
 ---@param zones any @ I have no idea what this is does or looks
+---@param questId QuestId
 ---@param objectIds ObjectId[]
 ---@return any @ Ditto
-function _ZoneDB.GetZonesWithQuestsFromObjects(zones, objectIds)
+function _ZoneDB.GetZonesWithQuestsFromObjects(zones, questId, objectIds)
     if (not objectIds) then
         return zones
     end
 
-    for objectId in pairs(objectIds) do
+    for _, objectId in ipairs(objectIds) do
         local spawns = QuestieDB.QueryObjectSingle(objectId, "spawns")
         if spawns then
-            for zone in pairs(spawns) do
+            for spawnZone in pairs(spawns) do
+                local zone = ZoneDB:GetParentZoneId(spawnZone) or spawnZone
                 if not zones[zone] then zones[zone] = {} end
-                zones[zone][objectId] = true
+                zones[zone][questId] = true
             end
         end
     end

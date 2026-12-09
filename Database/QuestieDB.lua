@@ -47,6 +47,8 @@ local ContentPhases = QuestieLoader:ImportModule("ContentPhases")
 
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 ---@type QuestieQuestPrivate
 local _QuestieQuest = QuestieQuest.private
 
@@ -689,6 +691,42 @@ function QuestieDB:IsPreQuestSingleFulfilled(preQuestSingle)
     return false
 end
 
+---@param questId QuestId
+---@return boolean
+local function _IsForPlayersRaceAndClass(questId)
+    local requiredRaces = QuestieDB.QueryQuestSingle(questId, "requiredRaces")
+    local requiredClasses = QuestieDB.QueryQuestSingle(questId, "requiredClasses")
+    return ((not requiredRaces) or checkRace[requiredRaces]) and ((not requiredClasses) or checkClass[requiredClasses])
+end
+
+---Returns the quest that follows a quest in its chain for the player. A chain step can be split into versions for
+---different classes or races, each exclusiveTo the others, while nextQuestInChain names only one of them. When that one
+---is for another class or race, the first quest in its exclusiveTo that exists, that Questie shows and that is for the
+---player stands in for it. A missing quest has no class or race to rule it out. Hidden quests are skipped, as a group can list versions another client replaced, like the Era hand-ins
+---that Forever hides. A quest that is itself for another class or race, which the Journey can show, keeps its own
+---chain. QuestieDB's data validation checks that these groups have the shape this relies on.
+---Checks race and class directly rather than through IsDoable, which calls this for every quest.
+---@param questId QuestId
+---@return QuestId? nextQuestId The player's alternative, else nextQuestInChain as is: 0 or nil when there is none
+function QuestieDB.GetNextQuestInChain(questId)
+    local nextQuestId = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+    if (not nextQuestId) or nextQuestId == 0 or _IsForPlayersRaceAndClass(nextQuestId) then
+        return nextQuestId
+    end
+    -- A quest for another class or race, as the Journey shows any quest, leads on to its own chain
+    if not _IsForPlayersRaceAndClass(questId) then
+        return nextQuestId
+    end
+
+    for _, alternativeId in ipairs(QuestieDB.QueryQuestSingle(nextQuestId, "exclusiveTo") or {}) do
+        if QuestieDB.QuestPointers[alternativeId] and (not QuestieCorrectionshiddenQuests[alternativeId])
+            and _IsForPlayersRaceAndClass(alternativeId) then
+            return alternativeId
+        end
+    end
+    return nextQuestId
+end
+
 ---@param questId number
 ---@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
 ---@return boolean
@@ -829,7 +867,7 @@ function QuestieDB.IsDoable(questId, debugPrint)
         end
     end
 
-    local nextQuestInChain = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+    local nextQuestInChain = QuestieDB.GetNextQuestInChain(questId)
     if nextQuestInChain and nextQuestInChain ~= 0 then
         if completedQuests[nextQuestInChain] or activeQuests[nextQuestInChain] then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Follow up quests already completed or in the quest log for quest " .. questId) end
@@ -959,12 +997,21 @@ function QuestieDB.IsDoable(questId, debugPrint)
     return true
 end
 
+---A requirement of a quest, like a level, and whether the player meets it.
+---@class QuestieDB.Requirement
+---@field field string The quest field it comes from, like "requiredLevel". "achievement" and "arenaRating" have no field.
+---@field value any What the field says, like the level. Nil for "achievement" and "arenaRating".
+---@field isMet boolean
+
 ---@param questId number
----@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
 ---@param returnText boolean? -- if true, IsDoable will return plaintext explanation instead of true/false
 ---@param returnBrief boolean? -- if true and returnText is true, IsDoable will return a very brief explanation instead of a verbose one
----@return string, boolean, number -- the eligibility text; we use the boolean value to decide if we want to show the "Doable:" label, returns number for reason which we use in QBZ/QBF
-function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
+---@return string text The eligibility text
+---@return boolean isUnavailable Used to decide if we want to show the "Doable:" label
+---@return number state The reason, which we use in QBZ/QBF
+---@param withRequirements boolean? -- if true, every requirement is checked, to be returned too
+---@return QuestieDB.Requirement[]? requirements Every requirement the quest has, in the order they are checked. Only with withRequirements.
+function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequirements)
 
     --!  Before changing any logic in QuestieDB.IsDoable, make sure
     --!  to mirror the same logic to QuestieDB.IsDoableVerbose!
@@ -979,29 +1026,49 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     -- These functions are maintained separately for performance,
     -- because IsDoable is often called in a loop through every
     -- quest in the DB in order to update icons, while
-    -- IsDoableVerbose is only called manually by the user.
+    -- IsDoableVerbose is only called for what is shown, like the details and tooltips of a few quests.
 
     local completedQuests = Questie.db.char.complete
     local activeQuests = ActiveQuests.GetAll()
     local DoableStates = QuestieDB.DoableStates
     local HIDE_ON_MAP = QuestieQuestBlacklist.HIDE_ON_MAP
 
+    -- The first check that decides, like the first requirement that isn't met, gives the text and the reason. With
+    -- withRequirements, every check runs anyway, to list each requirement with whether the player meets it.
+    ---@type QuestieDB.Requirement[]?
+    local requirements = withRequirements and {} or nil
+    local decidedText, decidedIsUnavailable, decidedState
+    ---@return boolean isDone Whether to return right away, as nothing else is to be checked
+    local function Decide(briefText, verboseText, isUnavailable, state)
+        if decidedState or (not returnText) then
+            return false
+        end
+        decidedText = returnBrief and briefText or verboseText
+        decidedIsUnavailable, decidedState = isUnavailable, state
+        return not withRequirements
+    end
+    local function Decided()
+        return decidedText, decidedIsUnavailable, decidedState, requirements
+    end
+    local function Require(field, value, isMet)
+        if requirements then
+            requirements[#requirements + 1] = {field = field, value = value, isMet = isMet and true or false}
+        end
+    end
+
     -- Completed quests
     if completedQuests[questId] then
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Already complete"), false, DoableStates.COMPLETED -- we return false here as we don't want to show it as label when completed in QBZ/QBF
-        elseif returnText then
-            return "Player has already completed quest " .. questId .. "!", false, DoableStates.COMPLETED
+        -- Not unavailable, as we don't want to show it as label when completed in QBZ/QBF
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Already complete"), "Player has already completed quest " .. questId .. "!", false, DoableStates.COMPLETED) then
+            return Decided()
         end
     end
 
     -- The player has this quest in the quest log
     if C_QuestLog.IsOnQuest(questId) == true then
         local msg = "Quest " .. questId .. " is active"
-        if returnText and returnBrief then
-            return l10n("Available")..l10n(": ")..l10n("Player is on quest"), false, DoableStates.QUEST_LOG
-        elseif returnText and not returnBrief then
-            return msg, false, DoableStates.QUEST_LOG
+        if Decide(l10n("Available")..l10n(": ")..l10n("Player is on quest"), msg, false, DoableStates.QUEST_LOG) then
+            return Decided()
         end
     end
 
@@ -1010,61 +1077,55 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
         local msg = "Quest " .. questId .. " is hidden automatically"
         local msgevent = "Quest " .. questId .. " is unavailable because the world event is inactive"
         if QuestieEvent.IsEventQuest(questId) and not QuestieEvent.IsEventActiveForQuest(questId) then
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), true, DoableStates.EVENT_INACTIVE
-            elseif returnText and not returnBrief then
-                return msgevent, true, DoableStates.EVENT_INACTIVE
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), msgevent, true, DoableStates.EVENT_INACTIVE) then
+                return Decided()
             end
         end
-        if returnText and returnBrief then
-            return l10n("Unknown")..l10n(": ")..l10n("Automatically blacklisted"), true, DoableStates.BLACKLISTED
-        elseif returnText and not returnBrief then
-            return msg, true, DoableStates.BLACKLISTED
+        if Decide(l10n("Unknown")..l10n(": ")..l10n("Automatically blacklisted"), msg, true, DoableStates.BLACKLISTED) then
+            return Decided()
         end
     end
 
     -- AQ War Effort quests (one-time world event that has ended for all realms)
     if (not Questie.IsSoD) and QuestieQuestBlacklist.AQWarEffortQuests[questId] then
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), true, DoableStates.EVENT_INACTIVE
-        elseif returnText then
-            return "AQ event quest " .. questId .. " is not active", true, DoableStates.EVENT_INACTIVE
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), "AQ event quest " .. questId .. " is not active", true, DoableStates.EVENT_INACTIVE) then
+            return Decided()
         end
     end
 
     -- Invasion quests (Naxxramas launch on Era and Wotlk prepatch)
     if not ContentPhases.IsInvasionActive[Expansions.Current] and QuestieQuestBlacklist.InvasionQuests[questId] then
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), true, DoableStates.EVENT_INACTIVE
-        elseif returnText then
-            return "Invasion event quest " .. questId .. " is not active", true, DoableStates.EVENT_INACTIVE
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), "Invasion event quest " .. questId .. " is not active", true, DoableStates.EVENT_INACTIVE) then
+            return Decided()
         end
     end
 
     -- Check character race
     local requiredRaces = QuestieDB.QueryQuestSingle(questId, "requiredRaces")
+    if requiredRaces and requiredRaces ~= 0 then
+        Require("requiredRaces", requiredRaces, checkRace[requiredRaces])
+    end
     if (requiredRaces and not checkRace[requiredRaces]) then
         local requirementLabel = "Race requirement"
         if requiredRaces == QuestieDB.raceKeys.ALL_ALLIANCE or requiredRaces == QuestieDB.raceKeys.ALL_HORDE then
             requirementLabel = "Faction requirement"
         end
         local msg = requirementLabel .. " not fulfilled for quest " .. questId
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n(requirementLabel), true, DoableStates.WRONG_RACE
-        elseif returnText and not returnBrief then
-            return msg, true, DoableStates.WRONG_RACE
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n(requirementLabel), msg, true, DoableStates.WRONG_RACE) then
+            return Decided()
         end
     end
 
     -- Check character class
     local requiredClasses = QuestieDB.QueryQuestSingle(questId, "requiredClasses")
+    if requiredClasses and requiredClasses ~= 0 then
+        Require("requiredClasses", requiredClasses, checkClass[requiredClasses])
+    end
     if (requiredClasses and not checkClass[requiredClasses]) then
         QuestieDB.autoBlacklist[questId] = "class"
         local msg = "Class requirement not fulfilled for quest " .. questId
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Class requirement"), true, DoableStates.WRONG_CLASS
-        elseif returnText and not returnBrief then
-            return msg, true, DoableStates.WRONG_CLASS
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Class requirement"), msg, true, DoableStates.WRONG_CLASS) then
+            return Decided()
         end
     end
 
@@ -1072,10 +1133,8 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     -- checks child quests differently and before IsDoable
     if QuestieDB.activeChildQuests[questId] then -- The parent quest is active, so this quest is doable
         local msg = "Quest " .. questId .. " is available because it's a child quest, the parent is active and conditions are met"
-        if returnText and returnBrief then
-            return l10n("Available")..l10n(": ")..l10n("Parent active"), false, DoableStates.PARENT_ACTIVE
-        elseif returnText and not returnBrief then
-            return msg, false, DoableStates.PARENT_ACTIVE
+        if Decide(l10n("Available")..l10n(": ")..l10n("Parent active"), msg, false, DoableStates.PARENT_ACTIVE) then
+            return Decided()
         end
     end
 
@@ -1084,10 +1143,8 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     if disabledByQuest and disabledByQuest ~= 0 then
         -- Check the disabling quest is active
         if activeQuests[disabledByQuest] then
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Disabling quest is active"), true, DoableStates.DISABLED_BY
-            elseif returnText and not returnBrief then
-                return "Disabling quest " .. disabledByQuest .. " is in the quest log for quest " .. questId, true, DoableStates.DISABLED_BY
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Disabling quest is active"), "Disabling quest " .. disabledByQuest .. " is in the quest log for quest " .. questId, true, DoableStates.DISABLED_BY) then
+                return Decided()
             end
         end
     end
@@ -1096,10 +1153,8 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     local availableUntilCompleted = QuestieDB.QueryQuestSingle(questId, "availableUntilCompleted")
     if availableUntilCompleted and availableUntilCompleted ~= 0 then
         if completedQuests[availableUntilCompleted] then
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Disabling quest already turned in"), true, DoableStates.DISABLING_QUEST_COMPLETED
-            elseif returnText and not returnBrief then
-                return "Quest " .. questId .. " is not available because " .. availableUntilCompleted .. " has been turned in", true, DoableStates.DISABLING_QUEST_COMPLETED
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Disabling quest already turned in"), "Quest " .. questId .. " is not available because " .. availableUntilCompleted .. " has been turned in", true, DoableStates.DISABLING_QUEST_COMPLETED) then
+                return Decided()
             end
         end
     end
@@ -1111,17 +1166,13 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
         for _, v in pairs(ExclusiveQuestGroup) do
             if completedQuests[v] then
                 local msg = "Quest " .. questId .. " is unavailable because exclusive quest " .. v .. " is completed"
-                if returnText and returnBrief then
-                    return l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest completed"), true, DoableStates.EXCLUSIVE_COMPLETED
-                elseif returnText and not returnBrief then
-                    return msg, true, DoableStates.EXCLUSIVE_COMPLETED
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest completed"), msg, true, DoableStates.EXCLUSIVE_COMPLETED) then
+                    return Decided()
                 end
             elseif activeQuests[v] then
                 local msg = "Quest " .. questId .. " is unavailable because exclusive quest " .. v .. " is in the quest log"
-                if returnText and returnBrief then
-                    return l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest in quest log"), true, DoableStates.EXCLUSIVE_IN_QUEST_LOG
-                elseif returnText and not returnBrief then
-                    return msg, true, DoableStates.EXCLUSIVE_IN_QUEST_LOG
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest in quest log"), msg, true, DoableStates.EXCLUSIVE_IN_QUEST_LOG) then
+                    return Decided()
                 end
             end
         end
@@ -1134,47 +1185,43 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     -- TODO: if we find a quest that has both requiredSkill and requiredRanks we need to be able to return correct message
     if (requiredSkill) then
         local hasProfession, hasSkillLevel = QuestieProfessions:HasProfessionAndSkillLevel(requiredSkill)
+        Require("requiredSkill", requiredSkill, hasProfession and hasSkillLevel)
         if not hasProfession then
             local msg = "Profession missing for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Profession missing"), true, DoableStates.PROFESSION_MISSING
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.PROFESSION_MISSING
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Profession missing"), msg, true, DoableStates.PROFESSION_MISSING) then
+                return Decided()
             end
         elseif not hasSkillLevel then
             local msg = "Player does not have required profession skill for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Profession skill"), true, DoableStates.PROFESSION_SKILL
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.PROFESSION_SKILL
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Profession skill"), msg, true, DoableStates.PROFESSION_SKILL) then
+                return Decided()
             end
         end
     end
     if (requiredRanks) then
         local hasProfession, hasRankLevel, hasNegativeRanks = QuestieProfessions:HasProfessionAndRankLevel(requiredRanks)
+        if hasNegativeRanks then
+            Require("requiredRanks", requiredRanks, not (hasProfession and not hasRankLevel))
+        else
+            Require("requiredRanks", requiredRanks, hasProfession and hasRankLevel)
+        end
         if not hasNegativeRanks then
             if not hasProfession then
                 local msg = "Profession missing for quest " .. questId
-                if returnText and returnBrief then
-                    return l10n("Unavailable")..l10n(": ")..l10n("Profession missing"), true, DoableStates.PROFESSION_MISSING
-                elseif returnText and not returnBrief then
-                    return msg, true, DoableStates.PROFESSION_MISSING
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("Profession missing"), msg, true, DoableStates.PROFESSION_MISSING) then
+                    return Decided()
                 end
             elseif not hasRankLevel then
                 local msg = "Player does not have required profession rank for quest " .. questId
-                if returnText and returnBrief then
-                    return l10n("Unavailable")..l10n(": ")..l10n("Profession rank"), true, DoableStates.PROFESSION_RANK
-                elseif returnText and not returnBrief then
-                    return msg, true, DoableStates.PROFESSION_RANK
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("Profession rank"), msg, true, DoableStates.PROFESSION_RANK) then
+                    return Decided()
                 end
             end
         else
             if hasProfession and not hasRankLevel then
                 local msg = "Player has the wrong profession rank for quest " .. questId
-                if returnText and returnBrief then
-                    return l10n("Unavailable")..l10n(": ")..l10n("Profession rank"), true, DoableStates.PROFESSION_RANK
-                elseif returnText and not returnBrief then
-                    return msg, true, DoableStates.PROFESSION_RANK
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("Profession rank"), msg, true, DoableStates.PROFESSION_RANK) then
+                    return Decided()
                 end
             end
         end
@@ -1184,36 +1231,37 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     local requiredSpecialization = QuestieDB.QueryQuestSingle(questId, "requiredSpecialization")
     if (requiredSpecialization) and (requiredSpecialization > 0) then
         local hasSpecialization = QuestieProfessions.HasSpecialization(requiredSpecialization)
+        Require("requiredSpecialization", requiredSpecialization, hasSpecialization)
         if (not hasSpecialization) then
             local msg = "Player does not meet profession specialization requirements for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Profession specialization requirement"), true, DoableStates.PROFESSION_SPECIALIZATION
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.PROFESSION_SPECIALIZATION
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Profession specialization requirement"), msg, true, DoableStates.PROFESSION_SPECIALIZATION) then
+                return Decided()
             end
         end
     end
 
     -- Check if the character is higher than the quest allows
     local requiredMaxLevel = QuestieDB.QueryQuestSingle(questId, "requiredMaxLevel")
+    if requiredMaxLevel and requiredMaxLevel ~= 0 then
+        Require("requiredMaxLevel", requiredMaxLevel, UnitLevel("player") <= requiredMaxLevel)
+    end
     if (requiredMaxLevel and requiredMaxLevel ~= 0 and (UnitLevel("player") > requiredMaxLevel)) then
         local msg = "Player level is too high for quest " .. questId
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Level too high"), true, DoableStates.LEVEL_TOO_HIGH
-        elseif returnText and not returnBrief then
-            return msg, true, DoableStates.LEVEL_TOO_HIGH
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Level too high"), msg, true, DoableStates.LEVEL_TOO_HIGH) then
+            return Decided()
         end
     end
 
     -- only present in verbose.
     -- IsDoable has its own logic that varies based on player settings for quest visibility
     local requiredLevel = QuestieDB.QueryQuestSingle(questId, "requiredLevel")
+    if requiredLevel and requiredLevel ~= 0 then
+        Require("requiredLevel", requiredLevel, UnitLevel("player") >= requiredLevel)
+    end
     if (requiredLevel and (UnitLevel("player") < requiredLevel)) then
         local msg = "Player level is too low for quest " .. questId
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Level too low"), true, DoableStates.LEVEL_TOO_LOW
-        elseif returnText and not returnBrief then
-            return msg, true, DoableStates.LEVEL_TOO_LOW
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Level too low"), msg, true, DoableStates.LEVEL_TOO_LOW) then
+            return Decided()
         end
     end
 
@@ -1222,10 +1270,8 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     if breadcrumbForQuestId and breadcrumbForQuestId ~= 0 then
         -- Check the follow up quest of this breadcrumb
         if completedQuests[breadcrumbForQuestId] or activeQuests[breadcrumbForQuestId] then
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Follow up quest active or completed"), true, DoableStates.BREADCRUMB_FOLLOWUP
-            elseif returnText and not returnBrief then
-                return "Follow up of breadcrumb quest " .. breadcrumbForQuestId .. " already completed or in the quest log for quest " .. questId, true, DoableStates.BREADCRUMB_FOLLOWUP
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Follow up quest active or completed"), "Follow up of breadcrumb quest " .. breadcrumbForQuestId .. " already completed or in the quest log for quest " .. questId, true, DoableStates.BREADCRUMB_FOLLOWUP) then
+                return Decided()
             end
         end
         -- The next case is commented out since it's not a valid check to have. Breadcrumbs to the same quest are not always exclusive to eachother
@@ -1233,10 +1279,8 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
         local otherBreadcrumbs = QuestieDB.QueryQuestSingle(breadcrumbForQuestId, "breadcrumbs")
         for _, breadcrumbId in ipairs(otherBreadcrumbs or {}) do
             if breadcrumbId ~= questId and activeQuests[breadcrumbId] then
-                if returnText and returnBrief then
-                    return l10n("Unavailable")..l10n(": ")..l10n("Another breadcrumb is active"), true, DoableStates.EXCLUSIVE_BREADCRUMB
-                elseif returnText and not returnBrief then
-                    return "Alternative breadcrumb quest " .. breadcrumbId .." in the quest log for quest " .. questId, true, DoableStates.EXCLUSIVE_BREADCRUMB
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("Another breadcrumb is active"), "Alternative breadcrumb quest " .. breadcrumbId .." in the quest log for quest " .. questId, true, DoableStates.EXCLUSIVE_BREADCRUMB) then
+                    return Decided()
                 end
             end
         end]]
@@ -1247,24 +1291,26 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     local requiredMaxRep = QuestieDB.QueryQuestSingle(questId, "requiredMaxRep")
     if (requiredMinRep or requiredMaxRep) then
         local aboveMinRep, hasMinFaction, belowMaxRep, hasMaxFaction = QuestieReputation:HasFactionAndReputationLevel(requiredMinRep, requiredMaxRep)
+        if requiredMinRep then
+            Require("requiredMinRep", requiredMinRep, aboveMinRep and hasMinFaction)
+        end
+        if requiredMaxRep then
+            Require("requiredMaxRep", requiredMaxRep, belowMaxRep and hasMaxFaction)
+        end
         -- Below reputation requirement
         if not (aboveMinRep and hasMinFaction) then
 
             local msg = "Reputation too low for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Reputation too low"), true, DoableStates.MISSING_REPUTATION
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.MISSING_REPUTATION
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Reputation too low"), msg, true, DoableStates.MISSING_REPUTATION) then
+                return Decided()
             end
         end
         -- Above reputation requirement
         if not (belowMaxRep and hasMaxFaction) then
 
             local msg = "Reputation too high for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Reputation too high"), true, DoableStates.EXCEED_REPUTATION
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.EXCEED_REPUTATION
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Reputation too high"), msg, true, DoableStates.EXCEED_REPUTATION) then
+                return Decided()
             end
         end
     end
@@ -1280,17 +1326,13 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
                 for preQuestSingleExclusivesIndex=1, #preQuestSingleExclusives do
                     if completedQuests[preQuestSingleExclusives[preQuestSingleExclusivesIndex]] then
                         local msg = "Quest " .. questId .. " is unavailable because exclusive quest " .. preQuestSingleExclusives[preQuestSingleExclusivesIndex] .. " is completed"
-                        if returnText and returnBrief then
-                            return l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest completed"), true, DoableStates.EXCLUSIVE_COMPLETED
-                        elseif returnText and not returnBrief then
-                            return msg, true, DoableStates.EXCLUSIVE_COMPLETED
+                        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest completed"), msg, true, DoableStates.EXCLUSIVE_COMPLETED) then
+                            return Decided()
                         end
                     elseif activeQuests[preQuestSingleExclusives[preQuestSingleExclusivesIndex]] then
                         local msg = "Quest " .. questId .. " is unavailable because exclusive quest " .. preQuestSingleExclusives[preQuestSingleExclusivesIndex] .. " is in the quest log"
-                        if returnText and returnBrief then
-                            return l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest in quest log"), true, DoableStates.EXCLUSIVE_IN_QUEST_LOG
-                        elseif returnText and not returnBrief then
-                            return msg, true, DoableStates.EXCLUSIVE_IN_QUEST_LOG
+                        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest in quest log"), msg, true, DoableStates.EXCLUSIVE_IN_QUEST_LOG) then
+                            return Decided()
                         end
                     end
                 end
@@ -1298,12 +1340,11 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
         end
 
         local isPreQuestSingleFulfilled = QuestieDB:IsPreQuestSingleFulfilled(preQuestSingle)
+        Require("preQuestSingle", preQuestSingle, isPreQuestSingleFulfilled)
         if not isPreQuestSingleFulfilled then
             local msg = "Pre-quest requirement not fulfilled for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Incomplete pre-quest"), true, DoableStates.NO_PREQUESTSINGLE
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.NO_PREQUESTSINGLE
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Incomplete pre-quest"), msg, true, DoableStates.NO_PREQUESTSINGLE) then
+                return Decided()
             end
         end
     end
@@ -1312,12 +1353,11 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     local preQuestGroup = QuestieDB.QueryQuestSingle(questId, "preQuestGroup")
     if preQuestGroup then
         local isPreQuestGroupFulfilled = QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup)
+        Require("preQuestGroup", preQuestGroup, isPreQuestGroupFulfilled)
         if not isPreQuestGroupFulfilled then
             local msg = "Group pre-quest requirement not fulfilled for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Incomplete pre-quest group"), true, DoableStates.NO_PREQUESTGROUP
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.NO_PREQUESTGROUP
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Incomplete pre-quest group"), msg, true, DoableStates.NO_PREQUESTGROUP) then
+                return Decided()
             end
         end
     end
@@ -1325,25 +1365,22 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     -- Check parent quests
     local parentQuest = QuestieDB.QueryQuestSingle(questId, "parentQuest")
     if parentQuest and parentQuest ~= 0 then
+        Require("parentQuest", parentQuest, activeQuests[parentQuest])
         if not activeQuests[parentQuest] then
             local msg = "Quest " .. questId .. " has an inactive parent quest: " .. parentQuest
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Inactive parent"), true, DoableStates.PARENT_INACTIVE
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.PARENT_INACTIVE
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Inactive parent"), msg, true, DoableStates.PARENT_INACTIVE) then
+                return Decided()
             end
         end
     end
 
     -- Check if it has nextQuestInChain completed or in quest log
-    local nextQuestInChain = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+    local nextQuestInChain = QuestieDB.GetNextQuestInChain(questId)
     if nextQuestInChain and nextQuestInChain ~= 0 then
         if completedQuests[nextQuestInChain] or activeQuests[nextQuestInChain] then
             local msg = "Follow up quest " .. nextQuestInChain .. " already completed or in the quest log for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Later quest completed or active"), true, DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Later quest completed or active"), msg, true, DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED) then
+                return Decided()
             end
         end
     end
@@ -1352,30 +1389,29 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     local requiredSpell = QuestieDB.QueryQuestSingle(questId, "requiredSpell")
     if (requiredSpell) and (requiredSpell ~= 0) then
         local hasSpellorProfSpell = QuestieCompat.IsSpellKnown(math.abs(requiredSpell))
+        Require("requiredSpell", requiredSpell, (requiredSpell > 0) == (hasSpellorProfSpell and true or false))
         if (requiredSpell > 0) and (not hasSpellorProfSpell) then -- if requiredSpell is positive, we make the quest unavailable if the player does NOT have the spell
             local msg = "Player does not know spell ID: " .. math.abs(requiredSpell) .. " for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Spell not yet learned"), true, DoableStates.SPELL_MISSING
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.SPELL_MISSING
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Spell not yet learned"), msg, true, DoableStates.SPELL_MISSING) then
+                return Decided()
             end
         elseif (requiredSpell < 0) and (hasSpellorProfSpell) then -- if requiredSpell is negative, we make the quest unavailable if the player DOES have the spell
             local msg = "Player knows spell ID: " .. math.abs(requiredSpell) .. " for quest " .. questId
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Already learned spell"), true, DoableStates.SPELL_KNOWN
-            elseif returnText and not returnBrief then
-                return msg, true, DoableStates.SPELL_KNOWN
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Already learned spell"), msg, true, DoableStates.SPELL_KNOWN) then
+                return Decided()
             end
         end
     end
 
     -- Check and see if the Quest requires an achievement before showing as available
-    if _QuestieDB:CheckAchievementRequirements(questId) == false then
+    local hasAchievement = _QuestieDB:CheckAchievementRequirements(questId)
+    if hasAchievement ~= nil then -- Nil for a quest without an achievement to earn
+        Require("achievement", nil, hasAchievement)
+    end
+    if hasAchievement == false then
         local msg = "Player does not meet achievement requirements for quest " .. questId
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Achievement requirement"), true, DoableStates.MISSING_ACHIEVEMENT
-        elseif returnText and not returnBrief then
-            return msg, true, DoableStates.MISSING_ACHIEVEMENT
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Achievement requirement"), msg, true, DoableStates.MISSING_ACHIEVEMENT) then
+            return Decided()
         end
     end
 
@@ -1384,10 +1420,8 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     if breadcrumbs then
         for _, breadcrumbId in ipairs(breadcrumbs) do
             if activeQuests[breadcrumbId] then
-                if returnText and returnBrief then
-                    return l10n("Unavailable")..l10n(": ")..l10n("A breadcrumb is active"), true, DoableStates.BREADCRUMB_ACTIVE
-                elseif returnText and not returnBrief then
-                    return "A breadcrumb quest " .. breadcrumbId .." is in the quest log for quest " .. questId, true, DoableStates.BREADCRUMB_ACTIVE
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("A breadcrumb is active"), "A breadcrumb quest " .. breadcrumbId .." is in the quest log for quest " .. questId, true, DoableStates.BREADCRUMB_ACTIVE) then
+                    return Decided()
                 end
             end
         end
@@ -1395,21 +1429,18 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
 
     -- Daily quest not active (based on ShouldBeHidden)
     if DailyQuests.ShouldBeHidden(questId, completedQuests, activeQuests) then
-        if returnText and returnBrief then
-            return l10n("Unavailable")..l10n(": ")..l10n("Daily quest not active"), true, DoableStates.INACTIVE_DAILY
-        elseif returnText then
-            return "Daily quest " .. questId .. " is not active", true, DoableStates.INACTIVE_DAILY
+        if Decide(l10n("Unavailable")..l10n(": ")..l10n("Daily quest not active"), "Daily quest " .. questId .. " is not active", true, DoableStates.INACTIVE_DAILY) then
+            return Decided()
         end
     end
 
     -- Check if this quest is visible if you have a certain quest in log or turned in (slightly different to preQuestSingle)
     local availableStartingWith = QuestieDB.QueryQuestSingle(questId, "availableStartingWith")
     if availableStartingWith and availableStartingWith ~= 0 then
+        Require("availableStartingWith", availableStartingWith, completedQuests[availableStartingWith] or activeQuests[availableStartingWith])
         if not completedQuests[availableStartingWith] and not activeQuests[availableStartingWith] then
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Enabling quest not active nor turned in"), true, DoableStates.ENABLING_QUEST_MISSING
-            elseif returnText and not returnBrief then
-                return "Quest " .. questId .. " is not available because " .. availableStartingWith .. " is not active/turned in", true, DoableStates.ENABLING_QUEST_MISSING
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Enabling quest not active nor turned in"), "Quest " .. questId .. " is not available because " .. availableStartingWith .. " is not active/turned in", true, DoableStates.ENABLING_QUEST_MISSING) then
+                return Decided()
             end
         end
     end
@@ -1417,32 +1448,33 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     local unavailableQuestsDeterminedByTalking = Questie.db.global.unavailableQuestsDeterminedByTalking[serverName]
     for i, _ in pairs(unavailableQuestsDeterminedByTalking) do
         if i == questId then
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Daily quest not active"), true, DoableStates.MISSING_DAILY
-            elseif returnText then
-                return "Daily quest " .. questId .. " is not active", true, DoableStates.MISSING_DAILY
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Daily quest not active"), "Daily quest " .. questId .. " is not active", true, DoableStates.MISSING_DAILY) then
+                return Decided()
             end
         end
     end
 
     -- Check if this is one of those arena rating quests
     if Expansions.Current == Expansions.Tbc and (questId == 95158 or questId == 95251 or questId == 95252) then
-        if not QuestiePlayer.HasArenaRating(questId) then
-            if returnText and returnBrief then
-                return l10n("Unavailable")..l10n(": ")..l10n("Missing Arena Rating"), true, DoableStates.ARENA_RATING
-            elseif returnText then
-                return "Missing Arena Rating for quest " .. questId, true, DoableStates.ARENA_RATING
+        local hasArenaRating = QuestiePlayer.HasArenaRating(questId)
+        Require("arenaRating", nil, hasArenaRating)
+        if not hasArenaRating then
+            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Missing Arena Rating"), "Missing Arena Rating for quest " .. questId, true, DoableStates.ARENA_RATING) then
+                return Decided()
             end
         end
     end
 
+    if decidedState then
+        return Decided()
+    end
     -- Available quests
     if returnText and returnBrief then
-        return l10n("Available"), false, DoableStates.AVAILABLE
+        return l10n("Available"), false, DoableStates.AVAILABLE, requirements
     elseif returnText and not returnBrief then
-        return "Quest " .. questId .. " is available", false, DoableStates.AVAILABLE
+        return "Quest " .. questId .. " is available", false, DoableStates.AVAILABLE, requirements
     else
-        return "", false, DoableStates.AVAILABLE
+        return "", false, DoableStates.AVAILABLE, requirements
     end
 end
 
@@ -1768,6 +1800,7 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
                     QO.SpecialObjectives[itemId] = {
                         Type = "item",
                         Id = itemId,
+                        isSpecial = true,
                         ---@type string @We have to hard-type it here because of the function
                         Description = QuestieDB.QueryItemSingle(itemId, "name")
                     }
@@ -1779,11 +1812,13 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
     ---@type ExtraObjective[]
     local extraObjectives = QO.extraObjectives
     if extraObjectives then
-        for index, o in pairs(extraObjectives) do
+        -- In list order: each extra objective that describes a row must directly follow the rows described so far
+        for index, o in ipairs(extraObjectives) do
             local specialObjective = {
                 Icon = o[2],
                 Description = o[3],
                 RealObjectiveIndex = o[4],
+                isSpecial = true,
             }
             if o[1] then -- custom spawn
                 specialObjective.spawnList = {{
@@ -1809,7 +1844,26 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
 
                 specialObjective.spawnList = spawnList
             end
-            QO.SpecialObjectives[index] = specialObjective
+
+            local objectiveIndex = o[4]
+            if objectiveIndex == #QO.ObjectiveData + 1 then
+                -- The database has no data for this quest log row, so the extra objective describes it.
+                -- The row then behaves like any other objective: drawn once the quest log shows it,
+                -- with Blizzard's wording, and hidden when it is done.
+                QO.ObjectiveData[objectiveIndex] = {
+                    Type = specialObjective.Type or "event",
+                    Id = specialObjective.Id,
+                    Text = o[3],
+                    Icon = o[2],
+                    spawnList = specialObjective.spawnList,
+                }
+            else
+                if objectiveIndex and objectiveIndex > #QO.ObjectiveData then
+                    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieDB.GetQuest] Extra objective", index, "of quest", questId,
+                        "skips quest log rows: index", objectiveIndex, "after", #QO.ObjectiveData, "described rows")
+                end
+                QO.SpecialObjectives[index] = specialObjective
+            end
         end
     end
 

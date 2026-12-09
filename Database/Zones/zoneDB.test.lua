@@ -15,6 +15,7 @@ describe("ZoneDB", function()
 
     before_each(function()
         originalLoadstring = _G.loadstring
+        mock = LoadQuestieDBMock()
         dofile("Database/SupportValidation.lua")
         QuestieLoader:ImportModule("SupportValidation").ValidateZones = function() return true end
         _G["Questie"] = {db = {profile = {}}}
@@ -24,7 +25,6 @@ describe("ZoneDB", function()
             GetAreaInfo = function() return nil end,
         }
 
-        mock = LoadQuestieDBMock()
         -- Focused provider-shaped inputs, not a copy of the zone database.
         -- Fresh tables keep dungeon mutations and alternative IDs isolated between tests.
         zoneData = {
@@ -163,6 +163,50 @@ describe("ZoneDB", function()
             }, ZoneDB.GetZonesWithQuests())
         end)
 
+        describe("quests without a zone", function()
+            before_each(function()
+                quests[200] = {zoneOrSort = 0}
+                QuestieDB.QueryNPCSingle = function(npcId, field)
+                    local npcs = {[4567] = {spawns = {[12] = {{50, 50}}}}, [4568] = {spawns = {[133] = {{50, 50}}}}}
+                    return npcs[npcId] and npcs[npcId][field]
+                end
+                QuestieDB.QueryObjectSingle = function(objectId, field)
+                    local objects = {[2001] = {spawns = {[14] = {{50, 50}}}}}
+                    return objects[objectId] and objects[objectId][field]
+                end
+            end)
+
+            it("groups a quest started by an NPC under the spawn zone using the quest id", function()
+                quests[200].startedBy = {{4567}}
+
+                assert.are_same({[200] = true}, ZoneDB.GetZonesWithQuests()[12])
+            end)
+
+            it("groups a quest started by an object under the spawn zone using the quest id", function()
+                quests[200].startedBy = {nil, {2001}}
+
+                assert.are_same({[200] = true}, ZoneDB.GetZonesWithQuests()[14])
+            end)
+
+            it("groups a quest finished by an NPC or object under the spawn zones using the quest id", function()
+                quests[200].finishedBy = {{4567}, {2001}}
+
+                local zoneMap = ZoneDB.GetZonesWithQuests()
+
+                assert.are_same({[200] = true}, zoneMap[12])
+                assert.are_same({[200] = true}, zoneMap[14])
+            end)
+
+            it("groups a quest under the parent zone of the spawn zone", function()
+                quests[200].startedBy = {{4568}}
+
+                local zoneMap = ZoneDB.GetZonesWithQuests()
+
+                assert.are_same({[102] = true, [200] = true}, zoneMap[1])
+                assert.is_nil(zoneMap[133])
+            end)
+        end)
+
         it("merges redirected quests and builds dropdowns from the same map without changing quest data", function()
             local overrides = {[-676] = 141}
             local zoneMap = ZoneDB.GetZonesWithQuests(false, overrides)
@@ -295,6 +339,51 @@ describe("ZoneDB", function()
         end)
     end)
 
+    describe("GetUiMapIdByAreaId", function()
+        local originalDebugstack
+
+        before_each(function()
+            originalDebugstack = _G.debugstack
+            _G.debugstack = function() return "stack" end
+            Questie.db.profile.debugEnabled = true
+            Questie.DEBUG_CRITICAL = 1
+            Questie.Debug = spy.new(function() end)
+        end)
+
+        after_each(function()
+            _G.debugstack = originalDebugstack
+        end)
+
+        it("reports an area missing from the data when debug is enabled", function()
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(3))
+
+            assert.spy(Questie.Debug).was.called_with(Questie.DEBUG_CRITICAL, "No UiMapId found for AreaId: 3")
+        end)
+
+        it("does not report a dungeon without a map, which is drawn at its entrance", function()
+            -- The fixture maps neither Dire Maul nor Blackrock Depths' alternative area 1585
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(ZoneDB.zoneIDs.DIRE_MAUL))
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(1585))
+
+            assert.spy(Questie.Debug).was.not_called()
+        end)
+
+        it("should not report the Crafting quest category, which is not a zone", function()
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(16941))
+
+            assert.spy(Questie.Debug).was.not_called()
+        end)
+
+        it("does not build a stack trace for a missing area when debug is disabled", function()
+            Questie.db.profile.debugEnabled = false
+            _G.debugstack = spy.new(function() return "stack" end)
+
+            assert.is_nil(ZoneDB:GetUiMapIdByAreaId(3))
+
+            assert.spy(_G.debugstack).was.not_called()
+        end)
+    end)
+
     describe("IsDungeonZone", function()
         it("should return true for a primary dungeon areaId", function()
             assert.is_true(ZoneDB.IsDungeonZone(ZoneDB.zoneIDs.DIRE_MAUL))
@@ -338,6 +427,72 @@ describe("ZoneDB", function()
             assert.are_same({{1, 10.0, 20.0}}, ZoneDB:GetDungeonLocation(99993))
         end)
     end)
+
+    describe("GetZoneName", function()
+        local l10n
+
+        before_each(function()
+            dofile("Localization/l10n.lua")
+            l10n = QuestieLoader:ImportModule("l10n")
+            l10n.zoneLookup = {[0] = {[1] = "Dun Morogh", [2917] = "Hall of Legends"}}
+            l10n.zoneCategoryLookup = {[9] = {[1477] = "Sunken Temple"}}
+            l10n.translations = {
+                ["Dun Morogh"] = {enUS = true, deDE = "Dun Morogh"},
+                ["Sunken Temple"] = {enUS = true},
+            }
+        end)
+
+        it("should return the client area name when the client knows the area", function()
+            _G.C_Map.GetAreaInfo = function(areaId)
+                return areaId == 2917 and "Halle der Legenden" or nil
+            end
+
+            assert.are_equal("Halle der Legenden", ZoneDB.GetZoneName(2917))
+        end)
+
+        it("should return the dungeon name when the client does not know the area", function()
+            assert.are_equal("Dire Maul", ZoneDB.GetZoneName(ZoneDB.zoneIDs.DIRE_MAUL))
+        end)
+
+        it("should return the dungeon name for an alternative dungeon area", function()
+            assert.are_equal("Blackrock Depths", ZoneDB.GetZoneName(1585))
+        end)
+
+        it("should return the translated Questie zone name when neither client nor dungeons know the area", function()
+            assert.are_equal("Dun Morogh", ZoneDB.GetZoneName(1))
+        end)
+
+        it("should return the dungeon category name when the area is only a dungeon category", function()
+            assert.are_equal("Sunken Temple", ZoneDB.GetZoneName(1477))
+        end)
+
+        it("should return the unknown zone text when no source knows the area", function()
+            l10n.translations["Unknown Zone"] = {enUS = true}
+
+            assert.are_equal("Unknown Zone", ZoneDB.GetZoneName(424242))
+        end)
+
+        it("should return the unknown zone text for non-positive ids", function()
+            l10n.translations["Unknown Zone"] = {enUS = true}
+
+            assert.are_equal("Unknown Zone", ZoneDB.GetZoneName(0))
+            assert.are_equal("Unknown Zone", ZoneDB.GetZoneName(-1))
+        end)
+
+        it("should only ask the client once per area", function()
+            local calls = 0
+            _G.C_Map.GetAreaInfo = function()
+                calls = calls + 1
+                return "Halle der Legenden"
+            end
+
+            ZoneDB.GetZoneName(2917)
+            ZoneDB.GetZoneName(2917)
+
+            assert.are_equal(1, calls)
+        end)
+    end)
+
     it("validates actual decoded and overridden maps with debug disabled before dungeon indexing", function()
         Questie.db.profile.debugEnabled = false
         -- A rejected old scalar row must never reach ipairs in the index builder.

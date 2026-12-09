@@ -35,9 +35,6 @@ local NOP_FUNCTION = function() end
 -- Beyond a 5-man group (party or 5-man dungeon) we stop drawing party objectives, to avoid
 -- flooding the map with every raid member's quests.
 local MAX_GROUP_SIZE = 5
--- Total ceiling on the number of party objective map-icons, independent of the per-objective
--- icon limit, so a crowded zone with a full group can't flood the map.
-local MAX_PARTY_ICONS = 500
 -- How many quests we redraw per frame when spreading a large refresh across frames.
 local CHUNK_SIZE = 10
 -- How many icons are unloaded per frame, so clearing many party icons does not stall a single frame.
@@ -58,7 +55,9 @@ local drawnByQuest = {}
 -- spawnListCache[questId][objectiveIndex] = spawnList. Spawn data is static (DB + the
 -- objective's icon, both constant per questId+objectiveIndex), so it is built once and reused.
 local spawnListCache = {}
--- Running total of party map-icons currently drawn, compared against MAX_PARTY_ICONS.
+-- Running total of party map-icons currently drawn, compared against the party icon limit
+-- (Questie.db.profile.partyIconLimit): a total ceiling independent of the per-objective icon limit,
+-- so a crowded zone with a full group can't flood the map.
 local drawnIconCount = 0
 
 -- Scheduling state.
@@ -326,7 +325,7 @@ end
 ---@param drawSpecials boolean
 ---@param signature string
 local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, signature)
-    if drawnIconCount >= MAX_PARTY_ICONS then
+    if drawnIconCount >= Questie.db.profile.partyIconLimit then
         return
     end
 
@@ -377,7 +376,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             -- scheduling loop is already out of date by now and has to be repeated against the
             -- count this objective actually produced.
             local objectiveIconCount = _CountIcons(objective)
-            if drawnIconCount + objectiveIconCount > MAX_PARTY_ICONS then
+            if drawnIconCount + objectiveIconCount > Questie.db.profile.partyIconLimit then
                 _UnloadObjective(objective)
                 -- Drawn incompletely, so the next update must not skip it
                 entry.signature = nil
@@ -409,7 +408,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param apiObjectives table?
     local function _DrawObjectives(apiObjectives)
         for objectiveIndex, remoteObjective in pairs(neededIndices) do
-            if drawnIconCount + entry.iconCount >= MAX_PARTY_ICONS then
+            if drawnIconCount >= Questie.db.profile.partyIconLimit then
                 entry.signature = nil
                 break
             end
@@ -427,8 +426,10 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 objId = remoteObjective.id
             end
 
-            if objType and objId then
-                local cachedSpawnList = spawnListCache[questId] and spawnListCache[questId][objectiveIndex]
+            -- A row described by an extra objective brings its spawns and may have no Id, see QuestieDB.GetQuest
+            local rowSpawnList = objData and objData.spawnList
+            if objType and (objId or rowSpawnList) then
+                local cachedSpawnList = rowSpawnList or (spawnListCache[questId] and spawnListCache[questId][objectiveIndex])
                 -- Fetch the API text for this objective, if available.
                 local apiObjective = apiObjectives and apiObjectives[objectiveIndex]
                 local apiText
@@ -461,7 +462,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                     registeredItemTooltips = true,
                 }
 
-                -- Only ask for caching when this objective had no cached spawn list to start with.
+                -- Only ask for caching when this objective had no cached or described spawn list to start with.
                 _ScheduleObjectiveDraw(objective, objectiveIndex, (not cachedSpawnList) and objectiveIndex or nil)
             end
         end
@@ -497,7 +498,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     -- Also draw the quest's extra/special objectives (DB-defined, e.g. "use item" custom spawns
     -- and required source items). These come from QuestieDB.GetQuest, independent of comms data.
     for specialIndex, special in pairs(quest.SpecialObjectives or {}) do
-        if drawnIconCount + entry.iconCount >= MAX_PARTY_ICONS then
+        if drawnIconCount >= Questie.db.profile.partyIconLimit then
             entry.signature = nil
             break
         end

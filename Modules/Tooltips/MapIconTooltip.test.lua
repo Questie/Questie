@@ -30,7 +30,7 @@ describe("MapIconTooltip objective wording", function()
             IsShown = function() return false end, IsOwned = function() return false end,
             SetOwner = function() end, SetFrameStrata = function() end, Show = function() end,
         }
-        Questie.db.profile = {trackerColorObjectives = "minimal"}
+        Questie.db.profile = WithIdSettings({trackerColorObjectives = "minimal"})
         dofile("Localization/l10n.lua")
         dofile("Modules/Libs/QuestieLib.lua")
         local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
@@ -737,6 +737,47 @@ describe("MapIconTooltip objective wording", function()
         end)
     end)
 
+    describe("manual icons", function()
+        local rendered
+
+        before_each(function()
+            rendered = {}
+            QuestieLoader:ImportModule("TooltipLayout").CreateRows = function()
+                local function Add(_, text) rendered[#rendered + 1] = text end
+                return {AddLine = Add, AddDoubleLine = Add}
+            end
+        end)
+
+        local function ManualIcon(id, title)
+            return {x = 50, y = 50, AreaID = 1, texture = icon.texture,
+                data = {Id = id, id = id, Type = "manual", Name = title, ManualTooltipData = {Title = title, Body = {}}}}
+        end
+
+        it("should list every manual icon at the hovered location", function()
+            local hovered = ManualIcon(1, "Anvil")
+
+            MapIconTooltip.ShowForIcons(hovered, {hovered, ManualIcon(2, "Forge"), ManualIcon(3, "Innkeeper")}, GameTooltip)
+
+            local titles = {}
+            for _, line in ipairs(rendered) do
+                if line == "Anvil" or line == "Forge" or line == "Innkeeper" then titles[#titles + 1] = line end
+            end
+            assert.are_same({"Anvil", "Forge", "Innkeeper"}, titles)
+        end)
+
+        it("should list manual icons with the same title separately", function()
+            local hovered = ManualIcon(1, "Copper Vein (Object)")
+
+            MapIconTooltip.ShowForIcons(hovered, {hovered, ManualIcon(2, "Copper Vein (Object)")}, GameTooltip)
+
+            local titles = 0
+            for _, line in ipairs(rendered) do
+                if line == "Copper Vein (Object)" then titles = titles + 1 end
+            end
+            assert.are.equal(2, titles)
+        end)
+    end)
+
     describe("giver of a starting item", function()
         local rendered
 
@@ -843,6 +884,8 @@ describe("MapIconTooltip objective wording", function()
                     return questId == 1 and 5 or 0
                 end
             end
+            -- The player's next quest is the one nextQuestInChain names
+            QuestieDB.GetNextQuestInChain = function(questId) return QuestieDB.QueryQuestSingle(questId, "nextQuestInChain") end
             QuestieDB.DoableStates = {AVAILABLE = 0, WRONG_RACE = 6, WRONG_CLASS = 8, PROFESSION_SPECIALIZATION = 17, PROFESSION_MISSING = 29}
             QuestieDB.IsDoableVerbose = function() return "", true, QuestieDB.DoableStates.AVAILABLE end
             -- A row added with AddLine is its text, one added with AddDoubleLine is its left and right text.
@@ -919,6 +962,101 @@ describe("MapIconTooltip objective wording", function()
                 "|cFFDDDDDDWindstone",
                 "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
             }, rendered)
+        end)
+
+        describe("with a next quest the player cannot take", function()
+            local DoableStates
+
+            ---Mocks the quest data the chain is walked through.
+            ---@param quests table<QuestId, table> Quest fields by quest ID, and `reason`, what IsDoableVerbose returns for it,
+            ---and `alternative`, the player's quest QuestieDB.GetNextQuestInChain gives in its place
+            local function GivenQuests(quests)
+                local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+                QuestieDB.QueryQuestSingle = function(questId, key)
+                    local quest = quests[questId] or {}
+                    if key == "nextQuestInChain" then return quest.nextQuestInChain or 0 end
+                    return quest[key]
+                end
+                QuestieDB.GetNextQuestInChain = function(questId)
+                    local nextQuestId = (quests[questId] or {}).nextQuestInChain or 0
+                    return (quests[nextQuestId] or {}).alternative or nextQuestId
+                end
+                QuestieDB.IsDoableVerbose = function(questId)
+                    return "", true, (quests[questId] or {}).reason or DoableStates.AVAILABLE
+                end
+            end
+
+            before_each(function()
+                DoableStates = QuestieLoader:ImportModule("QuestieDB").DoableStates
+            end)
+
+            it("should continue the chain with the player's alternative", function()
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {alternative = 8, reason = DoableStates.WRONG_CLASS},
+                    [8] = {nextQuestInChain = 9},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                    "|TInterface\\Addons\\Questie\\Icons\\nextquest.blp:16:16:2:0|tNext in chain: ",
+                    {"Quest 8", ""},
+                    {"Quest 9", ""},
+                }, rendered)
+            end)
+
+            it("should follow the player's alternative at a later step of the chain", function()
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {nextQuestInChain = 6},
+                    [6] = {alternative = 7, reason = DoableStates.WRONG_RACE},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                    "|TInterface\\Addons\\Questie\\Icons\\nextquest.blp:16:16:2:0|tNext in chain: ",
+                    {"Quest 5", ""},
+                    {"Quest 7", ""},
+                }, rendered)
+            end)
+
+            it("should stop at it when it has no alternative for the player", function()
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {nextQuestInChain = 8, reason = DoableStates.WRONG_CLASS},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                }, rendered)
+            end)
+
+            it("should keep stopping at a missing profession", function()
+                GivenQuests({
+                    [1] = {nextQuestInChain = 5},
+                    [5] = {nextQuestInChain = 8, reason = DoableStates.PROFESSION_MISSING},
+                })
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+                assert.are_same({
+                    "Quest 1",
+                    "|cFFDDDDDDWindstone",
+                    "|cFFededed|cFFEEEEEE9/15 Windstone Cluster",
+                }, rendered)
+            end)
         end)
     end)
 end)

@@ -11,6 +11,8 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local TrackerItemButton = QuestieLoader:ImportModule("TrackerItemButton")
 ---@type TrackerLine
 local TrackerLine = QuestieLoader:ImportModule("TrackerLine")
+---@type TrackerQuestLogButton
+local TrackerQuestLogButton = QuestieLoader:ImportModule("TrackerQuestLogButton")
 ---@type TrackerLayout
 local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type QuestieLib
@@ -19,6 +21,8 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerQuestTooltip
 local TrackerQuestTooltip = QuestieLoader:ImportModule("TrackerQuestTooltip")
+---@type QuestMapHover
+local QuestMapHover = QuestieLoader:ImportModule("QuestMapHover")
 
 local coYield = coroutine.yield
 
@@ -51,6 +55,10 @@ function TrackerLinePool.Initialize(questFrame)
     local yieldCount = 0
     for i = 1, linePoolSize do
         local line = TrackerLine.New(i, trackerQuestFrame.ScrollChildFrame, previousLine, TrackerLinePool.OnHighlightEnter, TrackerLinePool.OnHighlightLeave, TrackerLinePool.AddQuestLine, TrackerLinePool.AddScenarioLine)
+        -- The tracker can hide under the mouse without the line sending OnLeave.
+        line:HookScript("OnHide", function()
+            QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
+        end)
         linePool[i] = line
         previousLine = line
 
@@ -60,6 +68,8 @@ function TrackerLinePool.Initialize(questFrame)
             coYield()
         end
     end
+
+    TrackerQuestLogButton.Initialize()
 
     -- create buttonPool for quest items
     for i = 1, C_QuestLog.GetMaxNumQuestsCanAccept() do
@@ -82,6 +92,7 @@ function TrackerLinePool.ResetLinesForChange()
     end
 
     TrackerQuestTooltip.Hide()
+    TrackerQuestLogButton.Detach()
     linesByQuest = {} -- Reset to keep correct questId <-> line mapping
 
     for _, line in pairs(linePool) do
@@ -319,6 +330,13 @@ function TrackerLinePool.SetAllItemButtonAlpha(alpha)
 end
 
 TrackerLinePool.OnHighlightEnter = function(self)
+    local quest = self.Quest
+    if quest then
+        QuestMapHover.HighlightQuest(quest.Id, QuestMapHover.SOURCE_TRACKER)
+    else
+        QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
+    end
+
     if Questie.db.profile.trackerDisableHoverFade then
         return
     end
@@ -336,6 +354,8 @@ TrackerLinePool.OnHighlightEnter = function(self)
 end
 
 TrackerLinePool.OnHighlightLeave = function()
+    QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
+
     local highestIndex = TrackerLinePool.GetHighestIndex()
     for i = 1, highestIndex do
         linePool[i]:SetAlpha(1)
@@ -381,6 +401,7 @@ function TrackerLinePool.RefreshHighlight()
             if not _IsButtonHovered(line) then
                 TrackerQuestTooltip.Show(line)
             end
+            TrackerQuestLogButton.Attach(line)
             return
         end
     end

@@ -27,7 +27,7 @@ describe("Tooltip", function()
     }
 
     before_each(function()
-        Questie.db.profile = {}
+        Questie.db.profile = WithIdSettings({showQuestIDs = {tooltip = false}})
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.GetItemDroprate = function () return nil end
@@ -59,6 +59,7 @@ describe("Tooltip", function()
         QuestieComms.remotePlayerEnabled = {}
         QuestieComms.data = {
             KeyExists = function() return false end,
+            GetKeys = function() return {} end,
             GetTooltip = function() return {} end
         }
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
@@ -69,11 +70,14 @@ describe("Tooltip", function()
         QuestieLoader:ImportModule("QuestLogCache").TryGetQuest = function(id) return cached[id] end
         local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         ZoneDB.GetParentZoneId = function() return nil end
+        -- l10n imports QuestieDB when it loads. These tests read none of it, unless they provide their own.
+        QuestieLoader:ProvideModule("LibQuestieDB", {})
         dofile("Localization/l10n.lua")
         dofile("Modules/Tooltips/Forever.lua")
         mapIconOwner = nil
         QuestieLoader:ImportModule("MapIconTooltip").GetOwner = function() return mapIconOwner end
 
+        dofile("Modules/Tooltips/SecretUnitTooltipCache.lua")
         dofile("Modules/Tooltips/Tooltip.lua")
         QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
     end)
@@ -218,6 +222,59 @@ describe("Tooltip", function()
             assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.called_with(GameTooltip)
         end)
 
+        describe("secret units on Forever", function()
+            local callbacks
+
+            before_each(function()
+                callbacks = {}
+                _G.Enum = {TooltipDataType = {Item = 0, Unit = 2, Object = 4}}
+                GameTooltip.GetPrimaryTooltipData = function() return {} end
+                GameTooltip.AddLine = spy.new(function() end)
+                _G.TooltipDataProcessor = {
+                    AddTooltipPostCall = function(kind, callback) callbacks[kind] = callback end,
+                }
+                Questie.IsForever = true
+                _G.issecretvalue = function(value) return value == "Secret GUID" end
+            end)
+
+            it("should leave secret units inside instances to SecretUnitTooltip", function()
+                _G.IsInInstance = function() return true end
+                QuestieTooltips:Initialize()
+                callbacks[2](GameTooltip, {type = 2, guid = "Creature-0-0-0-0-1125-0"})
+
+                assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.not_called()
+                assert.spy(GameTooltip.AddLine).was.not_called()
+            end)
+
+            it("should leave units with a secret GUID outside instances to SecretUnitTooltip", function()
+                _G.IsInInstance = function() return false end
+                QuestieTooltips:Initialize()
+                callbacks[2](GameTooltip, {type = 2, guid = "Secret GUID"})
+
+                assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.not_called()
+                assert.spy(GameTooltip.AddLine).was.not_called()
+            end)
+
+            it("should invalidate the cache after a tooltip is registered or a quest is removed", function()
+                local cache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
+                local originalInvalidate = cache.Invalidate
+                local invalidate = spy.new(function() end)
+                cache.Invalidate = invalidate
+
+                QuestieTooltips:RegisterObjectiveTooltip(1, "m_1", {Index = 1})
+                local afterObjective = #invalidate.calls
+                QuestieTooltips:RegisterQuestStartTooltip(2, "Hogger", 1, "m_1", "NPC")
+                local afterStart = #invalidate.calls
+                QuestieTooltips:RemoveQuest(3)
+                local afterUnknownQuest = #invalidate.calls
+                QuestieTooltips.lookupKeysByQuestId[3] = {}
+                QuestieTooltips:RemoveQuest(3)
+                cache.Invalidate = originalInvalidate
+
+                assert.are.same({1, 2, 2, 3}, {afterObjective, afterStart, afterUnknownQuest, #invalidate.calls})
+            end)
+        end)
+
         it("retains the Classic tooltip-set scripts when the modern processor is absent", function()
             _G.TooltipDataProcessor = nil
             GameTooltip.GetSpell = function() return "Fireball", 133 end
@@ -276,6 +333,7 @@ describe("Tooltip", function()
                 originalProvider = _G.LibQuestieDB
                 originalGetTooltip = QuestieTooltips.GetTooltip
                 _G.LibQuestieDB = {Object = {IdsByName = spy.new(function() return {1001} end)}}
+                QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
                 QuestieTooltips.GetTooltip = spy.new(function() return {"Quest objective"} end)
                 _G.TooltipDataProcessor = nil
                 GameTooltip.GetUnit = spy.new(function() end)
@@ -501,7 +559,9 @@ describe("Tooltip", function()
                 issecretvalue = _G.issecretvalue, issecrettable = _G.issecrettable,
                 IsForever = Questie.IsForever, format = string.format,
                 IsInInstance = _G.IsInInstance, InCombatLockdown = _G.InCombatLockdown,
+                GetPlayerInfoByGUID = _G.GetPlayerInfoByGUID, GetClassColor = Questie.GetClassColor,
             }
+            Questie.GetClassColor = function() return nil end
             originalUnitHandler = QuestieTooltips.private.AddUnitDataToTooltip
             originalObjectHandler = QuestieTooltips.private.AddObjectDataToTooltip
             originalZoneGetter = QuestiePlayer.GetCurrentZoneId
@@ -549,6 +609,7 @@ describe("Tooltip", function()
             _G.issecretvalue, _G.issecrettable = saved.issecretvalue, saved.issecrettable
             Questie.IsForever, string.format = saved.IsForever, saved.format
             _G.IsInInstance, _G.InCombatLockdown = saved.IsInInstance, saved.InCombatLockdown
+            _G.GetPlayerInfoByGUID, Questie.GetClassColor = saved.GetPlayerInfoByGUID, saved.GetClassColor
             QuestieTooltips.private.AddUnitDataToTooltip = originalUnitHandler
             QuestieTooltips.private.AddObjectDataToTooltip = originalObjectHandler
             QuestiePlayer.GetCurrentZoneId = originalZoneGetter
@@ -599,8 +660,8 @@ describe("Tooltip", function()
             assert.spy(formatter.Objective).was.called_with("Objective")
             assert.spy(formatter.Objective).was.called(1) -- Player rows are names, not quest-log objectives.
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Selected native title", 1, 0.82, 0, false)
-            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   Player", 238 / 255, 238 / 255, 238 / 255, true)
-            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   Selected objective", 238 / 255, 238 / 255, 238 / 255, true)
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   Selected objective (Player)", 238 / 255, 238 / 255, 238 / 255, false)
+            assert.spy(GameTooltip.AddLine).was.called(3)
 
             clearTooltip()
             preCalls[17](GameTooltip, {leftText = "Refreshed quest", id = 44})
@@ -639,7 +700,7 @@ describe("Tooltip", function()
             postCalls[2](GameTooltip, primaryData)
 
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name", 1, 0.82, 0, false)
-            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   0/8 Objective", 238 / 255, 238 / 255, 238 / 255, true)
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   0/8 Objective", 238 / 255, 238 / 255, 238 / 255, false)
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "[??] Secret quest", 1, 0.82, 0, false)
             assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.not_called()
         end)
@@ -683,7 +744,7 @@ describe("Tooltip", function()
 
             -- The readable quest ID still gets Questie's title; only the secret objective stays native text.
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name", 1, 0.82, 0, false)
-            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   Secret objective", 238 / 255, 238 / 255, 238 / 255, true)
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   Secret objective", 238 / 255, 238 / 255, 238 / 255, false)
             assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.not_called()
         end)
 
@@ -699,7 +760,7 @@ describe("Tooltip", function()
             assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.not_called()
         end)
 
-        it("lets native sizing use unwrapped titles while objectives wrap, without inspecting or mutating data", function()
+        it("should not wrap titles or objectives, without inspecting or mutating data", function()
             markObjectCaptionSecret()
             local title = {leftText = "Flintfire's Shipment", id = 98321}
             local objectiveLine = {leftText = "0/8 Flintfire's Shipment", completed = false}
@@ -708,7 +769,7 @@ describe("Tooltip", function()
             assert.is_true(preCalls[8](GameTooltip, objectiveLine))
 
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name", 1, 0.82, 0, false)
-            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   0/8 Flintfire's Shipment", 238 / 255, 238 / 255, 238 / 255, true)
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   0/8 Flintfire's Shipment", 238 / 255, 238 / 255, 238 / 255, false)
             assert.are.same({leftText = "Flintfire's Shipment", id = 98321}, title)
             assert.are.same({leftText = "0/8 Flintfire's Shipment", completed = false}, objectiveLine)
             assert.spy(QuestieDB.GetQuest).was.not_called()
@@ -716,18 +777,18 @@ describe("Tooltip", function()
 
         it("uses Questie's title for a readable ID and an ID placeholder when the ID is missing", function()
             markObjectCaptionSecret()
-            Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.showQuestIDs.tooltip = true
             preCalls[17](GameTooltip, {leftText = "Known quest", id = 42})
             preCalls[17](GameTooltip, {leftText = "Unknown quest"})
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 42, true, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 42, true, true, true)
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name", 1, 0.82, 0, false)
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "[??] Unknown quest (???)", 1, 0.82, 0, false)
         end)
 
         it("does not show secret quest IDs when the setting is disabled, even with debug mode enabled", function()
             _G.issecretvalue = function(value) return value == "Object name" or value == "Secret ID" end
-            Questie.db.profile.enableTooltipsQuestID = false
+            Questie.db.profile.showQuestIDs.tooltip = false
             Questie.db.profile.debugEnabled = true
 
             assert.is_true(preCalls[17](GameTooltip, {leftText = "Quest", id = "Secret ID"}))
@@ -751,7 +812,7 @@ describe("Tooltip", function()
                 end
                 return nativeFormat(format, ...)
             end
-            Questie.db.profile.enableTooltipsQuestID = true
+            Questie.db.profile.showQuestIDs.tooltip = true
 
             assert.is_true(preCalls[17](GameTooltip, {leftText = text, id = id}))
 
@@ -791,20 +852,49 @@ describe("Tooltip", function()
             assert.spy(QuestieTooltips.private.AddUnitDataToTooltip).was.called(1)
         end)
 
-        it("preserves the order of multiple quest blocks and styles player lines without a separate icon", function()
+        it("should show each party member's name after their objectives, without a row of its own", function()
             markObjectCaptionSecret()
+            _G.GetPlayerInfoByGUID = function(guid) return nil, guid == "Player-1" and "MAGE" or nil end
+            Questie.GetClassColor = function(_, class) return "|c" .. class end
             preCalls[17](GameTooltip, {leftText = "First quest"})
-            preCalls[18](GameTooltip, {leftText = "Player"})
+            preCalls[18](GameTooltip, {leftText = "Player", guid = "Player-1"})
             preCalls[8](GameTooltip, {leftText = "First objective"})
+            preCalls[18](GameTooltip, {leftText = "Other"})
+            preCalls[8](GameTooltip, {leftText = "Other objective"})
             preCalls[17](GameTooltip, {leftText = "Second quest"})
             preCalls[8](GameTooltip, {leftText = "Second objective"})
 
             local calls = GameTooltip.AddLine.calls
+            assert.are.equal(5, #calls)
             assert.are.equal("[??] First quest", calls[1].refs[2])
-            assert.are.equal("   Player", calls[2].refs[2])
-            assert.are.equal("   First objective", calls[3].refs[2])
+            assert.are.equal("   First objective (|cMAGEPlayer|r)", calls[2].refs[2])
+            assert.are.equal("   Other objective (Other)", calls[3].refs[2])
             assert.are.equal("[??] Second quest", calls[4].refs[2])
             assert.are.equal("   Second objective", calls[5].refs[2])
+        end)
+
+        it("should class color party member names by name when their GUID is secret", function()
+            markObjectCaptionSecret()
+            _G.issecretvalue = function(value) return value == "Object name" or value == "Secret GUID" end
+            Questie.GetClassColor = function(_, class) return "|c" .. class end
+            local savedGetUnitName, savedUnitClassBase = _G.GetUnitName, _G.UnitClassBase
+            _G.GetUnitName = function(unit) return ({player = "Me Self", party1 = "Moonco Solvan"})[unit] end
+            _G.UnitClassBase = function(unit) return ({player = "MAGE", party1 = "DRUID"})[unit] end
+            local forever = QuestieLoader:ImportModule("Forever")
+            local savedSelect = forever.SelectUnitText
+            local select = spy.new(function() return "Selected name" end)
+            forever.SelectUnitText = select
+
+            preCalls[17](GameTooltip, {leftText = "Quest"})
+            preCalls[18](GameTooltip, {leftText = "Moonco Solvan", guid = "Secret GUID"})
+            preCalls[8](GameTooltip, {leftText = "Objective"})
+
+            _G.GetUnitName, _G.UnitClassBase, forever.SelectUnitText = savedGetUnitName, savedUnitClassBase, savedSelect
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   Objective (Selected name)", 238 / 255, 238 / 255, 238 / 255, false)
+            assert.are.same({
+                {name = "Me Self", text = "|cMAGEMe Self|r"},
+                {name = "Moonco Solvan", text = "|cDRUIDMoonco Solvan|r"},
+            }, select.calls[1].vals[2])
         end)
 
         it("leaves unsupported, forbidden, map-icon and disabled tooltips to the native renderer", function()
@@ -877,7 +967,6 @@ describe("Tooltip", function()
                 })
 
                 assert.is_nil(preCalls[17](tooltip, title))
-                assert.is_nil(preCalls[18](tooltip, {leftText = "Player"}))
                 assert.is_nil(preCalls[8](tooltip, objectiveLine))
                 linePostCalls[17](tooltip, title)
                 linePostCalls[8](tooltip, objectiveLine)
@@ -893,12 +982,71 @@ describe("Tooltip", function()
                 assert.are.equal("Ready for turn-in", objectiveLine.leftText)
             end)
 
+            it("should replace party member rows with a class colored name behind their objectives", function()
+                _G.GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+                Questie.GetClassColor = function() return "|cFF69CCF0" end
+                QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
+
+                assert.is_true(preCalls[18](tooltip, {leftText = "Kiyoko", guid = "Player-1"}))
+                linePostCalls[8](tooltip, {leftText = "0/12 Head", lineIndex = 1})
+
+                assert.spy(fontStrings[1].SetText).was.called_with(fontStrings[1], "Questie objective (|cFF69CCF0Kiyoko|r)")
+            end)
+
+            it("should add open party objectives as one unwrapped row", function()
+                _G.GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+                Questie.GetClassColor = function() return "|cFF69CCF0" end
+                tooltip.AddLine = spy.new(function() end)
+                QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
+                local objective = {leftText = "0/12 Head", lineIndex = 1, numFulfilled = 0, numRequired = 12}
+                local getRGBForObjective = QuestieLib.GetRGBForObjective
+                QuestieLib.GetRGBForObjective = spy.new(function() return "|cFFFF0000" end)
+
+                preCalls[18](tooltip, {leftText = "Kiyoko", guid = "Player-1"})
+
+                assert.is_true(preCalls[8](tooltip, objective))
+                linePostCalls[8](tooltip, objective)
+                assert.spy(tooltip.AddLine).was.called_with(tooltip, "   |cFFFF0000" .. "0/12 Head|r (|cFF69CCF0Kiyoko|r)", 238 / 255, 238 / 255, 238 / 255, false)
+                assert.spy(fontStrings[1].SetText).was.not_called()
+                QuestieLib.GetRGBForObjective = getRGBForObjective
+            end)
+
+            it("should leave completed and two column party objectives to Blizzard", function()
+                _G.GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+                Questie.GetClassColor = function() return "|cFF69CCF0" end
+                QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
+                preCalls[18](tooltip, {leftText = "Kiyoko", guid = "Player-1"})
+
+                assert.is_nil(preCalls[8](tooltip, {leftText = "Ready for turn-in", completed = true}))
+                assert.is_nil(preCalls[8](tooltip, {leftText = "Head", rightText = "1/2"}))
+            end)
+
+            it("should forget the party member name when the tooltip is rebuilt", function()
+                _G.GetPlayerInfoByGUID = function() return "Mage", "MAGE" end
+                Questie.GetClassColor = function() return "|cFF69CCF0" end
+                QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
+                preCalls[18](tooltip, {leftText = "Kiyoko", guid = "Player-1"})
+
+                frameScripts.OnTooltipCleared()
+                linePostCalls[8](tooltip, {leftText = "0/12 Head", lineIndex = 1})
+
+                assert.spy(fontStrings[1].SetText).was.called_with(fontStrings[1], "Questie objective")
+            end)
+
+            it("should keep party member rows native when their name is not readable", function()
+                _G.issecretvalue = function(value) return value == "secret" end
+                QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
+
+                assert.is_nil(preCalls[18](tooltip, {leftText = "secret"}))
+                assert.is_nil(preCalls[18](tooltip, {leftText = "Kiyoko", rightText = "Right"}))
+            end)
+
             it("reuses the existing title formatter and its quest-level preference", function()
                 dofile("Modules/Tooltips/Forever.lua")
                 Questie.db.profile.enableTooltipsQuestLevel = true
                 QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
                 linePostCalls[17](tooltip, {id = 783, leftText = "Native title", lineIndex = 1})
-                assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 783, true, true)
+                assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 783, true, true, false)
                 assert.spy(fontStrings[1].SetText).was.called_with(fontStrings[1], "Quest Name")
             end)
 
@@ -1168,13 +1316,93 @@ describe("Tooltip", function()
             }, tooltip)
         end)
 
+        it("colors the starter icon by the quest also when the quest starts from an item or an object", function()
+            Questie.db.profile.showQuestsInNpcTooltip = true
+            QuestieLib.GetEffectiveQuestLevel = function() return 2 end
+            QuestieLib.GetDifficultyColorPercent = function() return 0.753, 0.753, 0.753 end
+            QuestieLoader:ImportModule("QuestieEvent").IsEventQuest = function() return false end
+            QuestieDB.IsPvPQuest = function() return false end
+            QuestieDB.IsRepeatable = function() return false end
+
+            for _, starterType in ipairs({"itemFromMonster", "itemFromObject", "Object"}) do
+                local key = "k_" .. starterType
+                QuestieTooltips:RegisterQuestStartTooltip(94414, "Quest starter", 123, key, starterType)
+
+                assert.are.same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_available.png:14:14:0:0:32:32:0:32:0:32:192:192:192|tQuest Name",
+                }, QuestieTooltips.GetTooltip(key), starterType)
+            end
+        end)
+
+        describe("an item that starts a quest and is one of its objectives", function()
+            local startEntry = {questId = 1, name = "Tattered Journal", starterId = 260347, type = "itemFromMonster"}
+            local objectiveEntry = {
+                questId = 1,
+                objective = {Index = 1, Needed = 1, Collected = 1, Description = "Tattered Journal", Update = function() end},
+            }
+
+            before_each(function()
+                Questie.db.profile.showQuestsInNpcTooltip = true
+                QuestieLib.GetEffectiveQuestLevel = function() return 2 end
+                QuestieLib.GetDifficultyColorPercent = function() return 1, 1, 1 end
+                QuestieLoader:ImportModule("QuestieEvent").IsEventQuest = function() return false end
+                QuestieDB.IsPvPQuest = function() return false end
+                QuestieDB.IsRepeatable = function() return false end
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["1 Tattered Journal 260347"] = startEntry, ["1 1"] = objectiveEntry}}
+            end)
+
+            it("should show the objective instead of the start line while the quest is in the log", function()
+                ActiveQuests.Add(1, {})
+
+                assert.are_same({"Quest Name", "   gold1/1 Tattered Journal"}, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should show the start line without the objective while the quest is not in the log", function()
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_available.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should keep the start line of an item that is not one of the quest's objectives", function()
+                ActiveQuests.Add(1, {})
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["1 Tattered Journal 260347"] = startEntry}}
+
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_available.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should keep the start line of a quest whose objective is another quest's, as that item starts it", function()
+                ActiveQuests.Add(1, {})
+                ActiveQuests.Add(2, {})
+                local otherStart = {questId = 2, name = "Other quest", starterId = 260347, type = "itemFromMonster"}
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["2 Other quest 260347"] = otherStart, ["1 1"] = objectiveEntry}}
+
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_available.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                    "Quest Name",
+                    "   gold1/1 Tattered Journal",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+
+            it("should keep listing a quest a finisher turns in without its objectives", function()
+                ActiveQuests.Add(1, {})
+                local finishEntry = {questId = 1, name = "Finisher", starterId = 260347, type = "Finisher"}
+                QuestieTooltips.lookupByKey = {["i_260347"] = {["1 Finisher 260347"] = finishEntry, ["1 1"] = objectiveEntry}}
+
+                assert.are_same({
+                    "|TInterface\\Addons\\Questie\\Icons\\tooltip_complete.png:14:14:0:0:32:32:0:32:0:32:255:255:255|tQuest Name",
+                }, QuestieTooltips.GetTooltip("i_260347"))
+            end)
+        end)
+
         it("should return quest name when tooltip has name set and showQuestsInNpcTooltip is active", function()
             Questie.db.profile.showQuestsInNpcTooltip = true
             QuestieTooltips.lookupByKey = {["key"] = {["1 test 2"] = {questId = 1, name = "test", starterId = 2}}}
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name"}, tooltip)
         end)
 
@@ -1258,7 +1486,7 @@ describe("Tooltip", function()
             local tooltip = QuestieTooltips.GetTooltip("m_123")
 
             assert.spy(QuestieDB.QueryItemSingle).was.called_with(5, "name")
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   goldItem Name"}, tooltip)
         end)
 
@@ -1277,7 +1505,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   gold3/5 Collect Windstone Clusters."}, tooltip)
         end)
 
@@ -1446,7 +1674,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", playerZone)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.called_with(123, "spawns")
         end)
@@ -1506,7 +1734,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", playerZone)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.not_called()
         end)
@@ -1526,7 +1754,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", nil)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.not_called()
             assert.spy(Questie.Debug).was.called_with(Questie.DEBUG_CRITICAL, "[QuestieTooltips.GetTooltip] was called without a playerZone for objects")
@@ -1549,7 +1777,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("o_123", playerZone)
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   golddo it"}, tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.called_with(123, "spawns")
         end)
@@ -1597,7 +1825,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name"}, tooltip)
         end)
 
@@ -1624,7 +1852,7 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
             assert.are_same({"Quest Name", "   gold3/5 do it"}, tooltip)
         end)
 
@@ -1669,8 +1897,8 @@ describe("Tooltip", function()
 
             local tooltip = QuestieTooltips.GetTooltip("key")
 
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true)
-            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 2, nil, true)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 1, nil, true, false)
+            assert.spy(QuestieLib.GetColoredQuestName).was.called_with(QuestieLib, 2, nil, true, false)
             assert.are_same({
                 "Quest Name", "   gold0/1 do something else", "   gold3/5 do it",
                 "Quest Name 2", "   gold10/10 do something"

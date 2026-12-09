@@ -17,7 +17,7 @@ describe("TrackerData", function()
         originalGetInfo = C_QuestLog.GetInfo
         _G.GetQuestSortIndex = nil
         C_QuestLog.GetInfo = nil
-        Questie.db.profile = {trackerColorObjectives = "minimal"}
+        Questie.db.profile = WithIdSettings({trackerColorObjectives = "minimal"})
         entries = {
             {title = "Northshire Abbey", isHeader = true},
             {title = "Nibbled-On Book", id = 91741, level = 2},
@@ -57,6 +57,7 @@ describe("TrackerData", function()
         QuestieLib.GetLoadedQuestObjectives = spy.new(function() error("Tracker must not load objectives") end)
         QuestieLib.GetLevelString = function(_, _, level) return "[" .. level .. "] " end
         dofile("Modules/Tracker/TrackerQuestieBehavior.lua")
+        dofile("Modules/QuestLinks/Link.lua")
         dofile("Modules/Tracker/TrackerData.lua")
         TrackerData = QuestieLoader:ImportModule("TrackerData")
     end)
@@ -67,6 +68,7 @@ describe("TrackerData", function()
         compat.GetQuestLogIndexByID = originalGetIndex
         _G.GetQuestSortIndex = originalGetQuestSortIndex
         C_QuestLog.GetInfo = originalGetInfo
+        Questie.IsForever = nil
     end)
 
     describe("modern native headers", function()
@@ -725,6 +727,7 @@ describe("TrackerData", function()
             }
             Questie.IsForever = true
             Questie.db.profile.autoAccept = {enabled = false}
+            Questie.db.char.complete = {}
             local sounds = QuestieLoader:ImportModule("Sounds")
             sounds.PlayQuestComplete = function() end
             sounds.PlayObjectiveComplete = function() end
@@ -745,12 +748,14 @@ describe("TrackerData", function()
             QuestieLoader:ImportModule("QuestieNameplate").UpdateNameplate = function() end
             QuestieLoader:ImportModule("QuestiePartyObjectives").ScheduleUpdate = function() end
             QuestieLoader:ImportModule("BreadcrumbQuests").CheckQuestBreadcrumbs = function() end
+            QuestieLoader:ImportModule("CompletedQuests").ScheduleUpdate = function() end
             dofile("Public/Enums.lua")
             QuestieLoader:ImportModule("QuestieAPI").PropagateQuestUpdate = function() end
             QuestieLoader:ImportModule("QuestieCombatQueue").Queue = function(_, callback) callback() end
             local tracker = QuestieLoader:ImportModule("QuestieTracker")
             tracker.Update = function() TrackerData.Refresh() end
             tracker.UpdateQuestLines = function(id) TrackerData.RefreshQuest(id) end
+            QuestieLoader:ImportModule("JourneyWindow").Refresh = function() end
             dofile("Modules/EventHandler/QuestEventHandler.lua")
             QuestEventHandler = QuestieLoader:ImportModule("QuestEventHandler")
         end)
@@ -904,6 +909,20 @@ describe("TrackerData", function()
 
         assert.are.equal("|cFFFFFF00[2] Nibbled-On Book|r", TrackerData.GetColoredQuestName(displayQuest, true, false))
         assert.are.equal("[[2] Nibbled-On Book (91741)]", TrackerData.GetQuestLink(displayQuest))
+    end)
+
+    it("adds the quest ID to a name only when asked to", function()
+        local displayQuest = TrackerData.RefreshQuest(91741)
+
+        assert.are.equal("|cFFFFFF00Nibbled-On Book (91741)|r", TrackerData.GetColoredQuestName(displayQuest, false, false, true))
+        assert.are.equal("|cFFFFFF00Nibbled-On Book|r", TrackerData.GetColoredQuestName(displayQuest, false, false, false))
+    end)
+
+    it("links the live name as a level 0 native quest link on Forever", function()
+        local displayQuest = TrackerData.RefreshQuest(91741)
+        Questie.IsForever = true
+
+        assert.are.equal("|cffffff00|Hquest:91741:0|h[Nibbled-On Book]|h|r", TrackerData.GetQuestLink(displayQuest))
     end)
 
     describe("layout revision", function()

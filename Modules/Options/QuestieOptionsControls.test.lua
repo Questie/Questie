@@ -20,6 +20,8 @@ describe("QuestieOptionsControls", function()
         item.align = item.align or "LEFT"
         item.titleAlign = item.titleAlign or "LEFT"
         item.descriptionAlign = item.descriptionAlign or "LEFT"
+        -- As QuestieOptionsLayout normalizes it
+        item.width = item.width or (item.type == "container" and 1.0 or 0.5)
         return QuestieOptionsControls.Create(parent, item, 300, 1)
     end
 
@@ -573,6 +575,26 @@ describe("QuestieOptionsControls", function()
             assert.are.equal("B", control.widget:GetText())
         end)
 
+        -- The border bleeds out over the canvas padding, which only a container filling its row may do
+        it("should let its border bleed out over the canvas padding only while it fills its row", function()
+            local function BorderX(control)
+                local topLeft, bottomRight
+                for _, point in ipairs(control.containerFrame.points) do
+                    if point[1] == "TOPLEFT" then topLeft = point[4] end
+                    if point[1] == "BOTTOMRIGHT" then bottomRight = point[4] end
+                end
+                return topLeft, bottomRight
+            end
+
+            local fullLeft, fullRight = BorderX(Create({type = "container"}))
+            local halfLeft, halfRight = BorderX(Create({type = "container", width = 0.5}))
+
+            assert.are.equal(-QuestieOptionsControls.ROOT_INDENT - 4, fullLeft)
+            assert.are.equal(QuestieOptionsControls.ROOT_INDENT + 1, fullRight)
+            assert.are.equal(-4, halfLeft)
+            assert.are.equal(1, halfRight)
+        end)
+
         it("should grey out its art while disabled", function()
             local isEnabled = true
             local control = Create({type = "dropdown", options = {}, enabled = function() return isEnabled end})
@@ -854,7 +876,7 @@ describe("QuestieOptionsControls", function()
             assert.are.equal(48, control.widget:GetHeight())
         end)
 
-        -- Like My Journey, which closes the settings from its own click
+        -- Like with Escape while the button is held down
         it("should not look hovered or pressed anymore after the settings close under the mouse", function()
             local control = Create({type = "button", btnLabel = "Press"})
             local button = control.widget
@@ -1063,7 +1085,7 @@ describe("QuestieOptionsControls", function()
         end)
 
         it("should not overwrite text the user is still typing during a refresh", function()
-            control.widget.hasFocus = true
+            control.widget:SetFocus()
             control.widget:SetText("still typing")
 
             QuestieOptionsControls.Refresh(control)
@@ -1074,7 +1096,7 @@ describe("QuestieOptionsControls", function()
         it("should drop the focus when it becomes disabled", function()
             local isEnabled = true
             local disableable = Create({type = "textbox", enabled = function() return isEnabled end, get = function() return "x" end})
-            disableable.widget.hasFocus = true
+            disableable.widget:SetFocus()
 
             isEnabled = false
             QuestieOptionsControls.Refresh(disableable)

@@ -54,6 +54,10 @@ describe("QuestieTBCPolicyCorrections", function()
                 [npcKeys.spawns] = {[zoneIDs.ELWYNN_FOREST] = {{41.71,70.72}}},
                 [npcKeys.zoneID] = zoneIDs.ELWYNN_FOREST,
             },
+            [14847] = {
+                [npcKeys.spawns] = {[zoneIDs.ELWYNN_FOREST] = {{41.25,70.05}}},
+                [npcKeys.zoneID] = zoneIDs.ELWYNN_FOREST,
+            },
             [14871] = {
                 [npcKeys.spawns] = {[zoneIDs.ELWYNN_FOREST] = {{43.34,70.28}}},
                 [npcKeys.zoneID] = zoneIDs.ELWYNN_FOREST,
@@ -80,6 +84,10 @@ describe("QuestieTBCPolicyCorrections", function()
                 [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.09,37.17}}},
                 [npcKeys.zoneID] = zoneIDs.MULGORE,
             },
+            [14847] = {
+                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{36.43,38.13}}},
+                [npcKeys.zoneID] = zoneIDs.MULGORE,
+            },
             [14871] = {
                 [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{35.92,35.27}}},
                 [npcKeys.zoneID] = zoneIDs.MULGORE,
@@ -104,6 +112,10 @@ describe("QuestieTBCPolicyCorrections", function()
             },
             [14841] = {
                 [npcKeys.spawns] = {[zoneIDs.TEROKKAR_FOREST] = {{34.04,34.82}}},
+                [npcKeys.zoneID] = zoneIDs.TEROKKAR_FOREST,
+            },
+            [14847] = {
+                [npcKeys.spawns] = {[zoneIDs.TEROKKAR_FOREST] = {{34.27,34.41}}},
                 [npcKeys.zoneID] = zoneIDs.TEROKKAR_FOREST,
             },
             [14871] = {

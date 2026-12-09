@@ -11,9 +11,12 @@ describe("EventHandler event dispatch", function()
     local QuestEventHandler
     local Expansions
     local QuestieProfessions
+    local ProfessionStations
     local AvailableQuests
     local savedSkillCallbacks
     local TrackerRecipes
+    local PetFood
+    local originalHideUnlearned
 
     before_each(function()
         savedGlobals = {
@@ -60,6 +63,9 @@ describe("EventHandler event dispatch", function()
         originalExpansion = Expansions.Current
         Expansions.Current = Expansions.Era
         QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
+        ProfessionStations = QuestieLoader:ImportModule("ProfessionStations")
+        originalHideUnlearned = ProfessionStations.HideUnlearned
+        ProfessionStations.HideUnlearned = spy.new(function() end)
         AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
         savedSkillCallbacks = {
             Update = QuestieProfessions.Update,
@@ -71,6 +77,8 @@ describe("EventHandler event dispatch", function()
         TrackerSuperTrack.OnQuestAccepted = function() end
         TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
         TrackerRecipes.IsSupported = function() return false end
+        PetFood = QuestieLoader:ImportModule("PetFood")
+        PetFood.IsNeeded = function() return false end
 
         dofile("Modules/EventHandler/EventHandler.lua")
         QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
@@ -93,6 +101,7 @@ describe("EventHandler event dispatch", function()
         Expansions.Current = originalExpansion
         QuestieProfessions.Update = savedSkillCallbacks.Update
         AvailableQuests.CalculateAndDrawAll = savedSkillCallbacks.CalculateAndDrawAll
+        ProfessionStations.HideUnlearned = originalHideUnlearned
     end)
 
     it("preserves Classic's explicit log index and quest ID", function()
@@ -322,6 +331,141 @@ describe("EventHandler event dispatch", function()
         assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
     end)
 
+    describe("vendors that depend on the player's level and pet", function()
+        local QuestieMenu, queued, reportedErrors
+        local originals
+
+        before_each(function()
+            QuestieMenu = QuestieLoader:ImportModule("QuestieMenu")
+            local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+            local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+            local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+            local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            originals = {
+                RefreshPlayerVendors = QuestieMenu.RefreshPlayerVendors,
+                RegisterEvents = PetFood.RegisterEvents,
+                Queue = QuestieCombatQueue.Queue,
+                SetPlayerLevel = QuestiePlayer.SetPlayerLevel,
+                PlayerLevelUp = QuestieJourney.PlayerLevelUp,
+                Update = QuestieTracker.Update,
+                ResetLevelRequirementCache = AvailableQuests.ResetLevelRequirementCache,
+                CallErrorHandler = _G.CallErrorHandler,
+            }
+            reportedErrors = {}
+            _G.CallErrorHandler = function(message) table.insert(reportedErrors, message) end
+            QuestieMenu.RefreshPlayerVendors = spy.new(function() end)
+            PetFood.RegisterEvents = spy.new(function() end)
+            QuestiePlayer.SetPlayerLevel = function() end
+            QuestieJourney.PlayerLevelUp = function() end
+            QuestieTracker.Update = function() end
+            AvailableQuests.ResetLevelRequirementCache = function() end
+            queued = {}
+            QuestieCombatQueue.Queue = function(_, callback) table.insert(queued, callback) end
+        end)
+
+        after_each(function()
+            _G.CallErrorHandler = originals.CallErrorHandler
+            QuestieMenu.RefreshPlayerVendors = originals.RefreshPlayerVendors
+            PetFood.RegisterEvents = originals.RegisterEvents
+            QuestieLoader:ImportModule("QuestieCombatQueue").Queue = originals.Queue
+            QuestieLoader:ImportModule("QuestiePlayer").SetPlayerLevel = originals.SetPlayerLevel
+            QuestieLoader:ImportModule("QuestieJourney").PlayerLevelUp = originals.PlayerLevelUp
+            QuestieLoader:ImportModule("QuestieTracker").Update = originals.Update
+            AvailableQuests.ResetLevelRequirementCache = originals.ResetLevelRequirementCache
+        end)
+
+        local function _LeaveCombat()
+            for _, callback in ipairs(queued) do callback() end
+            queued = {}
+        end
+
+        it("should refresh when the pet was updated", function()
+            PetFood.IsNeeded = function() return true end
+            PetFood.RegisterEvents = function(onUpdated) onUpdated() end
+
+            QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
+
+            assert.spy(QuestieMenu.RefreshPlayerVendors).was.called(1)
+        end)
+
+        it("should leave the pet alone when nobody needs pet food", function()
+            QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
+
+            assert.spy(PetFood.RegisterEvents).was.not_called()
+        end)
+
+        it("should still listen for quests when the client does not know a pet event, and report that", function()
+            PetFood.IsNeeded = function() return true end
+            PetFood.RegisterEvents = function() error("Attempt to register unknown event") end
+            callbacks = {}
+
+            QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
+
+            assert.is_function(callbacks.QUEST_ACCEPTED)
+            assert.is_function(callbacks.QUEST_TURNED_IN)
+            assert.are_equal(1, #reportedErrors)
+            assert.is_truthy(reportedErrors[1]:find("unknown event", 1, true))
+        end)
+
+        it("should refresh after combat when the player levels up", function()
+            callbacks.PLAYER_LEVEL_UP("PLAYER_LEVEL_UP", 11)
+            assert.spy(QuestieMenu.RefreshPlayerVendors).was.not_called()
+            _LeaveCombat()
+
+            assert.spy(QuestieMenu.RefreshPlayerVendors).was.called(1)
+        end)
+    end)
+
+    describe("combat", function()
+        local isJourneyShown, QuestieTracker, savedTracker, savedTimer
+
+        before_each(function()
+            isJourneyShown = true
+            local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+            JourneyWindow.IsShown = function() return isJourneyShown end
+            JourneyWindow.Hide = function() isJourneyShown = false end
+            JourneyWindow.ShowAgain = function() isJourneyShown = true end
+            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+            savedTracker = {HandleCombatStarted = QuestieTracker.HandleCombatStarted, HandleCombatEnded = QuestieTracker.HandleCombatEnded}
+            QuestieTracker.HandleCombatStarted, QuestieTracker.HandleCombatEnded = function() end, function() end
+            savedTimer = _G.C_Timer
+            _G.C_Timer = {After = function() end}
+        end)
+
+        after_each(function()
+            QuestieTracker.HandleCombatStarted, QuestieTracker.HandleCombatEnded = savedTracker.HandleCombatStarted, savedTracker.HandleCombatEnded
+            _G.C_Timer = savedTimer
+        end)
+
+        it("hides the Journey until it is over", function()
+            callbacks.PLAYER_REGEN_DISABLED()
+            assert.is_false(isJourneyShown)
+
+            callbacks.PLAYER_REGEN_ENABLED()
+            assert.is_true(isJourneyShown)
+        end)
+
+        it("leaves a Journey alone that was closed", function()
+            isJourneyShown = false
+
+            callbacks.PLAYER_REGEN_DISABLED()
+            callbacks.PLAYER_REGEN_ENABLED()
+
+            assert.is_false(isJourneyShown)
+        end)
+
+        it("doesn't open the Journey after a later fight, once it was closed", function()
+            callbacks.PLAYER_REGEN_DISABLED()
+            callbacks.PLAYER_REGEN_ENABLED()
+            isJourneyShown = false
+
+            callbacks.PLAYER_REGEN_DISABLED()
+            callbacks.PLAYER_REGEN_ENABLED()
+
+            assert.is_false(isJourneyShown)
+        end)
+    end)
+
     describe("loading screens", function()
         local savedGetCVar, savedQueue, savedUpdate
         local QuestieCombatQueue, QuestieTracker
@@ -393,12 +537,15 @@ describe("EventHandler event dispatch", function()
             QuestieCombatQueue.Queue = spy.new(function(_, callback) callback() end)
             QuestieTracker.Update = spy.new(function() end)
             QuestieInit.Init = function() end
+            savedSystemCallbacks.ReputationChange = QuestEventHandler.ReputationChange
+            QuestEventHandler.ReputationChange = spy.new(function() end)
 
             QuestieLoader:ImportModule("EventHandler"):RegisterEarlyEvents()
             callbacks.PLAYER_LOGIN("PLAYER_LOGIN")
         end)
 
         after_each(function()
+            QuestEventHandler.ReputationChange = savedSystemCallbacks.ReputationChange
             _G.GetLocale = savedSystemGlobals.GetLocale
             _G.QuestieConfig = savedSystemGlobals.QuestieConfig
             _G.FACTION_STANDING_CHANGED = savedSystemGlobals.FACTION_STANDING_CHANGED
@@ -491,6 +638,32 @@ describe("EventHandler event dispatch", function()
             assert.spy(QuestieTracker.Update).was.called(1)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
             assert.spy(MinimapIcon.UpdateText).was.not_called()
+        end)
+
+        it("should mark the quest log for a scan on a standing change", function()
+            QuestieReputation.Update = spy.new(function() return true, false end)
+
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Friendly with Stormwind.")
+
+            assert.spy(QuestEventHandler.ReputationChange).was.called(1)
+        end)
+
+        it("should mark the quest log for a scan on a standing change when system text is secret", function()
+            QuestieReputation.Update = spy.new(function() return true, false end)
+
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", secretMessage)
+
+            assert.spy(QuestEventHandler.ReputationChange).was.called(1)
+        end)
+
+        it("should not mark the quest log for a scan for a new faction or no change", function()
+            QuestieReputation.Update = spy.new(function() return false, true end)
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Neutral with Stormwind.")
+
+            QuestieReputation.Update = spy.new(function() return false, false end)
+            callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Friendly with Stormwind.")
+
+            assert.spy(QuestEventHandler.ReputationChange).was.not_called()
         end)
 
         it("preserves newly discovered factions when system text is secret", function()

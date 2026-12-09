@@ -493,4 +493,69 @@ describe("QuestFinisher", function()
         assert.spy(Questie.Warning).was.called_with("Finisher NPC", 123, "for quest:", 1, "is not in the DB")
         assert.spy(Questie.Error).was.not_called()
     end)
+
+    describe("hostile faction finishers", function()
+        local originalFaction
+
+        local function _MockNpcs(npcs)
+            QuestieDB.GetNPC = spy.new(function(_, id)
+                return {id = id, name = "NPC " .. id, friendlyToFaction = npcs[id], spawns = {[1] = {{id, id}}}}
+            end)
+            QuestieDB.GetObject = spy.new(function() end)
+        end
+
+        local function _Quest(finisherNpcs)
+            return {Id = 1, Finisher = {NPC = finisherNpcs}, IsComplete = function() return 1 end}
+        end
+
+        before_each(function()
+            originalFaction = QuestiePlayer.faction
+            ActiveQuests.Add(1)
+        end)
+
+        after_each(function()
+            QuestiePlayer.faction = originalFaction
+        end)
+
+        it("should only add the friendly finisher for an Alliance player", function()
+            QuestiePlayer.faction = "Alliance"
+            _MockNpcs({[10] = "A", [20] = "H"})
+
+            QuestFinisher.AddFinisher(_Quest({10, 20}))
+
+            assert.spy(QuestieMap.DrawWorldIcon).was.called(1)
+            assert.spy(QuestieMap.DrawWorldIcon).was.called_with(QuestieMap, _, 1, 10, 10, nil)
+        end)
+
+        it("should only add the friendly finisher for a Horde player", function()
+            QuestiePlayer.faction = "Horde"
+            _MockNpcs({[10] = "A", [20] = "H"})
+
+            QuestFinisher.AddFinisher(_Quest({10, 20}))
+
+            assert.spy(QuestieMap.DrawWorldIcon).was.called(1)
+            assert.spy(QuestieMap.DrawWorldIcon).was.called_with(QuestieMap, _, 1, 20, 20, nil)
+        end)
+
+        it("should keep neutral finishers for an Alliance player", function()
+            QuestiePlayer.faction = "Alliance"
+            _MockNpcs({[10] = "AH", [20] = "H", [30] = nil})
+
+            QuestFinisher.AddFinisher(_Quest({10, 20, 30}))
+
+            assert.spy(QuestieMap.DrawWorldIcon).was.called(2)
+            assert.spy(QuestieMap.DrawWorldIcon).was.called_with(QuestieMap, _, 1, 10, 10, nil)
+            assert.spy(QuestieMap.DrawWorldIcon).was.called_with(QuestieMap, _, 1, 30, 30, nil)
+        end)
+
+        it("should still add a hostile finisher when it is the quest's only finisher", function()
+            QuestiePlayer.faction = "Alliance"
+            _MockNpcs({[20] = "H"})
+
+            QuestFinisher.AddFinisher(_Quest({20}))
+
+            assert.spy(QuestieMap.DrawWorldIcon).was.called(1)
+            assert.spy(QuestieMap.DrawWorldIcon).was.called_with(QuestieMap, _, 1, 20, 20, nil)
+        end)
+    end)
 end)

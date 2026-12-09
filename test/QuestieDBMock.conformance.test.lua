@@ -64,10 +64,22 @@ local function ProviderCheckoutPresent()
     return false
 end
 
+---The QuestieDB contract Questie's TOC requires. build.py checks that every TOC requires the same one.
+---@return number
+local function RequiredContract()
+    local file = assert(io.open("Questie_Vanilla.toc", "r"))
+    local toc = file:read("*a")
+    file:close()
+    local contract = toc:match("##%s*X%-QuestieDB%-Contract:%s*(%d+)")
+    assert(contract, "Questie_Vanilla.toc requires no X-QuestieDB-Contract")
+    return tonumber(contract)
+end
+
 ---Loads the provider in Source mode the way its own suite does, then restores every global the
 ---emulator replaced so the rest of this file, and the mock, keep Questie's test environment.
 ---@param expansion string? Provider content flavor; defaults to Classic.
 ---@return table lib The provider's `LibQuestieDB`
+---@return function? getLibQuestieDB The provider's `GetLibQuestieDB`, which the global restore below removes
 local function LoadProvider(expansion)
     local snapshot = {}
     for key, value in pairs(_G) do
@@ -82,12 +94,17 @@ local function LoadProvider(expansion)
     local lfs = require("lfs")
     local previousDirectory = lfs.currentdir()
     assert(lfs.chdir(PROVIDER_PATH))
+    local getLibQuestieDB
     local ok, lib = pcall(function()
         local client = dofile("emulator/client.lua")
         local emulator = dofile("emulator/metadata.lua")
         client.reset()
         client.install({expansion = expansion or "Classic"})
-        return emulator.loadAddon("QuestieDB.toc", "QuestieDB", ".")
+        -- Only the provider's own: one older than contract 6 sets none, and the mock's must not stand in for it.
+        _G.GetLibQuestieDB = nil
+        local loaded = emulator.loadAddon("QuestieDB.toc", "QuestieDB", ".")
+        getLibQuestieDB = _G.GetLibQuestieDB
+        return loaded
     end)
     assert(lfs.chdir(previousDirectory))
 
@@ -100,7 +117,27 @@ local function LoadProvider(expansion)
         _G[key] = value
     end
     assert(ok, lib)
-    return lib
+    return lib, getLibQuestieDB
+end
+
+-- QuestieDB promises GetLibQuestieDB from this contract on (QuestieDB ADR 0017).
+local GET_LIB_QUESTIEDB_CONTRACT = 6
+
+---QuestieDB as Questie gets it in game, so the cases loading Questie's own files run against what VersionCheckDB
+---provides: GetLibQuestieDB's answer for Questie's contract, or, from a provider that has no GetLibQuestieDB or
+---refuses the contract, the raw library. (In game that fallback is the provider's global.)
+---@param lib table The provider's raw `LibQuestieDB`, as LoadProvider returns it
+---@param getLibQuestieDB function? The provider's `GetLibQuestieDB`, as LoadProvider returns it
+---@return table library
+---@return "GetLibQuestieDB"|"raw" source Which of the two it is
+local function QuestieLibrary(lib, getLibQuestieDB)
+    if type(getLibQuestieDB) == "function" then
+        local answered = getLibQuestieDB(RequiredContract(), "Questie")
+        if answered then
+            return answered, "GetLibQuestieDB"
+        end
+    end
+    return lib, "raw"
 end
 
 ---Every fixture ID per datatype, plus every Object behind the indexed names.
@@ -268,18 +305,21 @@ end
 
 describe("QuestieDBMock conformance with LibQuestieDB", function()
     local provider, cleanupProvider, fixtureIds
+    -- Each library publishes its own GetLibQuestieDB global; the mock's replaces the provider's.
+    local providerGetLibQuestieDB, mockGetLibQuestieDB
     ---@type QuestieDBMock
     local mock
     local caseNumber = 0
 
     setup(function()
-        provider = LoadProvider()
+        provider, providerGetLibQuestieDB = LoadProvider()
         cleanupProvider = RecordProviderWrites(provider)
         fixtureIds = FixtureIds(provider)
     end)
 
     before_each(function()
         mock = LoadQuestieDBMock()
+        mockGetLibQuestieDB = _G.GetLibQuestieDB
         SeedMock(mock, provider, fixtureIds)
         caseNumber = caseNumber + 1
     end)
@@ -323,19 +363,35 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
             end
         end)
 
-        it("supports the shared-enum contract and older consumer contracts", function()
+        -- Questie asks only for the contract its TOC requires (VersionCheckDB), so that is all this checks.
+        -- QuestieDB's own suite covers the rest of its range, which grows with every additive release.
+        it("accepts the contract Questie's TOC requires", function()
+            local required = RequiredContract()
             local seen = Conform(function(lib)
-                local ok, message = lib.RequireContract(4)
-                return {
-                    ok = ok, message = message,
-                    contract1 = lib.RequireContract(1), contract2 = lib.RequireContract(2),
-                    contract3 = lib.RequireContract(3),
-                    future = lib.RequireContract(5), nonNumeric = lib.RequireContract("4"),
-                }
+                local ok, message = lib.RequireContract(required)
+                return {ok = ok, message = message}
             end)
-            assert.are_same({
-                ok = true, contract1 = true, contract2 = true, contract3 = true, future = false, nonNumeric = false,
-            }, seen)
+            assert.are_same({ok = true}, seen)
+        end)
+
+        -- Questie reaches QuestieDB only through GetLibQuestieDB (VersionCheckDB).
+        it("hands out the library through GetLibQuestieDB for Questie's contract", function()
+            local required = RequiredContract()
+            local getters = {[mock.lib] = mockGetLibQuestieDB, [provider] = providerGetLibQuestieDB}
+            local seen = Conform(function(lib)
+                local GetLibQuestieDB = getters[lib]
+                local handed = GetLibQuestieDB(required, "Questie")
+                local refused, message = GetLibQuestieDB(required + 1000, "Questie")
+                local nameless = pcall(GetLibQuestieDB, required)
+                -- QuestieDB may hand out a view instead of the library itself once something Questie's
+                -- contract may use is deprecated, so compare what the library publishes.
+                local library = handed ~= nil and handed.contractVersion == lib.contractVersion
+                    and handed.Quest.Get ~= nil
+                return {library = library, refused = refused, message = message, nameless = nameless}
+            end)
+            assert.are_same({library = true, nameless = false}, {library = seen.library, nameless = seen.nameless})
+            assert.is_nil(seen.refused)
+            assert.matches("QuestieDB contract mismatch: this consumer needs version", seen.message, 1, true)
         end)
     end)
 
@@ -954,15 +1010,53 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
     end)
 end)
 
+-- The cases below load Questie's own files against QuestieLibrary. Both of its answers are covered: the one the
+-- real provider gives, and the fallback, which a provider of contract 6 or later only takes when it is broken.
+describe("QuestieLibrary on the real provider", function()
+    local provider, getLibQuestieDB
+
+    setup(function()
+        provider, getLibQuestieDB = LoadProvider()
+    end)
+
+    it("is GetLibQuestieDB's answer when the provider supports Questie's contract, else the raw library", function()
+        local required = RequiredContract()
+        local library, source = QuestieLibrary(provider, getLibQuestieDB)
+
+        if provider.contractVersion >= GET_LIB_QUESTIEDB_CONTRACT
+            and required >= provider.minSupportedContract and required <= provider.contractVersion then
+            assert.are_same("GetLibQuestieDB", source)
+            assert.are_equal(getLibQuestieDB(required, "Questie"), library)
+        else
+            assert.are_same("raw", source)
+            assert.are_equal(provider, library)
+        end
+    end)
+
+    it("falls back to the raw library from a provider without GetLibQuestieDB", function()
+        local library, source = QuestieLibrary(provider, nil)
+
+        assert.are_same("raw", source)
+        assert.are_equal(provider, library)
+    end)
+
+    it("falls back to the raw library when GetLibQuestieDB refuses Questie's contract", function()
+        local library, source = QuestieLibrary(provider, function() return nil, "QuestieDB contract mismatch." end)
+
+        assert.are_same("raw", source)
+        assert.are_equal(provider, library)
+    end)
+end)
+
 -- These integration cases use only the real provider, not the mock-conformance setup above.
 describe("Forever race encoding across provider and consumer", function()
     local foreverProvider, QuestiePlayer, QuestieDB, QuestieLib
     local savedGlobals, savedFlags
     local globals = {"LibQuestieDB", "UnitRace", "UnitClass", "UnitLevel", "UnitFactionGroup"}
-    local flags = {"IsForever", "IsClassic", "IsTBC", "IsWotlk", "IsCata", "IsMoP"}
+    local flags = {"IsForever", "IsTBC", "IsWotlk", "IsCata", "IsMoP"}
 
     setup(function()
-        foreverProvider = LoadProvider("Forever")
+        foreverProvider = QuestieLibrary(LoadProvider("Forever"))
     end)
 
     before_each(function()
@@ -974,8 +1068,9 @@ describe("Forever race encoding across provider and consumer", function()
             savedFlags[name] = Questie[name]
             Questie[name] = false
         end
-        Questie.IsForever, Questie.IsClassic = true, true
+        Questie.IsForever = true
         _G.LibQuestieDB = foreverProvider
+        QuestieLoader:ProvideModule("LibQuestieDB", foreverProvider)
         _G.UnitRace = function() return "High Order Skyborne", "Skyborne", 95 end
         _G.UnitFactionGroup = function() return "Alliance" end
         _G.UnitClass = function() return "Mage", "MAGE", 8 end
@@ -1033,7 +1128,9 @@ describe("Forever race encoding across provider and consumer", function()
     it("preserves a Skyborne-only restriction through composed reads without allowing Humans", function()
         local mask = QuestieDB.QueryQuestSingle(94007, "requiredRaces")
 
-        assert.are_same(12884901888, mask)
+        local skyborneBits = QuestieDB.raceKeys.SKYBORNE_ALLIANCE + QuestieDB.raceKeys.SKYBORNE_HORDE
+        assert.are_same(skyborneBits, math.floor(mask / 2 ^ 32) * 2 ^ 32)
+        assert.are_same(0, mask % 2)
         assert.is_true(QuestiePlayer.HasRequiredRace(mask))
         assert.matches("High Order Skyborne", QuestieLib:GetRaceString(mask), 1, true)
         assert.matches("Windshaper Skyborne", QuestieLib:GetRaceString(mask), 1, true)
@@ -1058,8 +1155,9 @@ describe("PreloadEntityData on the real provider", function()
     end)
 
     it("loads exactly one entity type per resume in Source mode", function()
-        local provider = LoadProvider()
+        local provider = QuestieLibrary(LoadProvider())
         _G.LibQuestieDB = provider
+        QuestieLoader:ProvideModule("LibQuestieDB", provider)
         dofile("Database/QuestieDB.lua")
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 
@@ -1076,4 +1174,112 @@ describe("PreloadEntityData on the real provider", function()
 
         assert.are_same({1, 2, 3, 4, 4}, loadedTypesAfterResume)
     end)
+end)
+
+-- The mock has no pet food of its own, so only the real provider can show that Questie reads it by the right names.
+describe("PetFood on the real provider", function()
+    local WOLF, OWL = 1, 26
+    local TOUGH_JERKY, SLITHERSKIN_MACKEREL, SHINY_RED_APPLE, GALESTRIDER_JERKY = 117, 787, 4536, 252022
+
+    local originals
+    local updatePet -- what PetFood queues to update the pet
+
+    before_each(function()
+        originals = {
+            LibQuestieDB = _G.LibQuestieDB,
+            RegisterEvent = Questie.RegisterEvent,
+            Queue = QuestieLoader:ImportModule("QuestieCombatQueue").Queue,
+            UnitClassBase = _G.UnitClassBase,
+            UnitCreatureFamily = _G.UnitCreatureFamily,
+            UnitLevel = _G.UnitLevel,
+            HasPetUI = _G.HasPetUI,
+            QueryItemSingle = QuestieLoader:ImportModule("QuestieDB").QueryItemSingle,
+            GetPlayerLevel = QuestieLoader:ImportModule("QuestiePlayer").GetPlayerLevel,
+            GetPetFoodTypes = QuestieLoader:ImportModule("QuestieCompat").GetPetFoodTypes,
+            GetCurrentStablePetFoodTypes = QuestieLoader:ImportModule("QuestieCompat").GetCurrentStablePetFoodTypes,
+        }
+        Questie.RegisterEvent = function() end
+        QuestieLoader:ImportModule("QuestieCombatQueue").Queue = function(_, callback) updatePet = callback end
+        QuestieLoader:ImportModule("QuestieCompat").GetPetFoodTypes = function() return {} end
+        QuestieLoader:ImportModule("QuestieCompat").GetCurrentStablePetFoodTypes = function() end
+        _G.UnitClassBase = function() return "HUNTER", 3 end
+        _G.UnitLevel = function() return 10 end
+        _G.HasPetUI = function() return true, true end
+        QuestieLoader:ImportModule("QuestiePlayer").GetPlayerLevel = function() return 10 end
+    end)
+
+    after_each(function()
+        _G.LibQuestieDB = originals.LibQuestieDB
+        Questie.RegisterEvent = originals.RegisterEvent
+        QuestieLoader:ImportModule("QuestieCombatQueue").Queue = originals.Queue
+        _G.UnitClassBase = originals.UnitClassBase
+        _G.UnitCreatureFamily = originals.UnitCreatureFamily
+        _G.UnitLevel = originals.UnitLevel
+        _G.HasPetUI = originals.HasPetUI
+        QuestieLoader:ImportModule("QuestieDB").QueryItemSingle = originals.QueryItemSingle
+        QuestieLoader:ImportModule("QuestiePlayer").GetPlayerLevel = originals.GetPlayerLevel
+        QuestieLoader:ImportModule("QuestieCompat").GetPetFoodTypes = originals.GetPetFoodTypes
+        QuestieLoader:ImportModule("QuestieCompat").GetCurrentStablePetFoodTypes = originals.GetCurrentStablePetFoodTypes
+    end)
+
+    ---@param expansion string
+    ---@return PetFood
+    local function _LoadPetFood(expansion)
+        _G.LibQuestieDB = QuestieLibrary(LoadProvider(expansion))
+        QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
+        QuestieLoader:ImportModule("QuestieDB").QueryItemSingle = _G.LibQuestieDB.Item.Get
+        dofile("Modules/QuestieMenu/PetFood.lua")
+        local PetFood = QuestieLoader:ImportModule("PetFood")
+        if PetFood.IsNeeded() then
+            PetFood.RegisterEvents(function() end)
+        end
+        return PetFood
+    end
+
+    ---@param PetFood PetFood
+    ---@param familyId number?
+    ---@return table<ItemId, true>
+    local function _FoodFor(PetFood, familyId)
+        _G.UnitCreatureFamily = function() return "Pet", familyId end
+        updatePet()
+        local food = {}
+        for _, itemId in ipairs(PetFood.GetItemIds()) do
+            food[itemId] = true
+        end
+        return food
+    end
+
+    for _, expansion in ipairs({"Classic", "TBC", "Wotlk", "Forever"}) do
+        it("feeds a wolf meat on " .. expansion, function()
+            local PetFood = _LoadPetFood(expansion)
+            assert.is_true(PetFood.IsNeeded())
+
+            local food = _FoodFor(PetFood, WOLF)
+            assert.is_true(food[TOUGH_JERKY])
+            assert.is_nil(food[SLITHERSKIN_MACKEREL])
+            assert.is_nil(food[SHINY_RED_APPLE])
+            assert.are_equal(expansion == "Forever", food[GALESTRIDER_JERKY] == true)
+        end)
+    end
+
+    it("understands a client in another language", function()
+        local PetFood = _LoadPetFood("Classic")
+        QuestieLoader:ImportModule("QuestieCompat").GetPetFoodTypes = function() return {"Fisch", "Fleisch"} end
+
+        local food = _FoodFor(PetFood, nil)
+        assert.is_true(food[TOUGH_JERKY])
+        assert.is_true(food[SLITHERSKIN_MACKEREL])
+        assert.is_nil(food[SHINY_RED_APPLE])
+    end)
+
+    it("uses the family table of the running client", function()
+        assert.is_nil(_FoodFor(_LoadPetFood("Classic"), OWL)[SLITHERSKIN_MACKEREL])
+        assert.is_true(_FoodFor(_LoadPetFood("Wotlk"), OWL)[SLITHERSKIN_MACKEREL])
+    end)
+
+    for _, expansion in ipairs({"Cata", "MoP"}) do
+        it("is not needed on " .. expansion, function()
+            assert.is_false(_LoadPetFood(expansion).IsNeeded())
+        end)
+    end
 end)

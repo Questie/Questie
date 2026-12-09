@@ -16,8 +16,8 @@ describe("QuestieTracker", function()
     local QuestieTracker
     ---@type TrackerUtils
     local TrackerUtils
-    ---@type QuestieQuest
-    local QuestieQuest
+    ---@type MapIconVisibility
+    local MapIconVisibility
     ---@type QuestieCombatQueue
     local QuestieCombatQueue
     local TrackerData
@@ -40,8 +40,8 @@ describe("QuestieTracker", function()
         TrackerData.ContainsQuest = function() return false end
         TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
         TrackerUtils.UnFocus = spy.new(function() end)
-        QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
-        QuestieQuest.ToggleQuestNotes = spy.new(function() end)
+        MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
+        MapIconVisibility.ToggleQuestNotes = spy.new(function() end)
         QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
         QuestieCombatQueue.Queue = function(_, callback) callback() end
 
@@ -53,8 +53,18 @@ describe("QuestieTracker", function()
     describe("QuestItemLooted", function()
         local getItemInfoMock, getItemCountMock, usableItemMock, afterMock, registerEventMock
         local originalTimer
+        local lootGlobals = {"LOOT_ITEM", "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_CREATED_SELF", "LOOT_ITEM_BONUS_ROLL_SELF"}
+        local originalLootGlobals
 
         before_each(function()
+            originalLootGlobals = {}
+            for _, name in ipairs(lootGlobals) do
+                originalLootGlobals[name] = _G[name]
+            end
+            _G.LOOT_ITEM = "%s receives loot: %s."
+            _G.LOOT_ITEM_SELF = "You receive loot: %s."
+            _G.LOOT_ITEM_PUSHED_SELF = "You receive item: %s."
+            _G.LOOT_ITEM_CREATED_SELF = "You create: %s."
             local compat = QuestieLoader:ImportModule("QuestieCompat")
             getItemInfoMock = stub(compat, "GetItemInfo")
             getItemInfoMock.returns(nil, nil, nil, nil, nil, "Quest")
@@ -74,6 +84,9 @@ describe("QuestieTracker", function()
             usableItemMock:revert()
             _G.C_Timer = originalTimer
             registerEventMock:revert()
+            for _, name in ipairs(lootGlobals) do
+                _G[name] = originalLootGlobals[name]
+            end
         end)
 
         it("schedules a tracker refresh when the looted quest item is already in the bag", function()
@@ -96,6 +109,50 @@ describe("QuestieTracker", function()
             assert.spy(registerEventMock).was.called(1)
             assert.equal("BAG_UPDATE_DELAYED", registerEventMock.calls[1].vals[2])
             assert.spy(afterMock).was.called(1)
+        end)
+
+        it("schedules a tracker refresh for the localized own loot message of a non-English client", function()
+            _G.LOOT_ITEM_SELF = "Du erhältst Beute: %s."
+            _G.LOOT_ITEM_PUSHED_SELF = "Du erhältst den Gegenstand: %s."
+            _G.LOOT_ITEM_CREATED_SELF = "Du stellst her: %s."
+
+            QuestieTracker:QuestItemLooted("Du erhältst Beute: |Hitem:123|h[Brief]|h.")
+
+            assert.spy(afterMock).was.called(2)
+        end)
+
+        it("schedules a tracker refresh for a bonus roll loot message", function()
+            _G.LOOT_ITEM_BONUS_ROLL_SELF = "You receive bonus loot: %s."
+
+            QuestieTracker:QuestItemLooted("You receive bonus loot: |Hitem:123|h[A Letter]|h.")
+
+            assert.spy(afterMock).was.called(2)
+        end)
+
+        it("treats pattern characters in the localized loot prefix literally", function()
+            _G.LOOT_ITEM_SELF = "Vous recevez (le) butin-: %s."
+
+            QuestieTracker:QuestItemLooted("Vous recevez (le) butin-: |Hitem:123|h[Lettre]|h.")
+
+            assert.spy(afterMock).was.called(2)
+        end)
+
+        it("does not schedule a tracker refresh when another player loots the quest item", function()
+            QuestieTracker:QuestItemLooted("Bob receives loot: |Hitem:123|h[A Letter]|h.")
+
+            assert.spy(afterMock).was.not_called()
+            assert.spy(registerEventMock).was.not_called()
+        end)
+
+        it("does not error when the loot globals are not defined", function()
+            _G.LOOT_ITEM_SELF = nil
+            _G.LOOT_ITEM_PUSHED_SELF = nil
+            _G.LOOT_ITEM_CREATED_SELF = nil
+
+            assert.has_no.errors(function()
+                QuestieTracker:QuestItemLooted("You receive loot: |Hitem:123|h[A Letter]|h.")
+            end)
+            assert.spy(afterMock).was.not_called()
         end)
     end)
 
@@ -231,7 +288,7 @@ describe("QuestieTracker", function()
             QuestieTracker:RemoveQuest(RIVERPAW_GNOLL_BOUNTY_ID)
 
             assert.spy(TrackerUtils.UnFocus).was.not_called()
-            assert.spy(QuestieQuest.ToggleQuestNotes).was.not_called()
+            assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
         end)
 
         it("should unfocus when the removed quest id matches the focused quest id", function()
@@ -240,7 +297,7 @@ describe("QuestieTracker", function()
             QuestieTracker:RemoveQuest(COLLECTING_KELP_ID)
 
             assert.spy(TrackerUtils.UnFocus).was.called()
-            assert.spy(QuestieQuest.ToggleQuestNotes).was.called_with(true)
+            assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
         end)
     end)
 
@@ -728,7 +785,7 @@ describe("QuestieTracker", function()
                 assert.spy(TrackerData.RefreshQuest).was.called_with(11)
                 assert.are.equal(11, Questie.db.char.TrackerFocus)
                 assert.is_nil(original.HideIcons)
-                assert.spy(QuestieQuest.ToggleQuestNotes).was.called_with(false)
+                assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)
             end)
 
             it("keeps saved focus while its quest is still loading and restores it on a later update", function()
@@ -744,14 +801,14 @@ describe("QuestieTracker", function()
 
                 assert.is_true(initialized, err)
                 assert.are.equal(11, Questie.db.char.TrackerFocus)
-                assert.spy(QuestieQuest.ToggleQuestNotes).was.not_called()
+                assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
 
                 ready, now = true, 1
                 TrackerUtils.GetSortedQuestIds = function() return {}, {} end
                 QuestieTracker:Update()
 
                 assert.is_nil(original.HideIcons)
-                assert.spy(QuestieQuest.ToggleQuestNotes).was.called_with(false)
+                assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)
             end)
 
             it("clears saved focus that still cannot apply once the restore timeout passes", function()
@@ -775,7 +832,7 @@ describe("QuestieTracker", function()
                 QuestieTracker:Update()
                 assert.spy(TrackerUtils.UnFocus).was.called(1)
                 assert.is_nil(Questie.db.char.TrackerFocus)
-                assert.spy(QuestieQuest.ToggleQuestNotes).was.not_called()
+                assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
             end)
 
             it("should clear a saved objective focus from older versions at startup", function()
@@ -798,7 +855,7 @@ describe("QuestieTracker", function()
 
                 assert.is_true(initialized, err)
                 assert.spy(TrackerUtils.UnFocus).was.called(1)
-                assert.spy(QuestieQuest.ToggleQuestNotes).was.not_called()
+                assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
             end)
         end)
     end)
@@ -882,6 +939,26 @@ describe("QuestieTracker", function()
             QuestieTracker.HandleZoneChanged()
 
             assert.spy(QuestieTracker.Hide).was.called()
+        end)
+
+        it("should update the tracker when only the quests of the current zone are shown", function()
+            Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
+            _G.IsInInstance = function() return false end
+            QuestieTracker.Update = spy.new(function() end)
+
+            QuestieTracker.HandleZoneChanged()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker)
+        end)
+
+        it("should not update the tracker on a zone change when quests of every zone are shown", function()
+            Questie.db.profile.trackerShowOnlyCurrentZoneQuests = false
+            _G.IsInInstance = function() return false end
+            QuestieTracker.Update = spy.new(function() end)
+
+            QuestieTracker.HandleZoneChanged()
+
+            assert.spy(QuestieTracker.Update).was.not_called()
         end)
 
         it("should do nothing when the tracker is disabled, even if in an instance with minimize enabled", function()

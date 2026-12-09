@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: Questie|cFF00FF00 v12.11.1|r
+## Title: Questie|cFF00FF00 v12.19.0|r
 ## Author: Aero/Logon/Muehe/TheCrux(BreakBB)/Drejjmit/Dyaxler/Cheeq/TechnoHunter/Yttrium/Everyone else
 ## Notes: A standalone Classic QuestHelper
 ## Notes-deDE: Ein Quest-Helfer
@@ -22,9 +22,9 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 12.11.1
-## X-QuestieDB-Contract: 4
-## OptionalDeps: QuestieDB, QuestieTrace, Ace3, CallbackHandler-1.0, HereBeDragons, Krowi_WorldMapButtons, LibDataBroker-1.1, LibDBIcon-1.0, LibSharedMedia-3.0, LibStub, LibUIDropDownMenu
+## Version: 12.19.0
+## X-QuestieDB-Contract: 6
+## OptionalDeps: QuestieDB, QuestieTrace, Ace3, CallbackHandler-1.0, HereBeDragons, Krowi_WorldMapButtons, LibDataBroker-1.1, LibDBIcon-1.0, LibSharedMedia-3.0, LibStub
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: QuestieConfig, QuestieProfilerEnabled
 ## SavedVariablesPerCharacter: QuestieConfigCharacter
@@ -41,6 +41,7 @@ Modules\Libs\QuestieLoader.lua
 Modules\Profiler\QuestieProfilerPreHook.lua
 
 # Compatibility includes Forever's library bridges, so it must precede embedded libraries.
+Modules\TaintWatch\TaintWatch.lua
 Modules\QuestieCompat.lua
 
 embeds.xml
@@ -81,9 +82,7 @@ Database\Corrections\questTagInfoCorrections.lua
 Database\Corrections\HardcoreBlacklist.lua
 Database\Corrections\SeasonOfDiscovery.lua
 Database\Corrections\ContentPhases\ContentPhases.lua
-Database\Corrections\ContentPhases\Anniversary.lua
-Database\Corrections\ContentPhases\SeasonOfDiscovery.lua
-Database\Corrections\ContentPhases\SeasonOfMastery.lua
+Database\Corrections\ContentPhases\Forever.lua
 Database\Corrections\Holidays\QuestieEvent.lua
 Database\Corrections\Holidays\quests\ChildrensWeek.lua
 Database\Corrections\Holidays\quests\DarkmoonFaire.lua
@@ -112,6 +111,7 @@ Localization\Translations\Translations.xml
 
 Localization\lookups\lookupQuestCategories.lua
 Localization\lookups\lookupZones.lua
+Localization\lookups\Factions\Forever\foreverLookupFactions.lua
 
 # Libs
 Modules\Libs\DistanceUtils.lua
@@ -120,6 +120,7 @@ Modules\Libs\WrappedText.lua
 Modules\Libs\QuestieLib.lua
 Modules\Libs\QuestieSerializer.lua
 Modules\Libs\QuestieCombatQueue.lua
+Modules\Libs\QuestieMenuBuilder.lua
 
 # Modules
 Modules\QuestieValidateGameCache.lua
@@ -132,6 +133,7 @@ Modules\EventHandler\GroupEventHandler.lua
 Modules\EventHandler\QuestEventHandler.lua
 Modules\Migration.lua
 Modules\Phasing.lua
+Modules\QuestieMenu\PetFood.lua
 Modules\QuestieMenu\Townsfolk.lua
 Modules\QuestieMenu\ClassTrainers.lua
 Modules\QuestieMenu\Mailboxes.lua
@@ -172,7 +174,9 @@ Modules\QuestLinks\Link.lua
 
 # Tooltips
 Modules\Tooltips\Forever.lua
+Modules\Tooltips\SecretUnitTooltipCache.lua
 Modules\Tooltips\Tooltip.lua
+Modules\Tooltips\SecretUnitTooltip.lua
 Modules\Tooltips\TooltipLayout.lua
 Modules\Tooltips\MapIconTooltip.lua
 Modules\Tooltips\TooltipHandler.lua
@@ -187,17 +191,21 @@ Modules\FramePool\QuestieFramePool.lua
 Modules\FramePool\QuestieFrame.lua
 
 # Map
+Modules\Map\MapDrawQueue.lua
 Modules\Map\QuestieMap.lua
+Modules\Map\MapIconFlash.lua
 Modules\Map\QuestieMapUtils.lua
+Modules\Map\MapIconVisibility.lua
 Modules\Map\HBDHooks.lua
 Modules\Map\GamepadMapHover.lua
+Modules\Map\QuestMapHover.lua
 Modules\Map\WeaponMasterSkills.lua
-Modules\Map\Moonwell.lua
 Modules\Map\WorldMapLayers.lua
 Modules\Map\IconHighlight.lua
 Modules\Map\MapPreview.lua
 Modules\Map\MapGeometry.lua
 Modules\Map\MinimapCanvas.lua
+Modules\Map\ProfessionStations.lua
 
 # Waypoints
 Modules\Map\Waypoints\WaypointGeometry.lua
@@ -214,6 +222,7 @@ Modules\Quest\QuestLogCache.lua
 Modules\Quest\ActiveQuests.lua
 Modules\Quest\ObjectiveColors.lua
 Modules\Quest\ObjectiveColorBans\Forever.lua
+Modules\Quest\CompletedQuests.lua
 Modules\Quest\DailyQuests\DailyQuests.lua
 Modules\Quest\DailyQuests\QuestHubs.lua
 Modules\Quest\IsleOfQuelDanas.lua
@@ -238,25 +247,47 @@ Modules\Network\QuestieCommsData.lua
 Modules\Network\QuestiePartyObjectives.lua
 
 # Journey
-Modules\Journey\JourneyData.lua
+Modules\Journey\Data\JourneyData.lua
+Modules\Journey\Data\JourneyNeededFor.lua
+Modules\Journey\Data\JourneyPrerequisites.lua
 Modules\Journey\QuestieJourney.lua
-Modules\Journey\QuestieJourneyPrivates.lua
-Modules\Journey\QuestieJourneyUtils.lua
-Modules\Journey\QuestieJourneyFactions.lua
-Modules\Journey\History.lua
-Modules\Journey\QuestieJourneyShare.lua
-Modules\Journey\QuestDetailsFrame.lua
+Modules\Journey\Data\JourneyThread.lua
+Modules\Journey\Window\JourneyWindow.lua
+Modules\Journey\Window\JourneyPanes.lua
+Modules\Journey\Window\JourneyScrollBox.lua
+Modules\Journey\Window\JourneyIcon.lua
+Modules\Journey\Details\JourneyNameColors.lua
+Modules\Journey\Window\JourneyList.lua
+Modules\Journey\Window\JourneyTree.lua
+Modules\Journey\Details\JourneyDetails.lua
+Modules\Journey\Details\JourneyLinks.lua
+Modules\Journey\Details\JourneyLinkInput.lua
+Modules\Journey\Details\ManualNotes.lua
+Modules\Journey\Details\JourneyRawData.lua
+Modules\Journey\Details\JourneyEntityDetails.lua
+Modules\Journey\Details\JourneyItemDetails.lua
+Modules\Journey\Data\JourneyQuestCategories.lua
+Modules\Journey\Window\JourneyPicker.lua
+Modules\Journey\Data\JourneyPlaces.lua
+Modules\Journey\Data\JourneySummary.lua
+Modules\Journey\Data\JourneyZoneLevels.lua
+Modules\Journey\Data\JourneyFactions.lua
+Modules\Journey\tabs\Quests\JourneyPage.lua
+Modules\Journey\tabs\Quests\JourneyQuestsPage.lua
+Modules\Journey\tabs\Quests\JourneyResultsPage.lua
+Modules\Journey\tabs\Quests\JourneyOverviewRows.lua
+Modules\Journey\tabs\Quests\JourneyOverviewPage.lua
+Modules\Journey\tabs\Quests\JourneyTabBar.lua
+Modules\Journey\Details\QuestieJourneyUtils.lua
+Modules\Journey\Data\QuestieJourneyFactions.lua
+Modules\Journey\tabs\MyJourney\History.lua
+Modules\Journey\tabs\MyJourney\QuestieJourneyShare.lua
+Modules\Journey\Details\JourneyQuestDetails.lua
 Modules\Journey\tabs\MyJourney\Note.lua
 Modules\Journey\tabs\MyJourney\MyJourney.lua
 Modules\Journey\tabs\MyJourney\MyJourneyTab.lua
-Modules\Journey\tabs\QuestsByZone\QuestsByZone.lua
-Modules\Journey\tabs\QuestsByZone\QuestsByZoneTab.lua
-Modules\Journey\tabs\QuestsByFaction\QuestsByFactions.lua
-Modules\Journey\tabs\QuestsByFaction\QuestsByFactionsTab.lua
-#Modules\Journey\tabs\Search\Search.lua
-#Modules\Journey\tabs\Search\SearchTab.lua
-Modules\Journey\QuestieSearch.lua
-Modules\Journey\QuestieSearchResults.lua
+Modules\Journey\Data\QuestieSearch.lua
+Modules\Journey\tabs\Quests\QuestsTab.lua
 
 # Tracker
 Modules\Tracker\TrackerQuestieBehavior.lua
@@ -272,10 +303,10 @@ Modules\Tracker\Sections\ScenarioSection.lua
 Modules\Tracker\Sections\AchievementSection.lua
 Modules\Tracker\Sections\QuestSection.lua
 Modules\Tracker\QuestieTracker.lua
+Modules\Tracker\QuestAcceptOrder.lua
 Modules\Tracker\Sorter\Sorter.lua
-Modules\Tracker\Sorter\byComplete.lua
-Modules\Tracker\Sorter\byLevel.lua
-Modules\Tracker\Sorter\byZone.lua
+Modules\Tracker\Sorter\QuestSort.lua
+Modules\Tracker\Sorter\ZoneSort.lua
 Modules\Tracker\TrackerUtils.lua
 Modules\Tracker\TrackerShortcuts.lua
 Modules\Tracker\TrackerSuperTrack.lua
@@ -289,6 +320,7 @@ Modules\Tracker\LinePool\ExpandQuestButton.lua
 Modules\Tracker\LinePool\QuestFocusButton.lua
 Modules\Tracker\LinePool\ExpandZoneButton.lua
 Modules\Tracker\LinePool\TrackerItemButton.lua
+Modules\Tracker\LinePool\TrackerQuestLogButton.lua
 Modules\Tracker\LinePool\TrackerMenu.lua
 Modules\Tracker\LinePool\VoiceOverPlayButton.lua
 Modules\Tracker\LinePool\SpokenPlayButton.lua
@@ -300,7 +332,6 @@ Modules\Tracker\LinePool\LineBuilder.lua
 Modules\Tutorial\ObjectivePreview.lua
 Modules\Tutorial\Previews\Classic.lua
 Modules\Tutorial\ChooseObjectiveType.lua
-Modules\Tutorial\RejectInBattlegrounds.lua
 Modules\Tutorial\Tutorial.lua
 
 Modules\QuestieDBMIntegration.lua

@@ -1,5 +1,9 @@
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap");
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 ---@class QuestieMapUtils
 QuestieMap.utils = QuestieMap.utils or {}
 
@@ -47,7 +51,7 @@ local DRAW_ORDER_BY_ICON_NAME = {
 -- order, below every quest icon.
 local NOTE_DRAW_ORDER = 0
 
-local iconTypes = LibQuestieDB and LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
+local iconTypes = LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
 ---@type table<number, number>
 local DRAW_ORDER_BY_ICON_TYPE = {}
 -- One more than the highest draw order, so it also counts them.
@@ -170,6 +174,7 @@ function QuestieMap.utils.MapExplorationUpdate()
             end
         end
     end
+    MapIconVisibility.ShowManualIcons()
 end
 
 --- Rescale a single icon
@@ -190,7 +195,7 @@ function QuestieMap.utils.RescaleIcon(frameRef, mapScale)
                 local scaleProfile = frame.isManualIcon and Questie.db.profile.globalMiniMapTownsfolkScale or Questie.db.profile.globalMiniMapScale
                 scale = 16 * (frame.data.IconScale or 1) * (scaleProfile or 0.7);
             else
-                --? If you ever chanage this logic, make sure you change the logic in QuestieMap:ProcessQueue() too!
+                --? If you ever chanage this logic, make sure you change the logic in DrawQueuedWorldIcon too!
                 local scaleProfile = frame.isManualIcon and Questie.db.profile.globalTownsfolkScale or Questie.db.profile.globalScale
                 scale = (16 * (frame.data.IconScale or 1) * (scaleProfile or 0.7)) * iconScale;
             end

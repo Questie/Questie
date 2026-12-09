@@ -90,6 +90,13 @@ describe("QuestieAnnounce", function()
             getItemInfoMock.returns("A Letter", "|Hitem:123|h[A Letter]|h")
             Questie.db.profile.questAnnounceChannel = "disabled"
             Questie.Print = spy.new(function() end)
+            QuestieLoader:ImportModule("Sounds").PlayQuestItemLooted = spy.new(function() end)
+        end)
+
+        it("should play the quest item looted sound for a quest starting item", function()
+            QuestieAnnounce:ItemLooted("You receive loot: |Hitem:123|h[A Letter]|h.", "", nil, nil, playerName)
+
+            assert.spy(QuestieLoader:ImportModule("Sounds").PlayQuestItemLooted).was.called(1)
         end)
 
         for _, case in ipairs({

@@ -45,6 +45,10 @@ function QuestieTBCPolicyCorrections:LoadDarkmoonFixes(isInMulgore, isInTerokkar
                 [npcKeys.spawns] = {[zoneIDs.TEROKKAR_FOREST] = {{34.04,34.82}}},
                 [npcKeys.zoneID] = zoneIDs.TEROKKAR_FOREST,
             },
+            [14847] = { -- Professor Thaddeus Paleo
+                [npcKeys.spawns] = {[zoneIDs.TEROKKAR_FOREST] = {{34.27,34.41}}},
+                [npcKeys.zoneID] = zoneIDs.TEROKKAR_FOREST,
+            },
             [14871] = { -- Morja
                 [npcKeys.spawns] = {[zoneIDs.TEROKKAR_FOREST] = {{33.67,35.93}}},
                 [npcKeys.zoneID] = zoneIDs.TEROKKAR_FOREST,
@@ -72,6 +76,10 @@ function QuestieTBCPolicyCorrections:LoadDarkmoonFixes(isInMulgore, isInTerokkar
                 [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.09,37.17}}},
                 [npcKeys.zoneID] = zoneIDs.MULGORE,
             },
+            [14847] = { -- Professor Thaddeus Paleo
+                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{36.43,38.13}}},
+                [npcKeys.zoneID] = zoneIDs.MULGORE,
+            },
             [14871] = { -- Morja
                 [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{35.92,35.27}}},
                 [npcKeys.zoneID] = zoneIDs.MULGORE,
@@ -97,6 +105,10 @@ function QuestieTBCPolicyCorrections:LoadDarkmoonFixes(isInMulgore, isInTerokkar
             },
             [14841] = { -- Rinling
                 [npcKeys.spawns] = {[zoneIDs.ELWYNN_FOREST] = {{41.71,70.72}}},
+                [npcKeys.zoneID] = zoneIDs.ELWYNN_FOREST,
+            },
+            [14847] = { -- Professor Thaddeus Paleo
+                [npcKeys.spawns] = {[zoneIDs.ELWYNN_FOREST] = {{41.25,70.05}}},
                 [npcKeys.zoneID] = zoneIDs.ELWYNN_FOREST,
             },
             [14871] = { -- Morja

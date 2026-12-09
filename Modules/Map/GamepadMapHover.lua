@@ -22,8 +22,6 @@ local hoveredIcon
 local hoveredData
 
 function GamepadMapHover.Initialize()
-    -- Showing the tooltip on GameTooltip from here taints the gamepad UI
-    _GamepadMapHover.tooltip = CreateFrame("GameTooltip", "QuestieGamepadMapTooltip", UIParent, "GameTooltipTemplate")
     _GamepadMapHover.updateFrame = CreateFrame("Frame")
     _GamepadMapHover.updateFrame:SetScript("OnUpdate", _GamepadMapHover.OnUpdate)
 end
@@ -117,6 +115,11 @@ function _GamepadMapHover.Enter(icon)
     hoveredData = icon.data
     local tooltip = _GamepadMapHover.tooltip
     QuestieFrame.ApplyHoverHighlights(icon)
+    if not tooltip then
+        -- Showing the tooltip on GameTooltip from here taints the gamepad UI
+        tooltip = CreateFrame("GameTooltip", "QuestieGamepadMapTooltip", UIParent, "GameTooltipTemplate")
+        _GamepadMapHover.tooltip = tooltip
+    end
     MapIconTooltip.ShowOnTooltip(icon, tooltip)
     if tooltip:IsShown() then
         -- There is no mouse cursor to anchor to in gamepad mode

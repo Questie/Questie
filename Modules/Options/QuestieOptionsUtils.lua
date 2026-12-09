@@ -20,13 +20,15 @@ function QuestieOptionsUtils.HideTooltipOnHide(frame)
     end)
 end
 
-local _optionsTimer = nil;
-function QuestieOptionsUtils:Delay(time, func, message)
-    if(_optionsTimer) then
-        Questie:CancelTimer(_optionsTimer)
-        _optionsTimer = nil;
+local _optionsTimers = {}
+---@param channel string? Separate debounce channel, so unrelated delayed calls don't cancel each other
+function QuestieOptionsUtils:Delay(time, func, message, channel)
+    channel = channel or "default"
+    if(_optionsTimers[channel]) then
+        Questie:CancelTimer(_optionsTimers[channel])
+        _optionsTimers[channel] = nil;
     end
-    _optionsTimer = Questie:ScheduleTimer(function()
+    _optionsTimers[channel] = Questie:ScheduleTimer(function()
         func()
         Questie.Debug(Questie.DEBUG_DEVELOP, message)
     end, time)

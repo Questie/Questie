@@ -5,6 +5,8 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local QuestEventHandler = QuestieLoader:CreateModule("QuestEventHandler")
 ---@class QuestEventHandlerPrivate
 local _QuestEventHandler = QuestEventHandler.private
+---@type TaintWatch
+local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 
 ---@type QuestEventHandlerPrivate
 QuestEventHandler.private = QuestEventHandler.private or {}
@@ -14,6 +16,8 @@ local QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+---@type JourneyWindow
+local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieNameplate
 local QuestieNameplate = QuestieLoader:ImportModule("QuestieNameplate")
 ---@type QuestieLib
@@ -50,6 +54,8 @@ local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjective
 local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 ---@type BreadcrumbQuests
 local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
+---@type CompletedQuests
+local CompletedQuests = QuestieLoader:ImportModule("CompletedQuests")
 
 local GetItemInfo = QuestieCompat.GetItemInfo
 
@@ -202,6 +208,7 @@ function QuestEventHandler:Initialize()
                 end
 
                 if foundQuestItem and quest and questName then
+                    TaintWatch.Note("StaticPopup text rewrite")
                     if StaticPopup_ForEachShownDialog then
                         -- MoP+
                         StaticPopup_ForEachShownDialog(function(dialog)
@@ -338,6 +345,9 @@ function _QuestEventHandler:HandleQuestAccepted(questId, isRetry)
     QuestieQuest:SetObjectivesDirty(questId)
 
     QuestieJourney:AcceptQuest(questId)
+    if isRetry then
+        _QueueTrackerUpdate()
+    end
     QuestieAnnounce:AcceptedQuest(questId)
 
     QuestieAPI.PropagateQuestUpdate(questId, {}, QuestieAPI.Enums.QuestUpdateTriggerReason.QUEST_ACCEPTED)
@@ -409,6 +419,7 @@ function QuestEventHandler.QuestTurnedIn(questId, xpReward, moneyReward)
 
     QuestieJourney:CompleteQuest(questId)
     QuestieAnnounce:CompletedQuest(questId)
+    CompletedQuests.ScheduleUpdate()
 
     -- The local player no longer has this quest; a party member helping out may still need it.
     QuestiePartyObjectives:ScheduleUpdate(questId)
@@ -430,6 +441,8 @@ function QuestEventHandler.QuestRemoved(questId)
     if questLog[questId].state == QUEST_LOG_STATES.QUEST_TURNED_IN then
         Questie.Debug(Questie.DEBUG_INFO, "Quest:", questId, "was turned in before. Nothing do to.")
         questLog[questId] = nil
+        -- The game usually adds the quest to its completed ones only now. In the other order, QuestTurnedIn does this.
+        CompletedQuests.ScheduleUpdate()
         return
     end
 
@@ -440,6 +453,9 @@ function QuestEventHandler.QuestRemoved(questId)
         -- Kept when QUEST_TURNED_IN comes after: the quest has left the game's log, so a scan finding it there again
         -- has found a new acceptance.
         leftLog = true,
+        -- For the abandon check. Questie can learn from the game's list that the quest is completed before it, from
+        -- CompletedQuests if the quest is unknown to QuestieDB, or from SmoothReset.
+        wasCompletedBefore = Questie.db.char.complete[questId],
         timer = C_Timer.NewTicker(1, function()
             _QuestEventHandler:MarkQuestAsAbandoned(questId)
         end, 1)
@@ -451,9 +467,9 @@ function _QuestEventHandler:MarkQuestAsAbandoned(questId)
     Questie.Debug(Questie.DEBUG_DEVELOP, "QuestEventHandler:MarkQuestAsAbandoned")
     if questLog[questId] and questLog[questId].state == QUEST_LOG_STATES.QUEST_REMOVED then
         -- Forever can report QUEST_TURNED_IN seconds or a minute after QUEST_REMOVED, or not at all. The server flags a
-        -- turned-in quest completed by QUEST_REMOVED; an abandoned one stays unflagged. A quest Questie already counts
-        -- as complete cannot be told apart by the flag, so it keeps the abandon path.
-        if QuestieCompat.IsQuestFlaggedCompleted(questId) and not Questie.db.char.complete[questId] then
+        -- turned-in quest completed by QUEST_REMOVED; an abandoned one stays unflagged. A quest that was already completed
+        -- when it was removed cannot be told apart by the flag, so it keeps the abandon path.
+        if QuestieCompat.IsQuestFlaggedCompleted(questId) and not questLog[questId].wasCompletedBefore then
             Questie.Debug(Questie.DEBUG_INFO, "Quest:", questId, "is flagged completed: turned in")
             QuestEventHandler.QuestTurnedIn(questId)
             questLog[questId].lateTurnInExpected = true
@@ -471,6 +487,9 @@ function _QuestEventHandler:MarkQuestAsAbandoned(questId)
 
         AvailableQuests.ResetLastNpcGuid()
         QuestieJourney:AbandonQuest(questId)
+        if Expansions.Current >= Expansions.Cata then
+            AutoCompleteFrame.HideIfShowing(questId)
+        end
         QuestieAnnounce:AbandonedQuest(questId)
 
         -- The local player no longer has this quest; a party member may still need it.
@@ -641,6 +660,7 @@ function _QuestEventHandler:UpdateAllQuests(doRetryWithoutChanges)
 
             QuestieAPI.PropagateQuestUpdate(questId, objIds, QuestieAPI.Enums.QuestUpdateTriggerReason.QUEST_UPDATED)
         end
+        JourneyWindow.Refresh() -- A quest can be ready to turn in now
         QuestieCombatQueue:Queue(function()
             C_Timer.After(1.0, function()
                 -- Don't update tracker if we're in a pet battle

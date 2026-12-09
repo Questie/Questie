@@ -21,6 +21,8 @@ describe("QuestEventHandler", function()
     local QuestLifecycle
     ---@type QuestieJourney
     local QuestieJourney
+    ---@type JourneyWindow
+    local JourneyWindow
     ---@type AutoQuesting
     local AutoQuesting
     ---@type QuestieAnnounce
@@ -47,10 +49,17 @@ describe("QuestEventHandler", function()
     local QuestEventHandler
     ---@type BreadcrumbQuests
     local BreadcrumbQuests
-    local originalTimer, originalTime, newTimerMock, retryTimers
+    ---@type Expansions
+    local Expansions
+    ---@type CompletedQuests
+    local CompletedQuests
+    local originalTimer, originalTime, originalExpansion, newTimerMock, retryTimers
 
     before_each(function()
         originalTimer, originalTime = _G.C_Timer, _G.GetTime
+        Expansions = QuestieLoader:ImportModule("Expansions")
+        originalExpansion = Expansions.Current
+        Expansions.Current = Expansions.Cata
         retryTimers = {}
         newTimerMock = spy.new(function(delay, callback)
             local timer = {delay = delay, callback = callback, Cancel = spy.new(function() end)}
@@ -59,6 +68,7 @@ describe("QuestEventHandler", function()
         end)
         _G.C_Timer = {NewTimer = newTimerMock}
         Questie.db.profile.autoAccept = {enabled = false}
+        Questie.db.char.complete = {}
         QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
         QuestieCombatQueue.Queue = function(_, callback) callback() end
         BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
@@ -68,6 +78,8 @@ describe("QuestEventHandler", function()
         QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
         AutoQuesting = QuestieLoader:ImportModule("AutoQuesting")
         QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+        JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+        JourneyWindow.Refresh = function() end
         QuestieAnnounce = QuestieLoader:ImportModule("QuestieAnnounce")
         ActiveQuests.Reset()
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
@@ -76,6 +88,7 @@ describe("QuestEventHandler", function()
         QuestieNameplate = QuestieLoader:ImportModule("QuestieNameplate")
         WatchFrameHook = QuestieLoader:ImportModule("WatchFrameHook")
         AutoCompleteFrame = QuestieLoader:ImportModule("AutoCompleteFrame")
+        AutoCompleteFrame.HideIfShowing = spy.new(function() end)
         dofile("Public/Enums.lua")
         QuestieAPI = QuestieLoader:ImportModule("QuestieAPI")
         QuestieAPI.PropagateQuestUpdate = spy.new(function() end)
@@ -85,6 +98,8 @@ describe("QuestEventHandler", function()
         AvailableQuests.ResetLastNpcGuid = spy.new(function() end)
         QuestieLib = QuestieLoader:ImportModule("QuestieLib")
         QuestieLib.RepairMissingItemNames = spy.new(function() end)
+        CompletedQuests = QuestieLoader:ImportModule("CompletedQuests")
+        CompletedQuests.ScheduleUpdate = spy.new(function() end)
 
         dofile("Modules/EventHandler/QuestEventHandler.lua")
         QuestEventHandler = QuestieLoader:ImportModule("QuestEventHandler")
@@ -93,6 +108,7 @@ describe("QuestEventHandler", function()
 
     after_each(function()
         _G.C_Timer, _G.GetTime = originalTimer, originalTime
+        Expansions.Current = originalExpansion
     end)
 
     describe("quest item deletion warning", function()
@@ -263,6 +279,26 @@ describe("QuestEventHandler", function()
         assert.spy(QuestieTracker.Update).was.called()
     end)
 
+    it("should update the tracker when the delayed retry accepts the quest", function()
+        local callbacks = {}
+        _G.C_Timer = {After = function(_, callback) table.insert(callbacks, callback) end, NewTimer = newTimerMock}
+        QuestLogCache.CheckForChanges = spy.new(function() return true, nil end)
+        QuestieQuest.SetObjectivesDirty = spy.new(function() end)
+        QuestLifecycle.AcceptQuest = spy.new(function() end)
+        QuestieJourney.AcceptQuest = spy.new(function() end)
+        QuestieAnnounce.AcceptedQuest = spy.new(function() end)
+
+        QuestEventHandler.QuestAccepted(2, QUEST_ID)
+        assert.spy(QuestieTracker.Update).was.called(1)
+
+        QuestLogCache.CheckForChanges = spy.new(function() return false, {} end)
+        callbacks[1]()
+
+        assert.spy(QuestieJourney.AcceptQuest).was.called_with(QuestieJourney, QUEST_ID)
+        assert.spy(QuestieTracker.Update).was.called(2)
+        assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, false)
+    end)
+
     it("should hide Immersion frame when quest was auto accepted and modifier is not held", function()
         Questie.db.profile.autoAccept.enabled = true
         AutoQuesting.IsModifierHeld = function() return false end
@@ -354,6 +390,29 @@ describe("QuestEventHandler", function()
         assert.spy(QuestieJourney.AbandonQuest).was.called_with(QuestieJourney, QUEST_ID)
         assert.spy(QuestieAnnounce.AbandonedQuest).was.called_with(QuestieAnnounce, QUEST_ID)
         assert.spy(AvailableQuests.ResetLastNpcGuid).was.called()
+        assert.spy(AutoCompleteFrame.HideIfShowing).was.called_with(QUEST_ID)
+    end)
+
+    it("should mark quest as abandoned without an AutoCompleteFrame before Cata", function()
+        Expansions.Current = Expansions.Tbc
+        AutoCompleteFrame.HideIfShowing = nil
+        QuestLogCache.RemoveQuest = spy.new(function() end)
+        QuestLifecycle.AbandonQuest = spy.new(function() end)
+        QuestieJourney.AbandonQuest = spy.new(function() end)
+        QuestieAnnounce.AbandonedQuest = spy.new(function() end)
+        local callbacks = {}
+        _G.C_Timer = {
+            NewTicker = function(_, callback)
+                table.insert(callbacks, callback)
+                return {}
+            end
+        }
+
+        QuestEventHandler.QuestRemoved(QUEST_ID)
+        callbacks[1]()
+
+        assert.spy(QuestieAnnounce.AbandonedQuest).was.called_with(QuestieAnnounce, QUEST_ID)
+        assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, QUEST_ID)
     end)
 
     describe("QUEST_TURNED_IN arriving after the abandon check", function()
@@ -421,6 +480,61 @@ describe("QuestEventHandler", function()
             assert.spy(QuestieAnnounce.CompletedQuest).was.called(2)
         end)
 
+        it("completes a removed quest the server flags completed, even if Questie learned that from the server meanwhile", function()
+            QuestEventHandler.QuestRemoved(QUEST_ID)
+            Questie.db.char.complete[QUEST_ID] = true
+            abandonCheck()
+
+            assert.spy(QuestLifecycle.CompleteQuest).was.called(1)
+            assert.spy(QuestLifecycle.AbandonQuest).was.not_called()
+            assert.spy(QuestieAnnounce.AbandonedQuest).was.not_called()
+        end)
+
+        it("completes a removed quest the server flags completed that could be done again before", function()
+            Questie.db.char.complete[QUEST_ID] = false
+            QuestEventHandler.QuestRemoved(QUEST_ID)
+            abandonCheck()
+
+            assert.spy(QuestLifecycle.CompleteQuest).was.called(1)
+            assert.spy(QuestieAnnounce.AbandonedQuest).was.not_called()
+        end)
+
+        describe("looking for quests the game completed along with it", function()
+            it("waits for the later event when the quest is removed after it was turned in", function()
+                QuestEventHandler.QuestTurnedIn(QUEST_ID, 1000, 2000)
+                assert.spy(CompletedQuests.ScheduleUpdate).was.called(1)
+
+                QuestEventHandler.QuestRemoved(QUEST_ID)
+                assert.spy(CompletedQuests.ScheduleUpdate).was.called(2)
+            end)
+
+            it("waits for the later event when the quest is turned in after it was removed", function()
+                QuestEventHandler.QuestRemoved(QUEST_ID)
+                assert.spy(CompletedQuests.ScheduleUpdate).was.not_called()
+
+                QuestEventHandler.QuestTurnedIn(QUEST_ID, 1000, 2000)
+                assert.spy(CompletedQuests.ScheduleUpdate).was.called(1)
+            end)
+
+            it("happens after the abandon check when there is no turn in event", function()
+                QuestEventHandler.QuestRemoved(QUEST_ID)
+                abandonCheck()
+
+                assert.spy(CompletedQuests.ScheduleUpdate).was.called(1)
+            end)
+
+            it("doesn't happen when the quest was abandoned", function()
+                flaggedCompletedStub:revert()
+                flaggedCompletedStub = stub(QuestieLoader:ImportModule("QuestieCompat"), "IsQuestFlaggedCompleted", function() return false end)
+
+                QuestEventHandler.QuestRemoved(QUEST_ID)
+                abandonCheck()
+
+                assert.spy(QuestLifecycle.AbandonQuest).was.called(1)
+                assert.spy(CompletedQuests.ScheduleUpdate).was.not_called()
+            end)
+        end)
+
         it("abandons a flagged quest that Questie already counts as complete", function()
             Questie.db.char.complete[QUEST_ID] = true
 
@@ -455,6 +569,7 @@ describe("QuestEventHandler", function()
         assert.spy(QuestLifecycle.CompleteQuest).was.called_with(QuestLifecycle, QUEST_ID)
         assert.spy(QuestieJourney.CompleteQuest).was.called_with(QuestieJourney, QUEST_ID)
         assert.spy(QuestieAnnounce.CompletedQuest).was.called_with(QuestieAnnounce, QUEST_ID)
+        assert.spy(AutoCompleteFrame.HideIfShowing).was.not_called()
     end)
 
     it("should end the acceptance before the quest leaves QuestLogCache on turn in", function()
@@ -531,6 +646,27 @@ describe("QuestEventHandler", function()
         assert.spy(QuestLifecycle.UpdateQuest).was.called_with(QuestLifecycle, QUEST_ID)
         assert.spy(QuestieTracker.UpdateQuestLines).was.called_with(QUEST_ID)
         assert.spy(QuestieTracker.Update).was.called()
+    end)
+
+    it("should show in the Journey what changed about a quest, e.g. that it is ready to turn in", function()
+        _G.C_Timer = {After = function() end}
+        ActiveQuests.Add(QUEST_ID, {})
+        QuestieQuest.SetObjectivesDirty = function() end
+        QuestieNameplate.UpdateNameplate = function() end
+        QuestieTracker.UpdateQuestLines = function() end
+        local isUpdated, refreshes, isUpdatedAtRefresh = false, 0, nil
+        QuestLifecycle.UpdateQuest = function() isUpdated = true end
+        JourneyWindow.Refresh = function() refreshes, isUpdatedAtRefresh = refreshes + 1, isUpdated end
+
+        QuestLogCache.CheckForChanges = function() return false, {} end
+        QuestEventHandler.QuestWatchUpdate(QUEST_ID)
+        QuestEventHandler.QuestLogUpdate()
+        assert.are.equal(0, refreshes)
+
+        QuestLogCache.CheckForChanges = function() return false, {[QUEST_ID] = {}} end
+        QuestEventHandler.QuestWatchUpdate(QUEST_ID)
+        QuestEventHandler.QuestLogUpdate()
+        assert.are_same({1, true}, {refreshes, isUpdatedAtRefresh})
     end)
 
     it("should update the party objectives of a quest whose objectives changed", function()
@@ -830,6 +966,7 @@ describe("QuestEventHandler", function()
             QuestieLoader:ImportModule("QuestgiverFrame").RecheckGreeting = function() end
             QuestieLoader:ImportModule("QuestgiverFrame").RecheckGossip = function() end
             QuestieLoader:ImportModule("TrackerRecipes").IsSupported = function() return false end
+            QuestieLoader:ImportModule("PetFood").IsNeeded = function() return false end
             dofile("Modules/EventHandler/EventHandler.lua")
             QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
         end)

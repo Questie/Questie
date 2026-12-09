@@ -20,8 +20,12 @@ local AchievementEventHandler = QuestieLoader:ImportModule("AchievementEventHand
 local GroupEventHandler = QuestieLoader:ImportModule("GroupEventHandler")
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+---@type JourneyWindow
+local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieProfessions
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
+---@type ProfessionStations
+local ProfessionStations = QuestieLoader:ImportModule("ProfessionStations")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type TrackerBaseFrame
@@ -34,6 +38,8 @@ local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type TrackerSuperTrack
 local TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
+---@type TaintWatch
+local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieReputation
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type QuestieNameplate
@@ -60,6 +66,8 @@ local QuestgiverFrame = QuestieLoader:ImportModule("QuestgiverFrame")
 local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 ---@type QuestieMenu
 local QuestieMenu = QuestieLoader:ImportModule("QuestieMenu")
+---@type PetFood
+local PetFood = QuestieLoader:ImportModule("PetFood")
 ---@type WatchFrameHook
 local WatchFrameHook = QuestieLoader:ImportModule("WatchFrameHook")
 ---@type AutoCompleteFrame
@@ -83,7 +91,9 @@ function EventHandler:RegisterEarlyEvents()
             if GetCVar("questPOI") == "0" and WorldMapFrame:IsShown() then
                 -- We need to manually hide the map, because having questPOI set to 0 will open it on login, thanks to Blizzard.
                 -- Don't use WorldMapFrame:Hide() that will cause taint issues
+                TaintWatch.Note("HideUIPanel WorldMapFrame")
                 HideUIPanel(WorldMapFrame)
+                TaintWatch.Note("UISpecialFrames WorldMapFrame")
                 tinsert(UISpecialFrames, "WorldMapFrame") -- This helps to not taint when in combat on login
             end
             questPOIHandled = true
@@ -101,6 +111,13 @@ function EventHandler:RegisterLateEvents()
     Questie:RegisterEvent("PLAYER_LEVEL_UP", _EventHandler.PlayerLevelUp)
     Questie:RegisterEvent("PLAYER_REGEN_DISABLED", _EventHandler.PlayerRegenDisabled)
     Questie:RegisterEvent("PLAYER_REGEN_ENABLED", _EventHandler.PlayerRegenEnabled)
+
+    if PetFood.IsNeeded() then
+        -- The pet only fills one vendor list, so an error is reported but must not stop the events below
+        xpcall(function()
+            PetFood.RegisterEvents(QuestieMenu.RefreshPlayerVendors)
+        end, CallErrorHandler)
+    end
 
     -- Miscellaneous Events
     Questie:RegisterEvent("MAP_EXPLORATION_UPDATED", _EventHandler.MapExplorationUpdated)
@@ -445,6 +462,9 @@ function _EventHandler:ChatMsgSystem(message)
         MinimapIcon:UpdateText(message)
     elseif string.find(message, FACTION_STANDING_CHANGED_PATTERN) then -- When you discover a new faction or increase standing eg. Neutral -> Friendly
         local factionChanged, newFaction = QuestieReputation:Update(false)
+        if factionChanged then
+            QuestEventHandler.ReputationChange()
+        end
         if factionChanged or newFaction then
             QuestieCombatQueue:Queue(function()
                 QuestieTracker:Update()
@@ -502,6 +522,8 @@ function _EventHandler:PlayerLevelUp(level)
         QuestieTracker:Update()
         AvailableQuests.ResetLevelRequirementCache()
         AvailableQuests.CalculateAndDrawAll()
+        -- Which food, drink and ammo suit the player depends on the level
+        QuestieMenu.RefreshPlayerVendors()
     end)
 end
 
@@ -580,6 +602,7 @@ function _EventHandler:ChatMsgSkill()
     if Questie.db.profile.townsfolkKnownProfessions then
         QuestieMenu.RefreshKnownProfessionTrainers()
     end
+    ProfessionStations.HideUnlearned()
 
     -- Skill based Achievement updates
     if Expansions.Current >= Expansions.Wotlk then
@@ -593,6 +616,9 @@ end
 function _EventHandler:ChatMsgCompatFactionChange()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHAT_MSG_COMBAT_FACTION_CHANGE")
     local factionChanged, newFaction = QuestieReputation:Update(false)
+    if factionChanged then
+        QuestEventHandler.ReputationChange()
+    end
     if factionChanged or newFaction then
         QuestieCombatQueue:Queue(function()
             QuestieTracker:Update()
@@ -612,12 +638,9 @@ function _EventHandler:PlayerRegenDisabled()
         QuestieTracker.HandleCombatStarted()
     end
 
-    -- Let's make sure the frame exists - might be nil if player is in combat upon login
-    if QuestieJourney then
-        if QuestieJourney:IsShown() then
-            journeyHiddenByCombat = true
-            QuestieJourney:ToggleJourneyWindow()
-        end
+    if JourneyWindow.IsShown() then
+        journeyHiddenByCombat = true
+        JourneyWindow.Hide()
     end
 
     -- The settings panel can be shown in combat, but some of its options
@@ -634,7 +657,7 @@ function _EventHandler:PlayerRegenEnabled()
     QuestieTracker.HandleCombatEnded()
 
     if journeyHiddenByCombat then
-        QuestieJourney:ToggleJourneyWindow()
+        JourneyWindow.ShowAgain()
         journeyHiddenByCombat = false
     end
 

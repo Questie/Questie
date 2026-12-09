@@ -8,6 +8,8 @@ local TrackerLine = QuestieLoader:CreateModule("TrackerLine")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker") -- TODO: Remove this explicit dependency
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
+---@type ZoneDB
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type TrackerShortcuts
 local TrackerShortcuts = QuestieLoader:ImportModule("TrackerShortcuts")
 ---@type TrackerBaseFrame
@@ -46,9 +48,12 @@ local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
 ---@type MapPreview
 local MapPreview = QuestieLoader:ImportModule("MapPreview")
+---@type QuestieMenuBuilder
+local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
+---@type TrackerQuestLogButton
+local TrackerQuestLogButton = QuestieLoader:ImportModule("TrackerQuestLogButton")
 
 local LSM30 = LibStub("LibSharedMedia-3.0")
-local LibDropDown = LibStub:GetLibrary("LibUIDropDownMenuQuestie-4.0")
 
 local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe
 
@@ -112,7 +117,7 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         if type(zoneId) == "string" then
             self.expandZone.zoneId = zoneId
         elseif type(zoneId) == "number" then
-            self.ZoneId = TrackerUtils:GetZoneNameByID(zoneId)
+            self.ZoneId = ZoneDB.GetZoneName(zoneId)
             self.expandZone.zoneId = zoneId
         end
     end
@@ -179,6 +184,7 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
     line:RegisterForClicks("RightButtonUp", "LeftButtonUp")
 
     function line:SetOnClick(onClickMode)
+        self.onClickMode = onClickMode
         if onClickMode == "quest" then
             self:SetScript("OnClick", _OnClickQuest)
         elseif onClickMode == "achieve" then
@@ -196,9 +202,13 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         TrackerFadeTicker.Unfade()
         TrackerQuestTooltip.Show(self)
         _StartPreview(self)
+        TrackerQuestLogButton.Attach(self)
     end)
 
     line:SetScript("OnLeave", function(self)
+        if TrackerQuestLogButton.IsHovering(self) then
+            return
+        end
         OnLeave(self)
         TrackerFadeTicker.Fade()
         TrackerQuestTooltip.Hide(self)
@@ -262,8 +272,8 @@ _OnClickQuest = function(self, button)
         return
     end
 
-    if TrackerMenu.menuFrame:IsShown() then
-        LibDropDown:CloseDropDownMenus()
+    if QuestieMenuBuilder.IsOpen() then
+        QuestieMenuBuilder.Close()
     end
 
     if TrackerShortcuts.IsLinkClick(button) then
@@ -285,7 +295,7 @@ _OnClickQuest = function(self, button)
         TrackerUtils:ShowQuestLog(self.Quest)
     elseif button == "RightButton" then
         local menu = TrackerMenu:GetMenuForQuest(self.Quest)
-        LibDropDown:EasyMenu(menu, TrackerMenu.menuFrame, "cursor", 0, 0, "MENU")
+        QuestieMenuBuilder.Show(menu)
     end
 end
 
@@ -296,8 +306,8 @@ _OnClickAchieve = function(self, button)
         return
     end
 
-    if TrackerMenu.menuFrame:IsShown() then
-        LibDropDown:CloseDropDownMenus()
+    if QuestieMenuBuilder.IsOpen() then
+        QuestieMenuBuilder.Close()
     end
 
     if TrackerShortcuts.IsLinkClick(button) then
@@ -334,7 +344,7 @@ _OnClickAchieve = function(self, button)
         end
     elseif button == "RightButton" then
         local menu = TrackerMenu:GetMenuForAchievement(self.Quest)
-        LibDropDown:EasyMenu(menu, TrackerMenu.menuFrame, "cursor", 0, 0, "MENU")
+        QuestieMenuBuilder.Show(menu)
     end
 end
 
@@ -345,8 +355,8 @@ _OnClickRecipe = function(self, button)
         return
     end
 
-    if TrackerMenu.menuFrame:IsShown() then
-        LibDropDown:CloseDropDownMenus()
+    if QuestieMenuBuilder.IsOpen() then
+        QuestieMenuBuilder.Close()
     end
 
     if TrackerShortcuts.IsLinkClick(button) then

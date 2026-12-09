@@ -3,6 +3,7 @@ dofile("Modules/Quest/ActiveQuests.lua")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+local Expansions = QuestieLoader:ImportModule("Expansions")
 
 local match = require("luassert.match")
 local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
@@ -28,6 +29,8 @@ describe("AvailableQuests", function()
     local DailyQuestCommsBlacklist
     ---@type IsleOfQuelDanas
     local IsleOfQuelDanas
+    ---@type JourneyWindow
+    local JourneyWindow
 
     ---@type AvailableQuests
     local AvailableQuests
@@ -78,6 +81,8 @@ describe("AvailableQuests", function()
         DailyQuestCommsBlacklist = QuestieLoader:ImportModule("DailyQuestCommsBlacklist")
         DailyQuestCommsBlacklist.IsBlacklisted = function() return false end
         IsleOfQuelDanas = QuestieLoader:ImportModule("IsleOfQuelDanas")
+        JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+        JourneyWindow.Refresh = spy.new(function() end)
         originalThread = ThreadLib.Thread
         originalIsleOfQuelDanasQuests = IsleOfQuelDanas.quests
         originalQuestPointers = QuestieDB.QuestPointers
@@ -232,13 +237,13 @@ describe("AvailableQuests", function()
     end)
 
     describe("_ScheduleDailyResetTimer (via Initialize)", function()
-        it("should schedule a timer when not Questie.IsClassic", function()
+        it("should schedule a timer when not Era content", function()
             local realmName = "TestRealm"
             _G.GetRealmName = function() return realmName end
             _G.GetServerTime = function() return 1000 end
             _G.GetQuestResetTime = function() return 86400 end
             _G.C_Timer = {After = spy.new(function() end)}
-            Questie.IsClassic = false
+            Expansions.Current = Expansions.Tbc
             Questie.db.global.lastKnownDailyReset[realmName] = 90000
 
             AvailableQuests.Initialize()
@@ -246,13 +251,13 @@ describe("AvailableQuests", function()
             assert.spy(_G.C_Timer.After).was.called()
         end)
 
-        it("should not schedule a timer when Questie.IsClassic is true", function()
+        it("should not schedule a timer on Era content", function()
             local realmName = "TestRealm"
             _G.GetRealmName = function() return realmName end
             _G.GetServerTime = function() return 1000 end
             _G.GetQuestResetTime = function() return 86400 end
             _G.C_Timer = {After = spy.new(function() end)}
-            Questie.IsClassic = true
+            Expansions.Current = Expansions.Era
             Questie.db.global.lastKnownDailyReset[realmName] = 90000
 
             AvailableQuests.Initialize()
@@ -269,7 +274,7 @@ describe("AvailableQuests", function()
             _G.GetQuestResetTime = function() return 86400 end
             local afterMock = spy.new(function() end)
             _G.C_Timer = {After = afterMock}
-            Questie.IsClassic = false
+            Expansions.Current = Expansions.Tbc
             Questie.db.global.lastKnownDailyReset[realmName] = resetTime
 
             AvailableQuests.Initialize()
@@ -285,7 +290,7 @@ describe("AvailableQuests", function()
             _G.GetQuestResetTime = function() return 86400 end
             local afterMock = spy.new(function() end)
             _G.C_Timer = {After = afterMock}
-            Questie.IsClassic = false
+            Expansions.Current = Expansions.Tbc
             Questie.db.global.lastKnownDailyReset[realmName] = 1000 -- Already passed
 
             AvailableQuests.Initialize()
@@ -300,7 +305,7 @@ describe("AvailableQuests", function()
             _G.GetQuestResetTime = function() return 86400 end
             local afterMock = spy.new(function() end)
             _G.C_Timer = {After = afterMock}
-            Questie.IsClassic = false
+            Expansions.Current = Expansions.Tbc
             Questie.db.global.lastKnownDailyReset = {[realmName] = nil}
 
             AvailableQuests.Initialize()
@@ -314,7 +319,7 @@ describe("AvailableQuests", function()
             _G.GetRealmName = function() return realmName end
             _G.GetServerTime = function() return 1000 end
             _G.GetQuestResetTime = function() return 86400 end
-            Questie.IsClassic = false
+            Expansions.Current = Expansions.Tbc
             Questie.db.global.lastKnownDailyReset[realmName] = 90000
             Questie.db.global.unavailableQuestsDeterminedByTalking[realmName] = {[QUEST_ID] = true}
             Questie.db.global.unavailableDailyQuestsByNpc[realmName] = {[NPC_ID] = {[QUEST_ID] = true}}
@@ -345,7 +350,7 @@ describe("AvailableQuests", function()
             _G.GetRealmName = function() return realmName end
             _G.GetServerTime = function() return 1000 end
             _G.GetQuestResetTime = function() return 86400 end
-            Questie.IsClassic = false
+            Expansions.Current = Expansions.Tbc
             Questie.db.global.lastKnownDailyReset[realmName] = 90000
             QuestieLib.UpdateLastKnownDailyReset = spy.new(function() end)
             AvailableQuests.CalculateAndDrawAll = spy.new(function() end)
@@ -382,9 +387,14 @@ describe("AvailableQuests", function()
             local texture = {SetTexture = spy.new(function(self, file) self.file = file end)}
             function texture:SetVertexColor(r, g, b, a) self.r, self.g, self.b, self.a = r, g, b, a end
             texture:SetVertexColor(1, 1, 1, alpha or 1)
-            return {data = data, miniMapIcon = isMinimapIcon, texture = texture,
-                overlayTexture = {Hide = function() end, SetTexture = function() end},
-                SetSize = function() end, SetAlpha = function() end, UpdateTexture = QuestieFrame.private.UpdateTexture}
+            local overlayTexture = {}
+            function overlayTexture:SetTexture(file, wrapMode) self.file, self.wrapMode = file, wrapMode end
+            function overlayTexture:SetTexCoord() end
+            function overlayTexture:Show() self.shown = true end
+            function overlayTexture:Hide() self.shown = false end
+            return {data = data, miniMapIcon = isMinimapIcon, texture = texture, overlayTexture = overlayTexture,
+                SetSize = function() end, SetAlpha = function() end, SetFlattensRenderLayers = function() end,
+                UpdateTexture = QuestieFrame.private.UpdateTexture, SetQuestIcon = QuestieFrame.private.SetQuestIcon}
         end
 
         before_each(function()
@@ -496,6 +506,23 @@ describe("AvailableQuests", function()
             assert.are_equal(0.3, fadedMapStarterFrame.texture.a)
         end)
 
+        it("should keep the loot bag of a starter from an item and show the quest's new icon as its badge", function()
+            local originalIcons = Questie.icons
+            Questie.icons = {loot = "loot-bag"}
+            local starterFrame = IconFrame({QuestData = {Id = QUEST_ID}, Type = "available", Icon = 7, StarterType = "itemFromMonster"})
+            starterFrame:UpdateTexture("gray-texture") -- drawn while the quest was gray
+            QuestieMap.GetFramesForQuest = function() return {starterFrame} end
+
+            AvailableQuests.CalculateAndDrawAll()
+            submittedJobs[1].threadFunction()
+            Questie.icons = originalIcons
+
+            assert.are_equal("loot-bag", starterFrame.texture.file)
+            assert.are_equal("available-texture", starterFrame.overlayTexture.file)
+            assert.are_equal("CLAMPTOBLACKADDITIVE", starterFrame.overlayTexture.wrapMode)
+            assert.is_true(starterFrame.overlayTexture.shown)
+        end)
+
         it("should refresh the starter textures of a changed quest icon only once", function()
             -- A map icon and its minimap twin share their data, as QuestieMap:DrawWorldIcon draws them
             local starterData = {QuestData = {Id = QUEST_ID}, Type = "available", Icon = 7}
@@ -512,6 +539,22 @@ describe("AvailableQuests", function()
 
             assert.spy(mapStarterFrame.texture.SetTexture).was.called(1)
             assert.spy(minimapStarterFrame.texture.SetTexture).was.called(1)
+        end)
+
+        -- E.g. a daily quest after the daily reset, which Questie only learns about at the next login
+        it("should keep the starters of a completed quest that its giver offers again", function()
+            QuestieDB.QuestPointers = {[QUEST_ID] = true}
+            QuestieDB.autoBlacklist = {}
+            QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {}
+            Questie.db.char.hidden = {}
+            Questie.db.char.complete = {[QUEST_ID] = true}
+            QuestieMap.UnloadQuestFrames = spy.new(function() end)
+
+            AvailableQuests.CalculateAndDrawAll()
+            submittedJobs[1].threadFunction()
+
+            assert.spy(QuestieMap.UnloadQuestFrames).was.not_called()
+            assert.are_equal(1, #submittedJobs)
         end)
     end)
 
@@ -1816,6 +1859,42 @@ describe("AvailableQuests", function()
             assert.are_equal(1, passCount)
         end)
 
+        it("should refresh the Journey once the available quests are calculated", function()
+            local finish
+            ThreadLib.Thread = function(_, _, _, callback) finish = callback end
+            AvailableQuests.CalculateAndDrawAll()
+            assert.spy(JourneyWindow.Refresh).was.not_called()
+
+            finish()
+
+            assert.spy(JourneyWindow.Refresh).was.called(1)
+        end)
+
+        it("should only refresh the Journey after the last of several passes", function()
+            local finish
+            ThreadLib.Thread = function(_, _, _, callback) finish = callback end
+            AvailableQuests.CalculateAndDrawAll()
+            AvailableQuests.CalculateAndDrawAll() -- queued
+
+            finish()
+            assert.spy(JourneyWindow.Refresh).was.not_called()
+
+            finish()
+            assert.spy(JourneyWindow.Refresh).was.called(1)
+        end)
+
+        it("should not refresh the Journey before a pass that a callback started is done", function()
+            local finish
+            ThreadLib.Thread = function(_, _, _, callback) finish = callback end
+            AvailableQuests.CalculateAndDrawAll(function() AvailableQuests.CalculateAndDrawAll() end)
+
+            finish()
+            assert.spy(JourneyWindow.Refresh).was.not_called()
+
+            finish()
+            assert.spy(JourneyWindow.Refresh).was.called(1)
+        end)
+
         it("should queue a second call instead of starting a new pass while one is running", function()
             local passCount = 0
             ThreadLib.Thread = function()
@@ -1995,13 +2074,13 @@ describe("AvailableQuests", function()
         end)
     end)
     describe("composed Quest enumeration", function()
-        local originalIsClassic
+        local originalExpansion
         local originalIsSoD
         local originalGetFramesForQuest
         local submittedJobs
 
         before_each(function()
-            originalIsClassic = Questie.IsClassic
+            originalExpansion = Expansions.Current
             originalIsSoD = Questie.IsSoD
             originalGetFramesForQuest = QuestieMap.GetFramesForQuest
 
@@ -2032,7 +2111,7 @@ describe("AvailableQuests", function()
             QuestieLoader:ImportModule("QuestieQuestBlacklist").AQWarEffortQuests = {}
             Questie.db.char.complete = {[4] = true}
             Questie.db.char.hidden = {}
-            Questie.IsClassic = false
+            Expansions.Current = Expansions.Tbc
             Questie.IsSoD = false
             IsleOfQuelDanas.quests = {}
             ActiveQuests.Reset()
@@ -2048,7 +2127,7 @@ describe("AvailableQuests", function()
         end)
 
         after_each(function()
-            Questie.IsClassic = originalIsClassic
+            Expansions.Current = originalExpansion
             Questie.IsSoD = originalIsSoD
             QuestieMap.GetFramesForQuest = originalGetFramesForQuest
         end)
@@ -2063,6 +2142,44 @@ describe("AvailableQuests", function()
             assert.are_same("_DrawAvailableQuest", submittedJobs[2].threadName)
             assert.are_same("_DrawAvailableQuest", submittedJobs[3].threadName)
             assert.is_nil(submittedJobs[4])
+        end)
+
+        describe("Isle of Quel'Danas quests on Era", function()
+            local originalGlobalPhase
+            local originalProfilePhase
+
+            before_each(function()
+                originalGlobalPhase = Questie.db.global.isleOfQuelDanasPhase
+                originalProfilePhase = Questie.db.profile.isleOfQuelDanasPhase
+                Expansions.Current = Expansions.Era
+                IsleOfQuelDanas.quests = {{}, {}, {[2] = true}}
+            end)
+
+            after_each(function()
+                Questie.db.global.isleOfQuelDanasPhase = originalGlobalPhase
+                Questie.db.profile.isleOfQuelDanasPhase = originalProfilePhase
+            end)
+
+            it("hides the quests of the global phase and ignores a stale profile phase", function()
+                Questie.db.global.isleOfQuelDanasPhase = 3
+                Questie.db.profile.isleOfQuelDanasPhase = 1
+
+                AvailableQuests.CalculateAndDrawAll()
+                submittedJobs[1].threadFunction()
+
+                assert.are_same({[3] = true}, AvailableQuests.__availableQuests)
+            end)
+
+            it("hides the phase 1 quests while the global phase is not set", function()
+                IsleOfQuelDanas.quests = {{[2] = true}, {}, {}}
+                Questie.db.global.isleOfQuelDanasPhase = nil
+                Questie.db.profile.isleOfQuelDanasPhase = 1 -- The former default, which Era relied on
+
+                AvailableQuests.CalculateAndDrawAll()
+                submittedJobs[1].threadFunction()
+
+                assert.are_same({[3] = true}, AvailableQuests.__availableQuests)
+            end)
         end)
     end)
 end)

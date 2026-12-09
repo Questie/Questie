@@ -4,6 +4,8 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local Questie = _G.Questie
 ---@class QuestieAnnounce
 local QuestieAnnounce = QuestieLoader:CreateModule("QuestieAnnounce")
+---@type TaintWatch
+local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 local _QuestieAnnounce = {}
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
@@ -11,6 +13,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type Sounds
+local Sounds = QuestieLoader:ImportModule("Sounds")
 
 local GetItemInfo = QuestieCompat.GetItemInfo
 
@@ -239,6 +243,7 @@ function _QuestieAnnounce:AnnounceToChannel(message, localMessage)
     end
 
     if _ShouldAnnounceToGroup() then
+        TaintWatch.Note("SendChatMessage")
         SendChatMessage(_GetAnnounceMarker() .. message, _QuestieAnnounce.GetChatMessageChannel())
     end
 end
@@ -269,6 +274,7 @@ function QuestieAnnounce:ItemLooted(text, notPlayerName, _, _, playerName)
         end
 
         if startQuestId then
+            Sounds.PlayQuestItemLooted()
             if not QuestieAnnounce:AnnounceQuestItemLootedToChannel(startQuestId, itemId) then
                 _QuestieAnnounce:AnnounceSelf(startQuestId, itemId)
             end

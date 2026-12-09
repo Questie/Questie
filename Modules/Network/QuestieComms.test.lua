@@ -60,7 +60,6 @@ describe("QuestieComms", function()
         QuestieComms.remoteQuestLogs = {}
         QuestieComms.remotePlayerClasses = {}
         QuestieComms.remotePlayerEnabled = {}
-        QuestieComms.remotePlayerTimes = {}
         QuestieComms.data.RegisterTooltip = spy.new(function() end)
         QuestieComms.data.RemoveQuestFromPlayer = spy.new(function() end)
         QuestieComms.data.RemovePlayer = spy.new(function() end)
@@ -121,7 +120,7 @@ describe("QuestieComms", function()
         it("should parse but not store a V2 group packet from a departed player", function()
             isPlayerInGroup = false
 
-            local offset = QuestieComms:InsertQuestDataPacketV2_noclass_RenameMe(
+            local offset = QuestieComms:InsertQuestDataPacketV2(
                 groupQuestPacketV2(42, 123),
                 playerName,
                 1,
@@ -133,13 +132,13 @@ describe("QuestieComms", function()
         end)
 
         it("should accumulate group quest-list blocks", function()
-            QuestieComms.private.packets[10].read({
+            QuestieComms.private.packets[12].read({
                 playerName = playerName,
-                rawQuestList = {groupQuestPacket(42, 123)},
+                {1, unpack(groupQuestPacketV2(42, 123))},
             })
-            QuestieComms.private.packets[10].read({
+            QuestieComms.private.packets[12].read({
                 playerName = playerName,
-                rawQuestList = {groupQuestPacket(43, 456)},
+                {1, unpack(groupQuestPacketV2(43, 456))},
             })
 
             assert.are_equal(123, QuestieComms.remoteQuestLogs[42][playerName][1].id)
@@ -164,7 +163,6 @@ describe("QuestieComms", function()
             QuestieComms:RemoveRemotePlayer(playerName)
 
             assert.are_equal(123, QuestieComms.remoteQuestLogs[42][playerName][1].id)
-            assert.is_nil(QuestieComms.remotePlayerTimes[playerName])
             assert.spy(QuestieComms.data.RemoveQuestFromPlayer).was.not_called()
             assert.is_false(QuestieComms:PruneRemotePlayers())
         end)
@@ -180,28 +178,6 @@ describe("QuestieComms", function()
             assert.is_false(QuestieComms:PruneRemotePlayers())
         end)
 
-        it("should keep a current member's data when their timestamp expires", function()
-            QuestieComms:InsertQuestDataPacket(groupQuestPacket(42, 123), playerName)
-            QuestieComms.remotePlayerTimes[playerName] = currentTime - (60 * 4) - 1
-
-            QuestieComms:SortRemotePlayers()
-
-            assert.are_equal(123, QuestieComms.remoteQuestLogs[42][playerName][1].id)
-            assert.spy(QuestieComms.data.RemoveQuestFromPlayer).was.not_called()
-            assert.is_nil(QuestieComms.remotePlayerTimes[playerName])
-        end)
-
-        it("should remove an expired non-member's data on the lazy cleanup", function()
-            QuestieComms:InsertQuestDataPacket(groupQuestPacket(42, 123), playerName)
-            isPlayerInGroup = false
-            QuestieComms.remotePlayerTimes[playerName] = currentTime - (60 * 4) - 1
-
-            QuestieComms:SortRemotePlayers()
-
-            assert.is_nil(QuestieComms.remoteQuestLogs[42])
-            assert.spy(QuestieComms.data.RemoveQuestFromPlayer).was.called_with(QuestieComms.data, 42, playerName)
-        end)
-
         it("should reset remote quest data and the group registry", function()
             QuestieComms:InsertQuestDataPacket(groupQuestPacket(42, 123), playerName)
 
@@ -212,6 +188,27 @@ describe("QuestieComms", function()
 
             isPlayerInGroup = false
             assert.is_false(QuestieComms:PruneRemotePlayers())
+        end)
+    end)
+
+    describe("PopulateQuestDataPacket", function()
+        it("should send a row the database has no objective data for with id 0", function()
+            QuestieLoader:ImportModule("QuestieDB").GetQuest = function()
+                return {Objectives = {[1] = {Id = 100}}}
+            end
+            QuestieLoader:ImportModule("QuestLogCache").GetQuestObjectives = function()
+                return {
+                    {type = "monster", numFulfilled = 2, numRequired = 5},
+                    {type = "event", numFulfilled = 0, numRequired = 1},
+                }
+            end
+            local packet = {}
+
+            local offset, count = QuestieComms:PopulateQuestDataPacket(42, packet, 1)
+
+            assert.are_same({42, 2, 100, string.byte("m"), 2, 5, 0, string.byte("e"), 0, 1}, packet)
+            assert.are_same(11, offset)
+            assert.are_same(2, count)
         end)
     end)
 
@@ -243,19 +240,6 @@ describe("QuestieComms", function()
             end
 
             assert.are_equal(4, deserializeCalls)
-        end)
-
-        it("should accept YELL from a player outside the group", function()
-            local deserializeEncoding
-            QuestieSerializer.Deserialize = function(_, _, encoding)
-                deserializeEncoding = encoding
-                return {}
-            end
-            isPlayerInGroup = false
-
-            QuestieComms.private:OnCommReceived_unsafe("payload", "YELL", playerName)
-
-            assert.are_equal("b89", deserializeEncoding)
         end)
 
         it("should leave non-group transports unchanged", function()

@@ -41,6 +41,8 @@ local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 local HBDHooks = QuestieLoader:ImportModule("HBDHooks")
 ---@type GamepadMapHover
 local GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
+---@type TaintWatch
+local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type ChatFilter
 local ChatFilter = QuestieLoader:ImportModule("ChatFilter")
 ---@type QuestieShutUp
@@ -63,6 +65,8 @@ local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 local QuestieCoords = QuestieLoader:ImportModule("QuestieCoords");
 ---@type QuestieTooltips
 local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips");
+---@type SecretUnitTooltip
+local SecretUnitTooltip = QuestieLoader:ImportModule("SecretUnitTooltip")
 ---@type QuestieLink
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink");
 ---@type QuestieDBMIntegration
@@ -116,6 +120,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
 ---@type SourceModeStatus
 local SourceModeStatus = QuestieLoader:ImportModule("SourceModeStatus")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local coYield = coroutine.yield
 local startupFailed = false
@@ -265,6 +271,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage3] QuestieTooltips initializing.")
     QuestieTooltips:Initialize()
+    SecretUnitTooltip.Initialize()
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage3] QuestieLink initializing.")
     QuestieLink.Initialize()
@@ -320,7 +327,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
     CommsEncoding.Init()
     CommsVisibility:Initialize()
     DailyQuestComms.Initialize()
-    if (not Questie.IsClassic) then
+    if (Expansions.Current ~= Expansions.Era) then
         -- There are no random daily quests on Era, HC or SoD so we skip this
         DailyQuestComms.RequestUnavailableDailyQuests(true)
     end
@@ -434,6 +441,7 @@ function QuestieInit.OnAddonLoaded()
         HBDHooks:Init()
         if Questie.IsForever then
             GamepadMapHover.Initialize()
+            TaintWatch.Initialize()
         end
         QuestieShutUp:ToggleFilters(Questie.db.profile.questieShutUp)
         QuestieCoords:Initialize()

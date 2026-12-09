@@ -1227,6 +1227,7 @@ describe("QuestiePolygon world-map adapter", function()
             frame.SetSize = function(self, width, height) self.width, self.height = width, height end
             frame.SetAlpha = function() end
             frame.GlowUpdate = function() end
+            frame.SetFlattensRenderLayers = function() end
             frame.texture.SetTexture = function() end
             frame.overlayTexture = {Hide = function() end, SetTexture = function() end}
             frame.texture.a = 0.4

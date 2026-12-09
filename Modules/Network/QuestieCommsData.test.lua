@@ -112,6 +112,7 @@ describe("QuestieCommsData", function()
 
         QuestieComms.data = {}
         mockItemDb({})
+        QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate = spy.new(function() end)
 
         -- Loading the file gives it fresh lookup tables, so each test starts with empty tooltip data
         dofile("Modules/Network/QuestieCommsData.lua")
@@ -175,11 +176,15 @@ describe("QuestieCommsData", function()
 
             assert.equals("Goliathon", firstResult[questId][playerName][1].text)
             assert.is_nil(firstResult[questId][playerName][1].nativeText)
+            local invalidate = QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate
+            local invalidations = #invalidate.calls
 
             _G.HaveQuestData = function() return true end
             apiObjectives = {{text = "Fallen Sky Ridge Revitalized: 1/1", type = "monster"}}
             local ok, err = coroutine.resume(loadThread)
             assert.is_true(ok, err)
+            -- Secret unit tooltips were prepared with the interim wording.
+            assert.spy(invalidate).was.called(invalidations + 1)
             local loadedResult = QuestieComms.data:GetTooltip("m_19305")
 
             assert.equals("Fallen Sky Ridge Revitalized", loadedResult[questId][playerName][1].text)
@@ -351,6 +356,9 @@ describe("QuestieCommsData", function()
             assert.is_true(QuestieComms.data:KeyExists("i_1003"))
             assert.is_true(QuestieComms.data:KeyExists("m_3003"))
             assert.is_true(QuestieComms.data:KeyExists("o_4004"))
+            local keys = QuestieComms.data:GetKeys()
+            table.sort(keys)
+            assert.are.same({"i_1003", "m_3003", "o_4004"}, keys)
         end)
 
         it("should register an item objective when the item has no sources", function()
@@ -421,6 +429,21 @@ describe("QuestieCommsData", function()
             QuestieComms.data:RegisterTooltip(questId, playerName, objectives)
 
             assert.is_true(QuestieComms.data:KeyExists("m_2002"))
+        end)
+    end)
+
+    describe("secret unit candidates", function()
+        it("should be invalidated when a party member's quest is registered, removed or reset", function()
+            local invalidate = QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate
+
+            QuestieComms.data:RegisterTooltip(questId, playerName, {objective("m", 2002)})
+            assert.spy(invalidate).was.called(1)
+
+            QuestieComms.data:RemoveQuestFromPlayer(questId, playerName)
+            assert.spy(invalidate).was.called(2)
+
+            QuestieComms.data:ResetAll()
+            assert.spy(invalidate).was.called(3)
         end)
     end)
 end)

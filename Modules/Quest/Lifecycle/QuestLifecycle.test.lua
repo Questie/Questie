@@ -30,6 +30,7 @@ describe("QuestLifecycle", function()
             complete = {},
             collapsedQuests = {},
             AutoUntrackedQuests = {},
+            hidden = {},
         }
         Questie.SendMessage = spy.new(function() end)
 
@@ -169,6 +170,15 @@ describe("QuestLifecycle", function()
             assert.is_nil(Questie.db.char.AutoUntrackedQuests[questId])
         end)
 
+        it("should keep a quest hidden that the player hid", function()
+            Questie.db.char.hidden[100] = true
+            QuestieDB.GetQuest = function() return {IsComplete = function() return 0 end} end
+
+            QuestLifecycle:AcceptQuest(100)
+
+            assert.is_true(Questie.db.char.hidden[100])
+        end)
+
         it("should reset and repopulate a failed quest re-accepted in place", function()
             local questId = 100
             local quest = {
@@ -239,12 +249,12 @@ describe("QuestLifecycle", function()
 
             QuestLifecycle:AcceptQuest(questId)
 
-            assert.is_nil(Questie.db.char.complete[childQuestId])
+            assert.is_false(Questie.db.char.complete[childQuestId])
         end)
     end)
 
     describe("AdoptQuest", function()
-        it("should add the quest as at login once the giver's frames are unloaded, keeping the player's tracker choices", function()
+        it("should add the quest as at login once the giver's frames are unloaded, keeping what the player chose about it", function()
             local questId = 100
             local quest = {Id = questId}
             QuestieDB.GetQuest = spy.new(function() return quest end)
@@ -255,6 +265,7 @@ describe("QuestLifecycle", function()
             end)
             Questie.db.char.collapsedQuests[questId] = true
             Questie.db.char.AutoUntrackedQuests[questId] = true
+            Questie.db.char.hidden[questId] = true
 
             QuestLifecycle:AdoptQuest(questId)
 
@@ -270,6 +281,7 @@ describe("QuestLifecycle", function()
             assert.spy(CommsVisibility.ScheduleSnapshot).was.called(1)
             assert.is_true(Questie.db.char.collapsedQuests[questId])
             assert.is_true(Questie.db.char.AutoUntrackedQuests[questId])
+            assert.is_true(Questie.db.char.hidden[questId])
         end)
 
         it("should not bring back a quest turned in before the giver's frames were unloaded", function()
@@ -467,6 +479,15 @@ describe("QuestLifecycle", function()
             assert.is_nil(ActiveQuests.Get(questId))
         end)
 
+        it("should keep a quest hidden that the player hid", function()
+            Questie.db.char.hidden[100] = true
+            ActiveQuests.Add(100, {})
+
+            QuestLifecycle:CompleteQuest(100)
+
+            assert.is_true(Questie.db.char.hidden[100])
+        end)
+
         it("should reset WasComplete and isComplete flags before removing from log", function()
             local questId = 100
             local quest = {WasComplete = true, isComplete = true}
@@ -525,7 +546,7 @@ describe("QuestLifecycle", function()
             _G.WOW_PROJECT_ID = nil
             dofile("Modules/Expansions.lua")
             assert.is_true(Questie.db.char.complete[13700])
-            assert.is_nil(Questie.db.char.complete[13686])
+            assert.is_false(Questie.db.char.complete[13686])
         end)
 
         it("should set Horde champion marker and clear tournament eligibility marker on WotLK+", function()
@@ -539,7 +560,7 @@ describe("QuestLifecycle", function()
             _G.WOW_PROJECT_ID = nil
             dofile("Modules/Expansions.lua")
             assert.is_true(Questie.db.char.complete[13701])
-            assert.is_nil(Questie.db.char.complete[13687])
+            assert.is_false(Questie.db.char.complete[13687])
         end)
 
         it("should remove child quests that are not in the quest log", function()
@@ -622,6 +643,16 @@ describe("QuestLifecycle", function()
             assert.spy(AvailableQuests.RemoveQuest).was.not_called()
         end)
 
+        it("should keep a quest hidden that the player hid", function()
+            Questie.db.char.hidden[100] = true
+            ActiveQuests.Add(100, {})
+            QuestieDB.GetQuest = function() return {} end
+
+            QuestLifecycle:AbandonQuest(100)
+
+            assert.is_true(Questie.db.char.hidden[100])
+        end)
+
         it("should remove quest from the quest log", function()
             local questId = 100
             local quest = {}
@@ -670,7 +701,7 @@ describe("QuestLifecycle", function()
 
             QuestLifecycle:AbandonQuest(questId)
 
-            assert.is_nil(Questie.db.char.complete[13686])
+            assert.is_false(Questie.db.char.complete[13686])
         end)
 
         it("should clear Horde tournament eligibility marker", function()
@@ -681,7 +712,7 @@ describe("QuestLifecycle", function()
 
             QuestLifecycle:AbandonQuest(questId)
 
-            assert.is_nil(Questie.db.char.complete[13687])
+            assert.is_false(Questie.db.char.complete[13687])
         end)
 
         it("should remove child quests that are not in the quest log", function()

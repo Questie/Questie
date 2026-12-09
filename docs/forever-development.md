@@ -14,13 +14,13 @@ Only the temporary runtime data edit remains in the intended provider: 64 additi
 
 The planned DBC support exporter should supersede this data-only patch when its reviewed output is adopted. Normal `generate.lua` builds currently load this support file rather than regenerate it. Preserve the relationships until the replacement supplies them; do not rerun the staging DBC generator over its protected manual handoff.
 
-Provider native TOC conditions select Forever despite project ID 1. Its independent Forever inputs include the five reviewed maps below and all 65 reviewed parent relationships. Source mode has no Base translations; Dynamic Translation Corrections remain available. Provider content is not complete for new Forever entities. See the provider checkout's `docs/forever.md` and `docs/forever-data.md` for data provenance and Source/Baked limitations.
+Provider native TOC conditions select Forever by project ID 18 (`WOW_PROJECT_CAMELOT`). Its independent Forever inputs include the five reviewed maps below and all 65 reviewed parent relationships. Source mode has no Base translations; Dynamic Translation Corrections remain available. Provider content is not complete for new Forever entities. See the provider checkout's `docs/forever.md` and `docs/forever-data.md` for data provenance and Source/Baked limitations.
 
 ### Integration decisions
 
 - Keep this branch's tracker ownership/combat deferral, native-watch synchronization, quest-ID timer lookup, event normalization, profession refresh, named-color item parsing, HBD 34 geometry, and Skyborne eligibility handling. The donor zip would regress several of these paths.
 - Adopt the `compat-fixes` wrapper approach, but register `QuestieCompat` with QuestieLoader rather than publishing a global. First-party consumers import it. All client conversions now live in `Modules/QuestieCompat.lua`, with no separate Forever module or late method overrides.
-- Preserve legacy return contracts at wrapper boundaries: quest tags occupy title-tuple slot 3, failed quests return `-1`, missing indices return `0`, abandonment items become names or nil, and stable food types return varargs. Header and missing-index guards avoid invalid modern API calls.
+- Preserve legacy return contracts at wrapper boundaries: quest tags occupy title-tuple slot 3, failed quests return `-1`, missing indices return `0`, and abandonment items become names or nil. Pet food types are a list of names on every client. Header and missing-index guards avoid invalid modern API calls.
 - Guard absent legacy hooks and quest-log frames rather than suppressing unrelated errors. This includes scroll-range, item-reference, popup, and cursor-item hooks, plus tracker menu/line/options refreshes.
 - Keep zone facts in QuestieDB. The consumer overlay was removed, and 64 missing reviewed parent relationships were added to the provider alongside its existing Valley of Bones relationship.
 - Defer the zip's combat tooltip early-return, deferred tooltip callbacks, protected-text fallback, and blanket aura `pcall` until live failures establish the needed boundary. These are not adopted fixes; see the [hardening backlog](forever-hardening-backlog.md#combat-tooltip-restrictions-need-live-reproduction).
@@ -29,7 +29,7 @@ Provider native TOC conditions select Forever despite project ID 1. Its independ
 
 The separate `QuestieForever` module duplicated conversions already implemented in `QuestieCompat`. Its wrappers and tracker-visibility handling now live beside their shared counterparts in `Modules/QuestieCompat.lua`; the old source/test files and Camelot TOC entry are removed. The existing Forever tests moved into the shared module's test file.
 
-Capability-based branches explain the conversion back to Classic contracts. Explicit Forever branches remain where legacy globals exist but are broken, where native watch state must bypass Questie's legacy interception, and where modern tracker visibility needs combat deferral. This file loads before `VersionCheck`, so its early Forever detection uses the same interface range, not the shared Retail project ID. Only Forever installs the missing `SetDesaturation` global for AceGUI checkboxes before embedded libraries load. The former `GetSpellInfo` shim and unused tuple wrapper were removed: bundled spell widgets already prefer `C_Spell.GetSpellName`. AceGUI itself is unchanged.
+Capability-based branches explain the conversion back to Classic contracts. Explicit Forever branches remain where legacy globals exist but are broken, where native watch state must bypass Questie's legacy interception, and where modern tracker visibility needs combat deferral. This file loads before `VersionCheck`, so its early Forever detection uses the same project ID check (`WOW_PROJECT_ID == WOW_PROJECT_CAMELOT`). The `SetDesaturation` global that only Forever needed for AceGUI checkboxes was later removed together with AceGUI. The former `GetSpellInfo` shim and unused tuple wrapper were removed: bundled spell widgets already prefer `C_Spell.GetSpellName`.
 
 Validation: 45 focused compatibility tests and 1,938 full-suite tests passed; lint and loader-usage checks passed. Coverage includes early loading without `Questie`, Classic/Titan visibility, Forever combat deferral, existing broken globals, full aura/tag tuples, and library shims. At that checkpoint, review identified and guarded a possible self-call through the spell bridge if the native API disappeared. The subsequent spell-shim removal also removed that obsolete test; the results below describe the earlier implementation.
 
@@ -91,7 +91,7 @@ On build `69913`, two manual out-of-combat hover windows produced 121 `TooltipDa
 
 Direct `C_TooltipInfo.GetUnit`, `GetItemByID`, and `GetSpellByID` calls returned populated fields without a tooltip frame. `TooltipUtil.SurfaceArgs` is absent on this build; the older migration example must not be copied literally. A further timed hover probe confirmed `GetWorldCursor()` returns Unit or Object data and returns no data over empty ground. Unit cursor data and `GetUnit("mouseover")` matched for the observed NPC; sampling during cursor transitions can briefly return data from only one query.
 
-Direct item/player reads generated no post-call callbacks. Item 4739's direct data contained Blizzard's item lines without Questie's rendered quest-progress additions. The existing `QuestieScanningTooltip` already inherits `GameTooltipTemplate`, exposes `SetItemByID`/`GetTooltipData`, and registers `TOOLTIP_DATA_UPDATE`.
+Direct item/player reads generated no post-call callbacks. Item 4739's direct data contained Blizzard's item lines without Questie's rendered quest-progress additions. The `QuestieScanningTooltip` of that time, which was later removed, inherited `GameTooltipTemplate`, exposed `SetItemByID`/`GetTooltipData`, and registered `TOOLTIP_DATA_UPDATE`.
 
 This supports replacing Forever's object `OnUpdate` text scanner with Object post-call data while retaining name-based object resolution. It does not establish combat access, complete callback/update coverage, or the safety of secret-value comparisons. No production tooltip code changed during these probes. Other tooltip types and combat remain untested. Diagnostics redact secret values rather than attempting to inspect them; callbacks become inert when their timers stop.
 
@@ -101,7 +101,7 @@ Evidence and diagnostic scripts are ignored local files under `cli/output/foreve
 
 ## Historical live baseline before QuestieDB integration
 
-Developed against Forever `1.60.1`, builds `69893` and `69913`, interface `16001`. Forever reports `WOW_PROJECT_ID = 1`, like Retail, but uses Classic content. No season was active during these checks.
+Developed against Forever `1.60.1`, builds `69893` and `69913`, interface `16001`. Forever reports `WOW_PROJECT_ID = WOW_PROJECT_CAMELOT` (18) and uses Era content. No season was active during these checks.
 
 Verified in-game on a Human character before the provider migration:
 
@@ -119,8 +119,8 @@ The subsequent Skyborne zone/race fixes passed local tests and review. The integ
 
 | Area | Implementation and reason |
 | --- | --- |
-| Content detection | `Modules/VersionCheck.lua` detects Forever using interface range `16000–16999`; `IsClassic` includes Forever. `Modules/Expansions.lua` maps only that flag to Era. Actual Retail and unknown project IDs stay unmapped. |
-| Early API translations | `QuestieLoader.lua` precedes `Modules/QuestieCompat.lua` on every client. That single module owns the client conversions and installs the missing AceGUI `SetDesaturation` bridge only on Forever, before embedded libraries and first-party consumers load. |
+| Content detection | `Modules/VersionCheck.lua` detects Forever by `WOW_PROJECT_ID == WOW_PROJECT_CAMELOT`; `IsClassic`, `IsEra` and the season flags exclude it. `Modules/Expansions.lua` maps project ID 18 to the Era expansion, so content checks use `Expansions.Current == Expansions.Era`. Actual Retail and unknown project IDs stay unmapped. |
+| Early API translations | `QuestieLoader.lua` precedes `Modules/QuestieCompat.lua` on every client. That single module owns the client conversions. |
 | Quest acceptance | `Modules/EventHandler/EventHandler.lua` translates Forever's single quest-ID event argument into the existing index-plus-ID handler contract. A missing timer API had previously interrupted acceptance after an empty quest state was created. |
 | Professions | `Modules/QuestieProfessions.lua` reads skill lines through `QuestieCompat`, which uses Forever's `C_SkillInfo` instead of the removed global skill-line API. Forever professions, including Riding, are matched by skill line ID instead of localized name. Learning and unlearning refresh availability through `SKILL_LINES_CHANGED` on every client; the former `AbandonSkill` hook is gone. |
 | Tracker | Modern watch hooks use quest IDs and retain native watches. Classic retains its prior behavior. Modern additions are idempotent, not toggles. Namespaced watch-count functions retain their native meaning. |
@@ -131,7 +131,7 @@ The subsequent Skyborne zone/race fixes passed local tests and review. The integ
 | World-map buttons | `WorldMapButton.lua` corrects Krowi's `HasNoOverlay` flag on Forever. The library mistakes version `1.x` for the old Classic map and otherwise reparents Blizzard buttons to `ScrollContainer`, breaking parent `GetMapID`/`TriggerEvent` calls. Krowi's source is unchanged. |
 | World-map geometry | HBD version 34 recognizes Forever as Classic map content and derives Era/Forever world transforms from native continent rectangles, with legacy fallback. See the measurements below. |
 
-Prefer API capability checks in shared code. First-party code imports `QuestieCompat`; normal loading does not publish that module globally. On Forever, `QuestieCompat` supplies the missing `SetDesaturation` global for embedded AceGUI checkboxes. It no longer installs `GetSpellInfo`; the bundled spell widgets use their existing `C_Spell.GetSpellName` path. Shared compatibility still supplies missing pre-1.14 season/backdrop globals, and the tracker retains intentional legacy watch-function interception with restoration on disable. Some Forever legacy functions existed but failed internally, so presence alone was insufficient for watch count, aura, and mouse-over APIs.
+Prefer API capability checks in shared code. First-party code imports `QuestieCompat`; normal loading does not publish that module globally. It installs no globals for embedded libraries. Shared compatibility still supplies missing pre-1.14 season/backdrop globals, and the tracker retains intentional legacy watch-function interception with restoration on disable. Some Forever legacy functions existed but failed internally, so presence alone was insufficient for watch count, aura, and mouse-over APIs.
 
 Blizzard source used for the historical baseline: Gethe's `forever` branch, commit `4d5d706b8e01c5ebe01c8dd9b7a07151d8d37069`, subject `1.60.1 (69893)`. It matched the initial client but is older than the final observed build `69913`. Runtime checks remain the authority for availability.
 
@@ -193,7 +193,7 @@ Before the provider migration, on build `69913`, tested five zones, both contine
 
 Counts exclude minimap and townsfolk frames. The character was level 1 Alliance with unchanged availability filters. Sparse higher-level/Horde-zone icons are not evidence of missing map support. Navigation produced no Lua or printed Questie errors, but exposed a visual world-map displacement.
 
-HBD selected Retail world transforms because Forever shares its project ID. For the same player position, Blizzard returned normalized world-map coordinates `(0.732438, 0.631989)` while HBD returned `(0.855365, 0.645588)`. The existing Classic constants produced `(0.732437, 0.631987)`.
+HBD selected Retail world transforms because Forever used to share its project ID (before it became 18). For the same player position, Blizzard returned normalized world-map coordinates `(0.732438, 0.631989)` while HBD returned `(0.855365, 0.645588)`. The existing Classic constants produced `(0.732437, 0.631987)`.
 
 HBD version 34 now recognizes Forever before Questie's client flags exist. Era and Forever independently derive Azeroth transforms from continent world bounds and `C_Map.GetMapRectOnMap(continent, 947)`:
 

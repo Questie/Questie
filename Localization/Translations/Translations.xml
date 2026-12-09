@@ -4,18 +4,11 @@
          precedes this group.-->
     <Script>QuestieLoader:StampLoadBoundary()</Script>
 
-    <Script file="ExtraObjectives\CataObjectives.lua"/>
-    <Script file="ExtraObjectives\ClassicObjectives.lua"/>
-    <Script file="ExtraObjectives\SeasonObjectives.lua"/>
-    <Script file="ExtraObjectives\TbcObjectives.lua"/>
-    <Script file="ExtraObjectives\WotlkObjectives.lua"/>
-    <Script file="ExtraObjectives\MopObjectives.lua"/>
-    <Script file="ExtraObjectives\ForeverObjectives.lua"/>
-
     <Script file="Journey\MyJourney.lua"/>
     <Script file="Journey\QuestsByZone.lua"/>
     <Script file="Journey\QuestsByFaction.lua"/>
     <Script file="Journey\Search.lua"/>
+    <Script file="Journey\Quests.lua"/>
 
     <Script file="MinimapIcon\MinimapIcon.lua"/>
     <Script file="MinimapIcon\Townsfolk.lua"/>
@@ -56,7 +49,7 @@
     <Script file="Generics.lua"/>
     <Script file="KeyboardShortcuts.lua"/>
     <Script file="Map.lua"/>
-    <Script file="Moonwell.lua"/>
+    <Script file="ProfessionStations.lua"/>
     <Script file="Professions.lua"/>
     <Script file="QuestStates.lua"/>
     <Script file="Races.lua"/>

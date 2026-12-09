@@ -14,8 +14,6 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
----@type TrackerUtils
-local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type QuestieEvent
 local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 ---@type l10n
@@ -38,10 +36,50 @@ function QuestieLink.Initialize()
     _InstallHyperlinkClickHook()
 end
 
---- Returns a plain, chat-safe quest link string in Questie's own bracket format.
---- This is used for manual linking (shift-click in Tracker/Journey, etc.) where
---- we want a predictable representation that works in chat regardless of whether
---- the quest is in the player's quest log.
+--- Builds Blizzard's own quest link, which players without Questie can click too.
+--- Checked in game:
+--- - Forever handles only level 0 properly: Blizzard colors the link, it can be re-linked and it
+---   survives General and Trade. With any other level it stays yellow and those channels strip it.
+---   Blizzard replaces the color, but the client refuses to send a link without one ("Invalid escape code").
+--- - The other clients check the level, so it has to be the quest's real level, and the link yellow.
+---   They strip native quest links in General and Trade.
+---@param questId QuestId
+---@param questName string
+---@param questLevel number @The quest's real level. Forever ignores it.
+---@return string
+function QuestieLink.BuildNativeLink(questId, questName, questLevel)
+    local linkLevel = Questie.IsForever and 0 or questLevel
+    return "|cffffff00|Hquest:" .. questId .. ":" .. linkLevel .. "|h[" .. questName .. "]|h|r"
+end
+
+--- Builds Questie's own quest link: "[Name (ID)]", or "[[Level] Name (ID)]" with trackerShowQuestLevel.
+--- It is plain text, so every channel keeps it. ChatFilter turns it into a clickable link for players with Questie.
+---@param questId QuestId
+---@param questName string
+---@param questLevel number
+---@return string
+function QuestieLink.BuildQuestieLink(questId, questName, questLevel)
+    if Questie.db.profile.trackerShowQuestLevel then
+        return "[[" .. tostring(questLevel) .. "] " .. questName .. " (" .. tostring(questId) .. ")]"
+    end
+    return "[" .. questName .. " (" .. tostring(questId) .. ")]"
+end
+
+--- Builds the quest link a player puts into chat by hand, e.g. by shift-clicking a quest, so it has to work in any channel.
+--- Forever keeps native quest links in every channel. The other clients strip them in General and Trade, so they get Questie's link.
+---@param questId QuestId
+---@param questName string
+---@param questLevel number
+---@return string
+function QuestieLink.BuildAnyChannelLink(questId, questName, questLevel)
+    if Questie.IsForever then
+        return QuestieLink.BuildNativeLink(questId, questName, questLevel)
+    end
+    return QuestieLink.BuildQuestieLink(questId, questName, questLevel)
+end
+
+--- Builds the any-channel link (see BuildAnyChannelLink) from Questie's database,
+--- so it works whether or not the quest is in the player's quest log.
 ---@param questId QuestId
 ---@return string|nil @nil if the quest is not in the database
 function QuestieLink.GetQuestLinkStringById(questId)
@@ -51,27 +89,28 @@ function QuestieLink.GetQuestLinkStringById(questId)
     end
     local questLevel, _ = QuestieLib.GetEffectiveQuestLevel(questId)
 
-    if Questie.db.profile.trackerShowQuestLevel then
-        return "[[" .. tostring(questLevel) .. "] " .. questName .. " (" .. tostring(questId) .. ")]"
-    else
-        return "[" .. questName .. " (" .. tostring(questId) .. ")]"
-    end
+    return QuestieLink.BuildAnyChannelLink(questId, questName, questLevel)
 end
 
---- Prefers the native Blizzard quest link (works for any player, addon or not),
---- falling back to the Questie format when the API is unavailable or the quest
---- is not in the player's quest log (GetQuestLink only works for those).
+--- Returns the quest link for Questie's announcements, which go to party, raid or instance chat.
+--- Native quest links work in those channels on every client. There are two sources for the link:
+--- - Blizzard's GetQuestLink, which only links quests in the player's quest log.
+--- - Questie's database, through GetQuestLinkStringById.
+--- Outside Forever the server checks the level of a native link, so GetQuestLink comes first.
+--- On Forever Questie's level 0 link comes first; GetQuestLink still links quests missing from Questie's database.
 ---@param questId QuestId
----@return string|nil
+---@return string|nil @nil if neither source has the quest
 function QuestieLink.GetNativeQuestLinkStringById(questId)
+    local blizzardLink
     if GetQuestLink then
-        local link = QuestieCompat.GetQuestLink(questId)
-        if link then
-            return link
-        end
+        blizzardLink = QuestieCompat.GetQuestLink(questId)
     end
+    local questieLink = QuestieLink.GetQuestLinkStringById(questId)
 
-    return QuestieLink.GetQuestLinkStringById(questId)
+    if Questie.IsForever then
+        return questieLink or blizzardLink
+    end
+    return blizzardLink or questieLink
 end
 
 ---@param questId QuestId
@@ -82,7 +121,7 @@ function QuestieLink:GetQuestHyperLink(questId, senderGUID)
         return nil
     end
 
-    local coloredQuestName = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.trackerShowQuestLevel, true)
+    local coloredQuestName = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.trackerShowQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
     local questLevel, _ = QuestieLib.GetEffectiveQuestLevel(questId)
     local isRepeatable = QuestieDB.IsRepeatable(questId)
     local isEventQuest = QuestieEvent.IsEventQuest(questId)
@@ -158,11 +197,11 @@ _AddQuestTitle = function(tooltip, quest)
     local questLevelString = QuestieLib:GetLevelString(questId, questLevel)
     local titleColor = string.sub(QuestieLib:PrintDifficultyColor(questLevel, "", isRepeatableQuest, isEventQuest, isPvPQuest, questId), 5, 10)
 
-    if Questie.db.profile.trackerShowQuestLevel and Questie.db.profile.enableTooltipsQuestID then
+    if Questie.db.profile.trackerShowQuestLevel and Questie.db.profile.showQuestIDs.tooltip then
         _AddColoredTooltipLine(tooltip, questLevelString .. questName .. " (" .. questId .. ")", titleColor)
-    elseif Questie.db.profile.trackerShowQuestLevel and (not Questie.db.profile.enableTooltipsQuestID) then
+    elseif Questie.db.profile.trackerShowQuestLevel and (not Questie.db.profile.showQuestIDs.tooltip) then
         _AddColoredTooltipLine(tooltip, questLevelString .. questName, titleColor)
-    elseif Questie.db.profile.enableTooltipsQuestID and (not Questie.db.profile.trackerShowQuestLevel) then
+    elseif Questie.db.profile.showQuestIDs.tooltip and (not Questie.db.profile.trackerShowQuestLevel) then
         _AddColoredTooltipLine(tooltip, questName .. " (" .. questId .. ")", titleColor)
     else
         _AddColoredTooltipLine(tooltip, questName, titleColor)
@@ -173,7 +212,7 @@ end
 ---@param quest Quest
 _AddQuestStatus = function(tooltip, quest)
     local DoableStates = QuestieDB.DoableStates
-    local eligibilityText, _, returnReason = QuestieDB.IsDoableVerbose(quest.Id, false, true, true)
+    local eligibilityText, _, returnReason = QuestieDB.IsDoableVerbose(quest.Id, true, true)
     if ActiveQuests.Get(quest.Id) then
         local onQuestText = l10n("You are on this quest")
         local stateText
@@ -316,9 +355,9 @@ _GetQuestStarter = function(quest)
             starterName = npc.name
 
             if npc.zoneID ~= 0 then
-                starterZoneName = TrackerUtils:GetZoneNameByID(npc.zoneID)
+                starterZoneName = ZoneDB.GetZoneName(npc.zoneID)
             else
-                starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
             end
         elseif quest.Starts.Item ~= nil then
             local item = QuestieDB:GetItem(quest.Starts.Item[1])
@@ -335,26 +374,26 @@ _GetQuestStarter = function(quest)
                 end
 
                 if item.zoneID ~= 0 then
-                    starterZoneName = TrackerUtils:GetZoneNameByID(dropStart.zoneID)
+                    starterZoneName = ZoneDB.GetZoneName(dropStart.zoneID)
                 else
-                    starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                    starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
                 end
             else
-                starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
             end
         elseif quest and quest.Starts and quest.Starts.GameObject and quest.Starts.GameObject[1] then
             local object = QuestieDB:GetObject(quest.Starts.GameObject[1])
             starterName = object.name
             if object.zoneID ~= 0 then
-                starterZoneName = TrackerUtils:GetZoneNameByID(object.zoneID)
+                starterZoneName = ZoneDB.GetZoneName(object.zoneID)
             else
-                starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+                starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
             end
         else
-            starterZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+            starterZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
         end
 
-        return starterName, l10n(starterZoneName)
+        return starterName, starterZoneName
     end
 
     return nil, nil
@@ -369,23 +408,23 @@ _GetQuestFinisher = function(quest)
         finisherName = npc.name
 
         if npc.zoneID ~= 0 then
-            finisherZoneName = TrackerUtils:GetZoneNameByID(npc.zoneID)
+            finisherZoneName = ZoneDB.GetZoneName(npc.zoneID)
         else
-            finisherZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+            finisherZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
         end
     elseif quest.Finisher.GameObject then
         local object = QuestieDB:GetObject(quest.Finisher.GameObject[1])
         finisherName = object.name
         if object.zoneID ~= 0 then
-            finisherZoneName = TrackerUtils:GetZoneNameByID(object.zoneID)
+            finisherZoneName = ZoneDB.GetZoneName(object.zoneID)
         else
-            finisherZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+            finisherZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
         end
     else
-        finisherZoneName = TrackerUtils:GetZoneNameByID(quest.zoneOrSort)
+        finisherZoneName = ZoneDB.GetZoneName(quest.zoneOrSort)
     end
 
-    return finisherName, l10n(finisherZoneName)
+    return finisherName, finisherZoneName
 end
 
 ---@param tooltip Frame

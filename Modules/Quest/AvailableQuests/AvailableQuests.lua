@@ -26,10 +26,14 @@ local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist"
 local IsleOfQuelDanas = QuestieLoader:ImportModule("IsleOfQuelDanas")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+---@type JourneyWindow
+local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type DailyQuestComms
 local DailyQuestComms = QuestieLoader:ImportModule("DailyQuestComms")
 ---@type DailyQuestCommsBlacklist
 local DailyQuestCommsBlacklist = QuestieLoader:ImportModule("DailyQuestCommsBlacklist")
+---@type Expansions
+local Expansions = QuestieLoader:ImportModule("Expansions")
 
 local GetQuestGreenRange = QuestieCompat.GetQuestGreenRange
 local yield = coroutine.yield
@@ -100,7 +104,7 @@ function AvailableQuests.Initialize()
     unavailableDailyQuestsByNpc = Questie.db.global.unavailableDailyQuestsByNpc[realmName]
     AvailableQuests.__unavailableDailyQuestsByNpc = unavailableDailyQuestsByNpc
 
-    if (not Questie.IsClassic) then
+    if (Expansions.Current ~= Expansions.Era) then
         _ScheduleDailyResetTimer()
     end
 end
@@ -182,6 +186,8 @@ local function _StartPass()
         -- If another CalculateAndDrawAll arrived while this pass was running, start it now.
         if passQueued then
             _StartPass()
+        elseif not passRunning then -- A callback can have started the next pass already
+            JourneyWindow.Refresh()
         end
     end, function()
         -- The coroutine errored: reset state and start any queued pass.
@@ -539,8 +545,8 @@ local function _UpdateDrawnAvailableIcons(questId)
             if newIcon ~= frame.data.Icon then
                 -- Only the image follows the icon. UpdateTexture sets an icon up as if new, which would reset its
                 -- size and the alpha its fade code gave it. The minimap fade logic applies a fade only when it
-                -- changes, so a minimap icon would stay invisible.
-                frame.texture:SetTexture(Questie.usedIcons[newIcon])
+                -- changes, so a minimap icon would stay invisible. A starter keeps its picture and gets a new badge.
+                frame:SetQuestIcon(Questie.usedIcons[newIcon])
                 newIconByData = newIconByData or {}
                 newIconByData[frame.data] = newIcon
             end
@@ -586,12 +592,12 @@ _CalculateAndDrawAvailableQuests = function()
     local hidden = Questie.db.char.hidden
 
     local activeQuests = ActiveQuests.GetAll()
-    local currentIsleOfQuelDanasQuests = IsleOfQuelDanas.quests[Questie.db.profile.isleOfQuelDanasPhase] or {}
+    local currentIsleOfQuelDanasQuests = IsleOfQuelDanas.quests[Questie.db.global.isleOfQuelDanasPhase or 1] or {}
     local aqWarEffortQuests = QuestieQuestBlacklist.AQWarEffortQuests
 
     QuestieDB.activeChildQuests = {} -- Reset here so we don't need to keep track in the quest event system
 
-    local IsClassic = Questie.IsClassic
+    local isEraContent = Expansions.Current == Expansions.Era
     local IsSoD = Questie.IsSoD
 
     -- We create a local function here to improve readability but use the localized variables above.
@@ -613,7 +619,7 @@ _CalculateAndDrawAvailableQuests = function()
                 ((not showDungeonQuests) and QuestieDB.IsDungeonQuest(questId)) or -- Don't show dungeon quests if option is disabled
                 ((not showRaidQuests) and QuestieDB.IsRaidQuest(questId)) or -- Don't show raid quests if option is disabled
                 ((not showAQWarEffortQuests) and aqWarEffortQuests[questId]) or -- Don't show AQ War Effort quests if the option disabled
-                (IsClassic and currentIsleOfQuelDanasQuests[questId]) or -- Don't show Isle of Quel'Danas quests for Era/HC/SoX
+                (isEraContent and currentIsleOfQuelDanasQuests[questId]) or -- Don't show Isle of Quel'Danas quests for Era/HC/SoX
                 (IsSoD and QuestieDB.IsRuneAndShouldBeHidden(questId)) -- Don't show SoD Rune quests with the option disabled
             ) then
             if availableQuests[questId] then
@@ -680,8 +686,6 @@ _CalculateAndDrawAvailableQuests = function()
 end
 
 --- Mark all child quests as active when the parent quest is in the quest log
---- Reused this logic in QuestsByZone.lua/QuestsByFaction.lua -- TO DO: copy logic to QBF
---- if this is modified, also make sure the changes are reflected in the other file
 ---@param questId number
 ---@param activeQuests table<QuestId, Acceptance>
 ---@param completedQuests table<number, boolean>

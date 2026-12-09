@@ -7,7 +7,8 @@ describe("WaypointMap", function()
     local QuestieWaypoints
     local saved
     local driver, renderer, layers, WorldMapLayers
-    local mapId, scale, focus, tooltipOwner
+    local mapId, scale, focus, tooltipOwner, modifierDown
+    local mouseUpHooks
 
     local function NewView()
         local view = {shown = false}
@@ -20,9 +21,13 @@ describe("WaypointMap", function()
         return {
             data = data,
             IsVisible = function() return true end,
-            scripts = {OnEnter = spy.new(function() end), OnLeave = spy.new(function() end)},
+            scripts = {OnEnter = spy.new(function() end), OnLeave = spy.new(function() end), OnClick = spy.new(function() end)},
             GetScript = function(self, name) return self.scripts[name] end,
         }
+    end
+
+    local function MouseUp(button)
+        for _, hook in ipairs(mouseUpHooks) do hook(_G.WorldMapFrame.ScrollContainer, button) end
     end
 
     -- A horizontal patrol across map 1 at 50% height; maps are 1000x1000 yards on instance 0.
@@ -47,11 +52,19 @@ describe("WaypointMap", function()
     end
 
     before_each(function()
-        saved = {WorldMapFrame = _G.WorldMapFrame, CreateFrame = _G.CreateFrame, GameTooltip = _G.GameTooltip}
-        mapId, scale, focus, tooltipOwner = 1, 1, nil, nil
+        saved = {WorldMapFrame = _G.WorldMapFrame, CreateFrame = _G.CreateFrame, GameTooltip = _G.GameTooltip,
+            IsModifierKeyDown = _G.IsModifierKeyDown}
+        mapId, scale, focus, tooltipOwner, modifierDown = 1, 1, nil, nil, false
+        mouseUpHooks = {}
+        _G.IsModifierKeyDown = function() return modifierDown end
         Questie.db.profile = {waypointWidth = 4}
         local canvas = {GetWidth = function() return 1000 end, GetHeight = function() return 500 end}
-        local scrollContainer = {GetCanvasScale = function() return scale end}
+        local scrollContainer = {
+            GetCanvasScale = function() return scale end,
+            HookScript = function(_, name, hook)
+                if name == "OnMouseUp" then mouseUpHooks[#mouseUpHooks + 1] = hook end
+            end,
+        }
         _G.WorldMapFrame = {GetMapID = function() return mapId end, GetCanvas = function() return canvas end,
             ScrollContainer = scrollContainer}
         _G.CreateFrame = function()
@@ -301,6 +314,26 @@ describe("WaypointMap", function()
             scale = 2
             assert.is_false(Hover(0.5, 0.505))
             assert.is_true(Hover(0.5, 0.502))
+        end)
+
+        it("hands a Shift-click on a hovered path to its icon, which hides it", function()
+            Hover(0.5, 0.505)
+
+            modifierDown = true
+            MouseUp("LeftButton")
+
+            assert.spy(path.owner.scripts.OnClick).was.called_with(path.owner, "LeftButton")
+        end)
+
+        it("leaves plain clicks and clicks beside the paths to the map", function()
+            Hover(0.5, 0.505)
+            MouseUp("LeftButton")
+
+            modifierDown, tooltipOwner = true, path.owner
+            Hover(0.5, 0.6)
+            MouseUp("LeftButton")
+
+            assert.spy(path.owner.scripts.OnClick).was.not_called()
         end)
     end)
 end)

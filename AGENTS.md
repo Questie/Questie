@@ -128,6 +128,10 @@ local band = bit.band
 Creating new modules to split concerns and logic in general is preferred over adding more functions to existing modules. This keeps the codebase maintainable and testable. Always
 make sure new modules are added to the TOC files. Test files must never be added to the TOC files.
 
+Never introduce cyclic imports between modules, neither directly nor through other modules. Keep dependencies pointing one way: the module owning a feature hands
+callbacks into the `Initialize` function of the lower-level module it uses (see `TrackerLayout.Initialize`), instead of that module importing it back. Don't break
+cycles with `Questie:SendMessage`: AceEvent messages are visible to every addon.
+
 ### Formatting
 
 - Indent: 4 spaces (no tabs)
@@ -195,14 +199,23 @@ if Expansions.Current >= Expansions.Wotlk then
 end
 ```
 
-Constants: `Era=1, Tbc=2, Wotlk=3, Cata=4, MoP=5`. Boolean flags on `Questie`: `IsSoD`, `IsEra`, `IsTBC`, `IsWotlk`, `IsCata`, `IsMoP`, `IsHardcore`.
+Constants: `Era=1, Tbc=2, Wotlk=3, Cata=4, MoP=5`. Forever uses Era content, so `Expansions.Current == Expansions.Era` is true there.
+
+Boolean flags on `Questie` identify the client, not the content. None of them include Forever:
+- Client flags: `IsClassic` (Era client incl. its seasons), `IsTBC`, `IsWotlk`, `IsCata`, `IsMoP`, `IsForever`
+- Realm flags narrowing down a client: `IsEra` (non-seasonal), `IsSoD`, `IsSoM`, `IsAnniversaryEra`, `IsAnniversaryHardcore`, `IsAnniversaryTBC`, `IsTitanReforged`, `IsHardcore`
+
+Use `Expansions` for content checks (quests, NPCs, data). Use the flags only when the specific client or realm matters (e.g. client-specific translations).
 
 ### Settings
 
 Questie comes with a lot of settings a user can adjust to their liking. All the default values are stored in `Modules/Options/QuestieOptionsDefaults.lua`.
 
-Whenever a new default value is added or an existing setting is adjusted, a matching change function in the `Modules/Migration.lua` is needed. This ensures that existing user
+Whenever an existing setting's default or stored value is changed, a matching change function in the `Modules/Migration.lua` is needed. This ensures that existing user
 configurations are migrated and correctly updated to the new values.
+
+A brand-new setting does not need a migration: AceDB applies the default for any unset key and keeps explicit user choices. Only add one if existing users need a value
+different from the new default.
 
 ### Database Corrections
 

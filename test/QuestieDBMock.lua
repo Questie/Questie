@@ -34,7 +34,7 @@ local BASE_OWNER = "QuestieDB"
 ---@field sequence integer Creation order, breaking order ties.
 
 ---@class QuestieDBMock
----@field lib table The installed `LibQuestieDB` fake, also reachable as `_G.LibQuestieDB`.
+---@field lib table The installed `LibQuestieDB` fake, also reachable as `_G.LibQuestieDB`, through `_G.GetLibQuestieDB`, and as the module `LibQuestieDB`.
 ---@field base table<QuestieDBMockDatatype, QuestieDBMockRows> Base rows; seed them through `SetBaseRow`.
 ---@field registrations table<string, QuestieDBMockRegistration[]> Function entries and data slots per owner, in creation order.
 ---@field applyCount table<string, number> `Apply()` calls per owner.
@@ -62,7 +62,7 @@ local function LoadQuestieDBMock()
         publishCounts = {Quest = 0, Npc = 0, Item = 0, Object = 0},
         setLocaleCalls = {},
         nameIndexBuilds = {Quest = 0, Npc = 0, Item = 0, Object = 0},
-        contractVersion = 4,
+        contractVersion = 6,
         minSupportedContract = 1,
     }
     local lib = {}
@@ -824,8 +824,26 @@ local function LoadQuestieDBMock()
         InvalidateNameIndexes()
     end
 
+    ---Like the provider: the library for a supported contract, else nil and RequireContract's
+    ---message. Without views, since the fake deprecates nothing.
+    ---@param contract number
+    ---@param addonName string
+    ---@return table? lib
+    ---@return string? message
+    local function GetLibQuestieDB(contract, addonName)
+        if type(addonName) ~= "string" or addonName == "" then
+            error("GetLibQuestieDB: pass your addon's name, the first value of `...` in your files, as the second argument", 2)
+        end
+        local ok, message = lib.RequireContract(contract)
+        if not ok then return nil, message end
+        return lib
+    end
+
     mock.lib = lib
     _G.LibQuestieDB = lib
+    _G.GetLibQuestieDB = GetLibQuestieDB
+    -- As VersionCheckDB provides QuestieDB in game. Modules loaded before this keep the table they got.
+    QuestieLoader:ProvideModule("LibQuestieDB", lib)
     LoadQuestieDBMetaMock()
 
     return mock

@@ -19,32 +19,69 @@ function QuestieClassicPolicyCorrections:LoadDarkmoonFixes(isInMulgore)
     local zoneIDs = ZoneDB.zoneIDs
 
     if isInMulgore then
-        return {
-            [14828] = { -- Gelvas Grimegate <Darkmoon Faire Ticket Redemption>
-                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.24,37.67}}},
-                [npcKeys.zoneID] = zoneIDs.MULGORE,
-            },
-            [14829] = { -- Yebb Neblegear
-                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.47,39.56}}},
-                [npcKeys.zoneID] = zoneIDs.MULGORE,
-            },
-            [14832] = { -- Kerri Hicks <The Strongest Woman Alive!>
-                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.82,39.81}}},
-                [npcKeys.zoneID] = zoneIDs.MULGORE,
-            },
-            [14833] = { -- Chronos <He Who Never Forgets!> (might be 37.2,37.7)
-                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{36.17,35.15}}}, -- might be 37.2,37.7
-                [npcKeys.zoneID] = zoneIDs.MULGORE,
-            },
-            [14841] = { -- Rinling
-                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.09,37.17}}},
-                [npcKeys.zoneID] = zoneIDs.MULGORE,
-            },
-            [14871] = { -- Morja
-                [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{35.92,35.27}}},
-                [npcKeys.zoneID] = zoneIDs.MULGORE,
-            },
-        }
+        if Questie.IsForever then
+            return {
+                [14828] = { -- Gelvas Grimegate
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{38.15,44.66}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14829] = { -- Yebb Neblegear
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{38.35,46.24}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14832] = { -- Kerri Hicks
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{38.62,46.41}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14833] = { -- Chronos
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.19,42.53}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14841] = { -- Rinling
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{38,44.31}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14847] = { -- Professor Thaddeus Paleo
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.42,44.99}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14871] = { -- Morja
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{36.95,42.58}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+            }
+        else
+            return {
+                [14828] = { -- Gelvas Grimegate <Darkmoon Faire Ticket Redemption>
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.24,37.67}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14829] = { -- Yebb Neblegear
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.47,39.56}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14832] = { -- Kerri Hicks <The Strongest Woman Alive!>
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.82,39.81}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14833] = { -- Chronos <He Who Never Forgets!> (might be 37.2,37.7)
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{36.17,35.15}}}, -- might be 37.2,37.7
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14841] = { -- Rinling
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{37.09,37.17}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14847] = { -- Professor Thaddeus Paleo
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{36.43,38.13}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+                [14871] = { -- Morja
+                    [npcKeys.spawns] = {[zoneIDs.MULGORE] = {{35.92,35.27}}},
+                    [npcKeys.zoneID] = zoneIDs.MULGORE,
+                },
+            }
+        end
     else
         return {
             [14828] = { -- Gelvas Grimegate <Darkmoon Faire Ticket Redemption>
@@ -65,6 +102,10 @@ function QuestieClassicPolicyCorrections:LoadDarkmoonFixes(isInMulgore)
             },
             [14841] = { -- Rinling
                 [npcKeys.spawns] = {[zoneIDs.ELWYNN_FOREST] = {{41.71,70.72}}},
+                [npcKeys.zoneID] = zoneIDs.ELWYNN_FOREST,
+            },
+            [14847] = { -- Professor Thaddeus Paleo
+                [npcKeys.spawns] = {[zoneIDs.ELWYNN_FOREST] = {{41.25,70.05}}},
                 [npcKeys.zoneID] = zoneIDs.ELWYNN_FOREST,
             },
             [14871] = { -- Morja

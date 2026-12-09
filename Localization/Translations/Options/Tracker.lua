@@ -101,6 +101,30 @@ local trackerOptionsLocales = {
         ["zhCN"] = "启用时，任务标题的任务等级将显示在Questie追踪窗口",
         ["zhTW"] = "啟用時，任務清單中的任務標題將會顯示任務等級",
     },
+    ["Only Show Quests In Current Zone"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Nur Quests im aktuellen Gebiet anzeigen",
+        ["esES"] = "Mostrar solo misiones de la zona actual", -- AI 🤖
+        ["esMX"] = "Mostrar solo misiones de la zona actual", -- AI 🤖
+        ["frFR"] = "Afficher uniquement les quêtes de la zone actuelle", -- AI 🤖
+        ["koKR"] = "현재 지역의 퀘스트만 표시", -- AI 🤖
+        ["ptBR"] = "Mostrar apenas missões da zona atual", -- AI 🤖
+        ["ruRU"] = "Только задания текущей зоны", -- AI 🤖
+        ["zhCN"] = "只显示当前区域的任务", -- AI 🤖
+        ["zhTW"] = "只顯示目前區域的任務", -- AI 🤖
+    },
+    ["If checked, the Questie Tracker only shows Quests of the zone you are in. Quests of other zones are hidden from the Tracker but still show on the map."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wenn diese Option aktiviert ist, zeigt der Questie-Tracker nur Quests des Gebiets an, in dem du dich befindest. Quests anderer Gebiete werden im Tracker ausgeblendet, aber weiterhin auf der Karte angezeigt.",
+        ["esES"] = "Si está seleccionado, el rastreador de Questie solo muestra las misiones de la zona en la que estás. Las misiones de otras zonas se ocultan del rastreador, pero siguen apareciendo en el mapa.", -- AI 🤖
+        ["esMX"] = "Si está seleccionado, el rastreador de Questie solo muestra las misiones de la zona en la que estás. Las misiones de otras zonas se ocultan del rastreador, pero siguen apareciendo en el mapa.", -- AI 🤖
+        ["frFR"] = "Si cette option est cochée, le suivi de Questie n'affiche que les quêtes de la zone où vous vous trouvez. Les quêtes des autres zones sont masquées dans le suivi, mais restent affichées sur la carte.", -- AI 🤖
+        ["koKR"] = "이 옵션을 선택하면 Questie 추적기에 현재 있는 지역의 퀘스트만 표시됩니다. 다른 지역의 퀘스트는 추적기에서 숨겨지지만 지도에는 계속 표시됩니다.", -- AI 🤖
+        ["ptBR"] = "Se marcado, o rastreador de Questie mostra apenas as missões da zona em que você está. As missões de outras zonas ficam ocultas no rastreador, mas continuam aparecendo no mapa.", -- AI 🤖
+        ["ruRU"] = "Когда включено, трекер Questie показывает только задания зоны, в которой вы находитесь. Задания других зон скрываются из трекера, но по-прежнему отображаются на карте.", -- AI 🤖
+        ["zhCN"] = "启用时，Questie追踪器只显示你所在区域的任务。其他区域的任务会从追踪器中隐藏，但仍会显示在地图上。", -- AI 🤖
+        ["zhTW"] = "啟用時，Questie 追蹤器只顯示你所在區域的任務。其他區域的任務會從追蹤器中隱藏，但仍會顯示在地圖上。", -- AI 🤖
+    },
     ---------------------------------------------------------
     ["Auto Minimize Completed Quests"] = {
         ["enUS"] = true,
@@ -172,7 +196,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le texte de terminaison de Blizzard sera caché pour les quêtes terminées et à la place, les anciennes balises Questie seront affichées : « Quête terminée ! » ou « Quête échec ! »",
         ["koKR"] = "이 옵션을 선택하면 완료된 퀘스트에 대한 블리자드 완료 텍스트가 숨겨지고 이전 Questie 태그인 \"퀘스트 완료!\" 또는 \"퀘스트 실패!\"가 표시됩니다.",
         ["ptBR"] = "Se marcado, o texto de conclusão de Blizzard será ocultado para as missões concluídas e, em vez disso, mostrará as antigas etiquetas de Questie: \"Missão concluída!\" ou \"Missão fracassada!\"",
-        ["ruRU"] = "Когда включено, Blizzard-ский текст об окончании задания будет скрыт, а вместо него будет отображен текст Questie: 'Задание выполнено!' или 'Задание провалено!'",
+        ["ruRU"] = "Когда включено, текст Blizzard об окончании задания будет скрыт, а вместо него будет отображен текст Questie: \"Задание выполнено!\" или \"Задание провалено!\"",
         ["zhCN"] = "启用时，完成任务时不会显示游戏内建的完成信息，而会显示传统的信息：\"任务完成！\"和\"任务失败！\"",
         ["zhTW"] = "啟用時，完成任務時不會顯示遊戲內建的完成訊息，而會顯示傳統的訊息：\"任務完成！\"和\"任務失敗！\"",
     },
@@ -411,7 +435,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Fondu des boutons min/max",
         ["koKR"] = "페이드 최소 / 최대 BTN",
         ["ptBR"] = "Desvanecer botões min/max",
-        ["ruRU"] = "Скрыть '+' и '–'",
+        ["ruRU"] = "Скрыть \"+\" и \"–\"",
         ["zhCN"] = "淡化最大化/最小化按钮",
         ["zhTW"] = "淡出最大化/最小化按鈕",
     },
@@ -624,6 +648,31 @@ local trackerOptionsLocales = {
         ["zhTW"] = "啟用時，滑鼠沒有指向任務清單時，背景和（如果有啟用）邊框會變成透明",
     },
     ---------------------------------------------------------
+    ["Fade Tracker"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Tracker verblassen", -- AI 🤖
+        ["esES"] = "Desvanecer rastreador", -- AI 🤖
+        ["esMX"] = "Desvanecer rastreador", -- AI 🤖
+        ["frFR"] = "Fondu du suivi", -- AI 🤖
+        ["koKR"] = "트래커 페이드", -- AI 🤖
+        ["ptBR"] = "Desvanecer rastreador", -- AI 🤖
+        ["ruRU"] = "Скрывать трекер", -- AI 🤖
+        ["zhCN"] = "淡化追踪器", -- AI 🤖
+        ["zhTW"] = "淡出任務清單", -- AI 🤖
+    },
+    ["If checked, the whole Questie Tracker will fade and become fully transparent when not in use."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wenn diese Option aktiviert ist, wird der gesamte Questie-Tracker ausgeblendet und vollständig transparent, wenn er nicht verwendet wird.", -- AI 🤖
+        ["esES"] = "Si está seleccionado, todo el rastreador de Questie se desvanecerá y se volverá totalmente transparente cuando no esté en uso.", -- AI 🤖
+        ["esMX"] = "Si está seleccionado, todo el rastreador de Questie se desvanecerá y se volverá totalmente transparente cuando no esté en uso.", -- AI 🤖
+        ["frFR"] = "Si cette option est cochée, tout le suivi de Questie s'estompe et devient totalement transparent lorsqu'il n'est pas utilisé.", -- AI 🤖
+        ["koKR"] = "이 옵션을 선택하면 사용하지 않을 때 Questie 트래커 전체가 사라지고 완전히 투명해집니다.", -- AI 🤖
+        ["ptBR"] = "Se marcado, todo o rastreador do Questie desaparecerá e ficará totalmente transparente quando não estiver em uso.", -- AI 🤖
+        ["ruRU"] = "Когда включено, весь трекер Questie исчезает и становится полностью прозрачным при неиспользовании.", -- AI 🤖
+        ["zhCN"] = "启用时，整个Questie追踪器在不使用时会淡化并变为完全透明。", -- AI 🤖
+        ["zhTW"] = "啟用時，不使用時整個Questie任務清單會淡出並變為完全透明。", -- AI 🤖
+    },
+    ---------------------------------------------------------
     ["Disable Quest Hover Fade"] = {
         ["enUS"] = true,
         ["deDE"] = "Verblassen bei Quest-Hover deaktivieren",
@@ -821,7 +870,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si le suivi est bloqué hors écran ou perdu, vous pouvez réinitialiser son emplacement au centre de l'écran avec ce bouton (peut nécessiter de /reload).",
         ["koKR"] = "Questie 트래커가 화면을 벗어나거나 잃어버린 경우, 이 버튼을 사용하여 화면 중앙으로 위치를 재설정 할 수 있습니다 (/reload 필요).",
         ["ptBR"] = "Se o rastreador estiver preso fora da tela ou perdido, você poderá redefinir sua localização para o centro da tela com este botão (pode exigir / recarregar).",
-        ["ruRU"] = "Если трекер исчез полностью или оказался за пределами экрана, то нажатие этой кнопки сбросит его положение в центр экрана (может потребоваться перезагрузка пользовательского интерфейса командой '/reload')",
+        ["ruRU"] = "Если трекер исчез полностью или оказался за пределами экрана, то нажатие этой кнопки сбросит его положение в центр экрана (может потребоваться перезагрузка пользовательского интерфейса командой \"/reload\")",
         ["zhCN"] = "如果Questie追踪器卡在屏幕外或丢失，您可以使用此按钮将其位置重置到屏幕中央（可能需要重载界面 /reload）",
         ["zhTW"] = "如果任務清單跑出畫面或不見了，使用這個按鈕可以將它重置到畫面的中間",
     },
@@ -846,7 +895,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Modifiez la couleur des objectifs dans le suivi en fonction de leur état de terminaison.\n\nREMARQUE : L'option Minimaliste n'affichera pas le \"Texte de terminaison de Blizzard\" et se contentera d'afficher la quête comme \"Quête terminée !\" ou \"Quête échec !\".",
         ["koKR"] = "Questie 추적기에서 목표의 색을 완료도에 따라 변경합니다.\n\n참고: Minimalistic 옵션은 \"블리자드 완료 텍스트\"를 표시하지 않고 퀘스트를 \"퀘스트 완료!\" 또는 \"퀘스트 실패!\"로 표시합니다.",
         ["ptBR"] = "Mude a cor dos objetivos no rastreador conforme estiverem completos.\n\nNOTA: A opção Minimalista não mostrará o \"Texto de conclusão de Blizzard\" e apenas mostrará a missão como \"Missão concluída!\" ou \"Missão fracassada!\".",
-        ["ruRU"] = "Изменение цвета целей заданий в трекере в зависимости от прогресса выполнения.\n\nПРИМЕЧАНИЕ: Настройка 'Минимализм' не будет отображать Blizzard-ский текст об окончании задания, вместо этого будут отображаться или 'Задание выполнено!', или 'Задание провалено!'",
+        ["ruRU"] = "Изменение цвета целей заданий в трекере в зависимости от прогресса выполнения.\n\nПРИМЕЧАНИЕ: Настройка \"Минимализм\" не будет отображать текст Blizzard об окончании задания, вместо этого будет отображаться \"Задание выполнено!\" или \"Задание провалено!\"",
         ["zhCN"] = "根据目标完成度更改Questie追踪器中目标的颜色。\n\n注意：极简选项将不会显示“暴雪完成文字”，只会将任务标记为“任务完成！”或“任务失败！”",
         ["zhTW"] = "依據目標完成度變更 Questie 追蹤器中目標的顏色。\n\n注意：極簡選項將不會顯示「暴雪完成文字」，僅將任務標記為「任務完成！」或「任務失敗！」",
     },
@@ -912,45 +961,139 @@ local trackerOptionsLocales = {
         ["zhTW"] = "極簡",
     },
     ---------------------------------------------------------
-    ["Objective Sorting"] = {
+    ["Sorting"] = {
         ["enUS"] = true,
-        ["deDE"] = "Quest-Zielsortierung",
-        ["esES"] = "Ordenación de los objetivos",
-        ["esMX"] = "Ordenación de los objetivos",
-        ["frFR"] = "Méthode de tri des objectifs",
-        ["koKR"] = "퀘스트 목표 정렬",
-        ["ptBR"] = "Ordenaçao dos objetivos",
-        ["ruRU"] = "Сортировка целей",
-        ["zhCN"] = "目标排序",
-        ["zhTW"] = "目標排序",
+        ["deDE"] = "Sortierung", -- AI 🤖
+        ["esES"] = "Ordenación", -- AI 🤖
+        ["esMX"] = "Ordenación", -- AI 🤖
+        ["frFR"] = "Tri", -- AI 🤖
+        ["koKR"] = "정렬", -- AI 🤖
+        ["ptBR"] = "Ordenação", -- AI 🤖
+        ["ruRU"] = "Сортировка", -- AI 🤖
+        ["zhCN"] = "排序", -- AI 🤖
+        ["zhTW"] = "排序", -- AI 🤖
     },
-    -- Classic and TBC only --
-    ["How Objectives are sorted in the Questie Tracker."] = {
+    ["Zone Sorting"] = {
         ["enUS"] = true,
-        ["deDE"] = "Wie Quest-Ziele im Tracker sortiert werden.",
-        ["esES"] = "La manera en que se ordenan los objetivos en el rastreador.",
-        ["esMX"] = "La manera en que se ordenan los objetivos en el rastreador.",
-        ["frFR"] = "Comment les objectifs sont triés dans le suivi.",
-        ["koKR"] = "Questie 추적기에서 목표가 정렬되는 방식.",
-        ["ptBR"] = "Como os objetivos são ordenados no rastreador.",
-        ["ruRU"] = "Выбор типа сортировки целей заданий в трекере",
-        ["zhCN"] = "目标在Questie追踪器中的排序方式",
-        ["zhTW"] = "目標在Questie追蹤器中的排序方式",
+        ["deDE"] = "Zonensortierung", -- AI 🤖
+        ["esES"] = "Ordenación de las zonas", -- AI 🤖
+        ["esMX"] = "Ordenación de las zonas", -- AI 🤖
+        ["frFR"] = "Méthode de tri des zones", -- AI 🤖
+        ["koKR"] = "지역 정렬", -- AI 🤖
+        ["ptBR"] = "Ordenação das zonas", -- AI 🤖
+        ["ruRU"] = "Сортировка зон", -- AI 🤖
+        ["zhCN"] = "区域排序", -- AI 🤖
+        ["zhTW"] = "區域排序", -- AI 🤖
     },
-    -- Wrath of the Lich King only --
-    ["How Objectives are sorted in the Questie Tracker.\n\nNOTE: This will not sort Achievements."] = {
+    ["How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header."] = {
         ["enUS"] = true,
-        ["deDE"] = "Wie Quest-Ziele im Tracker sortiert werden.\n\nHINWEIS: Dies sortiert keine Erfolge.",
-        ["esES"] = "La manera en que se ordenan los objetivos en el rastreador.\n\nNOTA: Esto no ordenará los logros.",
-        ["esMX"] = "La manera en que se ordenan los objetivos en el rastreador.\n\nNOTA: Esto no ordenará los logros.",
-        ["frFR"] = "Comment les objectifs sont triés dans le suivi.\n\nREMARQUE : Cela ne triera pas les hauts faits.",
-        ["koKR"] = "추적기에서 퀘스트 목표를 어떻게 정렬해서 보여줄지 설정합니다.",
-        ["ptBR"] = "Como os objetivos são ordenados no rastreador.\n\nNOTA: Isso não ordenará as conquistas.",
-        ["ruRU"] = "Выбор типа сортировки целей заданий в трекере.\n\nПРИМЕЧАНИЕ: Это не сортирует достижения",
-        ["zhCN"] = "目标在Questie追踪器中的排序方式\n\n注意：此设置不会对成就进行排序",
-        ["zhTW"] = "目標在Questie追蹤器中的排序方式\n\n注意：此設定不會對成就進行排序",
+        ["deDE"] = "Wie die Zonen im Tracker sortiert werden.\n\n\"Keine\" listet alle Quests unter einer Überschrift auf.", -- AI 🤖
+        ["esES"] = "La manera en que se ordenan las zonas en el rastreador.\n\n\"Ninguna\" muestra todas las misiones bajo un solo encabezado.", -- AI 🤖
+        ["esMX"] = "La manera en que se ordenan las zonas en el rastreador.\n\n\"Ninguna\" muestra todas las misiones bajo un solo encabezado.", -- AI 🤖
+        ["frFR"] = "Comment les zones sont triées dans le suivi.\n\n\"Aucun\" affiche toutes les quêtes sous un seul en-tête.", -- AI 🤖
+        ["koKR"] = "Questie 추적기에서 지역이 정렬되는 방식.\n\n\"없음\"을 선택하면 모든 퀘스트가 하나의 제목 아래에 표시됩니다.", -- AI 🤖
+        ["ptBR"] = "Como as zonas são ordenadas no rastreador.\n\n\"Nenhuma\" lista todas as missões sob um único cabeçalho.", -- AI 🤖
+        ["ruRU"] = "Выбор типа сортировки зон в трекере.\n\n\"Нет\" показывает все задания под одним заголовком.", -- AI 🤖
+        ["zhCN"] = "区域在Questie追踪器中的排序方式\n\n“无”会将所有任务列在同一个标题下", -- AI 🤖
+        ["zhTW"] = "區域在Questie追蹤器中的排序方式\n\n「無」會將所有任務列在同一個標題下", -- AI 🤖
+    },
+    ["Reverse Zone Sorting"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Zonensortierung umkehren", -- AI 🤖
+        ["esES"] = "Invertir el orden de las zonas", -- AI 🤖
+        ["esMX"] = "Invertir el orden de las zonas", -- AI 🤖
+        ["frFR"] = "Inverser le tri des zones", -- AI 🤖
+        ["koKR"] = "지역 정렬 반전", -- AI 🤖
+        ["ptBR"] = "Inverter a ordem das zonas", -- AI 🤖
+        ["ruRU"] = "Обратная сортировка зон", -- AI 🤖
+        ["zhCN"] = "反向区域排序", -- AI 🤖
+        ["zhTW"] = "反向區域排序", -- AI 🤖
+    },
+    ["If checked, the zones are listed in the opposite order."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wenn dies aktiviert ist, werden die Zonen in umgekehrter Reihenfolge aufgelistet.", -- AI 🤖
+        ["esES"] = "Si está seleccionado, las zonas se muestran en el orden inverso.", -- AI 🤖
+        ["esMX"] = "Si está seleccionado, las zonas se muestran en el orden inverso.", -- AI 🤖
+        ["frFR"] = "Si cette option est cochée, les zones sont affichées dans l'ordre inverse.", -- AI 🤖
+        ["koKR"] = "이 옵션을 선택하면 지역이 반대 순서로 표시됩니다.", -- AI 🤖
+        ["ptBR"] = "Se marcado, as zonas são listadas na ordem inversa.", -- AI 🤖
+        ["ruRU"] = "Когда включено, зоны отображаются в обратном порядке", -- AI 🤖
+        ["zhCN"] = "启用时，区域将按相反的顺序排列", -- AI 🤖
+        ["zhTW"] = "啟用時，區域會以相反的順序排列", -- AI 🤖
+    },
+    ["Quest Sorting"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Questsortierung", -- AI 🤖
+        ["esES"] = "Ordenación de las misiones", -- AI 🤖
+        ["esMX"] = "Ordenación de las misiones", -- AI 🤖
+        ["frFR"] = "Méthode de tri des quêtes", -- AI 🤖
+        ["koKR"] = "퀘스트 정렬", -- AI 🤖
+        ["ptBR"] = "Ordenação das missões", -- AI 🤖
+        ["ruRU"] = "Сортировка заданий", -- AI 🤖
+        ["zhCN"] = "任务排序", -- AI 🤖
+        ["zhTW"] = "任務排序", -- AI 🤖
+    },
+    ["How the Quests under a header are ordered in the Questie Tracker."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wie die Quests unter einer Überschrift im Tracker sortiert werden.", -- AI 🤖
+        ["esES"] = "La manera en que se ordenan las misiones bajo un encabezado en el rastreador.", -- AI 🤖
+        ["esMX"] = "La manera en que se ordenan las misiones bajo un encabezado en el rastreador.", -- AI 🤖
+        ["frFR"] = "Comment les quêtes sous un en-tête sont triées dans le suivi.", -- AI 🤖
+        ["koKR"] = "Questie 추적기에서 제목 아래의 퀘스트가 정렬되는 방식.", -- AI 🤖
+        ["ptBR"] = "Como as missões sob um cabeçalho são ordenadas no rastreador.", -- AI 🤖
+        ["ruRU"] = "Выбор типа сортировки заданий под заголовком в трекере", -- AI 🤖
+        ["zhCN"] = "标题下的任务在Questie追踪器中的排序方式", -- AI 🤖
+        ["zhTW"] = "標題下的任務在Questie追蹤器中的排序方式", -- AI 🤖
+    },
+    ["Reverse Quest Sorting"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Questsortierung umkehren", -- AI 🤖
+        ["esES"] = "Invertir el orden de las misiones", -- AI 🤖
+        ["esMX"] = "Invertir el orden de las misiones", -- AI 🤖
+        ["frFR"] = "Inverser le tri des quêtes", -- AI 🤖
+        ["koKR"] = "퀘스트 정렬 반전", -- AI 🤖
+        ["ptBR"] = "Inverter a ordem das missões", -- AI 🤖
+        ["ruRU"] = "Обратная сортировка заданий", -- AI 🤖
+        ["zhCN"] = "反向任务排序", -- AI 🤖
+        ["zhTW"] = "反向任務排序", -- AI 🤖
+    },
+    ["If checked, the Quests under a header are listed in the opposite order."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wenn dies aktiviert ist, werden die Quests unter einer Überschrift in umgekehrter Reihenfolge aufgelistet.", -- AI 🤖
+        ["esES"] = "Si está seleccionado, las misiones bajo un encabezado se muestran en el orden inverso.", -- AI 🤖
+        ["esMX"] = "Si está seleccionado, las misiones bajo un encabezado se muestran en el orden inverso.", -- AI 🤖
+        ["frFR"] = "Si cette option est cochée, les quêtes sous un en-tête sont affichées dans l'ordre inverse.", -- AI 🤖
+        ["koKR"] = "이 옵션을 선택하면 제목 아래의 퀘스트가 반대 순서로 표시됩니다.", -- AI 🤖
+        ["ptBR"] = "Se marcado, as missões sob um cabeçalho são listadas na ordem inversa.", -- AI 🤖
+        ["ruRU"] = "Когда включено, задания под заголовком отображаются в обратном порядке", -- AI 🤖
+        ["zhCN"] = "启用时，标题下的任务将按相反的顺序排列", -- AI 🤖
+        ["zhTW"] = "啟用時，標題下的任務會以相反的順序排列", -- AI 🤖
     },
     ---------------------------------------------------------
+    ["None"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Keine", -- AI 🤖
+        ["esES"] = "Ninguna", -- AI 🤖
+        ["esMX"] = "Ninguna", -- AI 🤖
+        ["frFR"] = "Aucun", -- AI 🤖
+        ["koKR"] = "없음", -- AI 🤖
+        ["ptBR"] = "Nenhuma", -- AI 🤖
+        ["ruRU"] = "Нет", -- AI 🤖
+        ["zhCN"] = "无", -- AI 🤖
+        ["zhTW"] = "無", -- AI 🤖
+    },
+    ["By Name"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Nach Name", -- AI 🤖
+        ["esES"] = "Por nombre", -- AI 🤖
+        ["esMX"] = "Por nombre", -- AI 🤖
+        ["frFR"] = "Par nom", -- AI 🤖
+        ["koKR"] = "이름순", -- AI 🤖
+        ["ptBR"] = "Por nome", -- AI 🤖
+        ["ruRU"] = "По названию", -- AI 🤖
+        ["zhCN"] = "按名称", -- AI 🤖
+        ["zhTW"] = "依名稱", -- AI 🤖
+    },
     ["By %% Complete"] = {
         ["enUS"] = true,
         ["deDE"] = "Nach %% Fertigstellung",
@@ -962,18 +1105,6 @@ local trackerOptionsLocales = {
         ["ruRU"] = "По %% выполнения",
         ["zhCN"] = "按完成度 %%",
         ["zhTW"] = "依完成度 %%",
-    },
-    ["By %% Complete (Reversed)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Nach %% Fertigstellung (Absteigend)",
-        ["esES"] = "Por %% completada (inverso)",
-        ["esMX"] = "Por %% completada (inverso)",
-        ["frFR"] = "Par %% complet (inversé)",
-        ["koKR"] = "완료된 퍼센트 (역순)",
-        ["ptBR"] = "Por %% completo (invertido)",
-        ["ruRU"] = "По %% выполнения (убыв.)",
-        ["zhCN"] = "按完成度 %%（反向）",
-        ["zhTW"] = "依完成度 %%（反向）",
     },
     ["By Level"] = {
         ["enUS"] = true,
@@ -987,17 +1118,17 @@ local trackerOptionsLocales = {
         ["zhCN"] = "按等级",
         ["zhTW"] = "依等級",
     },
-    ["By Level (Reversed)"] = {
+    ["By Latest"] = {
         ["enUS"] = true,
-        ["deDE"] = "Nach Level (Absteigend)",
-        ["esES"] = "Por nivel (inverso)",
-        ["esMX"] = "Por nivel (inverso)",
-        ["frFR"] = "Par niveau (inversé)",
-        ["koKR"] = "레벨 순서 (역순)",
-        ["ptBR"] = "Por nível (invertido)",
-        ["ruRU"] = "По уровню (убыв.)",
-        ["zhCN"] = "按等级（反向）",
-        ["zhTW"] = "依等級（反向）",
+        ["deDE"] = "Nach Aktualität",
+        ["esES"] = "Por más reciente",
+        ["esMX"] = "Por más reciente",
+        ["frFR"] = "Par plus récent",
+        ["koKR"] = "최신 순",
+        ["ptBR"] = "Por mais recente",
+        ["ruRU"] = "По новизне",
+        ["zhCN"] = "按最新",
+        ["zhTW"] = "依最新",
     },
     ["By Proximity"] = {
         ["enUS"] = true,
@@ -1010,54 +1141,6 @@ local trackerOptionsLocales = {
         ["ruRU"] = "По близости",
         ["zhCN"] = "按远近",
         ["zhTW"] = "依遠近",
-    },
-    ["By Proximity (Reversed)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Nach Nähe (Absteigend)",
-        ["esES"] = "Por proximidad (inverso)",
-        ["esMX"] = "Por proximidad (inverso)",
-        ["frFR"] = "Par proximité (inversé)",
-        ["koKR"] = "근접도 순 (역순)",
-        ["ptBR"] = "Por proximidade (invertido)",
-        ["ruRU"] = "По близости (убыв.)",
-        ["zhCN"] = "按远近（反向）",
-        ["zhTW"] = "依遠近（反向）",
-    },
-    ["By Zone"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Nach Zone",
-        ["esES"] = "Por zona",
-        ["esMX"] = "Por zona",
-        ["frFR"] = "Par zone",
-        ["koKR"] = "지역별",
-        ["ptBR"] = "Por zona",
-        ["ruRU"] = "По игровой зоне",
-        ["zhCN"] = "按区域",
-        ["zhTW"] = "依區域",
-    },
-    ["By Zone Prox"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Nach Zonen-Nähe",
-        ["esES"] = "Por proximidad de zona",
-        ["esMX"] = "Por proximidad de zona",
-        ["frFR"] = "Par proximité de zone",
-        ["koKR"] = "지역 근접도",
-        ["ptBR"] = "Por proximidade de zona",
-        ["ruRU"] = "По дальности зоны",
-        ["zhCN"] = "按区域远近",
-        ["zhTW"] = "依區域遠近",
-    },
-    ["By Zone Prox (Reversed)"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Nach Zonen-Nähe (Absteigend)",
-        ["esES"] = "Por proximidad de zona (inverso)",
-        ["esMX"] = "Por proximidad de zona (inverso)",
-        ["frFR"] = "Par proximité de zone (inverté)",
-        ["koKR"] = "지역 근접도 (역순)",
-        ["ptBR"] = "Por proximidade de zona (invertido)",
-        ["ruRU"] = "По дальности зоны (убыв.)",
-        ["zhCN"] = "按区域远近（反向）",
-        ["zhTW"] = "依區域遠近（反向）",
     },
     ---------------------------------------------------------
     ["Shortcuts"] = {
@@ -1313,7 +1396,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Taille de police utilisée par quêtes actives.",
         ["koKR"] = "Active Quests에서 사용하는 글꼴 크기입니다.",
         ["ptBR"] = "O tamanho da fonte que o missões ativas usa.",
-        ["ruRU"] = "Размер шрифта, используемого в заголовке 'Активные задания'",
+        ["ruRU"] = "Размер шрифта, используемого в заголовке \"Активные задания\"",
         ["zhCN"] = "当前任务标题使用的字体大小",
         ["zhTW"] = "標題列文字的字體大小",
     },
@@ -1338,7 +1421,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "La police utilisée par les quêtes en cours.",
         ["koKR"] = "액티브 퀘스트 글꼴이 사용합니다.",
         ["ptBR"] = "A fonte usada para missões ativas.",
-        ["ruRU"] = "Шрифт, используемый в заголовке 'Активные задания'",
+        ["ruRU"] = "Шрифт, используемый в заголовке \"Активные задания\"",
         ["zhCN"] = "当前任务标题使用的字体",
         ["zhTW"] = "標題列文字的字體",
     },
@@ -1413,7 +1496,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "La taille de police utilisée pour les titres de quête.\n\nREMARQUE : La taille de police des objectifs s'ajustera automatiquement à moins ou égale à la taille de police des quêtes. Cela est nécessaire pour éviter toute collision de texte et toute anomalie de formatage.",
         ["koKR"] = "퀘스트 제목에 사용되는 글꼴 크기입니다.\n\n참고: 목표 글꼴 크기는 퀘스트 글꼴 크기보다 작거나 같게 자동 조정됩니다. 이는 텍스트 충돌 및 형식 오류를 방지하기 위해 필요합니다.",
         ["ptBR"] = "O tamanho da fonte usado para os títulos de missão.\n\nNOTA: O tamanho da fonte do objetivo será ajustado automaticamente para menos ou igual ao tamanho da fonte da missão. Isso é necessário para evitar colisões de texto e anormalidades de formatação.",
-        ["ruRU"] = "Размер шрифта, используемого в названиях заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно 'Размер шрифта названий заданий'. Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
+        ["ruRU"] = "Размер шрифта, используемого в названиях заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно \"Размер шрифта названий заданий\". Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
         ["zhCN"] = "任务标题所使用的字体大小\n\n注意：任务目标的字体大小会自动调整为小于或等于任务标题的字体大小。这样可以避免文字重叠和格式异常",
         ["zhTW"] = "任務標題所使用的字體大小\n\n注意：任務目標的字體大小會自動調整為小於或等於任務標題的字體大小。這樣可以避免文字重疊和格式異常",
     },
@@ -1463,7 +1546,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "La taille de police utilisée pour les objectifs.",
         ["koKR"] = "목표에 사용되는 글꼴 크기입니다.",
         ["ptBR"] = "O tamanho da fonte usada para os objetivos.",
-        ["ruRU"] = "Размер шрифта, используемого в наименованиях целей заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно 'Размер шрифта названий заданий'. Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
+        ["ruRU"] = "Размер шрифта, используемого в наименованиях целей заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно \"Размер шрифта названий заданий\". Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
         ["zhCN"] = "用于任务目标的字体大小\n\n注意：任务目标的字体大小会自动调整为小于或等于任务标题的字体大小。这样做可以避免文字重叠和格式异常",
         ["zhTW"] = "用於任務目標的字體大小\n\n注意：任務目標的字體大小會自動調整為小於或等於任務標題的字體大小。這樣做可以避免文字重疊和格式異常",
     },

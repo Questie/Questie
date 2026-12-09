@@ -14,10 +14,10 @@ local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type QuestieSearch
 local QuestieSearch = QuestieLoader:ImportModule("QuestieSearch")
----@type QuestieSearchResults
-local QuestieSearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
----@type QuestieMap
-local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type ManualNotes
+local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
+---@type JourneyThread
+local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestieDB
@@ -30,6 +30,10 @@ local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 local MinimapIcon = QuestieLoader:ImportModule("MinimapIcon")
 
 local stringtrim, stringgmatch, stringmatch = string.trim, string.gmatch, string.match
+
+---The search of `/questie tomap` that is running
+---@type Ticker?
+local tomapSearch
 
 function QuestieSlash.RegisterSlashCommands()
     Questie:RegisterChatCommand("questieclassic", QuestieSlash.HandleCommands)
@@ -79,11 +83,11 @@ function QuestieSlash.HandleCommands(input)
     if mainCommand == "help" or mainCommand == "?" then
         print(Questie:Colorize(l10n("Questie Commands")));
         print(Questie:Colorize("/questie"), l10n("Toggles the Config window"));
-        print(Questie:Colorize("/questie toggle"), ("Toggles showing questie on the map and minimap"));
+        print(Questie:Colorize("/questie toggle"), l10n("Toggles showing questie on the map and minimap"));
         print(Questie:Colorize("/questie tomap reset||npc|object [ID or name]"), l10n("Try to add markers for NPCs or objects to the map by search. If the \"tomap\" command is entered without subcommand it will attempt to mark the currently selected target. Searches by ID return exact matches, searches by name return partial matches. The \"reset\" subcommand does not accept additional parameters and just removes all markers."));
         print(Questie:Colorize("/questie minimap"), l10n("Toggles the Minimap Button for Questie"));
         print(Questie:Colorize("/questie journey"), l10n("Toggles the My Journey window"));
-        print(Questie:Colorize("/questie tracker reset|show||hide"), ("Toggles the Tracker. Add 'show', 'hide', 'reset' to explicit show/hide or reset the Tracker"));
+        print(Questie:Colorize("/questie tracker reset|show||hide"), l10n("Toggles the Tracker. Add 'show', 'hide', 'reset' to explicit show/hide or reset the Tracker"));
         print(Questie:Colorize("/questie flex"), l10n("Flex the amount of quests you have completed so far"));
         print(Questie:Colorize("/questie doable [questID]"), l10n("Prints whether you are eligibile to do a quest"));
         print(Questie:Colorize("/questie version"), l10n("Prints Questie and client version info"));
@@ -129,7 +133,6 @@ function QuestieSlash.HandleCommands(input)
     end
 
     if mainCommand == "tomap" or mainCommand == "search" then
-        -- TODO using this command can affect search history for the UI window through the QuestieSearch:Search calls, that should be prevented
         local searchType
         local numCommands = #commands
         -- no subcommand received, try to search for current target by name
@@ -156,8 +159,10 @@ function QuestieSlash.HandleCommands(input)
         if searchType then
             -- reset command
             if searchType == "reset" then
-                QuestieMap:ResetManualFrames()
-                QuestieSearchResults.ClearShownItemIds()
+                if tomapSearch then
+                    tomapSearch:Cancel()
+                end
+                ManualNotes.HideAll()
                 print(Questie:Colorize("/questie " .. input .. ":"), l10n("All map markers cleared."))
                 return
             end
@@ -171,53 +176,34 @@ function QuestieSlash.HandleCommands(input)
                 print(Questie:Colorize("/questie "..input..":"), "TODO: Implement ShowItem and ShowQuest functions.")
                 return
             end
-            local isid = tonumber(commands[3])
-            local result
+            local prefix = Questie:Colorize("/questie " .. input .. ":")
+            local id = tonumber(commands[3])
+            -- Only what was asked for last is added
+            if tomapSearch then
+                tomapSearch:Cancel()
+            end
             -- Search term is an ID
-            if isid and numCommands == 3 then
-                -- Look for an exact match and fake the result table if found
-                local name
-                if searchType == "npc" then
-                    name = QuestieDB.QueryNPCSingle(isid, "name")
-                elseif searchType == "object" then
-                    name = QuestieDB.QueryObjectSingle(isid, "name")
-                end
+            if id and numCommands == 3 then
+                local name = QuestieSearch.GetName(searchType, id)
                 if name then
-                    result = {[isid]=true}
-                    print(Questie:Colorize("/questie "..input..":"), l10n("Exact match found, added %s to map.", name))
-                end
-            -- Search term is not an ID
-            else
-                -- glue search terms back together if needed
-                local search = ""
-                for i=3, numCommands do
-                    search = search .. commands[i]
-                    if i < numCommands then
-                        search = search .. " "
-                    end
-                end
-                -- perform search
-                result = QuestieSearch:Search(search, searchType)
-                local results = QuestieLib:Count(result)
-                if results ~= 0 then
-                    print(Questie:Colorize("/questie "..input..":"), l10n("%d matches found and added to map.", results))
+                    ManualNotes.Show(searchType, id)
+                    print(prefix, l10n("Exact match found, added %s to map.", name))
                 else
-                    result = nil
+                    print(prefix, l10n("No match found, nothing added to map."))
                 end
+                return
             end
-            -- if either of the searches above found something then add it to the map
-            if result then
-                for resultid, _ in pairs(result) do
-                    if searchType == "npc" then
-                        QuestieMap:ShowNPC(resultid)
-                    elseif searchType == "object" then
-                        QuestieMap:ShowObject(resultid)
-                    end
+            -- Search term is not an ID
+            local query = table.concat(commands, " ", 3, numCommands)
+            tomapSearch = JourneyThread.Start("QuestieSlash", function()
+                local ids = QuestieSearch.Search(searchType, query)
+                if #ids == 0 then
+                    print(prefix, l10n("No match found, nothing added to map."))
+                    return
                 end
-            -- if nothing was found inform the user
-            else
-                print(Questie:Colorize("/questie "..input..":"), l10n("No match found, nothing added to map."))
-            end
+                print(prefix, l10n("%d matches found and added to map.", #ids))
+                ManualNotes.ShowGroup("tomap " .. searchType .. " " .. query, searchType, ids)
+            end)
             return
         end
     end
@@ -264,7 +250,7 @@ function QuestieSlash.HandleCommands(input)
             return
         end
 
-        Questie:Print("[Availability] " .. tostring(QuestieDB.IsDoableVerbose(tonumber(subCommand), false, true, false)))
+        Questie:Print("[Availability] " .. tostring(QuestieDB.IsDoableVerbose(tonumber(subCommand), true, false)))
 
         return
     end

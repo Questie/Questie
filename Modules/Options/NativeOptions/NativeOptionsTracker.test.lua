@@ -42,6 +42,10 @@ describe("native tracker options", function()
         isVoiceOverLoadedStub = stub(trackerUtils, "IsVoiceOverLoaded", function() return false end)
         isSpokenLoadedStub = stub(trackerUtils, "IsSpokenLoaded", function() return false end)
         dofile("Modules/Tracker/TrackerShortcuts.lua")
+        dofile("Localization/l10n.lua")
+        -- The sort panes ask the sorts which of their settings to show, also when a test lays them out
+        dofile("Modules/Tracker/Sorter/QuestSort.lua")
+        dofile("Modules/Tracker/Sorter/ZoneSort.lua")
     end)
 
     after_each(function()
@@ -65,9 +69,9 @@ describe("native tracker options", function()
 
     it("should show the follow super tracking option only when super tracking is supported", function()
         local isSuperTrackingSupportedStub = stub(compat, "IsSuperTrackingSupported", function() return false end)
-        local visibleWithoutSupport = LoadTab().group_quests.items.followSuperTracking.visible
+        local visibleWithoutSupport = LoadTab().followSuperTracking.visible
         isSuperTrackingSupportedStub.invokes(function() return true end)
-        local visibleWithSupport = LoadTab().group_quests.items.followSuperTracking.visible
+        local visibleWithSupport = LoadTab().followSuperTracking.visible
         isSuperTrackingSupportedStub:revert()
 
         assert.is_false(visibleWithoutSupport)
@@ -76,12 +80,20 @@ describe("native tracker options", function()
 
     it("should change the follow super tracking setting", function()
         Questie.db.profile.trackerFollowSuperTracking = false
-        local followSuperTracking = LoadTab().group_quests.items.followSuperTracking
+        local followSuperTracking = LoadTab().followSuperTracking
 
         followSuperTracking.set(nil, true)
 
         assert.is_true(followSuperTracking.get())
         assert.is_true(Questie.db.profile.trackerFollowSuperTracking)
+    end)
+
+    it("should keep the follow super tracking option enabled while the tracker is disabled", function()
+        Questie.db.profile.trackerEnabled = false
+
+        local followSuperTracking = LoadTab().followSuperTracking
+
+        assert.is_nil(followSuperTracking.enabled)
     end)
 
     it("should show the sticky VoiceOver frame option only when VoiceOver is used", function()
@@ -115,6 +127,154 @@ describe("native tracker options", function()
         assert.is_false(showPlayButtons.get())
         assert.is_false(Questie.db.profile.trackerShowPlayButtons)
         assert.spy(tracker.Update).was.called_with(tracker)
+    end)
+
+    describe("tracker sorting", function()
+        local fakeUI
+
+        after_each(function()
+            if fakeUI then
+                fakeUI.Restore()
+                fakeUI = nil
+            end
+        end)
+
+        ---@return table<string, table> items The sort settings of both panes, by key
+        local function _SortItems()
+            local sorting = LoadTab().group_sorting.items
+            local items = {}
+            for _, pane in ipairs({sorting.zoneSortPane, sorting.questSortPane}) do
+                for key, item in pairs(pane.items) do
+                    items[key] = item
+                end
+            end
+            return items
+        end
+
+        local sortSettings = {
+            {item = "zoneSort", setting = "trackerZoneSort", value = "proximity", set = function(item, value) item.set(value) end},
+            {item = "zoneSortReversed", setting = "trackerZoneSortReversed", value = true, set = function(item, value) item.set(nil, value) end},
+            {item = "questSort", setting = "trackerQuestSort", value = "complete", set = function(item, value) item.set(value) end},
+            {item = "questSortReversed", setting = "trackerQuestSortReversed", value = true, set = function(item, value) item.set(nil, value) end},
+        }
+        for _, sortSetting in ipairs(sortSettings) do
+            it("should change the " .. sortSetting.setting .. " setting and update the tracker", function()
+                local item = _SortItems()[sortSetting.item]
+
+                sortSetting.set(item, sortSetting.value)
+
+                assert.are.equal(sortSetting.value, item.get())
+                assert.are.equal(sortSetting.value, Questie.db.profile[sortSetting.setting])
+                assert.spy(tracker.Update).was.called_with(tracker)
+            end)
+        end
+
+        local function _CountKeys(tbl)
+            local count = 0
+            for _ in pairs(tbl) do
+                count = count + 1
+            end
+            return count
+        end
+
+        it("should offer only sorts the tracker knows, plus no zone sort, and show each of them", function()
+            local QuestSort = QuestieLoader:ImportModule("QuestSort")
+            local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
+            local items = _SortItems()
+
+            -- The dropdown only shows options that are listed in sortOrder
+            assert.are.same({"none", "alphabetical", "proximity"}, items.zoneSort.sortOrder)
+            assert.are.equal(3, _CountKeys(items.zoneSort.options()))
+            for _, sortName in ipairs(items.zoneSort.sortOrder) do
+                assert.is_string(items.zoneSort.options()[sortName])
+                if sortName ~= "none" then
+                    assert.is_table(ZoneSort.Get(sortName, false))
+                end
+            end
+            assert.is_nil(ZoneSort.Get("none", false))
+
+            assert.are.same({"level", "complete", "latest", "proximity"}, items.questSort.sortOrder)
+            assert.are.equal(4, _CountKeys(items.questSort.options()))
+            for _, sortName in ipairs(items.questSort.sortOrder) do
+                assert.is_string(items.questSort.options()[sortName])
+                assert.is_table(QuestSort.Get(sortName, false))
+            end
+        end)
+
+        it("should offer every sort the tracker knows", function()
+            local items = _SortItems()
+
+            local function _Offers(item, sortName)
+                for _, offeredName in ipairs(item.sortOrder) do
+                    if offeredName == sortName then
+                        return true
+                    end
+                end
+                return false
+            end
+
+            for _, sortName in ipairs(QuestieLoader:ImportModule("ZoneSort").GetNames()) do
+                assert.is_true(_Offers(items.zoneSort, sortName), "zone sort " .. sortName .. " is missing from the dropdown")
+            end
+            for _, sortName in ipairs(QuestieLoader:ImportModule("QuestSort").GetNames()) do
+                assert.is_true(_Offers(items.questSort, sortName), "quest sort " .. sortName .. " is missing from the dropdown")
+            end
+        end)
+
+        it("should select an offered sort by default", function()
+            dofile("Modules/Options/QuestieOptionsDefaults.lua")
+            local defaults = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+            local items = _SortItems()
+
+            assert.is_string(items.zoneSort.options()[defaults.trackerZoneSort])
+            assert.is_string(items.questSort.options()[defaults.trackerQuestSort])
+            assert.is_false(defaults.trackerZoneSortReversed)
+            assert.is_false(defaults.trackerQuestSortReversed)
+        end)
+
+        it("should lay the zone sort and the quest sort out side by side, the zone sort on the left", function()
+            fakeUI = dofile("cli/testData/options/FakeUI.lua").Install()
+            dofile("Modules/Options/QuestieOptionsUtils.lua")
+            dofile("Modules/Options/QuestieOptionsControls.lua")
+            dofile("Modules/Libs/utf8.lua")
+            dofile("Modules/Options/QuestieOptionsLayout.lua")
+            local QuestieOptionsLayout = QuestieLoader:ImportModule("QuestieOptionsLayout")
+            local sorting = LoadTab().group_sorting.items
+            local panes = {}
+
+            local area = QuestieOptionsLayout.Build(CreateFrame("Frame", nil, UIParent), sorting, 585, 2, function(control)
+                if control.itemData.items == sorting.zoneSortPane.items then panes.zone = control end
+                if control.itemData.items == sorting.questSortPane.items then panes.quest = control end
+            end)
+            QuestieOptionsLayout.Place(area)
+
+            local zonePoint, questPoint = panes.zone.points[#panes.zone.points], panes.quest.points[#panes.quest.points]
+            assert.are.equal(zonePoint[5], questPoint[5])
+            -- The zone pane ends before the quest pane begins
+            assert.is_true(zonePoint[4] + panes.zone:GetWidth() < questPoint[4])
+        end)
+
+        it("should only offer to reverse a sort that has a reversed order", function()
+            Questie.db.profile.trackerZoneSort = "none"
+            Questie.db.profile.trackerQuestSort = "level"
+            local items = _SortItems()
+
+            assert.is_false(items.zoneSortReversed.shown())
+            assert.is_true(items.questSortReversed.shown())
+
+            Questie.db.profile.trackerZoneSort = "alphabetical"
+
+            assert.is_true(items.zoneSortReversed.shown())
+        end)
+
+        it("should disable the sort settings while the tracker is off", function()
+            Questie.db.profile.trackerEnabled = false
+            local items = _SortItems()
+
+            for key, item in pairs(items) do
+                assert.is_false(item.enabled(), key)
+            end
+        end)
     end)
 
     it("should change the share quest shortcut", function()
@@ -156,6 +316,16 @@ describe("native tracker options", function()
         assert.spy(tracker.Update).was.called_with(tracker)
         assert.spy(visibility.ScheduleSnapshot).was.called_with(visibility, "AUTO_TRACK_QUESTS")
         assert.spy(compat.QuestLog_Update).was.not_called()
+    end)
+
+    it("limits the tracker to the current zone when enabled", function()
+        local option = LoadTab().group_quests.items.showOnlyCurrentZoneQuests
+
+        option.set(nil, true)
+
+        assert.is_true(Questie.db.profile.trackerShowOnlyCurrentZoneQuests)
+        assert.is_true(option.get())
+        assert.spy(tracker.Update).was.called_with(tracker)
     end)
 
     -- Quest-log checks skip unchanged quests, so this setting must request the quest lines itself.

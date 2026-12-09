@@ -24,10 +24,12 @@ describe("TooltipHandler", function()
 
     before_each(function()
         _G.Questie.db.profile.enableTooltips = true
-        _G.Questie.db.profile.enableTooltipsObjectID = false
+        _G.Questie.db.profile.showObjectIDs.tooltip = false
         _G.Questie.db.profile.debugEnabled = false
         _G.LibQuestieDB = {Object = {IdsByName = spy.new(function() return nil end)}}
+        QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
 
+        _G.debugstack = function() return "stack line" end
         dofile("Localization/l10n.lua")
         l10n = QuestieLoader:ImportModule("l10n")
 
@@ -98,6 +100,7 @@ describe("TooltipHandler", function()
 
             -- Exercise both registries and the real rendering path, not a stubbed GetTooltip.
             dofile("Modules/Network/QuestieCommsData.lua")
+            dofile("Modules/Tooltips/SecretUnitTooltipCache.lua")
             dofile("Modules/Tooltips/Tooltip.lua")
             QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
             dofile("Modules/Tooltips/TooltipHandler.lua")
@@ -180,6 +183,88 @@ describe("TooltipHandler", function()
         end)
     end)
 
+    describe("AddObjectDataToTooltip with same-named quest objects", function()
+        local QuestieDB, DistanceUtils, originalQuery, originalNearest
+
+        before_each(function()
+            QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+            DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
+            originalQuery, originalNearest = QuestieDB.QueryObjectSingle, DistanceUtils.GetNearestSpawn
+            QuestieDB.QueryObjectSingle = function(id) return {[PLAYER_ZONE] = {{id, id}}} end
+            DistanceUtils.GetNearestSpawn = function(spawns)
+                local distance = spawns[PLAYER_ZONE][1][1]
+                return {1, 1}, PLAYER_ZONE, distance
+            end
+            _G.LibQuestieDB.Object.IdsByName = function() return {1, 2} end
+        end)
+
+        after_each(function()
+            QuestieDB.QueryObjectSingle, DistanceUtils.GetNearestSpawn = originalQuery, originalNearest
+        end)
+
+        it("should only show the closest object when several have quest lines", function()
+            QuestieTooltips.GetTooltip = function(key) return {key} end
+            -- object 2 is closer
+            DistanceUtils.GetNearestSpawn = function(spawns)
+                return {1, 1}, PLAYER_ZONE, 100 - spawns[PLAYER_ZONE][1][1]
+            end
+
+            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, PLAYER_ZONE)
+
+            assert.spy(GameTooltip.AddLine).was.called(1)
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "o_2")
+        end)
+
+        it("should keep candidates whose spawn does not resolve", function()
+            QuestieTooltips.GetTooltip = function(key) return {key} end
+            DistanceUtils.GetNearestSpawn = function(spawns)
+                if spawns[PLAYER_ZONE][1][1] == 1 then
+                    return nil, nil, 999999999
+                end
+                return {2, 2}, PLAYER_ZONE, 5
+            end
+
+            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, PLAYER_ZONE)
+
+            assert.spy(GameTooltip.AddLine).was.called(2)
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "o_1")
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "o_2")
+        end)
+
+        it("should keep all same-named objects with dungeon markers", function()
+            QuestieDB.QueryObjectSingle = function() return {[721] = {{-1, -1}}} end
+            QuestieTooltips.GetTooltip = function(key) return {key} end
+            DistanceUtils.GetNearestSpawn = function() return {1, 1}, 721, 50 end
+
+            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, PLAYER_ZONE)
+
+            assert.spy(GameTooltip.AddLine).was.called(2)
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "o_1")
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "o_2")
+        end)
+
+        it("should keep objects that are equally close", function()
+            QuestieTooltips.GetTooltip = function(key) return {key} end
+            DistanceUtils.GetNearestSpawn = function() return {1, 1}, PLAYER_ZONE, 50 end
+
+            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, PLAYER_ZONE)
+
+            assert.spy(GameTooltip.AddLine).was.called(2)
+        end)
+
+        it("should show the only quest object without a distance check", function()
+            QuestieTooltips.GetTooltip = function(key)
+                if key == "o_1" then return {key} end
+            end
+            DistanceUtils.GetNearestSpawn = spy.new(function() end)
+
+            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, PLAYER_ZONE)
+
+            assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "o_1")
+            assert.spy(DistanceUtils.GetNearestSpawn).was.not_called()
+        end)
+    end)
+
     describe("AddUnitDataToTooltip", function()
         local saved
 
@@ -225,13 +310,13 @@ describe("TooltipHandler", function()
         local tooltip, savedIsSecret
 
         before_each(function()
-            Questie.db.profile.enableTooltipsSpellID = true
+            Questie.db.profile.showSpellIDs.tooltip = true
             savedIsSecret = _G.issecretvalue
             tooltip = {AddDoubleLine = spy.new(function() end)}
         end)
 
         after_each(function()
-            Questie.db.profile.enableTooltipsSpellID = nil
+            Questie.db.profile.showSpellIDs.tooltip = nil
             _G.issecretvalue = savedIsSecret
         end)
 
@@ -239,7 +324,7 @@ describe("TooltipHandler", function()
             _QuestieTooltips.AddSpellIdToTooltip(tooltip, 133)
             assert.spy(tooltip.AddDoubleLine).was.called_with(tooltip, "Spell ID", 133, 1, 0.82, 0, 1, 1, 1)
 
-            Questie.db.profile.enableTooltipsSpellID = false
+            Questie.db.profile.showSpellIDs.tooltip = false
             _QuestieTooltips.AddSpellIdToTooltip(tooltip, 133)
             assert.spy(tooltip.AddDoubleLine).was.called(1)
         end)
@@ -283,8 +368,8 @@ describe("TooltipHandler", function()
         before_each(function()
             originalTooltip = _G.GameTooltip
             originalGetTooltip = QuestieTooltips.GetTooltip
-            originalItemIDSetting = Questie.db.profile.enableTooltipsItemID
-            Questie.db.profile.enableTooltipsItemID = false
+            originalItemIDSetting = Questie.db.profile.showItemIDs.tooltip
+            Questie.db.profile.showItemIDs.tooltip = false
             QuestieDB = QuestieLoader:ImportModule("QuestieDB")
             originalQueryItem = QuestieDB.QueryItemSingle
             QuestieDB.QueryItemSingle = function() return nil end
@@ -295,7 +380,7 @@ describe("TooltipHandler", function()
             _G.GameTooltip = originalTooltip
             QuestieTooltips.GetTooltip = originalGetTooltip
             QuestieDB.QueryItemSingle = originalQueryItem
-            Questie.db.profile.enableTooltipsItemID = originalItemIDSetting
+            Questie.db.profile.showItemIDs.tooltip = originalItemIDSetting
         end)
 
         local links = {
@@ -319,7 +404,7 @@ describe("TooltipHandler", function()
         end
 
         it("adds the Item ID to the clicked-link tooltip, not the hover tooltip", function()
-            Questie.db.profile.enableTooltipsItemID = true
+            Questie.db.profile.showItemIDs.tooltip = true
             local itemRef = {
                 GetItem = function() return "Tough Wolf Meat", links[2].link end,
                 GetName = function() return "ItemRefTooltip" end,
@@ -434,7 +519,7 @@ describe("TooltipHandler", function()
 
         describe("Object ID line from the provider name index", function()
             before_each(function()
-                _G.Questie.db.profile.enableTooltipsObjectID = true
+                _G.Questie.db.profile.showObjectIDs.tooltip = true
             end)
 
             it("should show a single Object ID", function()
@@ -497,7 +582,7 @@ describe("TooltipHandler", function()
 
         for _, enableObjectID in ipairs({false, true}) do
             it("should hide wrong-zone quest lines with Object IDs " .. tostring(enableObjectID), function()
-                Questie.db.profile.enableTooltipsObjectID = enableObjectID
+                Questie.db.profile.showObjectIDs.tooltip = enableObjectID
                 LibQuestieDB.Object.IdsByName = spy.new(function() return {1001, 2002} end)
                 -- Only the Object in zone 12 has quest lines; its namesake is in the player's zone.
                 ---@param key string

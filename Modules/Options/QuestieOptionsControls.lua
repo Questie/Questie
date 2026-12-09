@@ -94,12 +94,11 @@ local function _ApplyTooltip(widget, item, attachPoint, x, y, childWidget)
 end
 
 ---@param control QuestieOptionsControl
----@param parent Frame
 ---@param width number
 ---@param height number
----@return Frame wrapper Holds a row's widget and labels, anchored to the control
-local function _CreateRowWrapper(control, parent, width, height)
-    local wrapper = CreateFrame("Frame", nil, parent)
+---@return Frame wrapper Holds a row's widget and labels, so they are hidden together with the control
+local function _CreateRowWrapper(control, width, height)
+    local wrapper = CreateFrame("Frame", nil, control)
     wrapper:SetPoint("LEFT", control, "LEFT", 0, 0)
     wrapper:SetSize(width, height)
     return wrapper
@@ -205,8 +204,8 @@ end
 -- Checkbox
 -------------------------
 
-local function _CreateCheckbox(control, parent, item, width)
-    local wrapper = _CreateRowWrapper(control, parent, width, 30)
+local function _CreateCheckbox(control, _, item, width)
+    local wrapper = _CreateRowWrapper(control, width, 30)
 
     local checkbox = CreateFrame("CheckButton", nil, wrapper, "SettingsCheckboxTemplate")
     checkbox:SetPoint("LEFT", wrapper, "LEFT", 0, 0)
@@ -305,8 +304,8 @@ local function _NewRadioTexture(radio, foreverAtlas, classicCoords, desaturated)
 end
 
 -- There is no good radio button template to base this on, so it is built from a checkbox with its own art
-local function _CreateRadioButton(control, parent, item, width)
-    local wrapper = _CreateRowWrapper(control, parent, width, 20)
+local function _CreateRadioButton(control, _, item, width)
+    local wrapper = _CreateRowWrapper(control, width, 20)
 
     local radio = CreateFrame("CheckButton", nil, wrapper, "SettingsCheckboxTemplate")
     if Questie.IsForever then
@@ -705,8 +704,8 @@ local function _AddDividerLine(wrapper, titleFrame, side, texCoordLeft, texCoord
     QuestieOptionsUtils.DisableSnapping(line)
 end
 
-local function _CreateDivider(control, parent, item, width)
-    local wrapper = _CreateRowWrapper(control, parent, width, control:GetHeight())
+local function _CreateDivider(control, _, item, width)
+    local wrapper = _CreateRowWrapper(control, width, control:GetHeight())
 
     if item.title == "" then
         local line = wrapper:CreateTexture(nil, "ARTWORK")
@@ -738,12 +737,15 @@ end
 -------------------------
 
 local function _CreateContainer(control, parent, item, _, level)
-    -- The border bleeds out over the canvas padding, which shrinks with nesting depth
+    -- The border bleeds out over the canvas padding, which shrinks with nesting depth. A container sharing its row
+    -- keeps to its own space, or its border would run into the one next to it.
     local bleed = 0
-    if level == 1 then
-        bleed = QuestieOptionsControls.ROOT_INDENT
-    elseif level == 2 then
-        bleed = QuestieOptionsControls.ROOT_INDENT / 2
+    if item.width >= 1.0 then
+        if level == 1 then
+            bleed = QuestieOptionsControls.ROOT_INDENT
+        elseif level == 2 then
+            bleed = QuestieOptionsControls.ROOT_INDENT / 2
+        end
     end
 
     local containerFrame = CreateFrame("Frame", nil, control, "NineSlicePanelTemplate")
@@ -776,8 +778,8 @@ end
 -- Text
 -------------------------
 
-local function _CreateText(control, parent, item, width)
-    local wrapper = _CreateRowWrapper(control, parent, width, 30)
+local function _CreateText(control, _, item, width)
+    local wrapper = _CreateRowWrapper(control, width, 30)
 
     local titleText = item.title
     if item.get then
@@ -858,8 +860,8 @@ local function _CreateButtonSlices(button, atlases)
     }
 end
 
-local function _CreateButton(control, parent, item, width)
-    local wrapper = _CreateRowWrapper(control, parent, width, control:GetHeight())
+local function _CreateButton(control, _, item, width)
+    local wrapper = _CreateRowWrapper(control, width, control:GetHeight())
 
     local button = CreateFrame("Button", nil, wrapper)
 
@@ -916,7 +918,7 @@ local function _CreateButton(control, parent, item, width)
         self.isHovered = false
         UpdateVisualState(self)
     end)
-    -- OnLeave and OnMouseUp can't be relied on when the settings close under the mouse, like from My Journey
+    -- OnLeave and OnMouseUp can't be relied on when the settings close under the mouse, like with Escape
     button:HookScript("OnHide", function(self)
         self.isHovered = false
         self.isPressed = false
@@ -965,9 +967,9 @@ local function _CreateButton(control, parent, item, width)
 
     button:SetText(item.btnLabel)
     button:SetPoint(item.align, wrapper, item.align, 0, 0)
-    button:SetScript("OnClick", function()
+    button:SetScript("OnClick", function(self)
         if item.func then
-            item.func()
+            item.func(self)
         end
     end)
 
@@ -1002,8 +1004,8 @@ local function _NewArrowTexture(button, atlas, degrees, flipVertically, flipHori
 end
 
 -- The play symbol is the red button's down arrow, rotated sideways
-local function _CreateSoundButton(control, parent, item, width)
-    local wrapper = _CreateRowWrapper(control, parent, width, control:GetHeight())
+local function _CreateSoundButton(control, _, item, width)
+    local wrapper = _CreateRowWrapper(control, width, control:GetHeight())
 
     local button = CreateFrame("Button", nil, wrapper)
     button:SetSize(32, 32)
@@ -1039,8 +1041,8 @@ local function _ConvertPickerAlpha(alpha)
     return alpha or 1
 end
 
-local function _CreateColorPicker(control, parent, item, width)
-    local wrapper = _CreateRowWrapper(control, parent, width, 30)
+local function _CreateColorPicker(control, _, item, width)
+    local wrapper = _CreateRowWrapper(control, width, 30)
 
     local swatchButton = CreateFrame("Button", nil, wrapper)
     swatchButton:SetSize(28, 28)

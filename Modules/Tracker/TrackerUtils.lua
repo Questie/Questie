@@ -1,3 +1,5 @@
+---@type TaintWatch
+local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
@@ -20,6 +22,8 @@ local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerQuestTimers
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
+---@type QuestSection
+local QuestSection = QuestieLoader:ImportModule("QuestSection")
 ---@type TrackerRecipes
 local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
 ---@type TrackerMapEligibility
@@ -51,8 +55,8 @@ local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
----@type QuestieWaypoints
-local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type MapIconFlash
+local MapIconFlash = QuestieLoader:ImportModule("MapIconFlash")
 
 
 local IsAddOnLoaded = QuestieCompat.IsAddOnLoaded
@@ -62,16 +66,9 @@ local IsEquippableItem = QuestieCompat.IsEquippableItem
 
 local tinsert = table.insert
 
-local objectiveFlashTicker
--- Time between two steps of the map icon flash animation.
-local FLASH_STEP_SECONDS = 0.065
----@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
-local flashingIcons = {}
--- The data each flashing icon held when its flash started; a differing icon was recycled meanwhile.
-local flashingIconData = {}
 local zoneCache = {}
-local questProximityTimer
-local questZoneProximityTimer
+-- Runs while the tracker sort depends on the player's position.
+local movementTicker
 
 local _QuestLogScrollBar = (QuestLogListScrollFrame and QuestLogListScrollFrame.ScrollBar) or QuestLogListScrollFrameScrollBar
 
@@ -83,11 +80,31 @@ function TrackerUtils:ShowQuestLog(quest)
         return
     end
 
+    -- Forever: QuestMapFrame_OpenToQuestDetails changes the world map from addon code, which leaves the map's state
+    -- tainted for the session. Later map navigation in combat then gets Blizzard's pins blocked
+    -- (SetPassThroughButtons, SetPropagateMouseClicks). Selecting the quest and opening its map through the client
+    -- keeps Blizzard's own code in charge of the map.
+    if Questie.IsForever then
+        if InCombatLockdown() then
+            Questie:Print(l10n("Can't open Quest Log while in combat. Open it manually."))
+            return
+        end
+        TaintWatch.Note("C_QuestLog.SetSelectedQuest", quest.Id)
+        C_QuestLog.SetSelectedQuest(quest.Id)
+        -- Quests without a map (e.g. some writs) still open the map, on the player's zone
+        local uiMapId = QuestieCompat.GetQuestUiMapID(quest.Id) or C_Map.GetBestMapForUnit("player")
+        if uiMapId then
+            QuestieCompat.OpenWorldMap(uiMapId)
+        end
+        return
+    end
+
     -- Classic can expose both interfaces; preserve its standalone log and addon replacements.
     local questFrame = QuestLogExFrame or ClassicQuestLog or QuestLogFrame
     if QuestMapFrame_OpenToQuestDetails and not questFrame then
         -- The modern quest log owns selection and scrolling, and takes a quest ID rather than a log index.
         if not InCombatLockdown() then
+            TaintWatch.Note("QuestMapFrame_OpenToQuestDetails", quest.Id)
             QuestMapFrame_OpenToQuestDetails(quest.Id)
         else
             Questie:Print(l10n("Can't open Quest Log while in combat. Open it manually."))
@@ -224,70 +241,6 @@ function TrackerUtils:ShowFinisherOnMap(quest)
     end
 end
 
----Calls the callback for every world map icon, including townsfolk icons, but skips minimap icons.
----@param callback fun(icon: table)
-local function _ForEachFlashableIcon(callback)
-    for _, framelist in pairs(QuestieMap.questIdFrames) do
-        for _, frameName in pairs(framelist) do
-            local icon = _G[frameName]
-            if icon and (not icon.miniMapIcon) then
-                callback(icon)
-            end
-        end
-    end
-    for _, townsfolk in pairs(QuestieMap.manualFrames or {}) do
-        for _, framelist in pairs(townsfolk) do
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if icon and (not icon.miniMapIcon) then
-                    callback(icon)
-                end
-            end
-        end
-    end
-end
-
----Hides townsfolk icons while a flash runs; _StopFlash shows them again.
-local function _HideManualIconsForFlash()
-    for _, townsfolk in pairs(QuestieMap.manualFrames or {}) do
-        for _, framelist in pairs(townsfolk) do
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if icon and (not icon.miniMapIcon) and icon:IsShown() then
-                    icon._hidden_by_flash = true
-                    icon:Hide()
-                end
-            end
-        end
-    end
-end
-
----Ends a running flash right away, so a new flash starts from the icons' real sizes and visibility.
-local function _StopFlash()
-    if (not objectiveFlashTicker) then
-        return
-    end
-    objectiveFlashTicker:Cancel()
-    objectiveFlashTicker = nil
-    for _, frame in pairs(flashingIcons) do
-        if frame._size and frame.data == flashingIconData[frame] then
-            frame:SetWidth(frame._size)
-            frame:SetHeight(frame._size)
-            frame._size = nil
-        end
-    end
-    flashingIcons = {}
-    flashingIconData = {}
-    _ForEachFlashableIcon(function(icon)
-        if icon._hidden_by_flash then
-            icon._hidden_by_flash = nil
-            icon:Show()
-        end
-    end)
-    QuestieWaypoints.SetSolo(nil)
-    QuestiePolygon.ScheduleRefresh()
-end
-
 ---@param objective table The table provided by QuestieDB.GetQuest(questId).Objectives[objective]
 function TrackerUtils:FlashObjective(objective)
     TrackerUtils:FlashObjectives({objective})
@@ -296,206 +249,34 @@ end
 ---Flashes the map icons of all given objectives together, hiding every other icon during the flash.
 ---@param objectives table[] Tables provided by QuestieDB.GetQuest(questId).Objectives
 function TrackerUtils:FlashObjectives(objectives)
-    -- Polygon owns its marker cleanup; borrow references for the same highlight pass
-    -- rather than registering those frames again in AlreadySpawned.
-    local toFlash = {}
-    -- A frame shared by two objectives must be resized once per tick, not twice.
-    local queued = {}
-    local function _QueueFrame(frame)
-        if not queued[frame] then
-            queued[frame] = true
-            tinsert(toFlash, frame)
-        end
-    end
+    local frames = {}
     for _, objective in pairs(objectives) do
-        for _, frame in ipairs(QuestiePolygon.GetObjectiveMarkers(objective)) do
-            _QueueFrame(frame)
+        -- In blob mode an objective's markers stand for its icons. QuestiePolygon owns them, so they are
+        -- not in AlreadySpawned.
+        for _, marker in ipairs(QuestiePolygon.GetObjectiveMarkers(objective)) do
+            tinsert(frames, marker)
         end
         for _, spawn in pairs(objective.AlreadySpawned or {}) do
             for _, frame in pairs(spawn.mapRefs or {}) do
-                _QueueFrame(frame)
+                tinsert(frames, frame)
             end
         end
     end
-    if #toFlash > 0 then
-        _StopFlash()
-        _HideManualIconsForFlash()
-        -- ugly code
-        for _, framelist in pairs(QuestieMap.questIdFrames) do
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if not icon.miniMapIcon then
-                    -- todo: move into frame.session
-                    if icon:IsShown() then
-                        icon._hidden_by_flash = true
-                        icon:Hide()
-                    end
-                end
-            end
-        end
-
-
-        local flashData = {}
-        for _, frame in ipairs(toFlash) do
-            flashData[frame] = frame.data
-            if frame._hidden_by_flash then
-                frame:Show()
-            end
-
-            -- todo: move into frame.session
-            frame._hidden_by_flash = nil
-            frame._size = frame:GetWidth()
-        end
-        -- Only the flashed objectives' patrol paths show during the flash, their polygon markers' too.
-        local soloData = {}
-        for _, data in pairs(flashData) do
-            soloData[data] = true
-        end
-        QuestieWaypoints.SetSolo(soloData)
-        QuestiePolygon.ScheduleRefresh()
-        local flashW = 1
-        local flashB = true
-        local flashDone = 0
-        flashingIcons = toFlash
-        flashingIconData = flashData
-        local ticker
-        ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-            for _, frame in pairs(toFlash) do
-                -- Quest removal or a polygon rebuild can recycle the highlighted frame.
-                if frame.data == flashData[frame] and frame._size then
-                    frame:SetWidth(frame._size + flashW)
-                    frame:SetHeight(frame._size + flashW)
-                end
-            end
-            if flashB then
-                if flashW < 10 then
-                    flashW = flashW + (16 - flashW) / 2 + 0.06
-                    if flashW >= 9.5 then
-                        flashB = false
-                    end
-                end
-            else
-                if flashW > 0 then
-                    flashW = flashW - 2
-                    --flashW = (flashW + (-flashW) / 3) - 0.06
-                    if flashW < 1 then
-                        --flashW = 0
-                        flashB = true
-                        -- ugly code
-                        if flashDone > 0 then
-                            C_Timer.After(0.1, function()
-                                if objectiveFlashTicker ~= ticker then
-                                    return
-                                end
-                                ticker:Cancel()
-                                for _, frame in pairs(toFlash) do
-                                    if frame.data == flashData[frame] and frame._size then
-                                        frame:SetWidth(frame._size)
-                                        frame:SetHeight(frame._size)
-                                        frame._size = nil
-                                    end
-                                end
-                            end)
-                            C_Timer.After(0.5, function()
-                                if objectiveFlashTicker == ticker then
-                                    _StopFlash()
-                                end
-                            end)
-                        end
-                        flashDone = flashDone + 1
-                    end
-                end
-            end
-        end)
-        objectiveFlashTicker = ticker
+    if #frames > 0 then
+        MapIconFlash.Flash(frames)
     end
 end
 
 ---@param quest table The table provided by QuestieDB.GetQuest(questId)
 function TrackerUtils:FlashFinisher(quest)
-    _StopFlash()
-    _HideManualIconsForFlash()
-    local toFlash = {}
-    -- Only the flashed quest's patrol paths show during the flash.
-    local flashedData = {}
-    -- ugly code
-    for questId, framelist in pairs(QuestieMap.questIdFrames) do
-        if questId ~= quest.Id then
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if not icon.miniMapIcon then
-                    -- todo: move into frame.session
-                    if icon:IsShown() then
-                        icon._hidden_by_flash = true
-                        icon:Hide()
-                    end
-                end
-            end
-        else
-            for _, frameName in pairs(framelist) do
-                local icon = _G[frameName]
-                if not icon.miniMapIcon then
-                    icon._size = icon:GetWidth()
-                    flashingIconData[icon] = icon.data
-                    tinsert(toFlash, icon)
-                    if icon.data then
-                        flashedData[icon.data] = true
-                    end
-                end
-            end
+    local frames = {}
+    for _, frameName in pairs(QuestieMap.questIdFrames[quest.Id] or {}) do
+        local icon = _G[frameName]
+        if icon and (not icon.miniMapIcon) then
+            tinsert(frames, icon)
         end
     end
-    QuestieWaypoints.SetSolo(flashedData)
-
-    local flashW = 1
-    local flashB = true
-    local flashDone = 0
-    flashingIcons = toFlash
-    local ticker
-    ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-        for _, frame in pairs(toFlash) do
-            frame:SetWidth(frame._size + flashW)
-            frame:SetHeight(frame._size + flashW)
-        end
-        if flashB then
-            if flashW < 10 then
-                flashW = flashW + (16 - flashW) / 2 + 0.06
-                if flashW >= 9.5 then
-                    flashB = false
-                end
-            end
-        else
-            if flashW > 0 then
-                flashW = flashW - 2
-                --flashW = (flashW + (-flashW) / 3) - 0.06
-                if flashW < 1 then
-                    --flashW = 0
-                    flashB = true
-                    -- ugly code
-                    if flashDone > 0 then
-                        C_Timer.After(0.1, function()
-                            if objectiveFlashTicker ~= ticker then
-                                return
-                            end
-                            ticker:Cancel()
-                            for _, frame in pairs(toFlash) do
-                                frame:SetWidth(frame._size)
-                                frame:SetHeight(frame._size)
-                                frame._size = nil
-                            end
-                        end)
-                        C_Timer.After(0.5, function()
-                            if objectiveFlashTicker == ticker then
-                                _StopFlash()
-                            end
-                        end)
-                    end
-                    flashDone = flashDone + 1
-                end
-            end
-        end
-    end)
-    objectiveFlashTicker = ticker
+    MapIconFlash.Flash(frames)
 end
 
 ---@param itemId number
@@ -523,47 +304,6 @@ function TrackerUtils:GetCompletionText(quest)
         local descr = quest.Description[1]
         return descr
     end
-end
-
----@param zoneId number Zone ID number
----@return string @Zone Name (Localized) or l10n("Unknown Zone")
-local function GetZoneNameByIDFallback(zoneId)
-    if zoneCache[zoneId] then
-        return zoneCache[zoneId]
-    end
-
-    if zoneId <= 0 or type(zoneId) ~= "number" then
-        return l10n("Unknown Zone")
-    end
-
-    for _, zone in pairs(l10n.zoneLookup) do
-        if zone[zoneId] then
-            zoneCache[zoneId] = zone[zoneId]
-            return zoneCache[zoneId]
-        end
-    end
-
-    Questie.Debug(Questie.DEBUG_CRITICAL, "[GetZoneNameByIDFallback]: Unable to find a zone name for zoneId", zoneId)
-
-    return l10n("Unknown Zone")
-end
-
----@param zoneId number Zone ID number
----@return string @Zone Name (Localized)
-function TrackerUtils:GetZoneNameByID(zoneId)
-    if zoneCache[zoneId] then
-        return zoneCache[zoneId]
-    end
-
-    if C_Map.GetAreaInfo(zoneId) then
-        zoneCache[zoneId] = C_Map.GetAreaInfo(zoneId)
-    elseif ZoneDB:GetLocalizedDungeonName(zoneId) then
-        zoneCache[zoneId] = ZoneDB:GetLocalizedDungeonName(zoneId)
-    else
-        zoneCache[zoneId] = GetZoneNameByIDFallback(zoneId)
-    end
-
-    return zoneCache[zoneId]
 end
 
 ---@param catId number Catagory ID number
@@ -689,66 +429,124 @@ end
 ---@param zoneOrSort ZoneOrSort
 ---@param questId QuestId
 ---@return string zoneName Returns the zone name for a quest based on the quests zoneOrSort value and the current tracker sorting method. If the quest has no explicit zone or category, it will return "Unknown Zone".
---- If the sorting method is not byZone, it will return a custom zone name based on the sorting type.
+--- Without a zone sort it returns the one group that all quests share.
 local function _GetZoneName(zoneOrSort, questId, nativeHeader)
     local zoneName
-    local sortObj = Questie.db.profile.trackerSortObjectives
-    if sortObj == "byZone" or sortObj == "byZonePlayerProximity" or sortObj == "byZonePlayerProximityReversed" then
+    local _, zoneSort = Sorter.GetSorts()
+    if zoneSort then
         if nativeHeader then
             return nativeHeader
         elseif not zoneOrSort then
             return l10n("Unknown Zone")
         elseif zoneOrSort > 0 then
             -- Valid ZoneID
-            zoneName = TrackerUtils:GetZoneNameByID(zoneOrSort)
+            zoneName = ZoneDB.GetZoneName(zoneOrSort)
         elseif (zoneOrSort) < 0 then
             -- Valid CategoryID
             zoneName = TrackerUtils:GetCategoryNameByID(zoneOrSort)
         else
             -- The quest has no explicit zone or category. Fallback to "Unknown Zone"
-            zoneName = "Unknown Zone"
+            zoneName = l10n("Unknown Zone")
             Questie.Debug(Questie.DEBUG_CRITICAL, "[TrackerUtils:_GetZoneName] zoneOrSort", zoneOrSort, "of quest", questId, "is not in the Database!")
         end
     else
-        -- Let's create custom Zones based on Sorting type.
-        if sortObj == "byComplete" then
-            zoneName = "Quests (By %% Complete)"
-        elseif sortObj == "byCompleteReversed" then
-            zoneName = "Quests (By %% Complete Reversed)"
-        elseif sortObj == "byLevel" then
-            zoneName = "Quests (By Level)"
-        elseif sortObj == "byLevelReversed" then
-            zoneName = "Quests (By Level Reversed)"
-        elseif sortObj == "byProximity" then
-            zoneName = "Quests (By Proximity)"
-        elseif sortObj == "byProximityReversed" then
-            zoneName = "Quests (By Proximity Reversed)"
-        end
+        zoneName = l10n("Quests")
     end
-    return zoneName or "Unknown Zone"
+    return zoneName or l10n("Unknown Zone")
 end
 
 ---Returns the tracker group a quest is listed under; `collapsedZones` is keyed by this name.
 ---@param quest TrackerQuest
----@return string groupName The zone or category when sorting by zone, otherwise the sort mode's single group.
+---@return string groupName The zone or category when a zone sort is chosen, otherwise the one group that all quests share.
 function TrackerUtils.GetQuestGroupName(quest)
     return _GetZoneName(quest.zoneOrSort, quest.Id, quest.zoneName)
 end
 
----@return table sortedQuestIds Table with sorted Quest ID's by Sort Type
----@return table questDetails Display records, completion fractions and grouping labels.
+---Sets `distance` and `isOnPlayerContinent` for the sorts that use the player's position.
+---@param questDetails table<QuestId, QuestSortDetails>
+local function _AddProximityDetails(questDetails)
+    local playerContinent = _GetContinent(C_Map.GetBestMapForUnit("player"))
+
+    for _, details in pairs(questDetails) do
+        local _, zoneId, _, distance = DistanceUtils.GetNearestSpawnForQuest(details.quest)
+        if not zoneId and Questie.db.profile.debugEnabled then
+            Questie.Debug(Questie.DEBUG_CRITICAL, "No zone for quest, zoneName, zoneOrSort: ", details.quest.Id, details.quest.zoneName, details.quest.zoneOrSort)
+            for i, j in pairs(details.quest.Objectives) do
+                Questie.Debug(Questie.DEBUG_CRITICAL, "Objective", i , "(complete: ", j.Completed ,"):", j.Type, j.Id, j.Description)
+            end
+        end
+        -- Without a spawn there is no zone, and the distance is only DistanceUtils' "nothing found" value.
+        details.distance = zoneId and distance or nil
+        -- An unknown continent matches nothing, also when the player's own continent is unknown
+        local questContinent = zoneId and _GetContinent(ZoneDB:GetUiMapIdByAreaId(zoneId))
+        details.isOnPlayerContinent = questContinent ~= "UNKNOWN" and questContinent == playerContinent
+    end
+end
+
+---Sets `isShown` on every quest by the rule QuestSection draws with.
+---@param questDetails table<QuestId, QuestSortDetails>
+local function _AddShownState(questDetails)
+    local shownZoneId = QuestSection.GetShownZoneId()
+    for questId, details in pairs(questDetails) do
+        local quest = details.quest
+        local complete = quest:IsComplete()
+        -- A running timer keeps a complete quest shown and keeps a complete or failed quest from collapsing, which
+        -- QuestSection.HasVisibleQuestItems reads before the tracker draws. A quest in progress depends on neither.
+        if complete ~= 0 or quest.isComplete then
+            TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
+        end
+        details.isShown = QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
+    end
+end
+
+---Redraws the tracker every five seconds while the player is moving, so sorts that use the player's position stay current.
+local function _StartMovementTicker()
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Started!")
+
+    local lastPosition
+    movementTicker = C_Timer.NewTicker(5.0, function()
+        -- Instances have no distances to follow. The first sort after leaving starts a new ticker.
+        if IsInInstance() then
+            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
+            movementTicker:Cancel()
+            movementTicker = nil
+            return
+        end
+
+        local position = _GetWorldPlayerPosition()
+        if not position then
+            return
+        end
+
+        local movedDistance = lastPosition and QuestieLib.Euclid(position.x, position.y, lastPosition.x, lastPosition.y)
+        if movedDistance and movedDistance <= 0.01 then
+            return
+        end
+
+        Questie.Debug(Questie.DEBUG_SPAM, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Updated!")
+        lastPosition = position
+
+        QuestieCombatQueue:Queue(function()
+            -- Don't update tracker if we're in a pet battle
+            if Expansions.Current >= Expansions.MoP and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
+                Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils] Skipped proximity timer tracker update - in pet battle")
+                return
+            end
+            TrackerUtils.FilterProximityTimer = true
+            QuestieTracker:Update()
+        end)
+    end)
+end
+
+---@return QuestId[] sortedQuestIds The quests the tracker shows, group by group, in the order chosen in the tracker options.
+---@return table<QuestId, QuestSortDetails> questDetails Every tracker quest: display records, completion fractions and grouping labels.
 function TrackerUtils:GetSortedQuestIds()
-    ---@type QuestId[]
-    local sortedQuestIds = {}
     ---@type table<QuestId, QuestSortDetails>
     local questDetails = {}
-    local sortObj = Questie.db.profile.trackerSortObjectives
 
     -- Update quest objectives
     for questId, quest in pairs(TrackerData.GetQuests()) do
         if quest then
-            tinsert(sortedQuestIds, questId)
-
             local percent = 0
             if quest:IsComplete() == 1 or quest.isComplete then
                 percent = 1
@@ -771,311 +569,42 @@ function TrackerUtils:GetSortedQuestIds()
         end
     end
 
-    -- Quests and objectives sort
-    if sortObj == "byZone" then
-        Sorter.byZone(sortedQuestIds, questDetails)
-    elseif sortObj == "byComplete" then
-        Sorter.byComplete(sortedQuestIds, questDetails)
-    elseif sortObj == "byCompleteReversed" then
-        Sorter.byCompleteReverse(sortedQuestIds, questDetails)
-    elseif sortObj == "byLevel" then
-        Sorter.byLevel(sortedQuestIds, questDetails)
-    elseif sortObj == "byLevelReversed" then
-        Sorter.byLevelReverse(sortedQuestIds, questDetails)
-    elseif sortObj == "byZonePlayerProximity" or sortObj == "byZonePlayerProximityReversed" then
-        local toSort = {}
-        local zoneDistances = {}
-        local continent = _GetContinent(C_Map.GetBestMapForUnit("player"))
-
-        for _, questId in pairs(sortedQuestIds) do
-            local sortData = {}
-            sortData.questId = questId
-            sortData.q = questDetails[questId].quest
-
-            local _, zone, _, distance = DistanceUtils.GetNearestSpawnForQuest(sortData.q)
-            sortData.zone = zone
-            sortData.distance = distance
-            sortData.continent = _GetContinent(ZoneDB:GetUiMapIdByAreaId(zone))
-            toSort[questId] = sortData
-
-            -- Rank each group by its nearest visible, tracked quest location.
-            -- DistanceUtils uses unfinished objectives, or the finisher for completed quests.
-            TrackerQuestTimers:UpdateAndGetRemainingTime(sortData.q)
-            local complete = sortData.q:IsComplete()
-            local showQuest = QuestieTracker.IsTrackedByQuestie(questId)
-                and ((complete ~= 1 and not sortData.q.isComplete)
-                    or Questie.db.profile.trackerShowCompleteQuests or sortData.q.trackTimedQuest)
-            local zoneName = questDetails[questId].zoneName
-            if showQuest and zone and distance then
-                zoneDistances[zoneName] = math.min(zoneDistances[zoneName] or math.huge, distance)
-            end
-        end
-
-        local function _CompareZones(zoneA, zoneB)
-            local distanceA = zoneDistances[zoneA]
-            local distanceB = zoneDistances[zoneB]
-            if distanceA == distanceB then
-                return zoneA < zoneB
-            end
-            -- Groups without a known location follow groups with coordinates in either direction.
-            if not distanceA then
-                return false
-            elseif not distanceB then
-                return true
-            end
-            if sortObj == "byZonePlayerProximityReversed" then
-                return distanceA > distanceB
-            end
-            return distanceA < distanceB
-        end
-
-        local sorter = function(a, b)
-            local qAZone = questDetails[a].zoneName
-            local qBZone = questDetails[b].zoneName
-
-            -- Within the same tracker group, sort quests by proximity.
-            if qAZone == qBZone then
-                a = toSort[a]
-                b = toSort[b]
-                if ((continent == a.continent) and (continent == b.continent)) or ((continent ~= a.continent) and (continent ~= b.continent)) then
-                    if a.distance == b.distance then
-                        -- Same distance then sort by Level
-                        return a.q and b.q and a.q.level < b.q.level
-                    end
-
-                    if not a.distance and b.distance then
-                        return false
-                    elseif a.distance and not b.distance then
-                        return true
-                    end
-
-                    return a.distance < b.distance
-                elseif (continent == a.continent) and (continent ~= b.continent) then
-                    return true
-                elseif (continent ~= a.continent) and (continent == b.continent) then
-                    return false
-                end
-            else
-                return _CompareZones(qAZone, qBZone)
-            end
-        end
-
-        local sorterReversed = function(a, b)
-            local qAZone = questDetails[a].zoneName
-            local qBZone = questDetails[b].zoneName
-
-            -- Within the same tracker group, sort quests by proximity.
-            if qAZone == qBZone then
-                a = toSort[a]
-                b = toSort[b]
-                if ((continent == a.continent) and (continent == b.continent)) or ((continent ~= a.continent) and (continent ~= b.continent)) then
-                    if a.distance == b.distance then
-                        -- Same distance then sort by Level
-                        return a.q and b.q and a.q.level > b.q.level
-                    end
-
-                    if not a.distance and b.distance then
-                        return true
-                    elseif a.distance and not b.distance then
-                        return false
-                    end
-
-                    return a.distance > b.distance
-                elseif (continent == a.continent) and (continent ~= b.continent) then
-                    return false
-                elseif (continent ~= a.continent) and (continent == b.continent) then
-                    return true
-                end
-            else
-                return _CompareZones(qAZone, qBZone)
-            end
-        end
-
-        if sortObj == "byZonePlayerProximity" then
-            table.sort(sortedQuestIds, sorter)
-        else
-            table.sort(sortedQuestIds, sorterReversed)
-        end
-
-        if not questZoneProximityTimer and not IsInInstance() then
-            -- Check location often and update if you've moved
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Zone Proximity Timer Started!")
-
-            local playerPosition
-            questZoneProximityTimer = C_Timer.NewTicker(5.0, function()
-                if IsInInstance() and questZoneProximityTimer then
-                    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Zone Proximity Timer Stopped!")
-                    questZoneProximityTimer:Cancel()
-                    questZoneProximityTimer = nil
-                else
-                    local position = _GetWorldPlayerPosition()
-                    if position then
-                        local distance = playerPosition and QuestieLib.Euclid(position.x, position.y, playerPosition.x, playerPosition.y)
-                        if not distance or distance > 0.01 then -- Position has changed
-                            Questie.Debug(Questie.DEBUG_SPAM, "[TrackerUtils:GetSortedQuestIds] - Zone Proximity Timer Updated!")
-                            playerPosition = position
-                            local orderCopy = {}
-
-                            for index, val in pairs(sortedQuestIds) do
-                                orderCopy[index] = val
-                            end
-
-                            if sortObj == "byZonePlayerProximity" then
-                                table.sort(sortedQuestIds, sorter)
-                            else
-                                table.sort(sortedQuestIds, sorterReversed)
-                            end
-
-                            for index, val in pairs(sortedQuestIds) do
-                                if orderCopy[index] ~= val then -- The order has changed
-                                    break
-                                end
-                            end
-
-                            QuestieCombatQueue:Queue(function()
-                                -- Don't update tracker if we're in a pet battle
-                                if Expansions.Current >= Expansions.MoP and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
-                                    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils] Skipped zone proximity timer tracker update - in pet battle")
-                                    return
-                                end
-                                TrackerUtils.FilterProximityTimer = true
-                                QuestieTracker:Update()
-                            end)
-                        end
-                    end
-                end
-            end)
-        end
-    elseif sortObj == "byProximity" or sortObj == "byProximityReversed" then
-        local toSort = {}
-        local continent = _GetContinent(C_Map.GetBestMapForUnit("player"))
-
-        for _, questId in pairs(sortedQuestIds) do
-            local sortData = {}
-            sortData.questId = questId
-            sortData.q = questDetails[questId].quest
-
-            local _, zone, _, distance = DistanceUtils.GetNearestSpawnForQuest(sortData.q)
-            sortData.zone = zone
-            sortData.distance = distance
-            sortData.continent = _GetContinent(ZoneDB:GetUiMapIdByAreaId(zone))
-            toSort[questId] = sortData
-        end
-
-        local sorter = function(a, b)
-            a = toSort[a]
-            b = toSort[b]
-            if ((continent == a.continent) and (continent == b.continent)) or ((continent ~= a.continent) and (continent ~= b.continent)) then
-                if a.distance == b.distance then
-                    return a.q and b.q and a.q.level < b.q.level
-                end
-
-                if not a.distance and b.distance then
-                    return false
-                elseif a.distance and not b.distance then
-                    return true
-                end
-
-                return a.distance < b.distance
-            elseif (continent == a.continent) and (continent ~= b.continent) then
-                return true
-            elseif (continent ~= a.continent) and (continent == b.continent) then
-                return false
-            end
-        end
-
-        local sorterReversed = function(a, b)
-            a = toSort[a]
-            b = toSort[b]
-            if ((continent == a.continent) and (continent == b.continent)) or ((continent ~= a.continent) and (continent ~= b.continent)) then
-                if a.distance == b.distance then
-                    return a.q and b.q and a.q.level > b.q.level
-                end
-
-                if not a.distance and b.distance then
-                    return true
-                elseif a.distance and not b.distance then
-                    return false
-                end
-
-                return a.distance > b.distance
-            elseif (continent == a.continent) and (continent ~= b.continent) then
-                return false
-            elseif (continent ~= a.continent) and (continent == b.continent) then
-                return true
-            end
-        end
-
-        if sortObj == "byProximity" then
-            table.sort(sortedQuestIds, sorter)
-        else
-            table.sort(sortedQuestIds, sorterReversed)
-        end
-
-        if not questProximityTimer and not IsInInstance() then
-            -- Check location often and update if you've moved
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Started!")
-
-            local playerPosition
-            questProximityTimer = C_Timer.NewTicker(5.0, function()
-                if IsInInstance() and questProximityTimer then
-                    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
-                    questProximityTimer:Cancel()
-                    questProximityTimer = nil
-                else
-                    local position = _GetWorldPlayerPosition()
-                    if position then
-                        local distance = playerPosition and QuestieLib.Euclid(position.x, position.y, playerPosition.x, playerPosition.y)
-                        if not distance or distance > 0.01 then -- Position has changed
-                            Questie.Debug(Questie.DEBUG_SPAM, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Updated!")
-                            playerPosition = position
-                            local orderCopy = {}
-
-                            for index, val in pairs(sortedQuestIds) do
-                                orderCopy[index] = val
-                            end
-
-                            if sortObj == "byProximity" then
-                                table.sort(sortedQuestIds, sorter)
-                            else
-                                table.sort(sortedQuestIds, sorterReversed)
-                            end
-
-                            for index, val in pairs(sortedQuestIds) do
-                                if orderCopy[index] ~= val then -- The order has changed
-                                    break
-                                end
-                            end
-
-                            QuestieCombatQueue:Queue(function()
-                                -- Don't update tracker if we're in a pet battle
-                                if Expansions.Current >= Expansions.MoP and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
-                                    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils] Skipped proximity timer tracker update - in pet battle")
-                                    return
-                                end
-                                TrackerUtils.FilterProximityTimer = true
-                                QuestieTracker:Update()
-                            end)
-                        end
-                    end
-                end
-            end)
+    -- The sorts only see the quests the tracker shows, so a hidden quest cannot move a header or take a place
+    _AddShownState(questDetails)
+    ---@type table<QuestId, QuestSortDetails>
+    local shownQuestDetails = {}
+    for questId, details in pairs(questDetails) do
+        if details.isShown then
+            shownQuestDetails[questId] = details
         end
     end
 
+    -- Add what the chosen sorts need beyond the quest itself
+    local questSort, zoneSort = Sorter.GetSorts()
+    local usesPlayerPosition = (questSort ~= nil and questSort.usesPlayerPosition) or (zoneSort ~= nil and zoneSort.usesPlayerPosition)
+    if usesPlayerPosition then
+        _AddProximityDetails(shownQuestDetails)
+    end
 
-    if (sortObj ~= strmatch(sortObj, "byProximity.*")) and questProximityTimer and questProximityTimer ~= nil then
+    -- Follow the player only while a sort depends on their position
+    if usesPlayerPosition then
+        if (not movementTicker) and (not IsInInstance()) then
+            _StartMovementTicker()
+        end
+    elseif movementTicker then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
-        questProximityTimer:Cancel()
+        movementTicker:Cancel()
+        movementTicker = nil
         TrackerUtils.FilterProximityTimer = nil
-        questProximityTimer = nil
     end
 
-    if (sortObj ~= strmatch(sortObj, "byZonePlayerProximity.*")) and questZoneProximityTimer and questZoneProximityTimer ~= nil then
-        Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Zone Proximity Timer Stopped!")
-        questZoneProximityTimer:Cancel()
-        TrackerUtils.FilterProximityTimer = nil
-        questZoneProximityTimer = nil
+    -- QuestSection draws a header whenever the group name changes, so it takes the groups as one list.
+    ---@type QuestId[]
+    local sortedQuestIds = {}
+    for _, group in ipairs(Sorter.Sort(shownQuestDetails, questSort, zoneSort)) do
+        for _, questId in ipairs(group.questIds) do
+            sortedQuestIds[#sortedQuestIds + 1] = questId
+        end
     end
 
     return sortedQuestIds, questDetails

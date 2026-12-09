@@ -28,6 +28,8 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 local QuestieProfiler = QuestieLoader:ImportModule("Profiler")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 ---Called on ADDON_LOADED - Saved Variables are loaded at this point
 function Questie:OnInitialize()
@@ -219,7 +221,7 @@ function Questie.Debug(msgDebugLevel, ...)
     if (Questie.db.profile.debugEnabled) then
         local optionsDebugLevel = Questie.db.profile.debugLevel or 0 -- 0 for fallback on Forever
 
-        if (band(optionsDebugLevel, msgDebugLevel) == 0) or (not Questie.db.profile.debugEnabledPrint) then
+        if (band(optionsDebugLevel, msgDebugLevel) == 0) then
             return
         end
 
@@ -255,6 +257,8 @@ Questie.icons = {
     ["pvpquest_complete"] = "Interface\\Addons\\Questie\\Icons\\pvpquest_complete.blp",
     ["node"] = "Interface\\Addons\\Questie\\Icons\\node.tga",
     ["player"] = "Interface\\WorldMap\\WorldMapPartyIcon",
+    ["checkmark"] = "Interface\\RaidFrame\\ReadyCheck-Ready",
+    ["cross"] = "Interface\\RaidFrame\\ReadyCheck-NotReady",
     ["fav"] = "Interface\\Addons\\Questie\\Icons\\fav.tga",
     ["hand"] = "Interface\\Addons\\Questie\\Icons\\hand.blp",
     ["faction_alliance"] = "Interface\\Addons\\Questie\\Icons\\icon_alliance.tga",
@@ -284,8 +288,9 @@ Questie.icons = {
 Questie.usedIcons = {}
 
 -- Icon types are QuestieDB's, whose corrections name them too: their numbers live in its enum alone.
--- QuestieDB loads first. One without the enum leaves these nil, and VersionCheckDB stops startup.
-local iconTypes = LibQuestieDB and LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
+-- VersionCheckDB provides QuestieDB's library before this file loads. One without the enum leaves these nil, and
+-- VersionCheckDB stops startup.
+local iconTypes = LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
 Questie.ICON_TYPE_SLAY = iconTypes.ICON_TYPE_SLAY
 Questie.ICON_TYPE_LOOT = iconTypes.ICON_TYPE_LOOT
 Questie.ICON_TYPE_EVENT = iconTypes.ICON_TYPE_EVENT

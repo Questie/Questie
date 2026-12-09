@@ -38,23 +38,24 @@ describe("QuestieInit", function()
     before_each(function()
         originalStarted, originalReady = Questie.started, Questie.API.isReady
         originalProvider, originalProfile, originalIsSoD = LibQuestieDB, Questie.db.profile, Questie.IsSoD
-        Questie.db.profile = {}
+        Questie.db.profile = WithIdSettings({})
         dofile("Modules/Status/QuestieStatus.lua")
         QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
         originalGetMetadata = C_AddOns.GetAddOnMetadata
         originalGetBuildInfo = _G.GetBuildInfo
         C_AddOns.GetAddOnMetadata = function(addon, field)
-            if addon == "Questie" and field == "X-QuestieDB-Contract" then return "4" end
+            if addon == "Questie" and field == "X-QuestieDB-Contract" then return "5" end
             if addon == "QuestieDB" and field == "Version" then return "1.1.1" end
         end
         C_AddOns.IsAddOnLoaded = function(addon)
             if addon == "Questie" then return true, true end
             if addon == "QuestieDB" then return true, true end
         end
-        dofile("Modules/VersionCheckDB.lua")
         mock = LoadQuestieDBMock()
+        -- VersionCheckDB asks QuestieDB for Questie's contract while it loads, so a test changing either reloads it.
+        dofile("Modules/VersionCheckDB.lua")
         callOrder = {}
-        Questie.db.profile.enableTooltipsObjectID = false
+        Questie.db.profile.showObjectIDs.tooltip = false
 
         dofile("Localization/l10n.lua")
         local l10n = QuestieLoader:ImportModule("l10n")
@@ -136,19 +137,21 @@ describe("QuestieInit", function()
 
         it("uses the TOC requirement instead of a hardcoded contract", function()
             C_AddOns.GetAddOnMetadata = function(addon, field)
-                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "5" end
+                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "7" end
                 if addon == "QuestieDB" and field == "Version" then return "1.1.1" end
             end
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
-                "QuestieDB contract mismatch: this consumer needs version 5, the installed QuestieDB provides 4 " ..
+                "Questie requires QuestieDB contract 7; installed QuestieDB version: 1.1.1. " ..
+                "QuestieDB contract mismatch: this consumer needs version 7, the installed QuestieDB provides 6 " ..
                 "(supporting consumers back to 1). Update whichever is older.")
             assert.are_same({}, mock.setLocaleCalls)
         end)
 
         it("stops before provider work when the TOC requirement is missing", function()
             C_AddOns.GetAddOnMetadata = function() return nil end
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function() _RunStage(1) end,
                 "Questie's TOC has a missing or invalid X-QuestieDB-Contract. Reinstall Questie.")
@@ -157,12 +160,13 @@ describe("QuestieInit", function()
                 "Questie's TOC has a missing or invalid X-QuestieDB-Contract. Reinstall Questie.")
         end)
 
-        it("stops with an actionable error when the provider contract API is unavailable", function()
-            mock.lib.RequireContract = nil
+        it("stops with an actionable error when QuestieDB is too old to provide GetLibQuestieDB", function()
+            _G.GetLibQuestieDB = nil
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 4; installed QuestieDB version: 1.1.1. " ..
-                "The provider contract API is unavailable. Install or update QuestieDB and reload.")
+                "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
+                "The installed QuestieDB is too old to provide GetLibQuestieDB. Update QuestieDB and reload.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
         end)
 
@@ -170,7 +174,7 @@ describe("QuestieInit", function()
             mock.lib.Enum.raceMaskById = nil
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 4; installed QuestieDB version: 1.1.1. " ..
+                "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
                 "The provider race-ID mapping is unavailable. Update QuestieDB and reload.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
             assert.are_same({}, mock.setLocaleCalls)
@@ -180,7 +184,7 @@ describe("QuestieInit", function()
             mock.lib.Enum.factionRaceMasks = nil
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 4; installed QuestieDB version: 1.1.1. " ..
+                "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
                 "The provider faction race masks are unavailable. Update QuestieDB and reload.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
             assert.are_same({}, mock.setLocaleCalls)
@@ -190,7 +194,7 @@ describe("QuestieInit", function()
             mock.lib.Enum.iconTypes = nil
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 4; installed QuestieDB version: 1.1.1. " ..
+                "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
                 "The provider icon types are unavailable. Update QuestieDB and reload.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
             assert.are_same({}, mock.setLocaleCalls)
@@ -200,7 +204,7 @@ describe("QuestieInit", function()
             mock.lib.Enum.factionRaceMasks.Horde = nil
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 4; installed QuestieDB version: 1.1.1. " ..
+                "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
                 "The provider faction race masks are unavailable. Update QuestieDB and reload.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
             assert.are_same({}, mock.setLocaleCalls)
@@ -220,11 +224,12 @@ describe("QuestieInit", function()
         it("rejects a contract-2 provider before forwarding the locale or touching Corrections", function()
             mock.minSupportedContract = 1
             mock.contractVersion = 2
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function()
                 _RunStage(1)
-            end, "Questie requires QuestieDB contract 4; installed QuestieDB version: 1.1.1. " ..
-                "QuestieDB contract mismatch: this consumer needs version 4, the installed QuestieDB provides 2 " ..
+            end, "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
+                "QuestieDB contract mismatch: this consumer needs version 5, the installed QuestieDB provides 2 " ..
                 "(supporting consumers back to 1). Update whichever is older.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
         end)
@@ -323,7 +328,7 @@ describe("QuestieInit", function()
         end)
 
         it("warms the provider Object name index when the Object ID tooltip setting is enabled", function()
-            Questie.db.profile.enableTooltipsObjectID = true
+            Questie.db.profile.showObjectIDs.tooltip = true
 
             _RunStage(2)
 
@@ -331,7 +336,7 @@ describe("QuestieInit", function()
         end)
 
         it("warms the provider Object name index for zone filtering even when Object IDs are hidden", function()
-            Questie.db.profile.enableTooltipsObjectID = false
+            Questie.db.profile.showObjectIDs.tooltip = false
 
             _RunStage(2)
 
@@ -484,6 +489,7 @@ describe("QuestieInit", function()
 
         it("keeps DropDB in stage 3 and stops before timers, tracker and readiness", function()
             QuestieLoader:ImportModule("QuestieTooltips").Initialize = _Record("Tooltips")
+            QuestieLoader:ImportModule("SecretUnitTooltip").Initialize = function() end
             QuestieLoader:ImportModule("QuestieLink").Initialize = _Record("QuestieLink")
             QuestieLoader:ImportModule("DropDB").Initialize = function()
                 table.insert(callOrder, "DropDB")
@@ -535,7 +541,8 @@ describe("QuestieInit", function()
                 -- Keep the real final stage and scheduler; stub unrelated consumers, not readiness transitions.
                 QuestieInit.Stages = {QuestieInit.Stages[3]}
                 local consumers = {
-                    QuestieTooltips = "Initialize", QuestieLink = "Initialize", DropDB = "Initialize",
+                    QuestieTooltips = "Initialize", SecretUnitTooltip = "Initialize", QuestieLink = "Initialize",
+                    DropDB = "Initialize",
                     TrackerQuestTimers = "Initialize", ChallengeModeTimer = "Initialize", QuestieMap = "InitializeQueue",
                     QuestieCombatQueue = "Initialize", QuestieTracker = "Initialize", Hooks = "HookQuestLogTitle",
                     BreadcrumbQuests = "CheckAllQuestBreadcrumbs", CommsEncoding = "Init", CommsVisibility = "Initialize",
@@ -686,6 +693,7 @@ describe("QuestieInit", function()
                 dofile("Modules/QuestieInit.lua")
                 QuestieInit = QuestieLoader:ImportModule("QuestieInit")
                 C_AddOns.GetAddOnMetadata = function() return nil end
+                dofile("Modules/VersionCheckDB.lua")
                 QuestieInit:Init()
                 tickers[1].callback()
                 _AssertFatalIssue("startup.provider-contract",

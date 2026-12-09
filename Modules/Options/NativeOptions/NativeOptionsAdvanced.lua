@@ -6,6 +6,10 @@ local Popup = QuestieLoader:ImportModule("QuestiePopup")
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type QuestiePartyObjectives
+local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
+---@type TaintWatch
+local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 ---@type QuestieOptionsDefaults
@@ -18,14 +22,16 @@ local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 local IsleOfQuelDanas = QuestieLoader:ImportModule("IsleOfQuelDanas")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
----@type Expansions
-local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type ContentPhases
+local ContentPhases = QuestieLoader:ImportModule("ContentPhases")
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 ---@type QuestieProfiler
 local QuestieProfiler = QuestieLoader:ImportModule("Profiler")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 QuestieOptionsEngine.tabs.advanced = { ... }
 local optionsDefaults = QuestieOptionsDefaults:Load()
@@ -41,6 +47,76 @@ local function _GetAutomaticLocale()
         return l10n:GetFallbackLocale(QUESTIE_LOCALES_OVERRIDE.locale)
     end
     return l10n:GetFallbackLocale(GetLocale())
+end
+
+---Adds a row with the places to show the IDs of a type in
+---@param items table Items of the container to add the row to
+---@param order number
+---@param typeName string
+---@param pluralName string Lowercase unless a proper noun, like "NPCs"
+---@param settingKey string Profile key of the places showing the IDs
+---@param places string[] The places the IDs can be shown in, like "Tooltip"
+---@param onToggle fun(place: string, value: boolean)? Called after a place was set
+---@return table tooltipOption
+local function _AddIdOptions(items, order, typeName, pluralName, settingKey, places, onToggle)
+    local function _Location(locationOrder, location)
+        local place = string.lower(location)
+        return {
+            type = "checkbox",
+            order = locationOrder,
+            title = location,
+            tooltip = "If checked, the IDs of " .. pluralName .. " will be shown in the " .. place .. ".",
+            width = "quarter",
+            get = function()
+                return Questie.db.profile[settingKey][place]
+            end,
+            set = function(self, value)
+                Questie.db.profile[settingKey][place] = value
+                if onToggle then
+                    onToggle(place, value)
+                end
+            end,
+        }
+    end
+
+    items[settingKey] = {
+        type = "text",
+        order = order,
+        title = typeName .. " IDs",
+        width = "quarter",
+        newline = true,
+    }
+
+    local tooltipOption
+    for index, location in ipairs(places) do
+        local option = _Location(order + index / 10, location)
+        if location == "Tooltip" then
+            option.enabled = function()
+                return Questie.db.profile.enableTooltips
+            end
+            tooltipOption = option
+        end
+        items[settingKey .. "In" .. location] = option
+    end
+    return tooltipOption
+end
+
+---@return table
+local function _IdOptions()
+    local items = {}
+    _AddIdOptions(items, 1, "Quest", "quests", "showQuestIDs", {"Tooltip", "Journey", "Tracker"}, function()
+        QuestieTracker:Update()
+    end)
+    _AddIdOptions(items, 2, "NPC", "NPCs", "showNPCIDs", {"Tooltip", "Journey"})
+    local objectTooltipOption = _AddIdOptions(items, 3, "Object", "objects", "showObjectIDs", {"Tooltip", "Journey"}, function(place, value)
+        if place == "tooltip" and value then
+            LibQuestieDB.Object.BuildNameIndex()
+        end
+    end)
+    objectTooltipOption.tooltip = "If checked, the IDs of objects will be shown in the tooltip. These are guesses and only show the first matching ID in the QuestieDB."
+    _AddIdOptions(items, 4, "Item", "items", "showItemIDs", {"Tooltip", "Journey"})
+    _AddIdOptions(items, 5, "Spell", "spells", "showSpellIDs", {"Tooltip"})
+    return items
 end
 
 function QuestieOptionsEngine.tabs.advanced:Initialize()
@@ -75,7 +151,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.enableIconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", tostring(value)))
                 end,
             },
             iconLimit = {
@@ -95,7 +171,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.iconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
                 end,
             },
             objectiveFilterDistance = {
@@ -115,7 +191,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.objectiveFilterDistance = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting objective filter distance to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting objective filter distance to %s : Redrawing!", value))
                 end,
             },
             spawnFilterDistance = {
@@ -135,7 +211,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.spawnFilterDistance = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
                 end,
             },
             availableIconLimit = {
@@ -155,7 +231,47 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 end,
                 set = function(self, value)
                     Questie.db.profile.availableIconLimit = value
-                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                    QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, string.format("Setting icon limit value to %s : Redrawing!", value))
+                end,
+            },
+            partyIconLimit = {
+                type = "slider",
+                order = 1.44,
+                title = "Party icon limit",
+                tooltip = { "Limits the total number of party members' quest icons drawn on the map. (Default: %s)", optionsDefaults.profile.partyIconLimit },
+                width = "half",
+                min = 0,
+                max = 1000,
+                step = 10,
+                enabled = function()
+                    return Questie.db.profile.showPartyQuestObjectives
+                end,
+                get = function()
+                    return Questie.db.profile.partyIconLimit
+                end,
+                set = function(self, value)
+                    Questie.db.profile.partyIconLimit = value
+                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, string.format("Setting icon limit value to %s : Redrawing!", value), "party")
+                end,
+            },
+            partyObjectiveFilterDistance = {
+                type = "slider",
+                order = 1.45,
+                title = "Party objective icon filter distance",
+                tooltip = "Minimum distance between two party members' objective icons in the same zone.\n\nSet to 0 to show all icons. Higher values reduce icon clutter.",
+                width = "half",
+                min = 0,
+                max = 5,
+                step = 1,
+                enabled = function()
+                    return Questie.db.profile.showPartyQuestObjectives
+                end,
+                get = function()
+                    return Questie.db.profile.partyObjectiveFilterDistance
+                end,
+                set = function(self, value)
+                    Questie.db.profile.partyObjectiveFilterDistance = value
+                    QuestieOptionsUtils:Delay(0.5, function() QuestiePartyObjectives:Update() end, string.format("Setting filter distance to %s : Redrawing!", value), "party")
                 end,
             },
             npcrules_group = {
@@ -172,13 +288,13 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         width = "half",
                         options = IsleOfQuelDanas.localizedPhaseNames,
                         enabled = function()
-                            return Expansions.Current > Expansions.Tbc
+                            return ContentPhases.activePhases.TBC >= 5
                         end,
                         get = function()
-                            return Questie.db.profile.isleOfQuelDanasPhase
+                            return Questie.db.global.isleOfQuelDanasPhase
                         end,
                         set = function(key)
-                            Questie.db.profile.isleOfQuelDanasPhase = key
+                            Questie.db.global.isleOfQuelDanasPhase = key
                             QuestieQuest:SmoothReset()
                         end,
                     },
@@ -188,9 +304,6 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "Disable Phase reminder",
                         tooltip = "Enable or disable the reminder on login to set the Isle of Quel'Danas phase",
                         width = "half",
-                        enabled = function()
-                            return Expansions.Current > Expansions.Tbc
-                        end,
                         get = function()
                             return Questie.db.profile.isIsleOfQuelDanasPhaseReminderDisabled
                         end,
@@ -328,93 +441,15 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                     Questie.db.profile.bugWorkarounds = value
                 end,
             },
-            showItemIDs = {
-                type = "checkbox",
+            showIDs = {
+                type = "container",
                 order = 5.02,
-                title = "Show Item IDs",
-                tooltip = "If checked, the ID of items will shown in tooltips.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsItemID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsItemID = value
-                end,
-            },
-            showNPCIDs = {
-                type = "checkbox",
-                order = 5.03,
-                title = "Show NPC IDs",
-                tooltip = "If checked, the ID of NPCs will be shown in tooltips.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsNPCID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsNPCID = value
-                end,
-            },
-            showObjectIDs = {
-                type = "checkbox",
-                order = 5.04,
-                title = "Show Object IDs",
-                tooltip = "If checked, the ID of objects will be shown in tooltips. These are guesses and only show the first matching ID in the QuestieDB.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsObjectID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsObjectID = value
-                    if value then
-                        LibQuestieDB.Object.BuildNameIndex()
-                    end
-                end,
-            },
-            showSpellIDs = {
-                type = "checkbox",
-                order = 5.045,
-                title = "Show Spell IDs",
-                tooltip = "If checked, the ID of spells will be shown in tooltips.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsSpellID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsSpellID = value
-                end,
-            },
-            showQuestIDs = {
-                type = "checkbox",
-                order = 5.05,
-                title = "Show Quest IDs",
-                tooltip = "If checked, the ID of quests will show in tooltips and the tracker.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.enableTooltips
-                end,
-                get = function()
-                    return Questie.db.profile.enableTooltipsQuestID
-                end,
-                set = function(self, value)
-                    Questie.db.profile.enableTooltipsQuestID = value
-                    QuestieTracker:Update()
-                end,
+                title = "Show IDs",
+                items = _IdOptions(),
             },
             waypointDebugHover = {
                 type = "checkbox",
-                order = 5.055,
+                order = 5.015,
                 title = "Show waypoint hover area",
                 tooltip = "Draws the area around each patrol path on the world map where hovering shows its NPC.",
                 width = "half",
@@ -431,7 +466,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                 order = 5.06,
                 title = "Enable Debug",
                 tooltip = "Enable or disable debug functionality.",
-                width = "half",
+                width = "full",
                 get = function()
                     return Questie.db.profile.debugEnabled
                 end,
@@ -439,31 +474,16 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                     Questie.db.profile.debugEnabled = value
                     if Questie.db.profile.debugEnabled then
                         QuestieLoader:PopulateGlobals()
+                        TaintWatch.Initialize()
                     end
-                end,
-            },
-            debugEnabledPrint = {
-                type = "checkbox",
-                order = 5.07,
-                title = "Enable Debug-PRINT",
-                tooltip = "Enable or disable debug print functionality.",
-                width = "half",
-                enabled = function()
-                    return Questie.db.profile.debugEnabled
-                end,
-                get = function()
-                    return Questie.db.profile.debugEnabledPrint
-                end,
-                set = function(self, value)
-                    Questie.db.profile.debugEnabledPrint = value
                 end,
             },
             debugLevelContainer = {
                 type = "container",
-                order = 5.08,
+                order = 5.07,
                 title = "Debug level to print",
                 enabled = function()
-                    return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                    return Questie.db.profile.debugEnabled
                 end,
                 items = {
                     debugCritical = {
@@ -472,7 +492,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_CRITICAL",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 1) > 0
@@ -492,7 +512,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_ELEVATED",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 2) > 0
@@ -512,7 +532,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_INFO",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 4) > 0
@@ -532,7 +552,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_DEVELOP",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 8) > 0
@@ -552,7 +572,7 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                         title = "DEBUG_SPAM",
                         width = "third",
                         enabled = function()
-                            return Questie.db.profile.debugEnabled and Questie.db.profile.debugEnabledPrint
+                            return Questie.db.profile.debugEnabled
                         end,
                         get = function()
                             return bit.band(Questie.db.profile.debugLevel or 0, 16) > 0
@@ -578,7 +598,7 @@ Popup.Dialogs["QUESTIE_RESET_CONFIRM_NATIVE"] = {
     button2 = NO,
     OnAccept = function(self)
         for k, v in pairs(optionsDefaults.profile) do
-            Questie.db.profile[k] = v
+            Questie.db.profile[k] = type(v) == "table" and CopyTable(v) or v
         end
 
         if not Questie.db.profile.enabled then

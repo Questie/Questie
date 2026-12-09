@@ -23,6 +23,7 @@ describe("QuestieOptionsEngine", function()
         ThreadLib = QuestieLoader:ImportModule("ThreadLib")
         dofile("Modules/Options/QuestieOptionsUtils.lua")
         dofile("Modules/Options/QuestieOptionsControls.lua")
+        dofile("Modules/Libs/utf8.lua")
         dofile("Modules/Options/QuestieOptionsLayout.lua")
         dofile("Modules/Options/QuestieOptionsWindow.lua")
         dofile("Modules/Options/QuestieOptionsEngine.lua")
@@ -60,6 +61,7 @@ describe("QuestieOptionsEngine", function()
             map = {Initialize = function()
                 return {
                     title = "Map",
+                    subtitle = "Map Options",
                     order = 1,
                     items = {
                         mapOption = CreateCheckbox(1, "mapOption"),
@@ -109,6 +111,23 @@ describe("QuestieOptionsEngine", function()
 
     local function ControlsIn(frame)
         return ui.FindAll(frame, function(candidate) return candidate.itemData ~= nil end)
+    end
+
+    ---@return table<string, boolean> titles Of the options the player can see
+    local function VisibleOptionsIn(frame)
+        local titles = {}
+        for _, control in ipairs(ControlsIn(frame)) do
+            if control:IsVisible() then
+                titles[control.itemData.title] = true
+            end
+        end
+        return titles
+    end
+
+    local function TypeSearch(text)
+        local searchBox = QuestieOptionsEngine.popup.searchBox
+        searchBox:SetText(text)
+        searchBox.scripts.OnTextChanged(searchBox, true)
     end
 
     local function ClickSideTab(key)
@@ -363,7 +382,7 @@ describe("QuestieOptionsEngine", function()
                 assert.are.equal(1, #checkboxes)
                 assert.is_true(checkboxes[1]:IsVisible())
                 assert.is_true(checkboxes[1]:GetChecked())
-                assert.are.equal(1, #ui.FindAll(window, function(frame) return frame.text == "Questie" end))
+                assert.are.equal(1, #ui.FindAll(window, function(frame) return frame.text == "Flaky" end))
             end)
         end)
     end)
@@ -523,6 +542,16 @@ describe("QuestieOptionsEngine", function()
             end
         end)
 
+        it("should apply a search typed during a build when it finishes", function()
+            StartSlowBuild()
+
+            TypeSearch("option7")
+            ui.RunUntilIdle()
+
+            assert.are_same({option7 = true}, VisibleOptionsIn(QuestieOptionsEngine.popup))
+            assert.are.equal(LARGE_TAB_SIZE, #CheckboxesIn(QuestieOptionsEngine.popup))
+        end)
+
         it("should survive the window being reopened during a build", function()
             StartSlowBuild()
 
@@ -531,6 +560,43 @@ describe("QuestieOptionsEngine", function()
             ui.RunUntilIdle()
 
             assert.are.equal(LARGE_TAB_SIZE, #CheckboxesIn(QuestieOptionsEngine.popup))
+        end)
+    end)
+
+    describe("controls shown by another setting", function()
+        before_each(function()
+            local revealed = CreateCheckbox(2, "revealed")
+            revealed.shown = function() return settings.revealing == true end
+            QuestieOptionsEngine.tabs = {
+                general = {Initialize = function()
+                    return {title = "General", order = 0, items = {revealing = CreateCheckbox(1, "revealing"), revealed = revealed}}
+                end},
+            }
+            Initialize()
+        end)
+
+        it("should show a control once the setting it depends on changes, without scrolling to the top", function()
+            local window = OpenWindow()
+            local scrollBox = ui.FindByTemplate(window, "WowScrollBox")[1]
+            local scrollsBefore = scrollBox.scrollsToBegin or 0
+            assert.is_nil(VisibleOptionsIn(window).revealed)
+
+            local revealing = CheckboxesIn(window)[1]
+            revealing:SetChecked(true)
+            revealing:Click()
+
+            assert.is_true(VisibleOptionsIn(window).revealed)
+            assert.are.equal(scrollsBefore, scrollBox.scrollsToBegin or 0)
+        end)
+
+        it("should not place the controls again for a change that shows or hides nothing", function()
+            local window = OpenWindow()
+            local scrollChild = ui.FindByTemplate(window, "ResizeLayoutFrame")[1]
+            local layoutsBefore = scrollChild.layouts
+
+            QuestieOptionsEngine:RefreshStates()
+
+            assert.are.equal(layoutsBefore, scrollChild.layouts)
         end)
     end)
 
@@ -713,19 +779,264 @@ describe("QuestieOptionsEngine", function()
                 assert.are.equal(window, OpenWindow())
             end)
 
-            it("should switch to My Journey from its button", function()
-                local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
-                local journeyToggles = 0
-                QuestieJourney.ToggleJourneyWindow = function() journeyToggles = journeyToggles + 1 end
+            for _, close in ipairs({
+                {name = "HideFrame", run = function() QuestieOptionsEngine:HideFrame() end},
+                {name = "ToggleConfigWindow", run = function() QuestieOptionsEngine:ToggleConfigWindow() end},
+                {name = "the window itself", run = function(window) window:Hide() end},
+            }) do
+                it("should clear the search when closed through " .. close.name, function()
+                    local window = OpenWindow()
+                    TypeSearch("parent")
+                    assert.are_same({parent = true}, VisibleOptionsIn(window))
+
+                    close.run(window)
+                    OpenWindow()
+
+                    assert.are.equal("", window.searchBox:GetText())
+                    assert.are.equal("", QuestieOptionsEngine.searchText)
+                    assert.are_same({parent = true, dependent = true}, VisibleOptionsIn(window))
+                    for _, child in ipairs(window.children) do
+                        if child.button then
+                            assert.is_true(child:IsVisible())
+                        end
+                    end
+                end)
+            end
+
+            for _, searchText in ipairs({"map options", ""}) do
+                it("should reopen General after leaving Map with search '" .. searchText .. "'", function()
+                    local window = OpenWindow()
+                    window.searchBox:SetText(searchText)
+                    window.searchBox.scripts.OnTextChanged(window.searchBox, true)
+                    ui.RunUntilIdle()
+                    ClickSideTab("map")
+
+                    QuestieOptionsEngine:HideFrame()
+                    OpenWindow()
+
+                    assert.are.equal("", window.searchBox:GetText())
+                    assert.are.equal("", QuestieOptionsEngine.searchText)
+                    local generalCanvas = window.canvasContainer.children[1]
+                    assert.is_true(generalCanvas:IsShown())
+                    assert.is_false(window.canvasContainer.children[2]:IsShown())
+                    assert.are_same({parent = true, dependent = true}, VisibleOptionsIn(generalCanvas))
+                end)
+            end
+
+            it("should be as high as most of the screen, and close with the Escape key", function()
                 local window = OpenWindow()
 
-                local journeyButton = ui.FindAll(window, function(frame)
-                    return frame.itemData ~= nil and frame.itemData.title == "My Journey"
-                end)[1]
-                journeyButton.widget:Click()
+                assert.are_same({675, 700}, {window:GetSize()})
+                assert.are_same({"QuestieStandaloneSettings"}, UISpecialFrames)
+            end)
+
+            it("should switch to My Journey from its tab", function()
+                local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+                local journeyOpened = 0
+                QuestieJourney.OpenTab = function()
+                    journeyOpened = journeyOpened + 1
+                    return true
+                end
+                OpenWindow()
+
+                ClickSideTab("journey")
 
                 assert.is_false(QuestieOptionsEngine:IsShown())
-                assert.are.equal(1, journeyToggles)
+                assert.are.equal(1, journeyOpened)
+            end)
+
+            it("should stay open when My Journey doesn't open, like in combat", function()
+                QuestieLoader:ImportModule("QuestieJourney").OpenTab = function() return false end
+                OpenWindow()
+
+                ClickSideTab("journey")
+
+                assert.is_true(QuestieOptionsEngine:IsShown())
+            end)
+
+            it("should keep the way to My Journey while a search hides the other tabs", function()
+                local window = OpenWindow()
+
+                TypeSearch("no such option")
+
+                local visibleTabs = {}
+                for _, child in ipairs(window.children) do
+                    if child.button and child:IsVisible() then
+                        table.insert(visibleTabs, child.name)
+                    end
+                end
+                assert.are_same({"$parent_Tab_journey"}, visibleTabs)
+            end)
+
+            it("should search across tabs and only show matching options", function()
+                local window = OpenWindow()
+
+                -- Search must reuse the real tab canvases instead of creating a phantom results canvas.
+                assert.are.equal(2, #window.canvasContainer.children)
+
+                TypeSearch("map options")
+                ui.RunUntilIdle()
+
+                assert.are.equal(2, #window.canvasContainer.children)
+                assert.are_same({mapOption = true}, VisibleOptionsIn(window))
+                assert.are.equal("map options", QuestieOptionsEngine.searchText)
+
+                TypeSearch("")
+
+                assert.are_same({mapOption = true}, VisibleOptionsIn(window))
+                assert.are.equal("", QuestieOptionsEngine.searchText)
+
+                TypeSearch("sea")
+
+                assert.are_same({}, VisibleOptionsIn(window))
+            end)
+
+            for _, searchText in ipairs({"a", ""}) do
+                it("should keep the selected matching tab when changing the search to '" .. searchText .. "'", function()
+                    local window = OpenWindow()
+                    QuestieOptionsEngine:SetSearchText("p")
+                    ui.RunUntilIdle()
+                    ClickSideTab("map")
+
+                    QuestieOptionsEngine:SetSearchText(searchText)
+                    ui.RunUntilIdle()
+
+                    local mapCanvas = window.canvasContainer.children[2]
+                    assert.are.equal("map", mapCanvas.tab.key)
+                    assert.is_true(mapCanvas:IsShown())
+                    assert.is_false(window.canvasContainer.children[1]:IsShown())
+                    assert.are_same({mapOption = true}, VisibleOptionsIn(window))
+                end)
+            end
+
+            it("should select the first matching tab when the selected tab no longer matches", function()
+                local window = OpenWindow()
+                ClickSideTab("map")
+
+                QuestieOptionsEngine:SetSearchText("parent")
+                ui.RunUntilIdle()
+
+                assert.is_true(window.canvasContainer.children[1]:IsShown())
+                assert.is_false(window.canvasContainer.children[2]:IsShown())
+                assert.are_same({parent = true}, VisibleOptionsIn(window))
+            end)
+
+            it("should keep the selected canvas for the no-results message when no tabs match", function()
+                local window = OpenWindow()
+                ClickSideTab("map")
+
+                QuestieOptionsEngine:SetSearchText("no such option")
+                ui.RunUntilIdle()
+
+                local mapCanvas = window.canvasContainer.children[2]
+                assert.is_true(mapCanvas:IsShown())
+                assert.is_true(mapCanvas.noResults:IsVisible())
+                assert.is_false(window.canvasContainer.children[1]:IsShown())
+
+                QuestieOptionsEngine:SetSearchText("map")
+
+                assert.is_false(mapCanvas.noResults:IsVisible())
+                assert.are_same({mapOption = true}, VisibleOptionsIn(window))
+
+                QuestieOptionsEngine:SetSearchText("")
+
+                assert.is_false(mapCanvas.noResults:IsVisible())
+                assert.are_same({mapOption = true}, VisibleOptionsIn(window))
+            end)
+
+            it("should show the result at once, without hiding the tab", function()
+                local window = OpenWindow()
+                local original = CheckboxesIn(window)[1]
+                local canvas = ui.FindAll(window.canvasContainer, function(frame)
+                    return frame.tab ~= nil and frame.tab.key == "general"
+                end)[1]
+                local hides = 0
+                canvas:HookScript("OnHide", function() hides = hides + 1 end)
+
+                TypeSearch("parent")
+
+                assert.are_same({parent = true}, VisibleOptionsIn(window))
+                assert.is_true(original:IsVisible())
+                assert.are.equal(0, #ui.tickers)
+                assert.are.equal(0, hides)
+            end)
+
+            it("should not filter Blizzard's settings panel", function()
+                OpenWindow()
+                TypeSearch("parent")
+
+                local canvas = OpenBlizzardCategory(1)
+
+                assert.are_same({parent = true, dependent = true}, VisibleOptionsIn(canvas))
+            end)
+
+            it("should show the settings of options that changed while a search hid them", function()
+                local window = OpenWindow()
+                TypeSearch("dependent")
+                settings.parent = true
+                QuestieOptionsEngine:RefreshStates()
+
+                TypeSearch("")
+
+                local parentOption = ui.FindAll(window, function(frame)
+                    return frame.itemData ~= nil and frame.itemData.title == "parent"
+                end)[1]
+                assert.is_true(parentOption:IsVisible())
+                assert.is_true(parentOption.widget:GetChecked())
+            end)
+
+            it("should start at the top when the search changes, but not when the tab is only shown again", function()
+                local window = OpenWindow()
+                local scrollBox = ui.FindByTemplate(window, "WowScrollBox")[1]
+                assert.is_nil(scrollBox.scrollsToBegin)
+
+                TypeSearch("parent")
+
+                assert.are.equal(1, scrollBox.scrollsToBegin)
+
+                ClickSideTab("map")
+                ClickSideTab("general")
+
+                assert.are.equal(1, scrollBox.scrollsToBegin)
+            end)
+
+            it("should update the scroll range to what is found, once that is laid out", function()
+                local window = OpenWindow()
+                local scrollChild = ui.FindByTemplate(window, "ResizeLayoutFrame")[1]
+                local layouts = scrollChild.layouts
+                local layoutsAtUpdate, heightAtUpdate
+                ui.FindByTemplate(window, "WowScrollBox")[1].FullUpdate = function()
+                    layoutsAtUpdate, heightAtUpdate = scrollChild.layouts, scrollChild:GetHeight()
+                end
+
+                TypeSearch("parent")
+
+                -- One control of 30, the gap of 10, and 20 at the bottom
+                assert.are_same({layouts + 1, 60}, {layoutsAtUpdate, heightAtUpdate})
+            end)
+
+            it("should leave hidden tabs alone until they are shown", function()
+                local window = OpenWindow()
+                ClickSideTab("map")
+                local generalCanvas = window.canvasContainer.children[1]
+                local scrollChild = ui.FindByTemplate(generalCanvas, "ResizeLayoutFrame")[1]
+                local layouts = scrollChild.layouts
+
+                TypeSearch("p")
+                assert.are.equal(layouts, scrollChild.layouts)
+
+                ClickSideTab("general")
+                assert.are.equal(layouts + 1, scrollChild.layouts)
+                -- "dependent" contains a p as well
+                assert.are_same({parent = true, dependent = true}, VisibleOptionsIn(window))
+
+                TypeSearch("parent")
+                layouts = scrollChild.layouts
+                QuestieOptionsEngine:HideFrame()
+                assert.are.equal(layouts, scrollChild.layouts)
+
+                OpenWindow()
+                assert.are_same({parent = true, dependent = true}, VisibleOptionsIn(window))
             end)
         end)
     end)
@@ -738,6 +1049,7 @@ describe("QuestieOptionsEngine", function()
 
         local function LoadRealTabs()
             QuestieOptionsEngine.tabs = {}
+            dofile("Modules/Expansions.lua")
             dofile("Modules/Options/QuestieOptionsDefaults.lua")
             local defaults = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load()
             Questie.db = {
@@ -750,6 +1062,7 @@ describe("QuestieOptionsEngine", function()
             }
 
             QuestieLoader:ImportModule("IsleOfQuelDanas").localizedPhaseNames = {"Phase 1", "Phase 2"}
+            dofile("Database/Corrections/ContentPhases/ContentPhases.lua")
             local compat = QuestieLoader:ImportModule("QuestieCompat")
             compat.IsAddOnLoaded = function() return false end
             compat.IsSuperTrackingSupported = function() return true end
@@ -758,6 +1071,9 @@ describe("QuestieOptionsEngine", function()
             trackerUtils.IsSpokenLoaded = function() return false end
             trackerUtils.IsTomTomAvailable = function() return false end
             QuestieLoader:ImportModule("QuestiePopup").Dialogs = {}
+            -- The tracker tab offers to reverse only the sorts that can be
+            dofile("Modules/Tracker/Sorter/QuestSort.lua")
+            dofile("Modules/Tracker/Sorter/ZoneSort.lua")
             dofile("Modules/Expansions.lua")
 
             for _, tabFile in ipairs(TAB_FILES) do
@@ -839,8 +1155,7 @@ describe("QuestieOptionsEngine", function()
                 totalBuilt = totalBuilt + count
             end
             assert.are.equal(totalItems, totalBuilt)
-            -- The window has the same controls, and a My Journey button on each tab
-            assert.are.equal(totalItems + #TAB_FILES, #ControlsIn(window))
+            assert.are.equal(totalItems, #ControlsIn(window))
 
             -- Every menu generates all of its entries when it opens, which a closed dropdown doesn't do
             local menusWithoutEntries = {}
@@ -867,6 +1182,35 @@ describe("QuestieOptionsEngine", function()
             Questie.IsForever = false
 
             ExpectEveryTabToBuild()
+        end)
+
+        -- WoW never frees a frame, so anything a search creates again and again stays until the UI is reloaded
+        it("should not create anything when searching, once every tab was shown", function()
+            LoadRealTabs()
+            Initialize()
+            local window = OpenWindow()
+            local function VisitVisibleTabs()
+                for _, tabFile in ipairs(TAB_FILES) do
+                    local sideTab = ui.FindAll(window, function(frame) return frame.name == "$parent_Tab_" .. tabFile:lower() end)[1]
+                    if sideTab:IsVisible() then
+                        ClickSideTab(tabFile:lower())
+                    end
+                end
+            end
+            VisitVisibleTabs()
+            local createdSoFar = #ui.frames
+
+            for _, searchText in ipairs({"i", "ic", "icon", "no such option", "map", ""}) do
+                QuestieOptionsEngine:SetSearchText(searchText)
+                ui.RunUntilIdle()
+                VisitVisibleTabs()
+            end
+            QuestieOptionsEngine:SetSearchText("map")
+            ui.RunUntilIdle()
+            QuestieOptionsEngine:HideFrame()
+            OpenWindow()
+
+            assert.are.equal(createdSoFar, #ui.frames)
         end)
 
         it("should use the General tab as the main category", function()

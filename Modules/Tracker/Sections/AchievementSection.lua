@@ -46,7 +46,7 @@ function AchievementSection.Draw()
         -- Add Achievements
         if (not Questie.db.char.collapsedZones[ZONE_NAME]) then
             local title = achieve.Name
-            if Questie.db.profile.enableTooltipsQuestID then
+            if Questie.db.profile.showQuestIDs.tracker then
                 title = title .. " (" .. achieve.Id .. ")"
             end
 
