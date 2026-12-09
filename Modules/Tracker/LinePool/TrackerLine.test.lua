@@ -239,10 +239,23 @@ describe("TrackerLine untrack click", function()
             assert.are.equal(1, #ended)
         end)
 
-        it("does not preview achievement or scenario lines", function()
+        it("previews the whole quest from its line without an objective, such as its Quest Complete!", function()
+            line:SetOnClick("quest")
             line:SetQuest({Id = 42})
-            line:SetObjective(nil) -- Achievement objective lines.
+            line:SetObjective(nil)
             line.scripts.OnEnter(line)
+            assert.are.same({{questId = 42}}, started)
+
+            line.scripts.OnLeave(line)
+            assert.are.same({started[1]}, ended)
+        end)
+
+        it("does not preview achievement or scenario lines", function()
+            line:SetOnClick("achieve")
+            line:SetQuest({Id = 42}) -- An achievement line's Quest is its achievement.
+            line:SetObjective(nil)
+            line.scripts.OnEnter(line)
+            line:SetOnClick("quest")
             line:SetObjective({Index = 1}) -- Scenario criteria belong to no quest.
             line.scripts.OnEnter(line)
             line.scripts.OnLeave(line)
