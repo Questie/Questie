@@ -70,7 +70,7 @@ Per-color oddities belong in overrides, not in more parameters.
 - **They matter less than spreading does.** A wrong ban only narrows the choice, and a wrong allow is at worst
   hard to see. Keeping a zone's colors apart does most of the work.
 
-## The palette: 25 colors to 17
+## The palette: 25 colors to 16
 
 Before release was the free moment to curate the palette. Eight colors were banned in more than half the zones and
 were retired by hand, in two steps as the calibration improved. They stay in
@@ -90,6 +90,13 @@ The rule was "banned in more than half the zones" as a one-off decision, not an 
 retire colors by itself. On Forever, the remaining 17 left 47 bans across 44 zones then, and 24 zones banned
 nothing. By color: Persian Green 10, Slimy Green 9, White 7, Vine Green 6, Medium Violet Red 5, Deep Cerise 4,
 Scarlet 4, Inch Worm 2.
+
+**Medium Violet Red was retired later as a duplicate of Deep Cerise, not as faint.** Deep Cerise is a lighter
+Medium Violet Red, and a 25% fill hides lightness: as fills the two are 1.5–1.8 apart (the contrast tool's weighted
+OKLab × 100) in every Forever, Era and MoP zone, against about 5 for a blob to show at all. The picker compares
+full-strength colors, where they are a middling 0.085 apart, so it put them side by side in Wetlands. Medium
+Violet Red goes rather than Deep Cerise because, in every client, it is banned in at least as many zones. The
+shipped ban files still list it until they are regenerated; Questie skips names no longer in the palette.
 
 **Persian Green stays, though MoP and Wrath ban it in most of their zones** (53 of 84 and 36 of 61, after MoP's
 rating round). Their lusher art is the reason. It still fits in most of Forever's, Era's and TBC's zones, and the
