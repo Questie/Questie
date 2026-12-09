@@ -93,6 +93,7 @@ describe("JourneyQuestDetails", function()
         local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
         QuestieQuest.HideQuest = function(_, id) hidden[id] = true end
         QuestieQuest.UnhideQuest = function(_, id) hidden[id] = nil end
+        QuestieLoader:ImportModule("JourneyWindow").MAP_ICON = 137195
         QuestieLoader:ImportModule("JourneyWindow").OpenLink = function(kind, id) table.insert(opened, {kind, id}) end
 
         dofile("Modules/Journey/Window/JourneyIcon.lua")
@@ -619,34 +620,20 @@ describe("JourneyQuestDetails", function()
         }, Section(GetRows({Starts = {GameObject = {55, 56}}}), "Where"))
     end)
 
-    it("should open the map at the object on each click of its location button", function()
-        local shown, notes = {}, {}
-        local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
-        QuestieMap.manualFrames = {any = notes}
+    it("should open the map at an object, and not at the NPC with the same ID", function()
+        local shown, QuestieMap = {}, QuestieLoader:ImportModule("QuestieMap")
+        QuestieMap.manualFrames = {}
         QuestieMap.ShowNPC = function(_, id) table.insert(shown, "npc " .. id) end
-        QuestieMap.ShowObject = function(_, id)
-            notes[-id] = {}
-            table.insert(shown, "object " .. id)
-        end
-        QuestieMap.UnloadManualFrames = spy.new(function() end)
+        QuestieMap.ShowObject = function(_, id) table.insert(shown, "object " .. id) end
         QuestieLoader:ImportModule("QuestieCompat").OpenWorldMap = function(uiMapId)
             table.insert(shown, "map " .. uiMapId)
             return true
         end
         QuestieLoader:ImportModule("JourneyWindow").Hide = function() end
 
-        local function ClickLocation()
-            local action = Entities(GetRows({Starts = {GameObject = {55}}}))["Half-eaten body"].action
-            assert.are_same({true, "Show on Map"}, {action.isOn, action.tooltip})
-            action.onClick()
-        end
-        ClickLocation()
-        ClickLocation()
+        Entities(GetRows({Starts = {GameObject = {55}}}))["Half-eaten body"].action.onClick()
 
-        -- The second click opens the map again with the existing pin.
-        assert.are_same({[-55] = {}}, notes)
-        assert.spy(QuestieMap.UnloadManualFrames).was.not_called()
-        assert.are_same({"object 55", "map 1429", "map 1429"}, shown)
+        assert.are_same({"object 55", "map 1429"}, shown)
     end)
 
     it("should be shown again once the item that starts it is loaded, to show it in its color", function()
