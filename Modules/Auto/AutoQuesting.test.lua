@@ -1091,13 +1091,15 @@ describe("AutoQuesting", function()
     describe("Protecting missable quests at turn-in", function()
         local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
         local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
-        local originalCloseQuest, originalFlagged, originalLogIndex
+        local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+        local originalCloseQuest, originalFlagged, originalLogIndex, originalQuestieLink
         local originalQuery, originalDoable, originalRepeatable, originalDaily, originalWeekly, originalPointers
         local originalLevel, originalEffectiveLevel
 
         before_each(function()
             originalCloseQuest = _G.CloseQuest
             originalFlagged, originalLogIndex = QuestieCompat.IsQuestFlaggedCompleted, QuestieCompat.GetQuestLogIndexByID
+            originalQuestieLink = QuestieLink.GetQuestHyperLink
             originalQuery, originalDoable = QuestieDB.QueryQuestSingle, QuestieDB.IsDoable
             originalRepeatable, originalDaily, originalWeekly = QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest
             originalPointers = QuestieDB.QuestPointers
@@ -1117,6 +1119,10 @@ describe("AutoQuesting", function()
                     return questId == 960 and "Onu is meditating" or "Call of Earth"
                 end
             end
+            QuestieLink.GetQuestHyperLink = function(_, questId)
+                local name = QuestieDB.QueryQuestSingle(questId, "name")
+                return name and "<" .. name .. " (" .. questId .. ")>"
+            end
             QuestieDB.IsRepeatable = function(questId) return questId == 960 end
             QuestieDB.IsDailyQuest = function() return false end
             QuestieDB.IsWeeklyQuest = function() return false end
@@ -1128,6 +1134,7 @@ describe("AutoQuesting", function()
         after_each(function()
             _G.CloseQuest = originalCloseQuest
             QuestieCompat.IsQuestFlaggedCompleted, QuestieCompat.GetQuestLogIndexByID = originalFlagged, originalLogIndex
+            QuestieLink.GetQuestHyperLink = originalQuestieLink
             QuestieDB.QueryQuestSingle, QuestieDB.IsDoable = originalQuery, originalDoable
             QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest = originalRepeatable, originalDaily, originalWeekly
             QuestieDB.QuestPointers = originalPointers
@@ -1140,7 +1147,7 @@ describe("AutoQuesting", function()
             assert.spy(_G.CloseQuest).was.called(1)
             assert.spy(_G.GetQuestReward).was.not_called()
             assert.spy(Questie.Print).was.called_with(Questie,
-                "Automatically prevented turning in quest Call of Earth (94373) because it would make these quests unavailable: Call of Earth (96243). Accept them first.")
+                "Automatically prevented turning in quest <Call of Earth (94373)> because it would make these quests unavailable: <Call of Earth (96243)>. Accept them first.")
         end)
 
         it("protects manual turn-ins when autocomplete is off", function()

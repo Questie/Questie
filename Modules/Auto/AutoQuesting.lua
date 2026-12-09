@@ -13,6 +13,8 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type QuestieLink
+local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial
 
@@ -54,6 +56,10 @@ local function _GetProtectedQuestName(questId)
     return QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
 end
 
+local function _GetQuestLabel(questId, fallback)
+    return QuestieLink:GetQuestHyperLink(questId) or fallback or tostring(questId)
+end
+
 local function _ProtectQuestTurnIn()
     local questId = GetQuestID()
     if not questId or questId <= 0 then
@@ -66,32 +72,25 @@ local function _ProtectQuestTurnIn()
     end
 
     local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+    local turnInLabel = _GetQuestLabel(questId, turnInName)
     local protectedNames = {}
-    local sharesTurnInName = false
     for _, candidate in ipairs(candidates) do
         local name = _GetProtectedQuestName(candidate)
         if name then
-            if name == turnInName then
-                sharesTurnInName = true
-                name = name .. " (" .. candidate .. ")"
-            end
-            table.insert(protectedNames, name)
+            table.insert(protectedNames, _GetQuestLabel(candidate, name))
         end
     end
     if #protectedNames == 0 then
         return false
     end
     table.sort(protectedNames)
-    if sharesTurnInName then
-        turnInName = turnInName .. " (" .. questId .. ")"
-    end
 
     -- Close the reward interaction itself, so the player cannot click through the warning.
     -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
     TaintWatch.Note("CloseQuest")
     CloseQuest()
     Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
-        turnInName, table.concat(protectedNames, ", ")))
+        turnInLabel, table.concat(protectedNames, ", ")))
     return true
 end
 
