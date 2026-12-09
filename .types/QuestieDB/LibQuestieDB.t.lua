@@ -22,6 +22,10 @@
 ---@field foodTypesByFamily table<integer, integer[]> Creature family ID to the food types its pets eat, ascending; a family that eats nothing is absent. Read-only by contract.
 ---@field foodTypesByName table<string, integer> Food type name as the client gives it, in any language, to food type. Read-only by contract.
 
+---Where players start with factions they haven't met, from the client's Faction table.
+---@class QuestieDBStartingReputation
+---@field byFaction table<FactionId, integer[][]> Faction ID to `{ raceMask, classMask, reputation }` entries in the client's order; the first whose masks include the player's race and class applies, and a mask of 0 includes everyone. Unlisted factions start at 0. Read-only by contract.
+
 ---Whole-table support data, read-only by contract.
 ---@class QuestieDBSupport
 ---@field GetAll fun(): table<string, table> Every support module of the active flavor by name.
@@ -32,6 +36,7 @@ local Support = {}
 ---@param moduleName string
 ---@return table? module
 ---@overload fun(moduleName: "PetFood"): QuestieDBPetFood?
+---@overload fun(moduleName: "StartingReputation"): QuestieDBStartingReputation
 function Support.Get(moduleName) end
 
 ---@class LibQuestieDB
@@ -60,5 +65,6 @@ function Support.Get(moduleName) end
 ---@field Support QuestieDBSupport Whole-table support data.
 ---@field EraToForever fun(areaId: AreaId, x: number, y: number): number, number Explicit Era-to-Forever zone percentages (0-100), unrounded; other AreaIDs pass through. Preserves (-1,-1), rejects partial sentinels. Never apply to already-Forever points.
 ---@field EraToForeverByUiMapId fun(uiMapId: integer, x: number, y: number): number, number Same projection using the point's Era UiMapID; other UiMapIDs pass through. No automatic flavor selection.
+---@field GetStartingReputation fun(factionId: FactionId, raceId: integer?, classId: integer?): integer Reputation a race and class start with at a faction, -42000 to 42999; the player's race and class when nil. Their standing at a faction they haven't met.
 ---@field ModeIndicator table Source-mode indicator API.
 LibQuestieDB = {}

@@ -42,6 +42,7 @@ local BASE_OWNER = "QuestieDB"
 ---@field setLocaleCalls string[] Locales forwarded through `l10n.SetLocale`, in call order.
 ---@field nameIndexBuilds table<QuestieDBMockDatatype, number> Name index builds per datatype.
 ---@field supportModules table<string, table> Shared support modules; tests seed literal provider-shaped values.
+---@field startingReputation table<FactionId, number> What `GetStartingReputation` answers per faction for the player; 0 otherwise.
 ---@field contractVersion number Highest Contract Version the fake provides.
 ---@field minSupportedContract number Lowest Contract Version the fake still accepts.
 ---@field SetBaseRow fun(datatype: QuestieDBMockDatatype, id: number, row: QuestieDBMockRow): nil
@@ -62,7 +63,7 @@ local function LoadQuestieDBMock()
         publishCounts = {Quest = 0, Npc = 0, Item = 0, Object = 0},
         setLocaleCalls = {},
         nameIndexBuilds = {Quest = 0, Npc = 0, Item = 0, Object = 0},
-        contractVersion = 5,
+        contractVersion = 7,
         minSupportedContract = 1,
     }
     local lib = {}
@@ -81,6 +82,14 @@ local function LoadQuestieDBMock()
         },
     }
     lib.Support = {}
+
+    mock.startingReputation = {}
+    ---The provider resolves the player's race and class from the client; the fake answers per faction.
+    ---@param factionId FactionId
+    ---@return number reputation
+    function lib.GetStartingReputation(factionId)
+        return mock.startingReputation[factionId] or 0
+    end
 
     ---@param name string
     ---@return table? module Shared, read-only support values for the selected flavor.
