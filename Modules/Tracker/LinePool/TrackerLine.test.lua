@@ -193,6 +193,30 @@ describe("TrackerLine untrack click", function()
             assert.are.same({started[1]}, ended)
         end)
 
+        it("previews what a hovered line shows after a tracker rebuild reassigns it, until the cursor leaves", function()
+            line:SetQuest({Id = 42})
+            line:SetObjective({Index = 1, NativeIndex = 3, questId = 42})
+            line.scripts.OnEnter(line)
+
+            line:SetQuest({Id = 99})
+            line:SetObjective({Index = 1, NativeIndex = 1, questId = 99})
+            TrackerLine.RefreshPreview(line)
+            assert.are.same({{questId = 42, objectiveIndex = 3}, {questId = 99, objectiveIndex = 1}}, started)
+            assert.are.same({started[1]}, ended)
+
+            line.scripts.OnLeave(line)
+            assert.are.same({started[1], started[2]}, ended)
+        end)
+
+        it("starts no preview for a line the cursor is not on when the tracker rebuilds", function()
+            line:SetQuest({Id = 42})
+            line:SetObjective({Index = 1, NativeIndex = 3, questId = 42})
+
+            TrackerLine.RefreshPreview(line)
+
+            assert.are.same({}, started)
+        end)
+
         it("ends an earlier preview a missed OnLeave left before starting the next", function()
             line:SetQuest({Id = 42})
             line:SetObjective({Index = 1, NativeIndex = 3, questId = 42})
