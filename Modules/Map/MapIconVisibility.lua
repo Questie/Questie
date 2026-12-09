@@ -16,6 +16,16 @@ if Questie.IsHardcore then
     TICKS_PER_YIELD = 30
 end
 
+---Draws the notes Questie leaves undrawn while it is off, such as blob mode's quest areas, and shows the icons the
+---profile allows. QuestieQuest hands it in, as QuestieQuest imports this module.
+---@type fun()
+local showAllNotes
+
+---@param showAllNotesCallback fun() @Draws and shows every note, as turning Questie on does
+function MapIconVisibility.Initialize(showAllNotesCallback)
+    showAllNotes = showAllNotesCallback
+end
+
 ---@return boolean
 function MapIconVisibility.IsWorldMapShown()
     return Questie.db.profile.enabled and Questie.db.profile.enableMapIcons
@@ -160,6 +170,7 @@ end
 ---@param otherSurfaceKey "enableMapIcons"|"enableMiniMapIcons" @The profile key of the other surface
 local function _Toggle(surfaceKey, otherSurfaceKey)
     local profile = Questie.db.profile
+    local turnsQuestieOn = not profile.enabled
 
     if profile.enabled and profile[surfaceKey] then
         profile[surfaceKey] = false
@@ -171,7 +182,12 @@ local function _Toggle(surfaceKey, otherSurfaceKey)
         profile[surfaceKey] = true
     end
 
-    MapIconVisibility.Refresh()
+    if turnsQuestieOn then
+        -- As every other way of turning Questie on: icons exist only for what was drawn while it was off.
+        showAllNotes()
+    else
+        MapIconVisibility.Refresh()
+    end
 end
 
 function MapIconVisibility.ToggleWorldMap()

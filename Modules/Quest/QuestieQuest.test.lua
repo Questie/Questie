@@ -794,6 +794,31 @@ describe("QuestieQuest", function()
         end
     end)
 
+    describe("Initialize", function()
+        local originalProfile
+
+        before_each(function()
+            originalProfile = Questie.db.profile
+            QuestieLoader:ImportModule("QuestieCompat").GetQuestsCompleted = function() return {} end
+            QuestieLoader:ImportModule("QuestieProfessions").Update = function() end
+            QuestieLoader:ImportModule("QuestieReputation").Update = function() end
+            QuestieQuest.ToggleNotes = spy.new(function() end)
+        end)
+
+        after_each(function()
+            Questie.db.profile = originalProfile
+        end)
+
+        it("lets a map's icon toggle draw every note when it turns Questie on, as the other ways of turning it on do", function()
+            QuestieQuest:Initialize()
+            Questie.db.profile = {enabled = false, enableMapIcons = true, enableMiniMapIcons = true}
+
+            QuestieLoader:ImportModule("MapIconVisibility").ToggleWorldMap()
+
+            assert.spy(QuestieQuest.ToggleNotes).was.called_with(QuestieQuest, true)
+        end)
+    end)
+
     describe("ToggleNotes manual icons", function()
         local mapIcon
         local minimapIcon

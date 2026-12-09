@@ -107,6 +107,7 @@ end
 function QuestieQuest:Initialize()
     Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest]: Getting all completed quests")
     Questie.db.char.complete = QuestieCompat.GetQuestsCompleted()
+    MapIconVisibility.Initialize(function() QuestieQuest:ToggleNotes(true) end)
 
     QuestieProfessions:Update()
     QuestieReputation:Update(true)
