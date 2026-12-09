@@ -59,11 +59,11 @@ local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe
 
 local lineMarginLeft = 10
 
--- Hovering a quest objective previews it on the maps, as the quest log does: its icons grow, its quest
--- goes in the spotlight, its routes highlight and, in blob mode, its areas show. Hovering a quest's title
--- previews every objective. The line keeps the preview it started: a tracker rebuild can reassign this
--- pooled line before the cursor leaves. The preview ends as the cursor leaves or the line hides.
--- Achievement and scenario lines carry no quest objective.
+-- Hovering a quest objective previews it on the maps: its icons grow, its quest goes in the spotlight,
+-- its routes highlight and, in blob mode, its areas show. Hovering a quest's title previews every
+-- objective. A tracker rebuild can reassign this pooled line while the cursor stays on it, which sends
+-- no OnEnter; RefreshPreview then previews what the line shows now. The preview ends as the cursor
+-- leaves or the line hides. Achievement and scenario lines carry no quest objective.
 ---@param line TrackerLineFrame
 local function _EndPreview(line)
     local preview = line.mapPreview
@@ -81,6 +81,15 @@ local function _StartPreview(line)
         line.mapPreview = MapPreview.Start(quest.Id, objective.NativeIndex or objective.Index)
     elseif line.mode == "quest" and quest then
         line.mapPreview = MapPreview.Start(quest.Id)
+    end
+end
+
+---Previews what a hovered line shows now, after a tracker rebuild reassigned it. Only a line holding a
+---preview is hovered: one without stays so.
+---@param line TrackerLineFrame
+function TrackerLine.RefreshPreview(line)
+    if line.mapPreview then
+        _StartPreview(line)
     end
 end
 

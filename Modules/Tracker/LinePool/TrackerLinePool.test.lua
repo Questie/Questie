@@ -90,7 +90,7 @@ describe("TrackerLinePool", function()
     end)
 
     describe("RefreshHighlight", function()
-        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog
+        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog, originalRefreshPreview
 
         local function _Hoverable(object)
             object.mouseOver = false
@@ -126,6 +126,8 @@ describe("TrackerLinePool", function()
                 lines[#lines + 1] = line
                 return line
             end
+            originalRefreshPreview = TrackerLine.RefreshPreview
+            TrackerLine.RefreshPreview = spy.new(function() end)
             TrackerItemButton.New = function()
                 local button = _Hoverable({Hide = function() end})
                 function button:GetParent() return self.parent end
@@ -147,6 +149,7 @@ describe("TrackerLinePool", function()
 
         after_each(function()
             QuestieLoader:ImportModule("TrackerLine").New = originalTrackerLineNew
+            QuestieLoader:ImportModule("TrackerLine").RefreshPreview = originalRefreshPreview
             QuestieLoader:ImportModule("TrackerItemButton").New = originalItemButtonNew
             _G.C_QuestLog = originalQuestLog
         end)
@@ -163,6 +166,17 @@ describe("TrackerLinePool", function()
             assert.are_same({1, 0.5, 1}, {lines[1].alpha, lines[2].alpha, lines[3].alpha})
             assert.spy(TrackerQuestTooltip.Hide).was.called(1)
             assert.spy(TrackerQuestTooltip.Show).was.called_with(lines[3])
+        end)
+
+        it("should let every shown line's map preview follow what the line shows after a redraw", function()
+            local TrackerLine = QuestieLoader:ImportModule("TrackerLine")
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.spy(TrackerLine.RefreshPreview).was.called(3)
+            for i = 1, 3 do
+                assert.spy(TrackerLine.RefreshPreview).was.called_with(lines[i])
+            end
         end)
 
         it("should move the quest log button over the line now under the mouse after a redraw", function()

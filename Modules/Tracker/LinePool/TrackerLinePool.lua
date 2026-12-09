@@ -373,6 +373,9 @@ function TrackerLinePool.RefreshHighlight()
 
     local highestIndex = TrackerLinePool.GetHighestIndex()
     for i = 1, highestIndex do
+        TrackerLine.RefreshPreview(linePool[i])
+    end
+    for i = 1, highestIndex do
         local line = linePool[i]
         if line:IsVisible() and (line:IsMouseOver() or _IsButtonHovered(line)) then
             -- A zone header highlights its zone, like hovering its expand zone button does.
