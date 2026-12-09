@@ -89,6 +89,7 @@ end
 
 -- QuestieDB is installed per test file by test/QuestieDBMock.lua; never inherit another file's fake.
 _G.LibQuestieDB = nil
+_G.GetLibQuestieDB = nil
 
 _G.Enum = {
     ItemQuality = {Poor = 0, Standard = 1},

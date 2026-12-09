@@ -122,6 +122,8 @@ describe("JourneyQuestCategories", function()
             return (tostring(number):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
         end
 
+        -- Installed before any module importing LibQuestieDB loads. The real QuestieDB below decides what blocks a quest.
+        mock = LoadQuestieDBMock()
         dofile("Localization/l10n.lua")
         dofile("Modules/Quest/ActiveQuests.lua")
         ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
@@ -158,8 +160,6 @@ describe("JourneyQuestCategories", function()
             return sorted
         end
 
-        -- The real QuestieDB decides what blocks a quest
-        mock = LoadQuestieDBMock()
         QuestieLoader:ImportModule("SupportValidation").ValidateFactionTemplates = function() return true end
         dofile("Database/QuestieDB.lua")
         dofile("Database/Corrections/titanReforgedQuestTags.lua")

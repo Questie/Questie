@@ -18,6 +18,7 @@ describe("Phasing", function()
     before_each(function()
         previousLibQuestieDB = _G.LibQuestieDB
         _G.LibQuestieDB = {Enum = {phases = dofile("test/PhasingConstantsMock.lua")}}
+        QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
 
         -- Accessing _G["Questie"] is required
         _G["Questie"] = {db = {char = {complete = {}}}}

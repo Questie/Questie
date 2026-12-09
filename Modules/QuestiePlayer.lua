@@ -12,6 +12,8 @@ local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 _QuestiePlayer.playerLevel = -1
 local playerRaceFlag = 255 -- dummy default value to always return race not matching, corrected in init

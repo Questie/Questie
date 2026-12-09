@@ -80,6 +80,8 @@ describe("Issue 6734 - The quest does not exist in QuestLogCache", function()
                 return mockedQuestObjectives[questId] or {}
             end
         }
+        -- Installed before any module importing LibQuestieDB loads.
+        LoadQuestieDBMock()
         dofile("Modules/Expansions.lua")
 
         dofile("Modules/Quest/QuestLogCache.lua")
@@ -131,7 +133,6 @@ describe("Issue 6734 - The quest does not exist in QuestLogCache", function()
         QuestieAnnounce.CompletedQuest = spy.new(function() end)
 
         -- QuestieDB binds the provider schema and queries at file load.
-        LoadQuestieDBMock()
         dofile("Database/QuestieDB.lua")
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         -- The quest is absent from the database: single and bulk reads both return nil, so the
