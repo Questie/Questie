@@ -90,7 +90,7 @@ local function _ProtectQuestTurnIn()
     -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
     TaintWatch.Note("CloseQuest")
     CloseQuest()
-    Questie:Print(l10n("Turning in %s would make these quests unavailable: %s. Accept them first.",
+    Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
         turnInName, table.concat(protectedNames, ", ")))
     return true
 end

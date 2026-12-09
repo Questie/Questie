@@ -1140,7 +1140,7 @@ describe("AutoQuesting", function()
             assert.spy(_G.CloseQuest).was.called(1)
             assert.spy(_G.GetQuestReward).was.not_called()
             assert.spy(Questie.Print).was.called_with(Questie,
-                "Turning in Call of Earth (94373) would make these quests unavailable: Call of Earth (96243). Accept them first.")
+                "Automatically prevented turning in quest Call of Earth (94373) because it would make these quests unavailable: Call of Earth (96243). Accept them first.")
         end)
 
         it("protects manual turn-ins when autocomplete is off", function()

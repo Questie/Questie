@@ -2,17 +2,17 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local autoOptionsLocales = {
-    ["Turning in %s would make these quests unavailable: %s. Accept them first."] = {
+    ["Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first."] = {
         ["enUS"] = true,
-        ["deDE"] = "Wenn du %s abgibst, kannst du diese Quests nicht mehr annehmen: %s. Nimm sie zuerst an.", -- 🤖
-        ["esES"] = "Si entregas %s, ya no podrás aceptar estas misiones: %s. Acéptalas primero.", -- 🤖
-        ["esMX"] = "Si entregas %s, ya no podrás aceptar estas misiones: %s. Acéptalas primero.", -- 🤖
-        ["frFR"] = "Si vous rendez %s, vous ne pourrez plus accepter ces quêtes : %s. Acceptez-les d’abord.", -- 🤖
-        ["koKR"] = "%s 퀘스트를 완료하면 다음 퀘스트를 수락할 수 없습니다: %s. 먼저 해당 퀘스트를 수락하세요.", -- 🤖
-        ["ptBR"] = "Se você entregar %s, não poderá mais aceitar estas missões: %s. Aceite-as primeiro.", -- 🤖
-        ["ruRU"] = "После сдачи задания «%s» вы больше не сможете принять эти задания: %s. Сначала примите их.", -- 🤖
-        ["zhCN"] = "交付%s后，你将无法接取以下任务：%s。请先接取这些任务。", -- 🤖
-        ["zhTW"] = "交回%s後，你將無法接受以下任務：%s。請先接受這些任務。", -- 🤖
+        ["deDE"] = "Die Abgabe von Quest %s wurde automatisch verhindert, weil dadurch diese Quests nicht mehr verfügbar wären: %s. Nimm sie zuerst an.", -- 🤖
+        ["esES"] = "Se impidió entregar automáticamente la misión %s porque hacerlo haría que estas misiones dejaran de estar disponibles: %s. Acéptalas primero.", -- 🤖
+        ["esMX"] = "Se impidió entregar automáticamente la misión %s porque hacerlo haría que estas misiones dejaran de estar disponibles: %s. Acéptalas primero.", -- 🤖
+        ["frFR"] = "La remise de la quête %s a été automatiquement empêchée, car elle rendrait ces quêtes indisponibles : %s. Acceptez-les d’abord.", -- 🤖
+        ["koKR"] = "%s 퀘스트를 완료하면 다음 퀘스트를 수락할 수 없으므로 자동으로 완료를 막았습니다: %s. 먼저 해당 퀘스트를 수락하세요.", -- 🤖
+        ["ptBR"] = "A entrega da missão %s foi impedida automaticamente porque isso deixaria estas missões indisponíveis: %s. Aceite-as primeiro.", -- 🤖
+        ["ruRU"] = "Сдача задания «%s» автоматически предотвращена, поскольку после этого эти задания станут недоступны: %s. Сначала примите их.", -- 🤖
+        ["zhCN"] = "已自动阻止交付任务 %s，因为交付后以下任务将无法接取：%s。请先接取这些任务。", -- 🤖
+        ["zhTW"] = "已自動阻止交回任務 %s，因為交回後以下任務將無法接受：%s。請先接受這些任務。", -- 🤖
     },
     ["Auto Options"] = { -- this is for a feature called Questie Auto, which auto-accepts and auto-completes quests
         ["enUS"] = true,
