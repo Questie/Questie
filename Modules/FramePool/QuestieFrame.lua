@@ -195,6 +195,8 @@ function QuestieFrame.CreateIconFrame(frameId)
 
     newFrame:SetScript("OnEnter", _QuestieFrame.OnEnter)
     newFrame:SetScript("OnLeave", _QuestieFrame.OnLeave) --Script Exit Tooltip
+    -- A grown picture has a size of its own, so it follows every resize, such as a flash's pulse.
+    newFrame:SetScript("OnSizeChanged", _QuestieFrame.GlowUpdate)
     newFrame:RegisterForClicks("LeftButtonUp")
     QuestieFrame.EnsureRightClickPassThrough(newFrame)
     newFrame:SetScript("OnClick", _QuestieFrame.OnClick);
@@ -396,7 +398,7 @@ local function _FitPicture(self)
 end
 
 ---Fits the icon's picture, overlay and glow ring to its size and colours the ring. It runs whenever
----the icon is resized, as IconHighlight grows or shrinks it, and on every minimap update.
+---the frame is resized, as IconHighlight grows or shrinks it, and on every minimap update.
 ---@param self IconFrame
 function _QuestieFrame.GlowUpdate(self)
     _FitPicture(self)

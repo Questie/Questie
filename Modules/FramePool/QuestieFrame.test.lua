@@ -487,6 +487,34 @@ describe("QuestieFrame", function()
         assert.are.same({{"all", icon}}, icon.overlayTexture.points)
     end)
 
+    it("refits a grown picture whenever its frame is resized, such as by a flash's pulse", function()
+        local noop = function() end
+        local function Picture()
+            local picture = {ClearAllPoints = noop, SetPoint = noop, SetAllPoints = noop, SetTexture = noop, Hide = noop, SetAlpha = noop,
+                SetVertexColor = noop, SetTexelSnappingBias = noop, SetSnapToPixelGrid = noop}
+            function picture:SetSize(width, height) self.size = {width, height} end
+            return picture
+        end
+        local scripts, size = {}, 10
+        local savedCreateFrame = _G.CreateFrame
+        _G.CreateFrame = function()
+            return {CreateTexture = function() return Picture() end, ShouldButtonPassThrough = function() return true end,
+                GetWidth = function() return size end, GetHeight = function() return size end,
+                GetName = function() return "QuestieFrame1" end, SetScript = function(_, name, script) scripts[name] = script end,
+                SetSize = noop, RegisterForClicks = noop, Hide = noop}
+        end
+        local icon = QuestieFrame.CreateIconFrame(1, function() end)
+        _G.CreateFrame = savedCreateFrame
+        icon.glowTexture.IsShown = function() return false end
+        icon.pictureScale = 1.5
+
+        size = 16
+        scripts.OnSizeChanged(icon, size, size)
+
+        assert.are.same({24, 24}, icon.texture.size)
+        assert.are.same({24, 24}, icon.overlayTexture.size)
+    end)
+
     describe("hovering", function()
         local order
 
