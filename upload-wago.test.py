@@ -1,23 +1,56 @@
-"""Offline uploader tests using temporary Git remotes and a fake curl. Run: python3 upload-wago.test.py."""
+"""Offline uploader tests using temporary Git remotes and a fake curl, or the real curl sending to a local endpoint. Run: python3 upload-wago.test.py."""
 
+from email.parser import BytesParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 import zipfile
 
 
 SCRIPT = Path(__file__).with_name("upload-wago.sh").resolve()
 GIT = shutil.which("git")
+CURL = shutil.which("curl")
 
 
 def write_bundle(path, directories=("Questie", "QuestieDB", "QuestieTrace")):
     with zipfile.ZipFile(path, "w") as bundle:
         for directory in directories:
             bundle.writestr(f"{directory}/{directory}.toc", directory)
+
+
+def serve_upload_endpoint(test, status):
+    """Starts a local endpoint for the real curl; returns its URL and the form fields it will receive."""
+    fields = {}
+
+    class Endpoint(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # Answers curl's "Expect: 100-continue" instead of making it wait.
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            form = BytesParser().parsebytes(f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode() + body)
+            for part in form.get_payload():
+                fields[part.get_param("name", header="content-disposition")] = part.get_payload(decode=True)
+            response = b'{"id":123}'
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Endpoint)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    test.addCleanup(server.server_close)
+    test.addCleanup(server.shutdown)
+    return f"http://127.0.0.1:{server.server_port}/", fields
 
 
 @unittest.skipUnless(GIT and shutil.which("jq") and shutil.which("unzip"), "git, jq and unzip are required")
@@ -330,6 +363,28 @@ exec "$REAL_GIT" "$@"
         arguments = Path(str(self.calls) + ".args").read_text()
         self.assertIn('"stability": "beta"', arguments)
         self.assertIn(f'"label": "v12.0.0-pre.{self.commit[:7]}+v1.0.0"', arguments)
+
+    @unittest.skipUnless(CURL, "curl is required")
+    def test_real_curl_sends_semicolon_changelog_and_zip_intact(self):
+        # Uses the real curl: curl -F ends a form value at ";" and reads the rest as field options.
+        changelog = "- Addons ask QuestieDB for a contract by name; the old global is going away\n"
+        (self.work / "CHANGELOG.md").write_text(changelog)
+        url, fields = serve_upload_endpoint(self, 201)
+        self.env.update(REAL_CURL=CURL, UPLOAD_URL=url)
+        self.stub("curl", '''#!/bin/sh
+# Send the script's request to the local endpoint instead of the upload site.
+for argument; do
+  shift
+  case "$argument" in https://*) argument="$UPLOAD_URL" ;; esac
+  set -- "$@" "$argument"
+done
+exec "$REAL_CURL" "$@"
+''')
+        self.publish_bundle_tag()
+        result = self.run_upload()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(changelog, json.loads(fields["metadata"])["changelog"])
+        self.assertEqual(self.zip.read_bytes(), fields["file"])
 
 
 if __name__ == "__main__":
