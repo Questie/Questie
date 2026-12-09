@@ -29,9 +29,9 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 -- Palette
 -- Colors are saved and banned by name, so this order only sets the rotation, and retiring (commenting out) or
 -- adding an entry recolors no other color's objectives; those saved with a retired color get a new one.
--- Commented-out entries are retired: as blobs they are too faint to see on the
--- map or minimap in most zones, as measured by ExternalScripts(DONOTINCLUDEINRELEASE)/ColorContrast. Names are the
--- legacy QuestieDev-Master ones; renaming one drops the saved colors and bans that use it.
+-- Commented-out entries are retired. Most are too faint as blobs on the map or minimap in most zones, as measured
+-- by ExternalScripts(DONOTINCLUDEINRELEASE)/ColorContrast; an entry retired for another reason says why above it.
+-- Names are the legacy QuestieDev-Master ones; renaming one drops the saved colors and bans that use it.
 local PALETTE = {
     {80, 113, 255, "Blizzard Polygon-blue"},
     -- {128, 120, 217, "Medium Purple"},
@@ -40,7 +40,12 @@ local PALETTE = {
     -- {255, 144, 160, "Salmon Pink"},
     {0, 166, 152, "Persian Green"},
     {0, 250, 140, "Spring Green"},
-    {181, 28, 122, "Medium Violet Red"},
+    -- Retired because it duplicates Deep Cerise, not because it is faint: as blobs the two are nearly identical
+    -- (Deep Cerise is a lighter Medium Violet Red, and the 25% fill hides lightness). They measure 1.5-1.8 apart as
+    -- fills in every Forever, Era and MoP zone, while the picker's palette distance rates them a middling 0.085,
+    -- so it placed them side by side (Wetlands, 2026-11). It is banned in as many zones as Deep Cerise or more, in
+    -- every client. Do not re-add it without retiring Deep Cerise.
+    -- {181, 28, 122, "Medium Violet Red"},
     {149, 55, 255, "Light Slate Blue"},
     -- {185, 94, 0, "Alloy Orange"},
     {218, 55, 147, "Deep Cerise"},
