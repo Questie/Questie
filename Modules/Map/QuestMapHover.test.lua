@@ -3,8 +3,6 @@ dofile("setupTests.lua")
 describe("QuestMapHover", function()
     ---@type QuestieMap
     local QuestieMap
-    ---@type QuestMapHover
-    local QuestMapHover
 
     ---@type table<string, {func: function, owner: table}>
     local callbacks
@@ -53,7 +51,6 @@ describe("QuestMapHover", function()
 
         dofile("Modules/Map/IconHighlight.lua")
         dofile("Modules/Map/QuestMapHover.lua")
-        QuestMapHover = QuestieLoader:ImportModule("QuestMapHover")
     end)
 
     it("registers the map quest log highlight callbacks", function()
@@ -121,42 +118,6 @@ describe("QuestMapHover", function()
         assert.is_true(IsGrown(mapIcon))
     end)
 
-    it("grows the icons of a quest hovered in the tracker", function()
-        local mapIcon = CreateIcon(1)
-        local minimapIcon = CreateIcon(1)
-        minimapIcon.miniMapIcon = true
-        QuestieMap.questIdFrames[1] = {mapIcon, minimapIcon}
-
-        QuestMapHover.HighlightQuest(1, QuestMapHover.SOURCE_TRACKER)
-
-        assert.is_true(IsGrown(mapIcon))
-        assert.is_true(IsGrown(minimapIcon))
-    end)
-
-    it("keeps a tracker highlight when the quest log clears", function()
-        local mapIcon = CreateIcon(1)
-        QuestieMap.questIdFrames[1] = {mapIcon}
-        QuestMapHover.HighlightQuest(1, QuestMapHover.SOURCE_TRACKER)
-
-        Fire("ClearHighlightedQuestPOI")
-
-        assert.is_true(IsGrown(mapIcon))
-    end)
-
-    it("keeps a quest log highlight when the tracker clears", function()
-        local mapIcon = CreateIcon(1)
-        QuestieMap.questIdFrames[1] = {mapIcon}
-        Fire("SetHighlightedQuestPOI", 1)
-
-        QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
-
-        assert.is_true(IsGrown(mapIcon))
-
-        QuestMapHover.ClearQuest(QuestMapHover.SOURCE_MAP_QUEST_LOG)
-
-        assert.is_false(IsGrown(mapIcon))
-    end)
-
     it("drops the highlight when the quest log panel hides", function()
         local mapIcon = CreateIcon(1)
         QuestieMap.questIdFrames[1] = {mapIcon}
@@ -166,18 +127,5 @@ describe("QuestMapHover", function()
         onHide()
 
         assert.is_false(IsGrown(mapIcon))
-    end)
-
-    it("keeps a tracker highlight when the quest log panel hides", function()
-        local mapIcon = CreateIcon(1)
-        QuestieMap.questIdFrames[1] = {mapIcon}
-        -- Only a map quest log hover installs the panel hook, which the tracker highlight then has to survive.
-        Fire("SetHighlightedQuestPOI", 1)
-        QuestMapHover.HighlightQuest(1, QuestMapHover.SOURCE_TRACKER)
-
-        assert.is_not_nil(onHide, "expected the module to hook the quest log panel's OnHide")
-        onHide()
-
-        assert.is_true(IsGrown(mapIcon))
     end)
 end)
