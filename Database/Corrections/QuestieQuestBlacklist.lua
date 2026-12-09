@@ -998,37 +998,7 @@ function QuestieQuestBlacklist:Load()
         [10500] = Expansions.Current >= Expansions.Tbc,
         [10501] = Expansions.Current >= Expansions.Tbc,
 
-        -- Classic Phase 6 Invasion quests
-        [9085] = Expansions.Current >= Expansions.Cata, -- Shadows of Doom
-        [9094] = Expansions.Current >= Expansions.Cata, -- Argent Dawn Gloves
-        [9153] = Expansions.Current >= Expansions.Cata, -- Under the Shadow
-        [9154] = Expansions.Current >= Expansions.Cata, -- Light's Hope Chapel
         [9247] = true, -- The Keeper's Call (Blizzard forgot to implement in Era and Anniversary)
-        [9260] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Stormwind
-        [9261] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Ironforge
-        [9262] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Darnassus
-        [9263] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Orgrimmar
-        [9264] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Thunder Bluff
-        [9265] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of the Undercity
-        [9292] = Expansions.Current >= Expansions.Cata, -- Cracked Necrotic Crystal
-        [9295] = Expansions.Current >= Expansions.Cata, -- Letter from the Front
-        [9299] = Expansions.Current >= Expansions.Cata, -- Note from the Front
-        [9300] = Expansions.Current >= Expansions.Cata, -- Page from the Front
-        [9301] = Expansions.Current >= Expansions.Cata, -- Envelope from the Front
-        [9302] = Expansions.Current >= Expansions.Cata, -- Missive from the Front
-        [9304] = Expansions.Current >= Expansions.Cata, -- Document from the Front
-        [9310] = Expansions.Current >= Expansions.Cata, -- Faint Necrotic Crystal
-        [9317] = Expansions.Current >= Expansions.Cata, -- Consecrated Sharpening Stones
-        [9318] = Expansions.Current >= Expansions.Cata, -- Blessed Wizard Oil
-        [9320] = Expansions.Current >= Expansions.Cata, -- Major Mana Potion
-        [9321] = Expansions.Current >= Expansions.Cata, -- Major Healing Potion
-        [9333] = Expansions.Current >= Expansions.Cata, -- Argent Dawn Gloves
-        [9334] = Expansions.Current >= Expansions.Cata, -- Blessed Wizard Oil
-        [9335] = Expansions.Current >= Expansions.Cata, -- Consecrated Sharpening Stones
-        [9336] = Expansions.Current >= Expansions.Cata, -- Major Healing Potion
-        [9337] = Expansions.Current >= Expansions.Cata, -- Major Mana Potion
-        [9341] = Expansions.Current >= Expansions.Cata, -- Tabard of the Argent Dawn
-        [9343] = Expansions.Current >= Expansions.Cata, -- Tabard of the Argent Dawn
 
         ----- TBC -------------- TBC quests --------------- TBC -----
         ----- TBC ------------- starting here -------------- TBC -----
@@ -1552,19 +1522,6 @@ function QuestieQuestBlacklist:Load()
         [14087] = true, -- mulgore (tauren)
         [14088] = true, -- durotar (troll)
         [14089] = true, -- tirisfal (undead)
-
-        -- Scourge invasion
-        [12616] = true,
-        [12752] = true,
-        [12753] = true,
-        [12772] = true,
-        [12775] = true,
-        [12777] = true,
-        [12782] = true,
-        [12783] = true,
-        [12784] = true,
-        [12808] = true,
-        [12811] = true,
 
         --- Phase 2 Secrets of Ulduar
         [13372] = true, -- 10man EoE keys become unavailable with P2
@@ -7216,6 +7173,15 @@ function QuestieQuestBlacklist:Load()
         questsToBlacklist = ContentPhases.BlacklistMoPQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.MoP)
     end
 
+    if (not ContentPhases.IsInvasionActiveForCurrentFlavor()) then
+        for questId in pairs(QuestieQuestBlacklist.InvasionQuests) do
+            questsToBlacklist[questId] = true
+        end
+        for questId in pairs(QuestieQuestBlacklist.WotlkInvasionQuests) do
+            questsToBlacklist[questId] = true
+        end
+    end
+
     return questsToBlacklist
 end
 
@@ -7365,6 +7331,20 @@ QuestieQuestBlacklist.InvasionQuests = {
     [9337] = true, -- Major Mana Potion
     [9341] = true, -- Tabard of the Argent Dawn
     [9343] = true, -- Tabard of the Argent Dawn
+}
+
+QuestieQuestBlacklist.WotlkInvasionQuests = {
+    [12616] = true, -- Chamber of Secrets
+    [12752] = true, -- Desperate Research
+    [12753] = true, -- A Desperate Alliance
+    [12772] = true, -- A Desperate Alliance
+    [12775] = true, -- A Desperate Alliance
+    [12777] = true, -- A Desperate Alliance
+    [12782] = true, -- Desperate Research
+    [12783] = true, -- Desperate Research
+    [12784] = true, -- Desperate Research
+    [12808] = true, -- A Desperate Alliance
+    [12811] = true, -- Desperate Research
 }
 
 ---@return table<QuestId, boolean>
@@ -8688,7 +8668,6 @@ function QuestieQuestBlacklist.LoadAutoBlacklistIsTitanReforged()
         [9840] = true, -- Assessing the Situation
         [9638] = true, -- In Good Hands
         [10732] = true, -- Path of the Violet Protector
-        [12616] = true, -- Chamber of Secrets
         [11216] = true, -- Archmage Alturus
         [11031] = true, -- Archmage No More
         [10731] = true, -- Path of the Violet Assassin

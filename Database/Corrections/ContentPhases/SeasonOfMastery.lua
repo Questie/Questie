@@ -391,7 +391,6 @@ local questsToBlacklistByPhase = {
         [8819] = true,
     },
     [6] = { --Phase 6 - Naxxramas
-        [9085] = true,
         [9142] = true,
         [9165] = true,
         [9141] = true,
@@ -482,7 +481,6 @@ local questsToBlacklistByPhase = {
         [9132] = true,
         [9136] = true,
         [9137] = true,
-        [9153] = true,
         [9211] = true,
         [9213] = true,
         [9221] = true,

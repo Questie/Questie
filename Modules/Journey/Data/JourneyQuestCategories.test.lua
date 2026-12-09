@@ -136,8 +136,7 @@ describe("JourneyQuestCategories", function()
         local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
         QuestieQuestBlacklist.HIDE_ON_MAP = "HIDE_ON_MAP" -- As in QuestieQuestBlacklist
         QuestieQuestBlacklist.AQWarEffortQuests = {}
-        QuestieQuestBlacklist.InvasionQuests = {}
-        QuestieLoader:ImportModule("ContentPhases").IsInvasionActive = {}
+        QuestieQuestBlacklist.InvasionQuests, QuestieQuestBlacklist.WotlkInvasionQuests = {}, {}
         QuestieLoader:ImportModule("QuestieEvent").IsEventQuest = function(questId) return eventQuests[questId] == true end
         QuestieLoader:ImportModule("DailyQuests").ShouldBeHidden = function() return false end
         local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")

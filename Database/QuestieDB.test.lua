@@ -995,8 +995,6 @@ describe("QuestieDB", function()
         describe("IsDoable", function()
             before_each(function()
                 QuestieLoader:ImportModule("DailyQuests").ShouldBeHidden = function() return false end
-                QuestieLoader:ImportModule("ContentPhases").IsInvasionActive = {}
-                QuestieLoader:ImportModule("QuestieQuestBlacklist").InvasionQuests = {}
             end)
 
             it("should be doable while the player's next quest is neither completed nor active", function()
@@ -1024,14 +1022,58 @@ describe("QuestieDB", function()
                 _G.C_QuestLog.IsOnQuest = function() return false end
                 _G.UnitLevel = function() return 60 end
                 Questie.db.global = {unavailableQuestsDeterminedByTalking = {[GetRealmName()] = {}}}
-                QuestieLoader:ImportModule("ContentPhases").IsInvasionActive = {}
                 QuestieLoader:ImportModule("DailyQuests").ShouldBeHidden = function() return false end
                 local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
-                QuestieQuestBlacklist.InvasionQuests, QuestieQuestBlacklist.AQWarEffortQuests = {}, {}
+                QuestieQuestBlacklist.AQWarEffortQuests = {}
+                QuestieQuestBlacklist.InvasionQuests, QuestieQuestBlacklist.WotlkInvasionQuests = {}, {}
             end)
 
             after_each(function()
                 _G.C_QuestLog.IsOnQuest, _G.UnitLevel, Questie.db.global = originalIsOnQuest, originalUnitLevel, originalGlobalDb
+            end)
+
+            describe("invasion quests", function()
+                local ContentPhases, originalIsActive, hiddenQuests, QuestieEvent, originalIsEventQuest
+
+                before_each(function()
+                    dofile("Database/Corrections/ContentPhases/ContentPhases.lua")
+                    ContentPhases = QuestieLoader:ImportModule("ContentPhases")
+                    originalIsActive = ContentPhases.IsInvasionActiveForCurrentFlavor
+                    -- Inactive invasion quests are in the automatic blacklist
+                    hiddenQuests = QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests
+                    hiddenQuests[1] = true
+                    QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
+                    originalIsEventQuest = QuestieEvent.IsEventQuest
+                    QuestieEvent.IsEventQuest = function() return false end
+                end)
+
+                after_each(function()
+                    ContentPhases.IsInvasionActiveForCurrentFlavor = originalIsActive
+                    hiddenQuests[1] = nil
+                    QuestieEvent.IsEventQuest = originalIsEventQuest
+                end)
+
+                for _, listName in ipairs({"InvasionQuests", "WotlkInvasionQuests"}) do
+                    it("should give the event as inactive for a quest of " .. listName .. " while the invasion is inactive", function()
+                        GivenQuest(1, {name = "Invasion"})
+                        QuestieLoader:ImportModule("QuestieQuestBlacklist")[listName] = {[1] = true}
+                        ContentPhases.IsInvasionActiveForCurrentFlavor = function() return false end
+
+                        local _, _, returnReason = QuestieDB.IsDoableVerbose(1, true, true)
+
+                        assert.are.equal(QuestieDB.DoableStates.EVENT_INACTIVE, returnReason)
+                    end)
+                end
+
+                it("should not give the event as inactive while the invasion is active", function()
+                    GivenQuest(1, {name = "Invasion"})
+                    QuestieLoader:ImportModule("QuestieQuestBlacklist").InvasionQuests = {[1] = true}
+                    ContentPhases.IsInvasionActiveForCurrentFlavor = function() return true end
+
+                    local _, _, returnReason = QuestieDB.IsDoableVerbose(1, true, true)
+
+                    assert.are.equal(QuestieDB.DoableStates.BLACKLISTED, returnReason)
+                end)
             end)
 
             it("should give the later quest as the reason once the player's alternative is completed", function()
