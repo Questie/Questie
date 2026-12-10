@@ -479,7 +479,7 @@ local questsToBlacklistByPhase = {
         [9664] = true,
         [9665] = true,
     },
-    [7] = { -- TODO delete this when invasion logic is in place
+    [4] = { -- TODO delete this when invasion logic is in place
         [9085] = true, -- Shadows of Doom
         [9094] = true, -- Argent Dawn Gloves
         [9153] = true, -- Under the Shadow
