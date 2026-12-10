@@ -52,6 +52,8 @@ _AutoQuesting.disallowedNPCs = {
     [19936] = true, -- Arazmodu (The Scale of Sands)
     [25112] = true, -- Anchorite Ayuri (Shattered Sun Offensive Charity NPC)
     [25163] = true, -- Anchorite Kairthos (Shattered Sun Offensive Title NPC)
+    -- Forever
+    [266861] = true, --Nelanna Keeneye <Quartermaster>
 }
 
 _AutoQuesting.disallowedQuests = {
