@@ -233,7 +233,7 @@ function ZoneDB:GetLocalizedDungeonName(areaId)
 
     if dungeonName then
         -- The Questie DB has an entry for the area being a dungeon. We still prefer the Blizzard name if found.
-        return C_Map.GetAreaInfo(areaId) or dungeonName
+        return C_Map.GetAreaInfo(areaId) or l10n(dungeonName)
     end
     return nil
 end
