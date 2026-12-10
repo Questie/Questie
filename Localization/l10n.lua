@@ -1,11 +1,15 @@
 ---@class l10n
 ---@field continentLookup table
 ---@field zoneLookup table
+---@field factionLookup table<FactionId, table<string, string>> The names of factions, in each language
 ---@field zoneCategoryLookup table
 ---@field questCategoryLookup table
 ---@field translations table<string, table<string, string|boolean>>
 local l10n = QuestieLoader:CreateModule("l10n")
 local _l10n = {}
+
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 l10n.translations = {}
 
 -- Questie owns UI strings and UI locale selection. QuestieDB owns entity localization.

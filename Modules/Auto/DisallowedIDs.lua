@@ -200,6 +200,7 @@ _AutoQuesting.disallowedQuests = {
         [94927] = true, -- Dunston Checks Out
         [94963] = true, -- Biting the Hand
         [94969] = true, -- Krol'dok No More!
+        [94992] = true, -- Rescue Roundup
         [96067] = true, -- Rock 'em and Sock 'em
         [96204] = true, -- The Windshaper's Wrath
         [96811] = true, -- Escaping the Shadows

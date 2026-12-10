@@ -47,6 +47,16 @@ local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type JourneyFactions
+local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+---@type ManualNotes
+local ManualNotes = QuestieLoader:ImportModule("ManualNotes")
+---@type MapIconFlash
+local MapIconFlash = QuestieLoader:ImportModule("MapIconFlash")
+---@type QuestieMap
+local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type DistanceUtils
+local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 
 ---@param questId QuestId
 ---@return string|nil
@@ -406,6 +416,47 @@ local function _GetWayToTarget(people, category)
 end
 
 ---@param quest Quest
+---@param category JourneyQuestCategory?
+---@return UiMapId?
+local function _GetQuestMap(quest, category)
+    local _, zoneId
+    if category == "log" then
+        _, zoneId = DistanceUtils.GetNearestSpawnForQuest(quest)
+    else
+        _, zoneId = DistanceUtils.GetNearestFinisherOrStarter(quest.Starts or {})
+    end
+    return zoneId and ManualNotes.GetMap(zoneId)
+end
+
+---Opens the map at the quest's own icons and flashes them, which a note for who starts or ends it would only repeat.
+---The quest is at who starts it until it is in the log, then at the nearest objective or who ends it. That is looked up
+---when it is clicked, as the player moves and the quest changes while the page is shown.
+---@param quest Quest
+---@param category JourneyQuestCategory?
+---@return fun()? showOnMap Nil when the quest has no icons that can be seen on the world map, or there is no map to open
+local function _GetShowQuestOnMap(quest, category)
+    local hasIcons = false
+    for _, frame in pairs(QuestieMap:GetFramesForQuest(quest.Id)) do
+        if MapIconFlash.IsFlashable(frame) then
+            hasIcons = true
+            break
+        end
+    end
+    if (not hasIcons) or (not _GetQuestMap(quest, category)) then
+        return nil
+    end
+
+    return function()
+        local uiMapId = _GetQuestMap(quest, category)
+        if uiMapId and QuestieCompat.OpenWorldMap(uiMapId) then
+            MapIconFlash.FlashQuest(quest.Id)
+        else
+            Questie:Print(l10n("Can't open the map while in combat. Open it manually."))
+        end
+    end
+end
+
+---@param quest Quest
 ---@param setTomTomTarget fun()?
 ---@return JourneyDetails.Row
 local function _GetFooter(quest, setTomTomTarget)
@@ -529,12 +580,23 @@ local function _GetHistory(quest)
 end
 
 ---@param quest Quest
+---@return string? frequency How often a repeatable quest can be done, when it is said
+local function _GetFrequency(quest)
+    if QuestieDB.IsDailyQuest(quest.Id) then
+        return l10n("Daily")
+    elseif QuestieDB.IsWeeklyQuest(quest.Id) then
+        return l10n("Weekly")
+    elseif QuestieDB.IsMonthlyQuest(quest.Id) then
+        return l10n("Monthly")
+    end
+end
+
+---@param quest Quest
 ---@return string[] tags
 local function _GetTags(quest)
     local tags = {}
-    if QuestieDB.IsDailyQuest(quest.Id) then table.insert(tags, l10n("Daily"))
-    elseif QuestieDB.IsWeeklyQuest(quest.Id) then table.insert(tags, l10n("Weekly"))
-    elseif QuestieDB.IsMonthlyQuest(quest.Id) then table.insert(tags, l10n("Monthly"))
+    local frequency = _GetFrequency(quest)
+    if frequency then table.insert(tags, frequency)
     elseif QuestieDB.IsRepeatable(quest.Id) then table.insert(tags, l10n("Repeatable")) end
     if QuestieDB.IsDungeonQuest(quest.Id) then table.insert(tags, l10n("Dungeon")) end
     if QuestieDB.IsRaidQuest(quest.Id) then table.insert(tags, l10n("Raid")) end
@@ -549,17 +611,131 @@ local function _GetFacts(quest)
     -- Queried, so it isn't wrong for quests of level -1
     local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel")
     local questLevel = QuestieDB.QueryQuestSingle(quest.Id, "questLevel")
-    _AddFact(rows, l10n("Level"), QuestieLib.GetEffectiveQuestLevel(quest.Id) .. Questie:Colorize("   " .. l10n("Required Level") .. l10n(": ") .. requiredLevel, "gray"))
+    _AddFact(rows, l10n("Level"), QuestieLib.GetEffectiveQuestLevel(quest.Id))
     table.insert(rows, {type = "text", text = GetDifficultyString(questLevel, requiredLevel)})
-
-    local requiredRaces = QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces")
-    local raceString = QuestieLib:GetRaceString(requiredRaces)
-    local isFaction = requiredRaces == QuestieDB.raceKeys.ALL_ALLIANCE or requiredRaces == QuestieDB.raceKeys.ALL_HORDE
-    _AddFact(rows, isFaction and l10n("Required Faction") or l10n("Required Race"), raceString)
-    _AddFact(rows, l10n("Required Class"), QuestieLib:GetClassString(QuestieDB.QueryQuestSingle(quest.Id, "requiredClasses")))
-    _AddFact(rows, l10n("Required Profession"), table.concat(_GetRequiredProfessions(quest), ", "))
+    if QuestieDB.IsRepeatable(quest.Id) then
+        local frequency = _GetFrequency(quest)
+        if frequency then
+            _AddFact(rows, l10n("Repeatable"), frequency)
+        else
+            table.insert(rows, {type = "text", text = Questie:Colorize(l10n("Repeatable"), JourneyDetails.LABEL_COLOR)})
+        end
+    end
     _AddFact(rows, l10n("Quest ID"), quest.Id)
     return rows
+end
+
+---@param rows JourneyDetails.Row[]
+---@param label string Translated already
+---@param value string|number
+---@param isMet boolean Whether the player has it
+local function _AddRequirement(rows, label, value, isMet)
+    if value ~= "" then
+        -- Text wraps, which a step doesn't: it is one line high
+        table.insert(rows, {type = "text", text = JourneyDetails.GetFactText(label, value), leadingIcon = Questie.icons[isMet and "checkmark" or "cross"]})
+    end
+end
+
+---Like the reputation bar shows it: the standing, and how far into it. A friendship has ranks of its own, which aren't supported
+---yet, so it is the reputation as it is.
+---@param factionId FactionId
+---@param reputation number
+---@return string
+local function _GetReputationText(factionId, reputation)
+    if JourneyFactions.IsFriendship(factionId) then
+        return BreakUpLargeNumbers(reputation)
+    end
+    local standing = JourneyFactions.GetStandingAt(reputation)
+    return standing.value > 0 and standing.name .. " + " .. BreakUpLargeNumbers(standing.value) or standing.name
+end
+
+---@param questId QuestId
+---@return JourneyDetails.Row
+local function _GetRequiredQuestStep(questId)
+    local step = _GetStep(questId)
+    step.trailingIcon = Questie.icons[Questie.db.char.complete[questId] and "checkmark" or "cross"]
+    return step
+end
+
+---What the player needs for the quest, as QuestieDB.IsDoableVerbose checks it. The quests first, as they are needed most often.
+---@param quest Quest
+---@return JourneyDetails.Row[]
+local function _GetRequirements(quest)
+    local _, _, _, requirements = QuestieDB.IsDoableVerbose(quest.Id, false, false, true)
+    ---@type table<string, QuestieDB.Requirement>
+    local required = {}
+    for _, requirement in ipairs(requirements) do required[requirement.field] = requirement end
+
+    -- The quests show whether the player finished them. Each of them, without those the player can't do (JourneyPrerequisites).
+    local rows = {}
+    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(rows, _GetRequiredQuestStep(id)) end
+    local oneOf = JourneyPrerequisites.GetOneOf(quest.Id)
+    if #oneOf > 1 then
+        table.insert(rows, {type = "text", text = Questie:Colorize(l10n("One of these quests"), JourneyDetails.LABEL_COLOR)})
+    end
+    for _, id in ipairs(oneOf) do table.insert(rows, _GetRequiredQuestStep(id)) end
+    for _, other in ipairs({
+        {required = required.parentQuest, tag = l10n("in your quest log")},
+        {required = required.availableStartingWith, tag = l10n("in your quest log or finished")},
+    }) do
+        if other.required then
+            local step = _GetStep(other.required.value)
+            step.tag = other.tag
+            -- Whether the player has it, not what they did with the quest: a parent that is completed isn't in the quest log
+            step.trailingIcon = Questie.icons[other.required.isMet and "checkmark" or "cross"]
+            table.insert(rows, step)
+        end
+    end
+
+    local level, maxLevel = required.requiredLevel, required.requiredMaxLevel
+    if level and level.value > 1 then -- Every player has level 1
+        _AddRequirement(rows, l10n("Level"), level.value, level.isMet)
+    end
+    if maxLevel then
+        _AddRequirement(rows, l10n("Maximum Level"), maxLevel.value, maxLevel.isMet)
+    end
+
+    local professions = {required.requiredSkill, required.requiredRanks, required.requiredSpecialization}
+    local hasProfessions = true
+    for _, requirement in pairs(professions) do hasProfessions = hasProfessions and requirement.isMet end
+    _AddRequirement(rows, l10n("Profession"), table.concat(_GetRequiredProfessions(quest), ", "), hasProfessions)
+
+    local minRep, maxRep = required.requiredMinRep, required.requiredMaxRep
+    if minRep then
+        _AddRequirement(rows, QuestieReputation.GetFactionName(minRep.value[1]) or tostring(minRep.value[1]),
+            _GetReputationText(minRep.value[1], minRep.value[2]), minRep.isMet)
+    end
+    if maxRep then
+        _AddRequirement(rows, QuestieReputation.GetFactionName(maxRep.value[1]) or tostring(maxRep.value[1]),
+            l10n("below %s", _GetReputationText(maxRep.value[1], maxRep.value[2])), maxRep.isMet)
+    end
+
+    local spell = required.requiredSpell
+    if spell then
+        local name = C_Spell.GetSpellName(math.abs(spell.value)) or tostring(math.abs(spell.value))
+        _AddRequirement(rows, l10n("Spell"), spell.value > 0 and name or l10n("Not") .. " " .. name, spell.isMet)
+    end
+
+    local races, classes = required.requiredRaces, required.requiredClasses
+    if races and not races.isMet then
+        local isFaction = races.value == QuestieDB.raceKeys.ALL_ALLIANCE or races.value == QuestieDB.raceKeys.ALL_HORDE
+        _AddRequirement(rows, isFaction and l10n("Faction") or l10n("Race"), QuestieLib:GetRaceString(races.value), races.isMet)
+    end
+    if classes then
+        _AddRequirement(rows, l10n("Class"), QuestieLib:GetClassString(classes.value), classes.isMet)
+    end
+    return rows
+end
+
+---Why a quest is unavailable is said by its requirements
+---@param questId QuestId
+---@param category JourneyQuestCategory?
+---@return string
+local function _GetStatusText(questId, category)
+    if category == "log" or category == "available" or category == "repeatable" or category == "completed" then
+        return JourneyQuestCategories.GetStatus(questId)
+    end
+    return ""
 end
 
 ---@param quest Quest
@@ -573,10 +749,10 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     local rows = {
         {type = "page", text = QuestieLib:GetColoredQuestName(quest.Id, true, false, Questie.db.profile.showQuestIDs.journey), tag = table.concat(_GetTags(quest), ", ")},
         {type = "gap", height = 6},
-        {type = "status", text = JourneyQuestCategories.GetStatus(quest.Id)},
+        {type = "status", text = _GetStatusText(quest.Id, category)},
     }
     local showOnMap, setTomTomTarget = _GetWayToTarget(people, category)
-    rows[#rows].onShowMap = showOnMap
+    rows[#rows].onShowMap = _GetShowQuestOnMap(quest, category) or showOnMap
     if Questie.db.char.hidden[quest.Id] then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("You hid it from the map"), "gray") .. " ", trailingIcon = JourneyIcon.HIDDEN})
     elseif QuestieCorrections.hiddenQuests[quest.Id] then
@@ -612,14 +788,8 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
     JourneyDetails.AddSection(rows, l10n("Where"), who)
 
-    -- Also in the chain, but there it isn't said that the quest needs them
-    local anyNeeded = {}
-    for _, id in ipairs(JourneyPrerequisites.GetOneOf(quest.Id)) do table.insert(anyNeeded, _GetStep(id)) end
-    JourneyDetails.AddSection(rows, l10n("Requires one of these quests to be finished"), anyNeeded)
-
-    local allNeeded = {}
-    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(allNeeded, _GetStep(id)) end
-    JourneyDetails.AddSection(rows, l10n("Requires all of these quests to be finished"), allNeeded)
+    -- The quests are also in the chain, but there it isn't said that the quest needs them
+    JourneyDetails.AddSection(rows, l10n("Requirements"), _GetRequirements(quest))
 
     -- Optional quests that lead here. Each faction often has its own. Unlike prerequisites, none of them may fit.
     local breadcrumbIds = {}

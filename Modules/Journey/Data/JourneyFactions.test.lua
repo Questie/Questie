@@ -171,6 +171,22 @@ describe("JourneyFactions", function()
 
             assert.is_nil(JourneyFactions.GetStanding(STORMWIND))
         end)
+
+        it("should tell a friendship from a faction with standings", function()
+            friendships[STORMWIND] = STORMWIND
+
+            assert.is_true(JourneyFactions.IsFriendship(STORMWIND))
+            assert.is_false(JourneyFactions.IsFriendship(DARNASSUS))
+        end)
+
+        -- The client may have no record of a faction at all
+        it("should not be a friendship when the client has no record of the faction, or no ID in it", function()
+            Stub("C_GossipInfo", {GetFriendshipReputation = function() return nil end})
+            assert.is_false(JourneyFactions.IsFriendship(STORMWIND))
+
+            Stub("C_GossipInfo", {GetFriendshipReputation = function() return {} end})
+            assert.is_false(JourneyFactions.IsFriendship(STORMWIND))
+        end)
     end)
 
     describe("GetReward", function()

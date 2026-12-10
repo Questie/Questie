@@ -1037,9 +1037,131 @@ describe("QuestieDB", function()
             it("should give the later quest as the reason once the player's alternative is completed", function()
                 Questie.db.char.complete[8963] = true
 
-                local _, _, returnReason = QuestieDB.IsDoableVerbose(8961, false, true, true)
+                local _, _, returnReason = QuestieDB.IsDoableVerbose(8961, true, true)
 
                 assert.are.equal(QuestieDB.DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED, returnReason)
+            end)
+
+            describe("the requirements", function()
+                local spellKnown
+
+                before_each(function()
+                    spellKnown = true
+                    QuestieLoader:ImportModule("QuestieCompat").IsSpellKnown = function() return spellKnown end
+                end)
+
+                ---@param requirements QuestieDB.Requirement[]
+                ---@return table<string, QuestieDB.Requirement> requirements By their field
+                local function ByField(requirements)
+                    local byField = {}
+                    for _, requirement in ipairs(requirements) do byField[requirement.field] = requirement end
+                    return byField
+                end
+
+                it("should be every one the quest has, with whether the player meets it", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 62, requiredMaxLevel = 70, requiredClasses = HUNTER,
+                        requiredSpell = -3365})
+
+                    local _, _, _, requirements = QuestieDB.IsDoableVerbose(1, true, true, true)
+
+                    assert.are_same({
+                        requiredClasses = {field = "requiredClasses", value = HUNTER, isMet = false},
+                        requiredMaxLevel = {field = "requiredMaxLevel", value = 70, isMet = true},
+                        requiredLevel = {field = "requiredLevel", value = 62, isMet = false},
+                        requiredSpell = {field = "requiredSpell", value = -3365, isMet = false},
+                    }, ByField(requirements))
+                end)
+
+                -- Also when a requirement after it isn't met either
+                it("should leave the text and the reason those of the first requirement that isn't met", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 62, requiredClasses = HUNTER})
+
+                    for _, withRequirements in ipairs({false, true}) do
+                        local text, isUnavailable, reason = QuestieDB.IsDoableVerbose(1, true, true, withRequirements)
+
+                        assert.are_same({"Unavailable: Class requirement", true, QuestieDB.DoableStates.WRONG_CLASS},
+                            {text, isUnavailable, reason})
+                    end
+                end)
+
+                it("should all be met for a quest the player can do", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 60, requiredClasses = DRUID})
+
+                    local text, _, reason, requirements = QuestieDB.IsDoableVerbose(1, true, true, true)
+
+                    assert.are_same({"Available", QuestieDB.DoableStates.AVAILABLE}, {text, reason})
+                    assert.is_true(ByField(requirements).requiredLevel.isMet)
+                    assert.is_true(ByField(requirements).requiredClasses.isMet)
+                end)
+
+                it("should still be listed when the quest can't be done for another reason, like its next quest", function()
+                    GivenQuest(8961, {name = "Three Kings of Flame", nextQuestInChain = 8962, requiredLevel = 60})
+                    -- The Druid's alternative to 8962, which GetNextQuestInChain gives
+                    Questie.db.char.complete[8963] = true
+
+                    local _, _, reason, requirements = QuestieDB.IsDoableVerbose(8961, true, true, true)
+
+                    assert.are.equal(QuestieDB.DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED, reason)
+                    assert.are_same({{field = "requiredLevel", value = 60, isMet = true}}, requirements)
+                end)
+
+                -- Only the details of a quest show them. Many quests are checked without them, which stop at what decides.
+                it("should only be listed when they are asked for", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 62})
+
+                    local _, _, _, requirements = QuestieDB.IsDoableVerbose(1, true, true)
+
+                    assert.is_nil(requirements)
+                end)
+
+                it("should not be checked further once the first one decides, unless they are asked for", function()
+                    GivenQuest(1, {name = "Requirements", requiredClasses = HUNTER, requiredSpell = 3365})
+                    local spellChecks = 0
+                    QuestieLoader:ImportModule("QuestieCompat").IsSpellKnown = function() spellChecks = spellChecks + 1 end
+
+                    QuestieDB.IsDoableVerbose(1, true, true)
+                    assert.are.equal(0, spellChecks)
+
+                    QuestieDB.IsDoableVerbose(1, true, true, true)
+                    assert.are.equal(1, spellChecks)
+                end)
+
+                -- Like before, as nothing decides without a text
+                it("should leave a quest available without a text, also with a requirement that isn't met", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 62})
+
+                    local text, isUnavailable, reason, requirements = QuestieDB.IsDoableVerbose(1, false, false, true)
+
+                    assert.are_same({"", false, QuestieDB.DoableStates.AVAILABLE}, {text, isUnavailable, reason})
+                    assert.is_false(requirements[1].isMet)
+                end)
+
+                it("should leave a child quest available while its parent is active, also with a requirement after it that isn't met", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 62})
+                    QuestieDB.activeChildQuests[1] = true
+
+                    local _, _, reason = QuestieDB.IsDoableVerbose(1, true, true)
+                    QuestieDB.activeChildQuests[1] = nil
+
+                    assert.are.equal(QuestieDB.DoableStates.PARENT_ACTIVE, reason)
+                end)
+
+                it("should give the verbose text of the first requirement that isn't met", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 62, requiredClasses = HUNTER})
+
+                    assert.are.equal("Class requirement not fulfilled for quest 1", QuestieDB.IsDoableVerbose(1, true, false))
+                end)
+
+                -- Like those the quest details show
+                it("should also be listed for a quest that is completed, which stays the reason", function()
+                    GivenQuest(1, {name = "Requirements", requiredLevel = 62})
+                    Questie.db.char.complete[1] = true
+
+                    local _, _, reason, requirements = QuestieDB.IsDoableVerbose(1, true, true, true)
+
+                    assert.are.equal(QuestieDB.DoableStates.COMPLETED, reason)
+                    assert.are_same({{field = "requiredLevel", value = 62, isMet = false}}, requirements)
+                end)
             end)
         end)
     end)

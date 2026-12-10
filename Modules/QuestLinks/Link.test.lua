@@ -13,8 +13,8 @@ describe("QuestieLink", function()
     local QuestieLib
     ---@type QuestieEvent
     local QuestieEvent
-    ---@type TrackerUtils
-    local TrackerUtils
+    ---@type ZoneDB
+    local ZoneDB
     ---@type QuestieReputation
     local QuestieReputation
 
@@ -69,8 +69,7 @@ describe("QuestieLink", function()
         QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
         QuestieEvent.IsEventQuest = function() return false end
 
-        TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
-        QuestieLoader:ImportModule("ZoneDB")
+        ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         dofile("Localization/l10n.lua")
         originalGetUILocale = QuestieLoader:ImportModule("l10n").GetUILocale
 
@@ -371,7 +370,7 @@ describe("QuestieLink", function()
             QuestieReputation.GetFactionName = spy.new(function()
                 return "Argent Dawn"
             end)
-            TrackerUtils.GetZoneNameByID = function()
+            ZoneDB.GetZoneName = function()
                 return "Test Zone"
             end
 
@@ -402,7 +401,7 @@ describe("QuestieLink", function()
                 }
             end
             QuestieDB.IsDoableVerbose = function() return "Available", nil, "AVAILABLE" end
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
             _G.HaveQuestData = function() return true end
             _G.C_QuestLog.GetQuestObjectives = function() return nil end
 
@@ -442,7 +441,7 @@ describe("QuestieLink", function()
             QuestieDB.IsDoableVerbose = function()
                 return "You have not done this quest", nil, "AVAILABLE"
             end
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
 
             local questId = 1234
             QuestieLink:CreateQuestTooltip("questie:" .. questId .. ":GUID-0-1234", ItemRefTooltip)
@@ -471,7 +470,7 @@ describe("QuestieLink", function()
             end
             QuestieDB.IsDoableVerbose = function() return "Available", nil, "AVAILABLE" end
             QuestieDB.QueryNPCSingle = spy.new(function() return "Database name" end)
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
             _G.HaveQuestData = function() return true end
             local objectives = {{text = "4/6 烈风 已摧毁", type = "monster"}}
             _G.C_QuestLog.GetQuestObjectives = function() return objectives end
@@ -496,7 +495,7 @@ describe("QuestieLink", function()
             end
             QuestieDB.IsDoableVerbose = function() return "Available", nil, "AVAILABLE" end
             QuestieDB.QueryNPCSingle = spy.new(function() return "烈风" end)
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
             _G.HaveQuestData = function() return true end
             local objectives = {
                 {text = "0/6   destroyed", type = "monster"},
@@ -559,7 +558,7 @@ describe("QuestieLink", function()
                 return "You have not done this quest", nil, "AVAILABLE"
             end
             QuestieDB.QueryNPCSingle = spy.new(function() return "Kobold Miner" end)
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
 
             local questId = 1234
             QuestieLink:CreateQuestTooltip("questie:" .. questId .. ":GUID-0-1234", ItemRefTooltip)
@@ -605,7 +604,7 @@ describe("QuestieLink", function()
                 return "You have not done this quest", nil, "AVAILABLE"
             end
             QuestieDB.QueryObjectSingle = spy.new(function() return "Different Orb" end)
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
 
             local questId = 1234
             QuestieLink:CreateQuestTooltip("questie:" .. questId .. ":GUID-0-1234", ItemRefTooltip)
@@ -653,7 +652,7 @@ describe("QuestieLink", function()
                 return "You have not done this quest", nil, "AVAILABLE"
             end
             QuestieDB.QueryItemSingle = spy.new(function() return "Silk Cloth" end)
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
 
             local questId = 1234
             QuestieLink:CreateQuestTooltip("questie:" .. questId .. ":GUID-0-1234", ItemRefTooltip)
@@ -799,7 +798,7 @@ describe("QuestieLink", function()
                 if npcId == 600 then return {name = "Quest Finisher", zoneID = 0} end
                 return nil
             end
-            TrackerUtils.GetZoneNameByID = function() return "Test Zone" end
+            ZoneDB.GetZoneName = function() return "Test Zone" end
 
             QuestieLink:CreateQuestTooltip("questie:1234:GUID", ItemRefTooltip)
 

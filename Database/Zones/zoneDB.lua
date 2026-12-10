@@ -21,6 +21,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 -- Provider-owned support: bind at file load because other modules already need the zone IDs.
 -- Keep these tables read-only and leave malformed containers for Initialize to report.
@@ -234,6 +236,43 @@ function ZoneDB:GetLocalizedDungeonName(areaId)
         return C_Map.GetAreaInfo(areaId) or dungeonName
     end
     return nil
+end
+
+---@type table<AreaId, string>
+local zoneNameCache = {}
+
+---Returns the name of an area, preferring the client's name over Questie's own translations.
+---@param areaId AreaId
+---@return string zoneName l10n("Unknown Zone") when no source knows the area
+function ZoneDB.GetZoneName(areaId)
+    if type(areaId) ~= "number" or areaId <= 0 then
+        return l10n("Unknown Zone")
+    end
+
+    if zoneNameCache[areaId] then
+        return zoneNameCache[areaId]
+    end
+
+    local zoneName = C_Map.GetAreaInfo(areaId) or ZoneDB:GetLocalizedDungeonName(areaId)
+    if (not zoneName) then
+        for _, zones in pairs(l10n.zoneLookup) do
+            if zones[areaId] then
+                zoneName = l10n(zones[areaId])
+                break
+            end
+        end
+    end
+    if (not zoneName) and l10n.zoneCategoryLookup[9][areaId] then
+        zoneName = l10n(l10n.zoneCategoryLookup[9][areaId])
+    end
+
+    if (not zoneName) then
+        Questie.Debug(Questie.DEBUG_CRITICAL, "[ZoneDB.GetZoneName]: Unable to find a zone name for areaId", areaId)
+        return l10n("Unknown Zone")
+    end
+
+    zoneNameCache[areaId] = zoneName
+    return zoneName
 end
 
 ---@param areaId AreaId

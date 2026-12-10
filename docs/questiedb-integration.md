@@ -24,9 +24,25 @@ are recorded in [ADR 0001](adr/0001-questietdb-is-the-only-entity-database.md),
 
 ## Initialization and compatibility
 
-Each flavor TOC declares `RequiredDeps: QuestieDB` and `X-QuestieDB-Contract: 5`. Build preflight
-checks that contract declarations are valid and consistent. At runtime,
-[`VersionCheckDB.Check`](../Modules/VersionCheckDB.lua) reads the active TOC's requirement.
+Each flavor TOC declares `OptionalDeps: QuestieDB` and `X-QuestieDB-Contract: 6`. Build preflight
+checks that contract declarations are valid and consistent.
+
+No file reads the `LibQuestieDB` global except as the fallback below. While files load,
+[`VersionCheckDB`](../Modules/VersionCheckDB.lua) asks `GetLibQuestieDB(required, "Questie")` for
+the active TOC's requirement and hands the answer to `QuestieLoader:ProvideModule`. Every file then
+imports it like any module, `QuestieLoader:ImportModule("LibQuestieDB")`, and gets QuestieDB's own
+table. There is no `Modules/LibQuestieDB.lua`. Asking by name lets QuestieDB warn the player when
+Questie's contract is going away and serve Questie a view that keeps working through the change
+(QuestieDB ADR 0017).
+
+A provided module is kept apart from Questie's own, so the debug globals and the profiler never
+replace or wrap a table other addons share. It has to be provided before any file imports it, so
+`VersionCheckDB` loads ahead of every file using QuestieDB, and a test installs its QuestieDB
+(`LoadQuestieDBMock`, or `ProvideModule` with a fake) before loading the module under test.
+
+When QuestieDB refuses the contract or is too old to have `GetLibQuestieDB`, `VersionCheckDB`
+provides the global instead, so every file still loads and `VersionCheckDB.Check` stops startup
+with its message.
 
 The relevant ordering in [`QuestieInit`](../Modules/QuestieInit.lua) is:
 

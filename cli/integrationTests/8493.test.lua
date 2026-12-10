@@ -76,7 +76,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             local complete = Questie.db.char.complete
             local state = complete[id] and "COMPLETED" or questLog[id] and "QUEST_LOG"
                 or id == KOBOLDS and complete[WOLVES] and "EXCLUSIVE_COMPLETED" or "AVAILABLE"
-            return "", false, QuestieDB.DoableStates[state]
+            return "", false, QuestieDB.DoableStates[state], {}
         end
 
         QuestieCorrections = Import("QuestieCorrections")
@@ -86,6 +86,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         Import("QuestieCompat").GetQuestGreenRange = function() return 5 end
         local QuestiePlayer = Import("QuestiePlayer")
         QuestiePlayer.HasRequiredRace = function() return true end
+        QuestiePlayer.HasRequiredClass = function() return true end
         QuestiePlayer.GetPlayerLevel = function() return 10 end
         QuestiePlayer.GetCurrentContinentId = function() return 0 end
         QuestiePlayer.GetCurrentZoneId = function() return ELWYNN end
@@ -164,8 +165,8 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         for month = 1, 12 do _G.CALENDAR_FULLDATE_MONTH_NAMES[month] = "Month " .. month end
 
         dofile("Modules/Libs/QuestieLoader.lua")
-        dofile("Localization/l10n.lua")
         LoadQuestieDBMock()
+        dofile("Localization/l10n.lua")
         MockWhatIsNotTheJourney()
         for _, path in ipairs({
             "Libs/utf8", "Libs/ThreadLib", "Quest/ActiveQuests", "Options/QuestieOptionsUtils", "Options/QuestieOptionsWindow",

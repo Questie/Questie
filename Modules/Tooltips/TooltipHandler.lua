@@ -8,6 +8,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type DistanceUtils
 local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local lastGuid
 

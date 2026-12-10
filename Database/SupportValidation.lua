@@ -1,5 +1,7 @@
 ---@class SupportValidation
 local SupportValidation = QuestieLoader:CreateModule("SupportValidation")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 -- Independently authored controls, not a copy or audit of the full provider data.
 -- Every pass reads only the tables the consumer actually bound or decoded.

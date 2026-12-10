@@ -15,6 +15,7 @@ describe("ZoneDB", function()
 
     before_each(function()
         originalLoadstring = _G.loadstring
+        mock = LoadQuestieDBMock()
         dofile("Database/SupportValidation.lua")
         QuestieLoader:ImportModule("SupportValidation").ValidateZones = function() return true end
         _G["Questie"] = {db = {profile = {}}}
@@ -24,7 +25,6 @@ describe("ZoneDB", function()
             GetAreaInfo = function() return nil end,
         }
 
-        mock = LoadQuestieDBMock()
         -- Focused provider-shaped inputs, not a copy of the zone database.
         -- Fresh tables keep dungeon mutations and alternative IDs isolated between tests.
         zoneData = {
@@ -427,6 +427,72 @@ describe("ZoneDB", function()
             assert.are_same({{1, 10.0, 20.0}}, ZoneDB:GetDungeonLocation(99993))
         end)
     end)
+
+    describe("GetZoneName", function()
+        local l10n
+
+        before_each(function()
+            dofile("Localization/l10n.lua")
+            l10n = QuestieLoader:ImportModule("l10n")
+            l10n.zoneLookup = {[0] = {[1] = "Dun Morogh", [2917] = "Hall of Legends"}}
+            l10n.zoneCategoryLookup = {[9] = {[1477] = "Sunken Temple"}}
+            l10n.translations = {
+                ["Dun Morogh"] = {enUS = true, deDE = "Dun Morogh"},
+                ["Sunken Temple"] = {enUS = true},
+            }
+        end)
+
+        it("should return the client area name when the client knows the area", function()
+            _G.C_Map.GetAreaInfo = function(areaId)
+                return areaId == 2917 and "Halle der Legenden" or nil
+            end
+
+            assert.are_equal("Halle der Legenden", ZoneDB.GetZoneName(2917))
+        end)
+
+        it("should return the dungeon name when the client does not know the area", function()
+            assert.are_equal("Dire Maul", ZoneDB.GetZoneName(ZoneDB.zoneIDs.DIRE_MAUL))
+        end)
+
+        it("should return the dungeon name for an alternative dungeon area", function()
+            assert.are_equal("Blackrock Depths", ZoneDB.GetZoneName(1585))
+        end)
+
+        it("should return the translated Questie zone name when neither client nor dungeons know the area", function()
+            assert.are_equal("Dun Morogh", ZoneDB.GetZoneName(1))
+        end)
+
+        it("should return the dungeon category name when the area is only a dungeon category", function()
+            assert.are_equal("Sunken Temple", ZoneDB.GetZoneName(1477))
+        end)
+
+        it("should return the unknown zone text when no source knows the area", function()
+            l10n.translations["Unknown Zone"] = {enUS = true}
+
+            assert.are_equal("Unknown Zone", ZoneDB.GetZoneName(424242))
+        end)
+
+        it("should return the unknown zone text for non-positive ids", function()
+            l10n.translations["Unknown Zone"] = {enUS = true}
+
+            assert.are_equal("Unknown Zone", ZoneDB.GetZoneName(0))
+            assert.are_equal("Unknown Zone", ZoneDB.GetZoneName(-1))
+        end)
+
+        it("should only ask the client once per area", function()
+            local calls = 0
+            _G.C_Map.GetAreaInfo = function()
+                calls = calls + 1
+                return "Halle der Legenden"
+            end
+
+            ZoneDB.GetZoneName(2917)
+            ZoneDB.GetZoneName(2917)
+
+            assert.are_equal(1, calls)
+        end)
+    end)
+
     it("validates actual decoded and overridden maps with debug disabled before dungeon indexing", function()
         Questie.db.profile.debugEnabled = false
         -- A rejected old scalar row must never reach ipairs in the index builder.

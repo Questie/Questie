@@ -97,81 +97,39 @@ describe("TrackerUtils", function()
     end)
 
     describe("FlashFinisher", function()
-        local originalCTimer, tickers, icon, QuestieMap, originalQuestIdFrames, originalManualFrames, QuestieWaypoints, originalSetSolo
+        local flashMock, QuestieMap, originalQuestIdFrames
 
         before_each(function()
-            originalCTimer = _G.C_Timer
+            flashMock = spy.new(function() end)
+            QuestieLoader:ImportModule("MapIconFlash").Flash = flashMock
             QuestieMap = QuestieLoader:ImportModule("QuestieMap")
             originalQuestIdFrames = QuestieMap.questIdFrames
-            originalManualFrames = QuestieMap.manualFrames
-            QuestieMap.manualFrames = {}
-            QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
-            originalSetSolo = QuestieWaypoints.SetSolo
-            tickers = {}
-            _G.C_Timer = {
-                NewTicker = function(interval, callback)
-                    local ticker = {Cancel = spy.new(function() end), callback = callback, interval = interval}
-                    table.insert(tickers, ticker)
-                    return ticker
-                end,
-                After = function() end,
-            }
-            QuestieLoader:ImportModule("QuestieWaypoints").SetSolo = spy.new(function() end)
-            icon = CreateFrame("Button")
-            icon:SetWidth(16)
-            icon:SetHeight(16)
-            _G.QuestieFlashTestIcon = icon
-            QuestieLoader:ImportModule("QuestieMap").questIdFrames = {[54] = {"QuestieFlashTestIcon"}}
         end)
 
         after_each(function()
-            _G.C_Timer = originalCTimer
-            _G.QuestieFlashTestIcon = nil
+            _G.QuestieFlashTestIcon, _G.QuestieFlashTestMinimapIcon = nil, nil
             QuestieMap.questIdFrames = originalQuestIdFrames
-            QuestieMap.manualFrames = originalManualFrames
-            QuestieWaypoints.SetSolo = originalSetSolo
         end)
 
-        it("should hide townsfolk icons only while the flash runs", function()
-            local townsfolkIcon = CreateFrame("Button")
-            townsfolkIcon:Show()
-            townsfolkIcon.IsShown = function(self) return self:IsVisible() end
-            _G.QuestieFlashTestTownsfolk = townsfolkIcon
-            QuestieMap.manualFrames = {Vendor = {[1] = {"QuestieFlashTestTownsfolk"}}}
+        it("should flash the world map icons of the quest", function()
+            local icon = {}
+            _G.QuestieFlashTestIcon = icon
+            QuestieMap.questIdFrames = {[54] = {"QuestieFlashTestIcon"}}
 
             TrackerUtils:FlashFinisher({Id = 54})
-            local hiddenDuringFlash = not townsfolkIcon:IsVisible()
-            local afters = {}
-            _G.C_Timer.After = function(_, callback) table.insert(afters, callback) end
-            for _ = 1, 50 do
-                if #afters > 0 then
-                    break
-                end
-                tickers[1].callback()
-            end
-            for _, callback in ipairs(afters) do
-                callback()
-            end
-            _G.QuestieFlashTestTownsfolk = nil
 
-            assert.is_true(hiddenDuringFlash)
-            assert.is_true(townsfolkIcon:IsVisible())
+            assert.spy(flashMock).was.called_with({icon})
         end)
 
-        it("should animate the flash in steps of 0.065 seconds", function()
-            TrackerUtils:FlashFinisher({Id = 54})
-
-            assert.are_same(0.065, tickers[1].interval)
-        end)
-
-        it("should stop a running flash and restore icon sizes before flashing again", function()
-            TrackerUtils:FlashFinisher({Id = 54})
-            tickers[1].callback()
+        it("should not flash minimap icons", function()
+            local icon = {}
+            _G.QuestieFlashTestIcon = icon
+            _G.QuestieFlashTestMinimapIcon = {miniMapIcon = true}
+            QuestieMap.questIdFrames = {[54] = {"QuestieFlashTestIcon", "QuestieFlashTestMinimapIcon"}}
 
             TrackerUtils:FlashFinisher({Id = 54})
 
-            assert.spy(tickers[1].Cancel).was.called()
-            assert.are_same(16, icon._size)
+            assert.spy(flashMock).was.called_with({icon})
         end)
     end)
 
@@ -330,73 +288,38 @@ describe("TrackerUtils", function()
     end)
 
     describe("FlashObjectives", function()
-        local originalTimer, originalQuestIdFrames, originalSetSolo, tick, solo
-
-        local function _Frame(width)
-            return {
-                GetWidth = function() return width end,
-                IsShown = function() return true end,
-                SetWidth = spy.new(function() end),
-                SetHeight = spy.new(function() end),
-                Show = spy.new(function() end),
-                Hide = spy.new(function() end),
-                data = {},
-            }
-        end
+        local flashMock
 
         before_each(function()
-            originalTimer = _G.C_Timer
-            tick = nil
-            _G.C_Timer = {
-                NewTicker = function(_, fn) tick = fn return {Cancel = function() end} end,
-                After = function() end,
-            }
-            local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
-            originalQuestIdFrames = QuestieMap.questIdFrames
-            QuestieMap.questIdFrames = {[200] = {"QuestieTestOtherIcon"}}
-            _G.QuestieTestOtherIcon = _Frame(16)
-            local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
-            originalSetSolo = QuestieWaypoints.SetSolo
-            QuestieWaypoints.SetSolo = function(data) solo = data end
-            solo = nil
+            flashMock = spy.new(function() end)
+            QuestieLoader:ImportModule("MapIconFlash").Flash = flashMock
         end)
 
-        after_each(function()
-            _G.C_Timer = originalTimer
-            QuestieLoader:ImportModule("QuestieMap").questIdFrames = originalQuestIdFrames
-            QuestieLoader:ImportModule("QuestieWaypoints").SetSolo = originalSetSolo
-            _G.QuestieTestOtherIcon = nil
-        end)
-
-        it("pulses the icons of every objective together and hides other icons", function()
-            local wolfIcon, bearIcon = _Frame(16), _Frame(12)
+        it("should flash the icons of every objective together", function()
+            local wolfIcon, bearIcon = {name = "wolf"}, {name = "bear"}
             local wolves = {AlreadySpawned = {{mapRefs = {wolfIcon}}}}
             local bears = {AlreadySpawned = {{mapRefs = {bearIcon}}}}
 
             TrackerUtils:FlashObjectives({wolves, bears})
-            tick()
 
-            assert.spy(_G.QuestieTestOtherIcon.Hide).was.called()
-            assert.spy(wolfIcon.SetWidth).was.called_with(wolfIcon, 17)
-            assert.spy(bearIcon.SetWidth).was.called_with(bearIcon, 13)
-            assert.is_true(solo[wolfIcon.data])
-            assert.is_true(solo[bearIcon.data])
+            assert.spy(flashMock).was.called(1)
+            local flashed = flashMock.calls[1].vals[1]
+            table.sort(flashed, function(a, b) return a.name < b.name end)
+            assert.are_same({bearIcon, wolfIcon}, flashed)
         end)
 
-        it("still flashes a single objective", function()
-            local icon = _Frame(16)
+        it("should still flash a single objective", function()
+            local icon = {}
 
             TrackerUtils:FlashObjective({AlreadySpawned = {{mapRefs = {icon}}}})
-            tick()
 
-            assert.spy(icon.SetWidth).was.called_with(icon, 17)
+            assert.spy(flashMock).was.called_with({icon})
         end)
 
-        it("does nothing when no objective has spawned icons", function()
+        it("should do nothing when no objective has spawned icons", function()
             TrackerUtils:FlashObjectives({{AlreadySpawned = {}}, {}})
 
-            assert.is_nil(tick)
-            assert.spy(_G.QuestieTestOtherIcon.Hide).was_not.called()
+            assert.spy(flashMock).was_not.called()
         end)
     end)
 
@@ -1611,17 +1534,15 @@ describe("TrackerUtils", function()
 
             dofile("Modules/Tracker/QuestAcceptOrder.lua")
 
-            _G.C_Map = {
-                GetAreaInfo = function(zoneId)
-                    local zoneNames = {
-                        [ZoneIDs.DUN_MOROGH] = "Dun Morogh",
-                        [ZoneIDs.DUROTAR] = "Durotar",
-                        [ZoneIDs.ELWYNN_FOREST] = "Elwynn Forest",
-                        [ZoneIDs.ZUL_DRAK] = "Zul'Drak",
-                    }
-                    return zoneNames[zoneId]
-                end
+            local zoneNames = {
+                [ZoneIDs.DUN_MOROGH] = "Dun Morogh",
+                [ZoneIDs.DUROTAR] = "Durotar",
+                [ZoneIDs.ELWYNN_FOREST] = "Elwynn Forest",
+                [ZoneIDs.ZUL_DRAK] = "Zul'Drak",
             }
+            QuestieLoader:ImportModule("ZoneDB").GetZoneName = function(zoneId)
+                return zoneNames[zoneId]
+            end
         end)
 
         it("uses native headers for quests absent from the database", function()

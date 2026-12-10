@@ -15,14 +15,14 @@ describe("JourneyQuestDetails", function()
         QUEST_WATCH_QUEST_READY = "Ready for turn-in", REWARDS = "Rewards",
     }
     local originalStrings, originalLibQuestieDB = {}, nil
-    local questFields, hidden, opened, itemsWaitedFor
+    local questFields, hidden, opened, itemsWaitedFor, unmet, originalCSpell, originalBreakUp
+    local questFrames, flashedQuests, nearestSpawnZone, nearestStarterZone
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
 
     before_each(function()
         originalQuestie, originalUnitLevel, originalStrtrim = _G.Questie, _G.UnitLevel, _G.strtrim
         originalLibQuestieDB = _G.LibQuestieDB
-        LoadQuestieDBMock()
         for name, text in pairs(GLOBAL_STRINGS) do
             originalStrings[name] = _G[name]
             _G[name] = text
@@ -37,6 +37,7 @@ describe("JourneyQuestDetails", function()
         }
 
         dofile("Modules/Libs/QuestieLoader.lua")
+        LoadQuestieDBMock()
         dofile("Localization/l10n.lua")
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
@@ -58,9 +59,22 @@ describe("JourneyQuestDetails", function()
         QuestieDB.IsPvPQuest = function() return false end
         QuestieDB.IsComplete = function() return 0 end
         QuestieLoader:ImportModule("QuestXP").GetQuestLogRewardXP = function() return 0 end
-        QuestieDB.IsDoableVerbose = function(_, _, isVerbose, isForPlayer)
-            assert(isVerbose and isForPlayer, "asked for something that can't be shown")
-            return "Unavailable: Level too low"
+        -- Every requirement of the quest's fields, like QuestieDB has them. Those are met unless a test says otherwise.
+        unmet = {}
+        QuestieDB.IsDoableVerbose = function(id, _, _, withRequirements)
+            if not withRequirements then
+                return "Unavailable: Level too low", true, 0
+            end
+            local requirements = {}
+            for _, field in ipairs({"requiredRaces", "requiredClasses", "requiredSkill", "requiredRanks", "requiredSpecialization",
+                "requiredMaxLevel", "requiredLevel", "requiredMinRep", "requiredMaxRep", "preQuestSingle", "preQuestGroup",
+                "parentQuest", "requiredSpell", "availableStartingWith"}) do
+                local value = QuestieDB.QueryQuestSingle(id, field)
+                if value and value ~= 0 then
+                    table.insert(requirements, {field = field, value = value, isMet = not unmet[field]})
+                end
+            end
+            return "Unavailable: Level too low", true, 0, requirements
         end
         local npcs = {
             [197] = {id = 197, name = "Marshal McBride", spawns = {[12] = {{48.92, 41.6}}}, questStarts = {93036, 7}, questEnds = {9}},
@@ -80,12 +94,32 @@ describe("JourneyQuestDetails", function()
         QuestieLib.GetClassString = function(_, classes) return classes and "Mage" or "" end
         QuestieLib.GetColoredQuestName = function(_, id) return "Quest " .. id end
         QuestieLoader:ImportModule("QuestieJourneyUtils").CreateObjectiveText = function(description) return description[1] .. "\n" end
-        QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function() return "Elwynn Forest" end
+        QuestieLoader:ImportModule("ZoneDB").GetZoneName = function() return "Elwynn Forest" end
         local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         ZoneDB.GetDungeonLocation = function() end
         ZoneDB.GetUiMapIdByAreaId = function() return 1429 end
         local Expansions = QuestieLoader:ImportModule("Expansions")
         Expansions.Era, Expansions.Tbc, Expansions.Current = 1, 2, 1
+        originalCSpell = _G.C_Spell
+        _G.C_Spell = {GetSpellName = function(id) return id == 3365 and "Opening" or nil end}
+        local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+        QuestieReputation.GetFactionName = function(id) return ({[72] = "Stormwind", [87] = "Bloodsail Buccaneers"})[id] end
+        -- The standings are tested with JourneyFactions. Of these, the Tillers are a friendship.
+        local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+        JourneyFactions.GetStandingAt = function(reputation)
+            local name, start = "Unfriendly", -3000
+            if reputation >= 3000 then
+                name, start = "Friendly", 3000
+            elseif reputation >= 0 then
+                name, start = "Neutral", 0
+            end
+            return {name = name, value = reputation - start}
+        end
+        JourneyFactions.IsFriendship = function(id) return id == 1272 end
+        originalBreakUp = _G.BreakUpLargeNumbers
+        _G.BreakUpLargeNumbers = function(number)
+            return ({[1500] = "1,500", [4500] = "4,500"})[number] or tostring(number)
+        end
         local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
         QuestieProfessions.GetProfessionName = function(_, id) return ({[164] = "Blacksmithing", [186] = "Mining"})[id] end
         QuestieProfessions.GetSpecializationName = function(_, id) return id == 9787 and "Weaponsmithing" or nil end
@@ -99,6 +133,14 @@ describe("JourneyQuestDetails", function()
         dofile("Modules/Journey/Window/JourneyIcon.lua")
         dofile("Modules/Journey/Details/JourneyDetails.lua")
         dofile("Modules/Journey/Details/JourneyLinks.lua")
+        questFrames, flashedQuests, nearestSpawnZone, nearestStarterZone = {}, {}, nil, nil
+        QuestieLoader:ImportModule("QuestieMap").GetFramesForQuest = function(_, id) return questFrames[id] or {} end
+        QuestieLoader:ImportModule("MapIconFlash").FlashManual = function() end
+        QuestieLoader:ImportModule("MapIconFlash").IsFlashable = function(frame) return (not frame.miniMapIcon) and (not frame.hidden) end
+        QuestieLoader:ImportModule("MapIconFlash").FlashQuest = function(id) table.insert(flashedQuests, id) end
+        local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
+        DistanceUtils.GetNearestSpawnForQuest = function() return {1, 1}, nearestSpawnZone end
+        DistanceUtils.GetNearestFinisherOrStarter = function() return {1, 1}, nearestStarterZone end
         dofile("Modules/Journey/Details/ManualNotes.lua")
         dofile("Modules/Journey/Data/QuestieSearch.lua")
         dofile("Modules/Journey/Data/JourneyPrerequisites.lua")
@@ -136,7 +178,8 @@ describe("JourneyQuestDetails", function()
     end)
 
     after_each(function()
-        _G.Questie, _G.UnitLevel, _G.strtrim = originalQuestie, originalUnitLevel, originalStrtrim
+        _G.Questie, _G.UnitLevel, _G.strtrim, _G.C_Spell = originalQuestie, originalUnitLevel, originalStrtrim, originalCSpell
+        _G.BreakUpLargeNumbers = originalBreakUp
         _G.LibQuestieDB = originalLibQuestieDB
         for name in pairs(GLOBAL_STRINGS) do
             _G[name] = originalStrings[name]
@@ -212,7 +255,18 @@ describe("JourneyQuestDetails", function()
     end)
 
     it("should say at the top what the player can do with it", function()
+        categories[93036] = {category = "available"}
+
         assert.are.equal("status of 93036", Status(GetRows()))
+    end)
+
+    -- The requirements say why
+    it("should not say at the top that it is unavailable", function()
+        for _, category in ipairs({"later", "unobtainable"}) do
+            categories[93036] = {category = category}
+
+            assert.are.equal("", Status(GetRows()), category)
+        end
     end)
 
     describe("a quest that can't be done yet", function()
@@ -237,49 +291,273 @@ describe("JourneyQuestDetails", function()
         end)
     end)
 
-    it("should show facts about the quest", function()
+    it("should show facts about the quest, without what it requires", function()
         questFields[93036].requiredRaces = 77
         questFields[93036].requiredClasses = 128
 
         local facts = Section(GetRows(), "Quest Information")
 
-        for _, fact in ipairs({"Level: 9   Required Level: 5", "Required Faction: Alliance", "Required Class: Mage", "Quest ID: 93036"}) do
-            assert.is_truthy(tContains(facts, fact), fact)
+        assert.is_truthy(tContains(facts, "Level: 9"))
+        assert.is_truthy(tContains(facts, "Quest ID: 93036"))
+        for _, fact in ipairs(facts) do
+            assert.is_nil(fact:find("Required", 1, true), fact)
         end
     end)
 
-    it("should tell a faction from a single race", function()
-        questFields[93036].requiredRaces = 1
-        assert.is_not_nil(Find(GetRows(), "Required Race: Human"))
+    describe("a repeatable quest", function()
+        ---@param isDaily boolean?
+        ---@param isWeekly boolean?
+        ---@param isMonthly boolean?
+        local function Repeatable(isDaily, isWeekly, isMonthly)
+            QuestieDB.IsRepeatable = function() return true end
+            QuestieDB.IsDailyQuest = function() return isDaily == true end
+            QuestieDB.IsWeeklyQuest = function() return isWeekly == true end
+            QuestieDB.IsMonthlyQuest = function() return isMonthly == true end
+        end
 
-        questFields[93036].requiredRaces = 178
-        assert.is_not_nil(Find(GetRows(), "Required Faction: Horde"))
+        it("should say so in the facts about the quest", function()
+            Repeatable()
+
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable"))
+        end)
+
+        it("should say how often it can be done, when it is daily, weekly or monthly", function()
+            Repeatable(true)
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable: Daily"))
+
+            Repeatable(false, true)
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable: Weekly"))
+
+            Repeatable(false, false, true)
+            assert.is_truthy(tContains(Section(GetRows(), "Quest Information"), "Repeatable: Monthly"))
+        end)
+
+        it("should come after the level and before the ID of the quest", function()
+            Repeatable(true)
+
+            local facts = Section(GetRows(), "Quest Information")
+
+            assert.are.equal("Repeatable: Daily", facts[#facts - 1])
+            assert.are.equal("Quest ID: 93036", facts[#facts])
+        end)
+
+        it("should not be said of a quest that can only be done once", function()
+            for _, fact in ipairs(Section(GetRows(), "Quest Information")) do
+                assert.is_nil(fact:find("Repeatable", 1, true), fact)
+            end
+        end)
+    end)
+
+    describe("the requirements", function()
+        ---@param text string
+        ---@return string? icon Behind the requirement
+        local function Icon(text)
+            local row = Find(GetRows(), text)
+            return row and (row.leadingIcon or row.trailingIcon)
+        end
+
+        it("should be the quests, the levels, the professions, the reputations, the race and the class, in that order", function()
+            questFields[93036].preQuestGroup = {92517}
+            questFields[93036].preQuestSingle = {94568}
+            questFields[93036].requiredMaxLevel = 20
+            questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredMinRep = {72, 3000}
+            questFields[93036].requiredMaxRep = {87, -3000}
+            questFields[93036].requiredRaces = 77
+            questFields[93036].requiredClasses = 128
+            unmet.requiredRaces = true
+
+            assert.are_same({
+                "Quest 92517", "Quest 94568", "Level: 5", "Maximum Level: 20", "Profession: Blacksmithing (210)",
+                "Stormwind: Friendly", "Bloodsail Buccaneers: below Unfriendly", "Faction: Alliance", "Class: Mage",
+            }, Section(GetRows(), "Requirements"))
+        end)
+
+        -- What QuestieDB.IsDoableVerbose says, which decides whether the quest can be done too
+        it("should mark what the player has with a checkmark, and what is missing with a cross", function()
+            questFields[93036].requiredMaxLevel = 20
+            questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredMinRep = {72, 3000}
+            questFields[93036].requiredMaxRep = {87, -3000}
+            questFields[93036].requiredRaces = 77
+            questFields[93036].requiredClasses = 128
+            local texts = {"Level: 5", "Maximum Level: 20", "Profession: Blacksmithing (210)", "Stormwind: Friendly",
+                "Bloodsail Buccaneers: below Unfriendly", "Class: Mage"}
+            for _, text in ipairs(texts) do
+                assert.are.equal("checkmark", Icon(text), text)
+            end
+            assert.is_nil(Find(GetRows(), "Faction: Alliance"))
+
+            for _, field in ipairs({"requiredLevel", "requiredMaxLevel", "requiredSkill", "requiredMinRep", "requiredMaxRep",
+                "requiredRaces", "requiredClasses"}) do
+                unmet[field] = true
+            end
+            table.insert(texts, "Faction: Alliance")
+            for _, text in ipairs(texts) do
+                assert.are.equal("cross", Icon(text), text)
+            end
+        end)
+
+        -- Quests too, so they come right after the quests that are to be finished
+        it("should name the quest that is to be in the quest log, and the one to be there or finished, after the quests", function()
+            questFields[93036].preQuestGroup = {92517}
+            questFields[93036].parentQuest = 10
+            questFields[93036].availableStartingWith = 11
+            local rows = GetRows()
+
+            assert.are_same({"Quest 92517", "Quest 10", "Quest 11", "Level: 5"}, Section(rows, "Requirements"))
+            assert.are.equal("in your quest log", Find(rows, "Quest 10").tag)
+            assert.are.equal("in your quest log or finished", Find(rows, "Quest 11").tag)
+            Find(rows, "Quest 10").onClick()
+            assert.are_same({{"quest", 10}}, opened)
+        end)
+
+        -- What the quest is in the Journey doesn't tell whether the requirement is met: a parent that is completed isn't in the log
+        it("should mark the quest that is to be in the quest log with whether it is, not with what the player did with it", function()
+            questFields[93036].parentQuest = 10
+            questFields[93036].availableStartingWith = 11
+            categories[10] = {category = "completed"}
+            categories[11] = {category = "available"}
+            unmet.parentQuest, unmet.availableStartingWith = true, true
+            assert.are.equal("cross", Icon("Quest 10"))
+            assert.are.equal("cross", Icon("Quest 11"))
+
+            unmet.parentQuest, unmet.availableStartingWith = nil, nil
+            assert.are.equal("checkmark", Icon("Quest 10"))
+            assert.are.equal("checkmark", Icon("Quest 11"))
+        end)
+
+        it("should mark the required quests by whether they are finished", function()
+            questFields[93036].preQuestGroup = {92517}
+            questFields[93036].preQuestSingle = {94568}
+            categories[92517] = {category = "available"}
+            categories[94568] = {category = "available"}
+            Questie.db.char.complete[94568] = true
+
+            assert.are.equal("cross", Icon("Quest 92517"))
+            assert.are.equal("checkmark", Icon("Quest 94568"))
+        end)
+
+        -- A step is one line high, which cuts off a long text like several professions
+        it("should be rows of text that wrap, with the mark in front of it, except for the quests", function()
+            questFields[93036].preQuestGroup = {92517}
+            questFields[93036].requiredRanks = {{164, 2}, {186, -1}}
+            local rows = GetRows()
+
+            assert.are.equal("step", Find(rows, "Quest 92517").type)
+            for _, text in ipairs({"Level: 5", "Profession: Blacksmithing (Journeyman), Not Mining (Apprentice)"}) do
+                assert.are.equal("text", Find(rows, text).type, text)
+                assert.is_not_nil(Find(rows, text).leadingIcon, text)
+            end
+        end)
+
+        it("should name the spell that is to be learned, after the reputations", function()
+            questFields[93036].requiredSpell = 3365
+            questFields[93036].requiredMinRep = {72, 3000}
+
+            assert.are_same({"Level: 5", "Stormwind: Friendly", "Spell: Opening"}, Section(GetRows(), "Requirements"))
+            assert.are.equal("checkmark", Icon("Spell: Opening"))
+            unmet.requiredSpell = true
+            assert.are.equal("cross", Icon("Spell: Opening"))
+        end)
+
+        it("should name the spell that isn't to be learned yet", function()
+            questFields[93036].requiredSpell = -3365
+
+            assert.are.equal("checkmark", Icon("Spell: Not Opening"))
+            unmet.requiredSpell = true
+            assert.are.equal("cross", Icon("Spell: Not Opening"))
+        end)
+
+        -- Like the reputation bar shows it, not rounded to the standing
+        it("should name the reputation as the standing and how far into it", function()
+            questFields[93036].requiredMinRep = {72, 4500}
+            questFields[93036].requiredMaxRep = {87, 500}
+
+            local requirements = Section(GetRows(), "Requirements")
+
+            assert.is_truthy(tContains(requirements, "Stormwind: Friendly + 1,500"))
+            assert.is_truthy(tContains(requirements, "Bloodsail Buccaneers: below Neutral + 500"))
+        end)
+
+        -- Its ranks aren't Hated to Exalted
+        it("should name the reputation of a friendship as it is", function()
+            questFields[93036].requiredMinRep = {1272, 4500}
+
+            assert.is_not_nil(Find(GetRows(), "1272: 4,500"))
+        end)
+
+        it("should name a faction the player doesn't know by its ID", function()
+            questFields[93036].requiredMinRep = {404, 3000}
+
+            assert.is_not_nil(Find(GetRows(), "404: Friendly"))
+        end)
+
+        it("should say which quests only one of is needed, when there are several", function()
+            questFields[93036].preQuestGroup = {10}
+            questFields[93036].preQuestSingle = {92517, 94568}
+
+            assert.are_same({"Quest 10", "One of these quests", "Quest 92517", "Quest 94568", "Level: 5"},
+                Section(GetRows(), "Requirements"))
+        end)
+
+        it("should not list a level every player has", function()
+            questFields[93036].requiredLevel = 1
+
+            assert.is_nil(Section(GetRows(), "Requirements"))
+        end)
+
+        it("should not list the race or class when the quest is for every one", function()
+            questFields[93036].requiredLevel = 1
+            questFields[93036].requiredRaces = 0
+
+            assert.is_nil(Section(GetRows(), "Requirements"))
+        end)
+
+        it("should tell a faction from a single race", function()
+            unmet.requiredRaces = true
+            questFields[93036].requiredRaces = 1
+            assert.is_not_nil(Find(GetRows(), "Race: Human"))
+
+            questFields[93036].requiredRaces = 178
+            assert.is_not_nil(Find(GetRows(), "Faction: Horde"))
+        end)
+
+        it("should miss the professions when any of what they need is missing", function()
+            questFields[93036].requiredSkill = {164, 210}
+            questFields[93036].requiredSpecialization = 9787
+            assert.are.equal("checkmark", Icon("Profession: Weaponsmithing (210)"))
+
+            unmet.requiredSpecialization = true
+
+            assert.are.equal("cross", Icon("Profession: Weaponsmithing (210)"))
+        end)
     end)
 
     describe("the required professions", function()
         it("should be shown with the skill that is needed", function()
             questFields[93036].requiredSkill = {164, 210}
 
-            assert.is_not_nil(Find(GetRows(), "Required Profession: Blacksmithing (210)"))
+            assert.is_not_nil(Find(GetRows(), "Profession: Blacksmithing (210)"))
         end)
 
         it("should be shown without a skill of 0", function()
             questFields[93036].requiredSkill = {164, 0}
 
-            assert.is_not_nil(Find(GetRows(), "Required Profession: Blacksmithing"))
+            assert.is_not_nil(Find(GetRows(), "Profession: Blacksmithing"))
         end)
 
         it("should be the specialization when there is one", function()
             questFields[93036].requiredSkill = {164, 210}
             questFields[93036].requiredSpecialization = 9787
 
-            assert.is_not_nil(Find(GetRows(), "Required Profession: Weaponsmithing (210)"))
+            assert.is_not_nil(Find(GetRows(), "Profession: Weaponsmithing (210)"))
         end)
 
         it("should be listed when there are several, also those that aren't allowed", function()
             questFields[93036].requiredRanks = {{164, 2}, {186, -1}}
 
-            assert.is_not_nil(Find(GetRows(), "Required Profession: Blacksmithing (Journeyman), Not Mining (Apprentice)"))
+            assert.is_not_nil(Find(GetRows(), "Profession: Blacksmithing (Journeyman), Not Mining (Apprentice)"))
         end)
     end)
 
@@ -418,16 +696,17 @@ describe("JourneyQuestDetails", function()
             local rows = GetRows()
 
             assert.are_same({"Quest 92517", "Quest 93036"}, Section(rows, "Chain"))
-            assert.are_same({"Quest 92517"}, Section(rows, "Requires one of these quests to be finished"))
+            assert.are_same({"Quest 92517", "Level: 5"}, Section(rows, "Requirements"))
         end)
 
         -- GetShown shows all when the race masks would leave out every one, which they are wrong for then
         it("should still show the other faction's quest when the only other one isn't in the database", function()
             questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
+            unmet.requiredRaces = true
             questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
             questFields[93036].preQuestSingle = {404404, 94568}
 
-            assert.are_same({"Quest 94568"}, Section(GetRows(), "Requires one of these quests to be finished"))
+            assert.are_same({"Quest 94568", "Level: 5", "Faction: Horde"}, Section(GetRows(), "Requirements"))
         end)
 
         it("should lead the chain through the quest of which one is required that is chosen", function()
@@ -441,11 +720,13 @@ describe("JourneyQuestDetails", function()
             questFields[92517] = {requiredRaces = QuestieDB.raceKeys.ALL_HORDE}
             questFields[94568] = {requiredRaces = QuestieDB.raceKeys.ALL_ALLIANCE}
             questFields[10] = {}
+            unmet.requiredRaces = true
             questFields[93036].requiredRaces = QuestieDB.raceKeys.ALL_HORDE
             questFields[93036].preQuestSingle = {92517, 94568, 10}
 
             -- The chain goes through only one of them
-            assert.are_same({"Quest 92517", "Quest 10"}, Section(GetRows(), "Requires one of these quests to be finished"))
+            assert.are_same({"One of these quests", "Quest 92517", "Quest 10", "Level: 5", "Faction: Horde"},
+                Section(GetRows(), "Requirements"))
         end)
 
         it("should lead to the breadcrumbs of the quest, without the other faction's and those not in the database", function()
@@ -473,7 +754,7 @@ describe("JourneyQuestDetails", function()
             questFields[93036].preQuestGroup = {-92517, 94568}
             local rows = GetRows()
 
-            assert.are_same({"Quest 92517", "Quest 94568"}, Section(rows, "Requires all of these quests to be finished"))
+            assert.are_same({"Quest 92517", "Quest 94568", "Level: 5"}, Section(rows, "Requirements"))
             Find(rows, "Quest 92517").onClick()
             Find(rows, "Quest 94568").onClick()
             assert.are_same({{"quest", 92517}, {"quest", 94568}}, opened)
@@ -484,7 +765,7 @@ describe("JourneyQuestDetails", function()
             questFields[94568] = {exclusiveTo = {92517}}
             Questie.db.char.complete[92517] = true
 
-            assert.are_same({"Quest 92517"}, Section(GetRows(), "Requires all of these quests to be finished"))
+            assert.are_same({"Quest 92517", "Level: 5"}, Section(GetRows(), "Requirements"))
         end)
 
         it("should show the whole chain, also a breadcrumb after it", function()
@@ -535,6 +816,7 @@ describe("JourneyQuestDetails", function()
         end)
 
         it("should not show a caption without anything under it", function()
+            questFields[93036].requiredLevel = 1
             local rows = GetRows()
 
             for index, row in ipairs(rows) do
@@ -543,8 +825,7 @@ describe("JourneyQuestDetails", function()
                 end
             end
             assert.is_nil(Section(rows, "Chain"))
-            assert.is_nil(Section(rows, "Requires one of these quests to be finished"))
-            assert.is_nil(Section(rows, "Requires all of these quests to be finished"))
+            assert.is_nil(Section(rows, "Requirements"))
             assert.is_nil(Section(rows, "Breadcrumb Quests"))
         end)
     end)
@@ -634,6 +915,110 @@ describe("JourneyQuestDetails", function()
         Entities(GetRows({Starts = {GameObject = {55}}}))["Half-eaten body"].action.onClick()
 
         assert.are_same({"object 55", "map 1429"}, shown)
+    end)
+
+    describe("Show Map", function()
+        local shown, mapsOpened, canOpenMap, messages
+
+        before_each(function()
+            shown, mapsOpened, canOpenMap, messages = {}, {}, true, {}
+            local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+            QuestieMap.manualFrames = {}
+            QuestieMap.ShowNPC = function(_, id) table.insert(shown, "npc " .. id) end
+            QuestieMap.ShowObject = function(_, id) table.insert(shown, "object " .. id) end
+            QuestieLoader:ImportModule("QuestieCompat").OpenWorldMap = function(uiMapId)
+                if canOpenMap then table.insert(mapsOpened, uiMapId) end
+                return canOpenMap
+            end
+            _G.Questie.Print = function(_, message) table.insert(messages, message) end
+            nearestStarterZone, nearestSpawnZone = 12, 12
+        end)
+
+        local function ShowMap(fields)
+            GetRows(fields)[3].onShowMap()
+        end
+
+        it("should open the map and flash the quest without adding a note when the quest has icons", function()
+            questFrames[93036] = {QuestieIcon = {}}
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({1429}, mapsOpened)
+            assert.are_same({93036}, flashedQuests)
+            assert.are_same({}, shown)
+        end)
+
+        it("should lead to who starts a quest that isn't in the log", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId == 40 and 1436 or 1429 end
+            nearestStarterZone, nearestSpawnZone = 40, 12
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({1436}, mapsOpened)
+        end)
+
+        it("should lead to the nearest icon of a quest in the log", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId == 40 and 1436 or 1429 end
+            categories[93036] = {category = "log"}
+            nearestStarterZone, nearestSpawnZone = 12, 40
+
+            ShowMap({Starts = {NPC = {197}}, Finisher = {NPC = {240}}})
+
+            assert.are_same({1436}, mapsOpened)
+        end)
+
+        it("should not count minimap icons", function()
+            questFrames[93036] = {QuestieMinimapIcon = {miniMapIcon = true}}
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"npc 197"}, shown)
+            assert.are_same({}, flashedQuests)
+        end)
+
+        it("should not count icons that are hidden, as flashing them shows nothing", function()
+            questFrames[93036] = {QuestieIcon = {hidden = true}}
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"npc 197"}, shown)
+            assert.are_same({}, flashedQuests)
+        end)
+
+        it("should look up the map when it is clicked, as the player moves meanwhile", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId == 40 and 1436 or 1429 end
+            local onShowMap = GetRows({Starts = {NPC = {197}}})[3].onShowMap
+
+            nearestStarterZone = 40
+            onShowMap()
+
+            assert.are_same({1436}, mapsOpened)
+        end)
+
+        it("should add a note for who starts the quest when it has no icons", function()
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"npc 197"}, shown)
+            assert.are_same({1429}, mapsOpened)
+            assert.are_same({}, flashedQuests)
+        end)
+
+        it("should say so and not flash when combat prevents opening the map", function()
+            questFrames[93036] = {QuestieIcon = {}}
+            canOpenMap = false
+
+            ShowMap({Starts = {NPC = {197}}})
+
+            assert.are_same({"Can't open the map while in combat. Open it manually."}, messages)
+            assert.are_same({}, flashedQuests)
+            assert.are_same({}, shown)
+        end)
     end)
 
     it("should be shown again once the item that starts it is loaded, to show it in its color", function()

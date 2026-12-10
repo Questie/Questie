@@ -120,6 +120,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
 ---@type SourceModeStatus
 local SourceModeStatus = QuestieLoader:ImportModule("SourceModeStatus")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local coYield = coroutine.yield
 local startupFailed = false

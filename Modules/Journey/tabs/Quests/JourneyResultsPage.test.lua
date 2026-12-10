@@ -45,7 +45,7 @@ describe("JourneyResultsPage", function()
         QuestieDB.QueryNPCSingle = function(id, field) return field == "zoneID" and npcZones[id] or nil end
         QuestieDB.QueryObjectSingle = function(id, field) return field == "zoneID" and objectZones[id] or nil end
         -- Like the zone names, which have a name for anything
-        QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function(_, zoneId) return ZONE_NAMES[zoneId] or "Unknown Zone" end
+        QuestieLoader:ImportModule("ZoneDB").GetZoneName = function(zoneId) return ZONE_NAMES[zoneId] or "Unknown Zone" end
 
         -- The colors of names are tested with JourneyNameColors
         local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")

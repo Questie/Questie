@@ -41,6 +41,7 @@ describe("SourceModeStatus", function()
             readMode = "source", contractVersion = 3, minSupportedContract = 1,
             ModeIndicator = {GetStatus = function() return {mode = "source", expansion = "Forever", contractVersion = 3} end},
         }
+        QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
         dofile("Modules/Status/QuestieStatus.lua")
         QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
         dofile("Modules/Status/SourceModeStatus.lua")

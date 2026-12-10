@@ -4,8 +4,6 @@ local JourneyPlaces = QuestieLoader:CreateModule("JourneyPlaces")
 
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
----@type QuestieJourneyUtils
-local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type JourneyThread
@@ -86,7 +84,7 @@ function JourneyPlaces.GetZoneName(zoneId)
     if groupId then
         return QuestieJourney.zones[groupId][zoneId]
     end
-    return zoneId > 0 and QuestieJourneyUtils:GetZoneName(zoneId) or ""
+    return zoneId > 0 and ZoneDB.GetZoneName(zoneId) or ""
 end
 
 ---@return AreaId? zoneId Of a zone with quests of its own, not of a part of it. Nil where the client doesn't tell the zone.

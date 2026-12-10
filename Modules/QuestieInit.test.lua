@@ -51,8 +51,9 @@ describe("QuestieInit", function()
             if addon == "Questie" then return true, true end
             if addon == "QuestieDB" then return true, true end
         end
-        dofile("Modules/VersionCheckDB.lua")
         mock = LoadQuestieDBMock()
+        -- VersionCheckDB asks QuestieDB for Questie's contract while it loads, so a test changing either reloads it.
+        dofile("Modules/VersionCheckDB.lua")
         callOrder = {}
         Questie.db.profile.showObjectIDs.tooltip = false
 
@@ -136,19 +137,21 @@ describe("QuestieInit", function()
 
         it("uses the TOC requirement instead of a hardcoded contract", function()
             C_AddOns.GetAddOnMetadata = function(addon, field)
-                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "6" end
+                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "7" end
                 if addon == "QuestieDB" and field == "Version" then return "1.1.1" end
             end
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 6; installed QuestieDB version: 1.1.1. " ..
-                "QuestieDB contract mismatch: this consumer needs version 6, the installed QuestieDB provides 5 " ..
+                "Questie requires QuestieDB contract 7; installed QuestieDB version: 1.1.1. " ..
+                "QuestieDB contract mismatch: this consumer needs version 7, the installed QuestieDB provides 6 " ..
                 "(supporting consumers back to 1). Update whichever is older.")
             assert.are_same({}, mock.setLocaleCalls)
         end)
 
         it("stops before provider work when the TOC requirement is missing", function()
             C_AddOns.GetAddOnMetadata = function() return nil end
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function() _RunStage(1) end,
                 "Questie's TOC has a missing or invalid X-QuestieDB-Contract. Reinstall Questie.")
@@ -157,12 +160,13 @@ describe("QuestieInit", function()
                 "Questie's TOC has a missing or invalid X-QuestieDB-Contract. Reinstall Questie.")
         end)
 
-        it("stops with an actionable error when the provider contract API is unavailable", function()
-            mock.lib.RequireContract = nil
+        it("stops with an actionable error when QuestieDB is too old to provide GetLibQuestieDB", function()
+            _G.GetLibQuestieDB = nil
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function() _RunStage(1) end,
                 "Questie requires QuestieDB contract 5; installed QuestieDB version: 1.1.1. " ..
-                "The provider contract API is unavailable. Install or update QuestieDB and reload.")
+                "The installed QuestieDB is too old to provide GetLibQuestieDB. Update QuestieDB and reload.")
             assert.are_same({"l10n.InitializeUILocale"}, callOrder)
         end)
 
@@ -210,6 +214,7 @@ describe("QuestieInit", function()
         it("rejects a contract-2 provider before forwarding the locale or touching Corrections", function()
             mock.minSupportedContract = 1
             mock.contractVersion = 2
+            dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function()
                 _RunStage(1)
@@ -678,6 +683,7 @@ describe("QuestieInit", function()
                 dofile("Modules/QuestieInit.lua")
                 QuestieInit = QuestieLoader:ImportModule("QuestieInit")
                 C_AddOns.GetAddOnMetadata = function() return nil end
+                dofile("Modules/VersionCheckDB.lua")
                 QuestieInit:Init()
                 tickers[1].callback()
                 _AssertFatalIssue("startup.provider-contract",

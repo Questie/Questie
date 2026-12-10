@@ -20,6 +20,7 @@ describe("JourneyQuestsPage", function()
         {key = "available", text = "Available Quests"},
         {key = "repeatable", text = "Repeatable Quests"},
         {key = "completed", text = "Completed Quests"},
+        {key = "unobtainable", text = "Unobtainable Quests"},
         {key = "hidden", text = "Hidden Quests"},
     }
 
@@ -217,6 +218,15 @@ describe("JourneyQuestsPage", function()
             Open("zone:12")
 
             assert.are_same({"Completed Quests"}, ListTexts())
+            assert.are_same({}, Details())
+        end)
+
+        it("should keep the unobtainable quests closed when the rest is completed", function()
+            categoriesBySource["zone:12"] = {completed = {DONE}, unobtainable = {WOLVES}}
+
+            Open("zone:12")
+
+            assert.are_same({"Completed Quests", "Unobtainable Quests"}, ListTexts())
             assert.are_same({}, Details())
         end)
 
