@@ -22,7 +22,7 @@ ContentPhases.IsInvasionActive = {
     Forever = false,
     TBC = false,
     Wotlk = false,
-    TitanReforged = false,
+    TitanReforged = true,
     Cata = false,
     MoP = false,
 }

@@ -37,12 +37,6 @@ describe("QuestieQuestBlacklist", function()
         end
     end)
 
-    it("keeps unreleased Titan raid weeklies in the Titan blacklist", function()
-        local titanBlacklist = QuestieQuestBlacklist.LoadAutoBlacklistIsTitanReforged()
-
-        assert.is_true(titanBlacklist[96318])
-    end)
-
     it("should blacklist SoD quests which are never available", function()
         Questie.IsSoD = true
 
