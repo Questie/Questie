@@ -6,7 +6,19 @@ local ContentPhases = QuestieLoader:ImportModule("ContentPhases")
 -- Phase 1 is omitted, because everything not in this list is supposed to be available in Phase 1
 local questsToBlacklistByPhase = {
     [1] = {}, -- Launch
-    [2] = { -- Phase 2 - Molten Core
+    [2] = { -- Phase 1
+        -- The Barrow Deeps
+        -- [6804] = true, -- Poisoned Water
+        -- Hyjal Summit
+        -- [6804] = true, -- Poisoned Water
+        -- Onyxia
+        [7490] = true, -- Victory for the Horde
+        [7491] = true, -- For All To See
+        [7495] = true, -- Victory for the Alliance
+        [7496] = true, -- Celebrating Good Times
+    },
+    [3] = { -- Phase unknown
+        -- Molten Core
         [6642] = true, -- Favor Amongst the Brotherhood, Dark Iron Ore
         [6643] = true, -- Favor Amongst the Brotherhood, Fiery Core
         [6644] = true, -- Favor Amongst the Brotherhood, Lava Core
@@ -19,9 +31,17 @@ local questsToBlacklistByPhase = {
         [6823] = true, -- Agent of Hydraxis
         [6824] = true, -- Hands of the Enemy
         [7486] = true, -- A Hero's Reward
+        [7493] = true, -- The Journey Has Just Begun
+        [7497] = true, -- The Journey Has Just Begun
+        [7621] = true, -- A Warning
+        [7622] = true, -- The Balance of Light and Shadow
+        [7632] = true, -- The Ancient Leaf
+        [7633] = true, -- An Introduction
+        [7634] = true, -- Ancient Sinew Wrapped Lamina
+        [7635] = true, -- A Proper String
+        [7636] = true, -- Stave of the Ancients
         [7848] = true, -- Attunement to the Core
-    },
-    [3] = { -- Phase 3 - BWL
+        -- BWL
         [7761] = true, -- Blackhand's Command BWL pre quest
         [7781] = true, -- The Lord of Blackrock
         [7782] = true, -- The Lord of Blackrock
@@ -30,8 +50,7 @@ local questsToBlacklistByPhase = {
         [7785] = true, -- Examine the Vessel
         [7786] = true, -- Thunderaan the Windseeker
         [7787] = true, -- Rise, Thunderfury!
-    },
-    [4] = { -- Phase 4 - Zul'Gurub
+        -- Zul'Gurub
         [8041] = true, -- Strength of Mount Mugamba
         [8042] = true, -- Strength of Mount Mugamba
         [8043] = true, -- Strength of Mount Mugamba
@@ -131,8 +150,7 @@ local questsToBlacklistByPhase = {
         -- Emerald Dragons
         [8446] = true, -- Shrouded in Nightmare
         [8447] = true, -- Waking Legends
-    },
-    [5] = { -- Phase 5 - AQ
+        -- AQ
         [8286] = true, -- 
         [8288] = true, -- 
         [8301] = true, -- 
@@ -332,8 +350,7 @@ local questsToBlacklistByPhase = {
         [9209] = true, -- The Savage Guard - Arcanum of Rapidity
         [9210] = true, -- The Savage Guard - Arcanum of Focus
         [9338] = true, -- 
-    },
-    [6] = { -- Phase 6 - Naxxramas with invasion quests inactive
+        -- Naxxramas
         [9033] = true,
         [9034] = true,
         [9036] = true,
@@ -462,7 +479,7 @@ local questsToBlacklistByPhase = {
         [9664] = true,
         [9665] = true,
     },
-    [7] = { -- Phase 7 is a pseudo-phase that represents Phase 6 but with the Invasion quests active.
+    [7] = { -- TODO delete this when invasion logic is in place
         [9085] = true, -- Shadows of Doom
         [9094] = true, -- Argent Dawn Gloves
         [9153] = true, -- Under the Shadow
