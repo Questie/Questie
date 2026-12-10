@@ -25,6 +25,7 @@ describe("BreadcrumbQuests", function()
         QuestieDB.QueryQuestSingle = function() return nil end
         QuestieDB.QuestPointers = {}
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+        QuestiePlayer.GetPlayerLevel = function() return 1 end
         ActiveQuests.Reset()
         QuestieAnnounce = QuestieLoader:ImportModule("QuestieAnnounce")
 
@@ -115,6 +116,16 @@ describe("BreadcrumbQuests", function()
         it("allows acceptance when the blocked quest is in the native log but still waiting for objectives", function()
             questLogIndexes[282] = 2
             assert.is_nil(ActiveQuests.Get(282))
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows acceptance when the blocked quest is above its required maximum level", function()
+            questFields[282].requiredMaxLevel = 77
+            QuestiePlayer.GetPlayerLevel = function() return 80 end
 
             BreadcrumbQuests.CheckQuestAcceptance(287)
 

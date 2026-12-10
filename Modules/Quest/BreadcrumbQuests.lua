@@ -91,10 +91,13 @@ local function _ProtectOneWayExclusiveQuests(questId)
     end
 
     local protectedIds = {}
+    local playerLevel = QuestiePlayer.GetPlayerLevel()
     for blockedId in pairs(blockedQuests) do
         local reciprocal = blockedQuestsByBlocker[blockedId]
+        local requiredMaxLevel = QuestieDB.QueryQuestSingle(blockedId, "requiredMaxLevel")
+        local isOverLevel = requiredMaxLevel and requiredMaxLevel > 0 and playerLevel > requiredMaxLevel
         -- A reciprocal pair is a choice. A one-way lockout can cut off unaccepted quests even with prerequisites pending.
-        if not (reciprocal and reciprocal[questId]) and _CanStillCompleteQuest(blockedId, questId) then
+        if not (reciprocal and reciprocal[questId]) and not isOverLevel and _CanStillCompleteQuest(blockedId, questId) then
             -- The native log can include an accepted quest before its objectives load into Questie.
             local blockedLogIndex = QuestieCompat.GetQuestLogIndexByID(blockedId)
             if not blockedLogIndex or blockedLogIndex <= 0 then
