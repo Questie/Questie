@@ -33,6 +33,7 @@ local questsToBlacklistByPhase = {
         [6823] = true, -- Agent of Hydraxis
         [6824] = true, -- Hands of the Enemy
         [7486] = true, -- A Hero's Reward
+        [7604] = true, -- A Binding Contract
         [7621] = true, -- A Warning
         [7622] = true, -- The Balance of Light and Shadow
         [7632] = true, -- The Ancient Leaf
