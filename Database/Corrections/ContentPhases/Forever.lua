@@ -6,16 +6,18 @@ local ContentPhases = QuestieLoader:ImportModule("ContentPhases")
 -- Phase 1 is omitted, because everything not in this list is supposed to be available in Phase 1
 local questsToBlacklistByPhase = {
     [1] = {}, -- Launch
-    [2] = { -- Phase 1
+    [2] = { -- Phase 1 - The Barrow Deeps, Hyjal Summit, Onyxia's Lair
         -- The Barrow Deeps
         -- [6804] = true, -- Poisoned Water
         -- Hyjal Summit
         -- [6804] = true, -- Poisoned Water
-        -- Onyxia
+        -- Onyxia's Lair
         [7490] = true, -- Victory for the Horde
         [7491] = true, -- For All To See
+        [7493] = true, -- The Journey Has Just Begun
         [7495] = true, -- Victory for the Alliance
         [7496] = true, -- Celebrating Good Times
+        [7497] = true, -- The Journey Has Just Begun
     },
     [3] = { -- Phase unknown
         -- Molten Core
@@ -31,8 +33,6 @@ local questsToBlacklistByPhase = {
         [6823] = true, -- Agent of Hydraxis
         [6824] = true, -- Hands of the Enemy
         [7486] = true, -- A Hero's Reward
-        [7493] = true, -- The Journey Has Just Begun
-        [7497] = true, -- The Journey Has Just Begun
         [7621] = true, -- A Warning
         [7622] = true, -- The Balance of Light and Shadow
         [7632] = true, -- The Ancient Leaf
