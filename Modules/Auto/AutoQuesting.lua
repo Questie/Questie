@@ -7,12 +7,92 @@ local AutoQuesting = QuestieLoader:CreateModule("AutoQuesting")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieLib
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type QuestieLink
+local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial
 
 local shouldRunAuto = true
+local indexedQuestPointers
+local questsByTurnIn = {}
+
+--- The database stores the relationship on the quest that becomes unavailable.
+--- Build the reverse lookup on first use and rebuild if Questie refreshes its quest IDs.
+local function _GetQuestsLockedByTurnIn(questId)
+    local questPointers = QuestieDB.QuestPointers
+    if questPointers ~= indexedQuestPointers then
+        indexedQuestPointers = questPointers
+        questsByTurnIn = {}
+        for protectedId in pairs(questPointers or {}) do
+            local turnInId = QuestieDB.QueryQuestSingle(protectedId, "availableUntilCompleted")
+            if turnInId and turnInId > 0 and protectedId ~= turnInId then
+                questsByTurnIn[turnInId] = questsByTurnIn[turnInId] or {}
+                table.insert(questsByTurnIn[turnInId], protectedId)
+            end
+        end
+    end
+    return questsByTurnIn[questId]
+end
+
+local function _GetProtectedQuestName(questId)
+    if QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId)
+        or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
+        or not QuestieDB.IsDoable(questId, false, true) then
+        return
+    end
+
+    local playerLevel = QuestiePlayer.GetPlayerLevel()
+    local _, minLevel, maxLevel = QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
+    if (minLevel and playerLevel < minLevel) or (maxLevel and maxLevel > 0 and playerLevel > maxLevel) then
+        return
+    end
+
+    return QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+end
+
+local function _GetQuestLabel(questId, fallback)
+    return QuestieLink:GetQuestHyperLink(questId) or fallback or tostring(questId)
+end
+
+local function _ProtectQuestTurnIn()
+    local questId = GetQuestID()
+    if not questId or questId <= 0 then
+        return false
+    end
+
+    local candidates = _GetQuestsLockedByTurnIn(questId)
+    if not candidates then
+        return false
+    end
+
+    local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+    local turnInLabel = _GetQuestLabel(questId, turnInName)
+    local protectedNames = {}
+    for _, candidate in ipairs(candidates) do
+        local name = _GetProtectedQuestName(candidate)
+        if name then
+            table.insert(protectedNames, _GetQuestLabel(candidate, name))
+        end
+    end
+    if #protectedNames == 0 then
+        return false
+    end
+    table.sort(protectedNames)
+
+    -- Close the reward interaction itself, so the player cannot click through the warning.
+    -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
+    TaintWatch.Note("CloseQuest")
+    CloseQuest()
+    Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
+        turnInLabel, table.concat(protectedNames, ", ")))
+    return true
+end
 
 function AutoQuesting.OnQuestDetail()
     if (not shouldRunAuto) or AutoQuesting.IsModifierHeld() or (not _IsAllowedNPC("questnpc")) then
@@ -201,6 +281,11 @@ function AutoQuesting.OnQuestAcceptConfirm()
 end
 
 function AutoQuesting.OnQuestComplete()
+    -- QUEST_COMPLETE opens the reward pane, including for turn-ins that skip QUEST_PROGRESS.
+    if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup and _ProtectQuestTurnIn() then
+        return
+    end
+
     if (not shouldRunAuto) or (not Questie.db.profile.autocomplete) or AutoQuesting.IsModifierHeld()
         or GetNumQuestChoices() > 1 or (not _IsQuestAllowedToTurnIn()) or (not _IsAllowedNPC("questnpc")) then
         return
