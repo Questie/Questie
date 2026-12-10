@@ -26,6 +26,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local Forever = QuestieLoader:ImportModule("Forever")
 ---@type SecretUnitTooltipCache
 local SecretUnitTooltipCache = QuestieLoader:ImportModule("SecretUnitTooltipCache")
+---@type DropAttempts?
+local DropAttempts = Questie.IsForever and QuestieLoader:ImportModule("DropAttempts") or nil
 
 local tinsert = table.insert
 QuestieTooltips.lastGametooltip = ""
@@ -459,7 +461,11 @@ function QuestieTooltips.GetTooltip(key, playerZone)
                                     dropIcon = "|TInterface\\Addons\\Questie\\Icons\\questie_flat.png:12|t "
                                 end
                             end
-                            dropRateText = "  |cFF999999" .. dropIcon .. "[" .. QuestieLib.FormatDropRate(dropRateData[1]) .. "%]|r";
+                            local attempts = ""
+                            if DropAttempts and objective.Type == "item" and objectiveId then
+                                attempts = DropAttempts.Format(key, questId, objectiveId, dropRateData[1])
+                            end
+                            dropRateText = "  |cFF999999" .. dropIcon .. "[" .. QuestieLib.FormatDropRate(dropRateData[1]) .. "%]" .. attempts .. "|r"
                         end
                         if native then
                             text = "   " .. color .. native.text .. dropRateText
@@ -623,6 +629,10 @@ function QuestieTooltips:Initialize()
     -- Processor callbacks cannot be unregistered; settings are checked when each callback runs.
     if initialized then return end
     initialized = true
+
+    if DropAttempts then
+        DropAttempts.Initialize(function(key) return QuestieTooltips.lookupByKey[key] end, SecretUnitTooltipCache.Invalidate)
+    end
 
     ---@param tooltip GameTooltip
     ---@param data table? The unit's readable tooltip data. Legacy scripts have none.
