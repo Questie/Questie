@@ -146,6 +146,7 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     newFrame.OnShow = _QuestieFrame.OnShow
     newFrame.OnHide = _QuestieFrame.OnHide
     newFrame.ShouldBeHidden = _QuestieFrame.ShouldBeHidden
+    newFrame.ApplyQuestVisibility = _QuestieFrame.ApplyQuestVisibility
 
     newFrame.data = nil
     newFrame:Hide()
@@ -610,6 +611,21 @@ function _QuestieFrame.FakeShow(self)
             self:Show();
         end
         QuestieWaypoints.OwnerChanged(self)
+    end
+end
+
+---Applies the visibility and focus fade of a quest icon.
+---@param self IconFrame
+function _QuestieFrame.ApplyQuestVisibility(self)
+    if self:ShouldBeHidden() then
+        self:FakeHide()
+    else
+        self:FakeShow()
+    end
+    if self.data.QuestData.FadeIcons and self.data.Type ~= "complete" then
+        self:FadeOut()
+    else
+        self:FadeIn()
     end
 end
 
