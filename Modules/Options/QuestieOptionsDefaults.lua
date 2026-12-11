@@ -85,6 +85,7 @@ function QuestieOptionsDefaults:Load()
             enableTooltipDroprates = true,
             enableMapIcons = true,
             enableMiniMapIcons = true,
+            minimapQuestIconsOnly = false,
             questieShutUp = false,
             bugWorkarounds = true,
             hideIconsOnContinents = false,
