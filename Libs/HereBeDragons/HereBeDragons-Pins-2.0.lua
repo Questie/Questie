@@ -66,6 +66,27 @@ local worldmapPinsPool    = pins.worldmapPinsPool
 local worldmapProvider    = pins.worldmapProvider
 local worldmapProviderPin = pins.worldmapProviderPin
 
+-- OpenMap reads Questie's native template directly. Keep that integration when
+-- enabled. On Forever's normal map, keep Questie pins out of Blizzard's
+-- synchronous all-pin passes for pan, zoom and suppression.
+-- Forever 1.60.1 MapCanvas dispatches zoom to every registered provider and pin via secureexecuterange.
+local isForever = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
+local openMapEnabled = isForever and C_AddOns and C_AddOns.GetAddOnEnableState
+    and (C_AddOns.GetAddOnEnableState("OpenMap") or 0) > 0
+local privateCanvas, worldmapWorker
+if isForever and not openMapEnabled then
+    local canvas = WorldMapFrame:GetCanvas()
+    privateCanvas = CreateFrame("Frame", nil, canvas)
+    privateCanvas:SetAllPoints(canvas)
+    worldmapWorker = CreateFrame("Frame", nil, WorldMapFrame)
+end
+pins.usesPrivateWorldMapPins = privateCanvas ~= nil
+
+function pins:EnumerateWorldMapPins()
+    if privateCanvas then return worldmapPinsPool:EnumerateActive() end
+    return worldmapProvider:GetMap():EnumeratePinsByTemplate(WORLDMAP_PIN_TEMPLATE)
+end
+
 local minimap_size = {
     indoor = {
         [0] = 300, -- scale
@@ -353,11 +374,17 @@ end
 -------------------------------------------------------------------------------------------
 -- WorldMap data provider
 
+-- Stable arrays let the private map worker resume without iterating a mutable
+-- hash table or making a full snapshot on a zoom or zone change.
+local privateIcons = privateCanvas and {}
+local createdPins = privateCanvas and {}
+
 -- setup pin pool
-worldmapPinsPool.parent = WorldMapFrame:GetCanvas()
+worldmapPinsPool.parent = privateCanvas or WorldMapFrame:GetCanvas()
 worldmapPinsPool.createFunc = function()
-    local frame = CreateFrame("Frame", nil, WorldMapFrame:GetCanvas())
+    local frame = CreateFrame("Frame", nil, worldmapPinsPool.parent)
     frame:SetSize(1, 1)
+    if createdPins then createdPins[#createdPins + 1] = frame end
     return Mixin(frame, worldmapProviderPin)
 end
 worldmapPinsPool.resetFunc = function(pinPool, pin)
@@ -366,6 +393,7 @@ worldmapPinsPool.resetFunc = function(pinPool, pin)
     pin:OnReleased()
 
     pin.pinTemplate = nil
+    if privateCanvas then pin.normalizedX, pin.normalizedY = nil, nil end
     pin.owningMap = nil
 end
 
@@ -373,11 +401,87 @@ end
 worldmapPinsPool.creationFunc = worldmapPinsPool.createFunc
 worldmapPinsPool.resetterFunc = worldmapPinsPool.resetFunc
 
--- register pin pool with the world map
-WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
+if not privateCanvas then
+    WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
+else
+    -- The stock positioner reparents pins to the map and queues native nudging.
+    -- Keep the native zoom calculation, but anchor inside Questie's own layer.
+    function worldmapProviderPin:ApplyCurrentPosition()
+        local x, y = self.normalizedX, self.normalizedY
+        if not x or not y then return end
+        local canvas, scale = self:GetMap():GetCanvas(), self:GetScale()
+        self:ClearAllPoints()
+        self:SetPoint("CENTER", canvas, "TOPLEFT", canvas:GetWidth() * x / scale, -canvas:GetHeight() * y / scale)
+    end
+
+    function worldmapProviderPin:SetPosition(x, y)
+        self.normalizedX, self.normalizedY = x, y
+        self:ApplyCurrentPosition()
+    end
+end
+
+local redrawIndex, resizeIndex, resizeAgain
+local lastUiMapId = -1
+
+if privateCanvas then
+    local observedMap, lastScale, lastZoom, lastPinScale, lastWidth, lastHeight
+    worldmapWorker:SetScript("OnShow", function() observedMap = nil end)
+    worldmapWorker:SetScript("OnUpdate", function()
+        local map = worldmapProvider:GetMap()
+        local mapId = map:GetMapID()
+        if not mapId then return end
+        if mapId ~= observedMap or worldmapProvider.forceUpdate then
+            observedMap = mapId
+            worldmapProvider:OnMapChanged()
+        end
+
+        local scale, zoom, pinScale = map:GetCanvasScale(), map:GetCanvasZoomPercent(), map:GetGlobalPinScale()
+        local width, height = privateCanvas:GetSize()
+        if lastScale ~= scale or lastZoom ~= zoom or lastPinScale ~= pinScale or lastWidth ~= width or lastHeight ~= height then
+            lastScale, lastZoom, lastPinScale, lastWidth, lastHeight = scale, zoom, pinScale, width, height
+            resizeAgain = true
+        end
+
+        if not (redrawIndex or resizeIndex or resizeAgain) then return end
+        local deadline = debugprofilestop() + 2
+        for _ = 1, 32 do
+            if redrawIndex then
+                -- Descending order is safe when a removed icon is replaced by the last icon.
+                redrawIndex = math.min(redrawIndex, #privateIcons)
+                if redrawIndex == 0 then
+                    redrawIndex = nil
+                    privateCanvas:Show()
+                else
+                    local icon = privateIcons[redrawIndex]
+                    redrawIndex = redrawIndex - 1
+                    worldmapProvider:HandlePin(icon, worldmapPins[icon])
+                end
+            else
+                if not resizeIndex then
+                    if not resizeAgain then return end
+                    resizeIndex, resizeAgain = #createdPins, false
+                end
+                if resizeIndex == 0 then
+                    resizeIndex = nil
+                else
+                    local pin = createdPins[resizeIndex]
+                    resizeIndex = resizeIndex - 1
+                    if pin.icon then pin:OnCanvasScaleChanged() end
+                end
+            end
+            if debugprofilestop() >= deadline then return end
+        end
+    end)
+end
 
 -- provider base API
 function worldmapProvider:RemoveAllData()
+    if privateCanvas then
+        redrawIndex, resizeIndex, resizeAgain = nil, nil, nil
+        lastUiMapId = -1
+        worldmapPinsPool:ReleaseAll()
+        return
+    end
     TaintWatch.Note("HBD RemoveAllPinsByTemplate") -- Questie modification
     self:GetMap():RemoveAllPinsByTemplate(WORLDMAP_PIN_TEMPLATE)
 end
@@ -386,12 +490,22 @@ end
 function worldmapProvider:RemovePinByIcon(icon)
     local pin = worldmapIconPins[icon]
     if pin and pin.icon == icon then
+        if privateCanvas then
+            worldmapPinsPool:Release(pin)
+            return
+        end
         TaintWatch.Note("HBD RemovePin") -- Questie modification
         self:GetMap():RemovePin(pin)
     end
 end
 
 function worldmapProvider:RemovePinsByRef(ref)
+    if privateCanvas then
+        for icon in pairs(worldmapPinRegistry[ref]) do
+            self:RemovePinByIcon(icon)
+        end
+        return
+    end
     for pin in self:GetMap():EnumeratePinsByTemplate(WORLDMAP_PIN_TEMPLATE) do
         if pin.icon and worldmapPinRegistry[ref][pin.icon] then
             TaintWatch.Note("HBD RemovePin") -- Questie modification
@@ -401,11 +515,17 @@ function worldmapProvider:RemovePinsByRef(ref)
 end
 
 -- Questie modification
-local lastUiMapId = -1;
 worldmapProvider.forceUpdate = false -- Put into worldmapProvider to allow addons to force update from outside of HBD.
 function worldmapProvider:RefreshAllData(fromOnShow)
     local mapId = self:GetMap():GetMapID()
     if(lastUiMapId ~= mapId or worldmapProvider.forceUpdate) then
+        if privateCanvas then
+            lastUiMapId = mapId
+            worldmapProvider.forceUpdate = false
+            privateCanvas:Hide()
+            redrawIndex = #privateIcons
+            return
+        end
         self:RemoveAllData()
         local cacheMap = self:GetMap()
         local uiMapID = cacheMap:GetMapID()
@@ -422,7 +542,8 @@ function worldmapProvider:HandlePin(icon, data)
     -- Questie modification: an icon owns at most one pin, so re-adding must not leave the old one behind
     self:RemovePinByIcon(icon)
 
-    local uiMapID = self:GetMap():GetMapID()
+    local map = self:GetMap()
+    local uiMapID = map:GetMapID()
 
     -- check for a valid map
     if not uiMapID then return end
@@ -494,8 +615,24 @@ function worldmapProvider:HandlePin(icon, data)
         x, y = HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
     end
     if x and y then
+        if privateCanvas then
+            local pin, newPin = worldmapPinsPool:Acquire()
+            if pin.SetOwningMap then pin:SetOwningMap(map) else pin.owningMap = map end
+            pin.pinTemplate = WORLDMAP_PIN_TEMPLATE
+            if newPin then pin:OnLoad() end
+            pin:OnAcquired(icon, x, y, data.frameLevelType)
+            pin:ApplyFrameLevel()
+            pin:OnCanvasScaleChanged()
+            if self.rescaleQuestieIcon then self.rescaleQuestieIcon(icon, self.questieIconScale) end
+            if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then
+                pin:SetShown(x >= 0 and x <= 1 and y >= 0 and y <= 1)
+            else
+                pin:Show()
+            end
+            return
+        end
         TaintWatch.Note("HBD AcquirePin") -- Questie modification
-        self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE, icon, x, y, data.frameLevelType)
+        map:AcquirePin(WORLDMAP_PIN_TEMPLATE, icon, x, y, data.frameLevelType)
     end
 end
 
@@ -533,7 +670,13 @@ end
 worldmapProviderPin.SetPassThroughButtons = function() end
 
 -- register with the world map
-WorldMapFrame:AddDataProvider(worldmapProvider)
+if privateCanvas then
+    -- The private pins are not native MapCanvas pins. Observe changes on our
+    -- own visible frame instead of entering the secure zoom dispatch at all.
+    worldmapProvider:OnAdded(WorldMapFrame)
+else
+    WorldMapFrame:AddDataProvider(worldmapProvider)
+end
 
 -- map event handling
 local function UpdateMinimap()
@@ -733,6 +876,32 @@ HBD_PINS_WORLDMAP_SHOW_CONTINENT = 2
 -- show worldmap pin on the continent and world map
 HBD_PINS_WORLDMAP_SHOW_WORLD     = 3
 
+local function GetWorldMapIconData(icon)
+    local data = worldmapPins[icon]
+    if not data then
+        data = newCachedTable()
+        worldmapPins[icon] = data
+        if privateIcons then
+            data.listIndex = #privateIcons + 1
+            privateIcons[data.listIndex] = icon
+        end
+    end
+    return data
+end
+
+local function ForgetWorldMapIcon(icon)
+    local data = worldmapPins[icon]
+    if not data then return end
+    if privateIcons then
+        local last = privateIcons[#privateIcons]
+        privateIcons[data.listIndex] = last
+        worldmapPins[last].listIndex = data.listIndex
+        privateIcons[#privateIcons] = nil
+    end
+    worldmapPins[icon] = nil
+    recycle(data)
+end
+
 --- Add a icon to the world map (x/y world coordinate version)
 -- Note: This API does not let you specify a map to limit the pin to, it'll be shown on all maps these coordinates are valid for.
 -- @param ref Reference to your addon to track the icon under (ie. your "self" or string identifier)
@@ -762,15 +931,13 @@ function pins:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag, frameL
 
     worldmapPinRegistry[ref][icon] = true
 
-    local t = worldmapPins[icon] or newCachedTable()
+    local t = GetWorldMapIconData(icon)
     t.instanceID = instanceID
     t.x = x
     t.y = y
     t.uiMapID = nil
     t.worldMapShowFlag = showFlag or 0
     t.frameLevelType = frameLevel
-
-    worldmapPins[icon] = t
 
     worldmapProvider:HandlePin(icon, t)
 end
@@ -807,15 +974,13 @@ function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag, frameLevel)
 
     worldmapPinRegistry[ref][icon] = true
 
-    local t = worldmapPins[icon] or newCachedTable()
+    local t = GetWorldMapIconData(icon)
     t.instanceID = instanceID
     t.x = xCoord
     t.y = yCoord
     t.uiMapID = uiMapID
     t.worldMapShowFlag = showFlag or 0
     t.frameLevelType = frameLevel
-
-    worldmapPins[icon] = t
 
     worldmapProvider:HandlePin(icon, t)
 end
@@ -826,13 +991,10 @@ end
 function pins:RemoveWorldMapIcon(ref, icon)
     if not ref or not icon or not worldmapPinRegistry[ref] then return end
     worldmapPinRegistry[ref][icon] = nil
-    if worldmapPins[icon] then
-        recycle(worldmapPins[icon])
-        worldmapPins[icon] = nil
-    end
+    ForgetWorldMapIcon(icon)
     worldmapProvider:RemovePinByIcon(icon)
 
-    worldmapProvider.forceUpdate = true -- Questie modification
+    if not privateCanvas then worldmapProvider.forceUpdate = true end
 end
 
 --- Remove all worldmap icons belonging to your addon (as tracked by "ref")
@@ -840,13 +1002,12 @@ end
 function pins:RemoveAllWorldMapIcons(ref)
     if not ref or not worldmapPinRegistry[ref] then return end
     for icon in pairs(worldmapPinRegistry[ref]) do
-        recycle(worldmapPins[icon])
-        worldmapPins[icon] = nil
+        ForgetWorldMapIcon(icon)
     end
     worldmapProvider:RemovePinsByRef(ref)
     wipe(worldmapPinRegistry[ref])
 
-    worldmapProvider.forceUpdate = true -- Questie modification
+    if not privateCanvas then worldmapProvider.forceUpdate = true end
 end
 
 --- Return the angle and distance from the player to the specified pin

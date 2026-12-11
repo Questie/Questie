@@ -60,14 +60,14 @@ describe("GamepadMapHover", function()
         _G.WorldMapFrame = {
             IsShown = function() return mapShown end,
             ScrollContainer = {GetGamepadCursorPosition = function() return cursorX, cursorY end},
-            EnumeratePinsByTemplate = function()
-                local i = 0
-                return function()
-                    i = i + 1
-                    return pins[i]
-                end
-            end,
         }
+        QuestieLoader:ImportModule("HBDPins").EnumerateWorldMapPins = function()
+            local i = 0
+            return function()
+                i = i + 1
+                return pins[i]
+            end
+        end
         _G.SoftCursor = {IsShown = function() return softCursorShown end}
         _G.InputUtil = {IsGamepadUIEnabled = function() return gamepadUIEnabled end}
         originalGetCVarBool = _G.GetCVarBool

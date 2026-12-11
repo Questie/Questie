@@ -92,7 +92,7 @@ function _GamepadMapHover.FindIconUnderCursor()
     local cursorX, cursorY = WorldMapFrame.ScrollContainer:GetGamepadCursorPosition()
 
     local closestIcon, closestDistance
-    for pin in WorldMapFrame:EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
+    for pin in HBDPins:EnumerateWorldMapPins() do
         local icon = pin.icon
         if _IsIconVisible(icon) then
             -- pin.GetCenter is overridden by HBDHooks

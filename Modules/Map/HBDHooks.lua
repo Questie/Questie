@@ -16,6 +16,9 @@ function HBDHooks:Init()
     --The reason i don't is because i want the scaling to happen AFTER HBD has processed all the icons.
     _HBDHooks.ORG_OnMapChanged = HBDPins.worldmapProvider.OnMapChanged;
     HBDPins.worldmapProvider.OnMapChanged = _HBDHooks.OnMapChanged
+    if HBDPins.usesPrivateWorldMapPins then
+        HBDPins.worldmapProvider.rescaleQuestieIcon = QuestieMap.utils.RescaleIcon
+    end
 
     if Questie.IsForever then
         HBDHooks.HideWorldMapPinsFromGamepadCursor()
@@ -32,7 +35,7 @@ function HBDHooks.HideWorldMapPinsFromGamepadCursor()
     -- New pins copy their fields from this mixin
     HBDPins.worldmapProviderPin.GetCenter = _ReturnNoCenter
 
-    for pin in HBDPins.worldmapProvider:GetMap():EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
+    for pin in HBDPins:EnumerateWorldMapPins() do
         pin.GetCenter = _ReturnNoCenter
     end
 end
@@ -42,7 +45,11 @@ function _HBDHooks:OnMapChanged()
     _HBDHooks.ORG_OnMapChanged(HBDPins.worldmapProvider)
 
     local mapScale = QuestieMap.GetScaleValue()
-    for pin in HBDPins.worldmapProvider:GetMap():EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
+    if HBDPins.usesPrivateWorldMapPins then
+        HBDPins.worldmapProvider.questieIconScale = mapScale
+        return
+    end
+    for pin in HBDPins:EnumerateWorldMapPins() do
         QuestieMap.utils.RescaleIcon(pin.icon, mapScale)
     end
 end
