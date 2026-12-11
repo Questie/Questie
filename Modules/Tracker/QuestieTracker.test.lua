@@ -428,6 +428,43 @@ describe("QuestieTracker", function()
             assert.spy(QuestieTracker.Update).was.called()
         end)
 
+        it("should unfocus when the untracked quest is the focused quest", function()
+            Questie.db.char.TrackerFocus = 91741
+
+            QuestieTracker:UntrackQuestId(91741)
+
+            assert.spy(TrackerUtils.UnFocus).was.called()
+            assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
+        end)
+
+        it("should not unfocus when another quest is untracked", function()
+            Questie.db.char.TrackerFocus = 1
+
+            QuestieTracker:UntrackQuestId(91741)
+
+            assert.spy(TrackerUtils.UnFocus).was.not_called()
+        end)
+
+        it("should unfocus when the tracker is disabled", function()
+            _G.ReloadUI = function() end
+            QuestieTracker.ResetDurabilityFrame = function() end
+            QuestieTracker.ResetVoiceOverFrame = function() end
+            Questie.db.char.TrackerFocus = 1
+
+            QuestieTracker:Disable()
+
+            assert.spy(TrackerUtils.UnFocus).was.called()
+        end)
+
+        it("should unfocus and restore map notes when the tracker is toggled off", function()
+            Questie.db.profile.trackerEnabled = true
+
+            QuestieTracker:Toggle()
+
+            assert.spy(TrackerUtils.UnFocus).was.called()
+            assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
+        end)
+
         it("passes refreshed data to text-only updates", function()
             local pool = QuestieLoader:ImportModule("TrackerLinePool")
             pool.UpdateQuestLines = spy.new(function() end)
