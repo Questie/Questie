@@ -2,7 +2,7 @@ dofile("setupTests.lua")
 
 describe("SecretUnitTooltip", function()
     local SecretUnitTooltip, SecretUnitTooltipCache, QuestieTooltips, QuestiePlayer, Forever
-    local saved, callbacks, nativeQuestFallback
+    local saved, callbacks, nativeQuestFallback, scripts
 
     local function hover(data)
         callbacks[2](GameTooltip, data or {type = 2, guid = "Secret GUID"})
@@ -22,12 +22,13 @@ describe("SecretUnitTooltip", function()
             Initialize = SecretUnitTooltipCache.Initialize,
         }
 
-        callbacks = {}
+        callbacks, scripts = {}, {}
         _G.Enum = {TooltipDataType = {Item = 0, Unit = 2, Object = 4}}
         _G.TooltipDataProcessor = {AddTooltipPostCall = function(kind, callback) callbacks[kind] = callback end}
         _G.GameTooltip = {
             IsForbidden = function() return false end,
             AddLine = spy.new(function() end),
+            HookScript = function(_, name, callback) scripts[name] = callback end,
             GetPrimaryTooltipData = function() return {} end,
         }
         _G.TooltipUtil = {GetDisplayedUnit = function() return "Secret name" end}
@@ -74,6 +75,18 @@ describe("SecretUnitTooltip", function()
         assert.spy(GameTooltip.AddLine).was.called(1)
         assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Selected text", 1, 1, 1, false)
         assert.spy(Forever.SelectUnitText).was.called_with("Secret name", {{name = "Hogger", text = "Hogger quest"}})
+    end)
+
+    it("should add the line only once until the tooltip is cleared", function()
+        hover()
+        hover()
+
+        assert.spy(GameTooltip.AddLine).was.called(1)
+
+        scripts.OnTooltipCleared(GameTooltip)
+        hover()
+
+        assert.spy(GameTooltip.AddLine).was.called(2)
     end)
 
     it("should select by unit name when the GUID is secret outside instances", function()
