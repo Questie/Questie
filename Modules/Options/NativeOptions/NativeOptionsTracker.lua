@@ -1130,15 +1130,12 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                         tooltip = "The outline used for Quest Zones, Titles, and Objectives in the Questie Tracker.",
                         width = "half",
                         options = function()
-                            local outlines = {
+                            return {
                                 [""] = NONE,
                                 ["OUTLINE"] = SELF_HIGHLIGHT_MODE_OUTLINE,
+                                ["OUTLINE, SLUG"] = l10n("Slug Outline"),
+                                ["THICKOUTLINE, SLUG"] = l10n("Slug Thick Outline"),
                             }
-                            if Questie.IsForever then
-                                outlines["OUTLINE, SLUG"] = l10n("Slug Outline")
-                                outlines["THICKOUTLINE, SLUG"] = l10n("Slug Thick Outline")
-                            end
-                            return outlines
                         end,
                         sortOrder = {"", "OUTLINE", "OUTLINE, SLUG", "THICKOUTLINE, SLUG"},
                         enabled = function() return Questie.db.profile.trackerEnabled end,
