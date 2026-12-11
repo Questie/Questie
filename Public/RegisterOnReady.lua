@@ -9,7 +9,7 @@ local onReadyCallbacks = {}
 ---@param callback fun()
 function Questie.API.RegisterOnReady(callback)
     if type(callback) ~= "function" then
-        error("Questie.API.RegisterOnReady: callback must be a function")
+        error("Questie.API.RegisterOnReady: callback must be a function", 2)
     end
 
     if Questie.API.isReady then

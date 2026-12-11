@@ -9,7 +9,7 @@ local questUpdateCallbacks = {}
 ---@param callback fun(questId: number, objectiveIndex: number?, triggerReason: QuestUpdateTriggerReason)
 function Questie.API.RegisterForQuestUpdates(callback)
     if type(callback) ~= "function" then
-        error("Questie.API.RegisterForQuestUpdates: callback must be a function")
+        error("Questie.API.RegisterForQuestUpdates: callback must be a function", 2)
     end
 
     table.insert(questUpdateCallbacks, callback)
