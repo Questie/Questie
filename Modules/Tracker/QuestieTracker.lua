@@ -587,6 +587,7 @@ function QuestieTracker:Disable()
     QuestieTracker:ResetVoiceOverFrame()
     Questie.db.char.TrackedQuests = {}
     Questie.db.char.AutoUntrackedQuests = {}
+    TrackerUtils:UnFocus()
 
     ReloadUI()
 end
@@ -596,6 +597,8 @@ function QuestieTracker:Toggle()
     if Questie.db.profile.trackerEnabled then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Toggle] - Tracker Disabled.")
         Questie.db.profile.trackerEnabled = false
+        TrackerUtils:UnFocus()
+        MapIconVisibility.ToggleQuestNotes(true)
     else
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Toggle] - Tracker Enabled.")
         Questie.db.profile.trackerEnabled = true
@@ -1374,6 +1377,11 @@ function QuestieTracker:UntrackQuestId(questId)
         Questie.db.char.TrackedQuests[questId] = nil
     else
         Questie.db.char.AutoUntrackedQuests[questId] = true
+    end
+
+    if Questie.db.char.TrackerFocus == questId then
+        TrackerUtils:UnFocus()
+        MapIconVisibility.ToggleQuestNotes(true)
     end
 
     if Questie.IsForever and C_QuestLog.GetQuestWatchType(questId) ~= nil then
