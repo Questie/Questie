@@ -140,6 +140,19 @@ function QuestieOptionsEngine.tabs.advanced:Initialize()
                     Questie.db.profile.hideStartupWarnings = value
                 end,
             },
+            showUpdateNotifications = {
+                type = "checkbox",
+                order = 1.06,
+                title = "Show Update Notifications",
+                tooltip = "Notify in chat when another group member is running a newer Questie version.",
+                width = "full",
+                get = function()
+                    return Questie.db.profile.showUpdateNotifications ~= false
+                end,
+                set = function(self, value)
+                    Questie.db.profile.showUpdateNotifications = value
+                end,
+            },
             enableIconLimit = {
                 type = "checkbox",
                 order = 1.1,

@@ -235,6 +235,7 @@ function QuestieOptionsDefaults:Load()
             },
 
             hideStartupWarnings = false,
+            showUpdateNotifications = true,
 
             -- Migration
             migrationVersion = 0,
