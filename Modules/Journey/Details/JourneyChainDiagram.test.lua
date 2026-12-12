@@ -375,7 +375,7 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(1, followingInset)
         end)
 
-        it("uses solid color samples for relationships and one dashed OR sample", function()
+        it("uses solid color samples for relationships, dotted OR, and dashed XOR", function()
             fields[1], fields[2] = {childQuests = {2}}, {}
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -388,8 +388,8 @@ describe("JourneyChainDiagram", function()
                 for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
                 samples[#samples + 1] = widths
             end
-            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR"}, names)
-            assert.are.same({{32}, {32}, {32}, {7, 7, 7}}, samples)
+            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR", "XOR"}, names)
+            assert.are.same({{32}, {32}, {32}, {2, 2, 2, 2, 2, 2}, {7, 7, 7}}, samples)
             assert.is_nil(popup.footerText)
 
             local wires = popup.canvas.wires
@@ -738,12 +738,12 @@ describe("JourneyChainDiagram", function()
             assert.is_true(questY - targetY > defaultSpacingWithJunction)
         end)
 
-        it("draws solid AND connectors and uses the same dashes for OR and XOR", function()
+        it("draws solid AND connectors, dotted OR connectors, and dashed XOR connectors", function()
             fields[2], fields[3] = {}, {}
             local function Step(id) return {text = tostring(id)} end
             for _, pattern in ipairs({
                 {field = "preQuestGroup", mark = 52 - 8}, -- Full row gap minus the arrowhead
-                {field = "preQuestSingle", mark = 7},
+                {field = "preQuestSingle", mark = 2},
                 {field = "preQuestSingle", mark = 7, exclusive = true},
             }) do
                 fields[1] = {[pattern.field] = {2, 3}}
