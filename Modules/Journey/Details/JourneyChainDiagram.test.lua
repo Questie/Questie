@@ -693,6 +693,102 @@ describe("JourneyChainDiagram", function()
             end
         end
 
+        local function ShowGraph(currentId, previous)
+            local build, graph = diagram.Build
+            diagram.Build = function(...)
+                graph = build(...)
+                return graph
+            end
+            diagram.Show(currentId, previous or {}, {}, function(id) return {text = tostring(id)} end)
+            diagram.Build = build
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            return graph, popup.canvas
+        end
+
+        it("drops straight from Hard Times before turning into the prerequisite junction", function()
+            fields[469] = {breadcrumbForQuestId = 484}
+            fields[484] = {breadcrumbs = {469}}
+            fields[471] = {preQuestSingle = {484}}
+            fields[98072] = {preQuestSingle = {471}}
+            fields[98240] = {preQuestSingle = {98072}, breadcrumbForQuestId = 98245}
+            fields[98245] = {breadcrumbs = {98240}}
+            fields[98246] = {}
+            fields[98291] = {preQuestGroup = {98245, 98246}}
+            fields[98297] = {preQuestSingle = {98291}}
+            neededFor.Build(function() end)
+
+            local graph, canvas = ShowGraph(471, {484})
+            local source = graph.byId[98246]
+            local edge = source.outgoing[1]
+            assert.are.equal("AND", edge.to.operator)
+            assert.are.same({
+                {x = edge.exitX, y = source.y + canvas.boxes[1]:GetHeight()},
+                {x = edge.exitX, y = edge.to.y},
+                {x = edge.entryX, y = edge.to.y},
+            }, edge.points)
+            assert.is_true(edge.entryX > edge.exitX)
+            AssertNoCrossings(canvas.wires)
+        end)
+
+        it("points arrows into either side of a quest when the path is clear", function()
+            fields[2], fields[10] = {}, {preQuestSingle = {2}}
+
+            for _, id in ipairs({1, 3}) do
+                fields[id] = {childQuests = {10}}
+                neededFor.Build(function() end)
+                local graph, canvas = ShowGraph(10)
+                local wires = canvas.wires
+                local height = canvas.boxes[1]:GetHeight()
+                local source, target = graph.byId[id], graph.byId[10]
+                local edge = source.outgoing[1]
+                local fromRight = id > 2
+                local sideX = fromRight and target.x + target.width or target.x
+                local sideY = target.y + height / 2
+                assert.are.same({
+                    {x = edge.exitX, y = source.y + height},
+                    {x = edge.exitX, y = sideY},
+                    {x = sideX, y = sideY},
+                }, edge.points)
+                local arrowX = sideX + (fromRight and 6 or -8)
+                local arrowFound = false
+                for index = 1, wires.used do
+                    local wire = wires.textures[index]
+                    local _, _, _, x, y = wire:GetPoint(1)
+                    if x == arrowX and y == -(sideY - 3) and wire:GetWidth() == 2 and wire:GetHeight() == 8 then
+                        arrowFound = true
+                        break
+                    end
+                end
+                assert.is_true(arrowFound)
+                AssertNoCrossings(wires)
+                fields[id] = nil
+            end
+        end)
+
+        it("keeps a detour when a shortcut would cut through stacked quests", function()
+            fields[1] = {childQuests = {4}}
+            for id = 2, 4 do fields[id] = {preQuestSingle = {id - 1}} end
+            neededFor.Build(function() end)
+
+            local graph, canvas = ShowGraph(1)
+            local height = canvas.boxes[1]:GetHeight()
+            local detour
+            for _, edge in ipairs(graph.byId[1].outgoing) do
+                if edge.to.id == 4 then detour = edge end
+            end
+            assert.is_not_nil(detour)
+            assert.is_true(#detour.points > 3)
+            for i = 2, #detour.points do
+                local a, b = detour.points[i - 1], detour.points[i]
+                for _, node in ipairs({graph.byId[2], graph.byId[3]}) do
+                    local intersects = math.min(a.x, b.x) < node.x + node.width and math.max(a.x, b.x) > node.x
+                        and a.y < node.y + height and b.y > node.y
+                    assert.is_false(intersects)
+                end
+            end
+            AssertNoCrossings(canvas.wires)
+        end)
+
         it("keeps 224 on the right and routes 267 without crossings from every entry point", function()
             fields[224], fields[267] = {}, {}
             fields[237], fields[263] = {preQuestSingle = {224}}, {preQuestSingle = {237}}

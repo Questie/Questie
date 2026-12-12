@@ -371,25 +371,33 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern)
     end
 end
 
-local function _Arrow(canvas, x, y, color)
+local function _Arrow(canvas, x, y, color, direction)
     for index = 0, 3 do
-        _Rectangle(canvas, "BACKGROUND", x - 3 + index, y - 8 + 2 * index, 8 - 2 * index, 2, color)
+        if direction then
+            local left = direction > 0 and x - 8 + 2 * index or x + 6 - 2 * index
+            _Rectangle(canvas, "BACKGROUND", left, y - 3 + index, 2, 8 - 2 * index, color)
+        else
+            _Rectangle(canvas, "BACKGROUND", x - 3 + index, y - 8 + 2 * index, 8 - 2 * index, 2, color)
+        end
     end
 end
 
 local function _DrawEdge(canvas, edge)
     local color = EDGE_COLORS[edge.kind]
     local pattern = LINE_PATTERNS[edge.from.operator or edge.to.operator]
-    for _, hop in ipairs(edge.hops) do
-        if hop.x1 == hop.x2 then
-            _Segment(canvas, hop.x1, hop.y1, hop.x2, hop.y2, color, pattern)
-        else
-            _Segment(canvas, hop.x1, hop.y1, hop.x1, hop.bend, color, pattern)
-            _Segment(canvas, hop.x1, hop.bend, hop.x2, hop.bend, color, pattern)
-            _Segment(canvas, hop.x2, hop.bend, hop.x2, hop.y2, color, pattern)
+    local points = edge.points
+    for index = 2, #points do
+        local from, to = points[index - 1], points[index]
+        local x, y = to.x, to.y
+        local hasArrow = index == #points and edge.to.id
+        local direction
+        if hasArrow then
+            direction = from.y == y and (from.x < x and 1 or -1) or nil
+            if direction then x = x - 8 * direction else y = y - 8 end
         end
+        _Segment(canvas, from.x, from.y, x, y, color, pattern)
+        if hasArrow then _Arrow(canvas, to.x, to.y, color, direction) end
     end
-    if edge.to.id then _Arrow(canvas, edge.entryX, edge.entryY, color) end
 end
 
 local function _DrawJunction(canvas, node)
@@ -814,11 +822,77 @@ local function _GetRowGaps(rows, graph)
     return gaps
 end
 
+local function _AddPoint(points, x, y)
+    local last, previous = points[#points], points[#points - 1]
+    if last.x == x and last.y == y then return end
+    if previous and ((previous.x == last.x and last.x == x) or (previous.y == last.y and last.y == y)) then
+        last.x, last.y = x, y
+    else
+        points[#points + 1] = {x = x, y = y}
+    end
+end
+
+local function _IsRouteClear(graph, edge, points)
+    local clearance = 4 -- Leave room for the line and its arrowhead.
+    for index = 2, #points do
+        local from, to = points[index - 1], points[index]
+        local left = math.min(from.x, to.x) - clearance
+        local right = math.max(from.x, to.x) + clearance
+        local top, bottom = from.y - clearance, to.y + clearance
+        for _, node in ipairs(graph.nodes) do
+            if node ~= edge.from and node ~= edge.to and node.x < right and node.x + node.width > left
+                and node.y < bottom and node.y + (node.id and BOX_HEIGHT or 0) > top then
+                return false
+            end
+        end
+        for _, other in ipairs(graph.edges) do
+            if other ~= edge and other.from.y < bottom and other.points[#other.points].y > top then
+                for i = 2, #other.points do
+                    local a, b = other.points[i - 1], other.points[i]
+                    if a.y > bottom then break end
+                    if b.y >= top and math.min(a.x, b.x) <= right and math.max(a.x, b.x) >= left then
+                        return false
+                    end
+                end
+            end
+        end
+    end
+    return true
+end
+
+local function _SimplifyRoute(graph, edge)
+    local points = edge.points
+    if #points <= 2 then return end
+
+    local start, finish = points[1], points[#points]
+    local target = edge.to
+    if start.x < target.x - 8 or start.x > target.x + target.width + 8 then
+        local sideX = target.id and (start.x < target.x and target.x or target.x + target.width) or finish.x
+        local sideY = target.id and target.y + BOX_HEIGHT / 2 or target.y
+        local shortcut = {start, {x = start.x, y = sideY}, {x = sideX, y = sideY}}
+        if _IsRouteClear(graph, edge, shortcut) then
+            edge.points = shortcut
+            return
+        end
+    end
+
+    if #points > 4 then
+        -- Keep the last top-entry lane when a side entry is blocked.
+        local bend = points[#points - 1].y
+        local shortcut = {{x = start.x, y = start.y}}
+        _AddPoint(shortcut, start.x, bend)
+        _AddPoint(shortcut, finish.x, bend)
+        _AddPoint(shortcut, finish.x, finish.y)
+        if _IsRouteClear(graph, edge, shortcut) then edge.points = shortcut end
+    end
+end
+
 local function _RouteHops(graph)
     local gaps = {}
-    local function AddHop(edge, row, x1, y1, x2, y2)
-        local hop = {x1 = x1, y1 = y1, x2 = x2, y2 = y2}
-        table.insert(edge.hops, hop)
+    local routes = {}
+    local function AddHop(hops, row, x1, x2, y2)
+        local hop = {x1 = x1, x2 = x2, y2 = y2}
+        table.insert(hops, hop)
         if x1 == x2 then return end
         gaps[row] = gaps[row] or {left = {}, right = {}}
         local direction = x1 < x2 and "right" or "left"
@@ -826,15 +900,16 @@ local function _RouteHops(graph)
     end
 
     for _, edge in ipairs(graph.edges) do
-        edge.hops = {}
+        local hops = {}
+        routes[edge] = hops
         local row = edge.from.row
-        local x, y = edge.exitX, edge.from.y + (edge.from.id and BOX_HEIGHT or 0)
+        local x = edge.exitX
         for _, point in ipairs(edge.waypoints) do
             local center = _CenterX(point)
-            AddHop(edge, row, x, y, center, point.y)
-            x, y, row = center, point.y, row + 1
+            AddHop(hops, row, x, center, point.y)
+            x, row = center, row + 1
         end
-        AddHop(edge, row, x, y, edge.entryX, edge.entryY - (edge.to.id and 8 or 0))
+        AddHop(hops, row, x, edge.entryX, edge.to.y)
     end
 
     -- Stagger bends in the same direction from the outside in so parallel wires keep
@@ -853,6 +928,19 @@ local function _RouteHops(graph)
         PlaceBends(gap.left, gapTop, 1, graph.rowGaps[row])
         PlaceBends(gap.right, gapTop, -1, graph.rowGaps[row])
     end
+
+    for _, edge in ipairs(graph.edges) do
+        local startY = edge.from.y + (edge.from.id and BOX_HEIGHT or 0)
+        edge.points = {{x = edge.exitX, y = startY}}
+        for _, hop in ipairs(routes[edge]) do
+            if hop.bend then
+                _AddPoint(edge.points, hop.x1, hop.bend)
+                _AddPoint(edge.points, hop.x2, hop.bend)
+            end
+            _AddPoint(edge.points, hop.x2, hop.y2)
+        end
+    end
+    for _, edge in ipairs(graph.edges) do _SimplifyRoute(graph, edge) end
 end
 
 local function _PreviousPoint(edge)
@@ -886,7 +974,6 @@ local function _PlacePorts(node, edges, neighbor, isIncoming)
         end
         if isIncoming then
             edge.entryX = node.x + port
-            edge.entryY = node.y
         else
             edge.exitX = node.x + port
         end
