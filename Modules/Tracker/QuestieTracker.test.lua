@@ -301,6 +301,111 @@ describe("QuestieTracker", function()
         end)
     end)
 
+    describe("SyncNativeUntrackedQuests", function()
+        local originalForever, originalQuestLog, QuestieCompat, CommsVisibility
+        local numEntriesMock, titleMock, threadMock
+        -- Quest log: a header, Riverpaw Gnoll Bounty (unchecked in the game's quest log), Collecting Kelp (checked)
+        local questLog = {
+            {"Elwynn Forest", true, 0},
+            {"Riverpaw Gnoll Bounty", false, RIVERPAW_GNOLL_BOUNTY_ID},
+            {"Collecting Kelp", false, COLLECTING_KELP_ID},
+        }
+
+        before_each(function()
+            originalForever = Questie.IsForever
+            originalQuestLog = _G.C_QuestLog
+            Questie.IsForever = true
+            Questie.db.profile.autoTrackQuests = true
+            Questie.db.profile.hideUntrackedQuestsMapIcons = false
+            _G.C_QuestLog = {
+                GetQuestWatchType = function(questId)
+                    if questId == COLLECTING_KELP_ID then return 0 end
+                    return nil
+                end,
+            }
+            QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+            numEntriesMock = stub(QuestieCompat, "GetNumQuestLogEntries", function() return #questLog, 2 end)
+            titleMock = stub(QuestieCompat, "GetQuestLogTitle", function(index)
+                local entry = questLog[index]
+                return entry[1], 1, nil, entry[2], false, nil, nil, entry[3]
+            end)
+            MapIconVisibility.HideQuestIcons = spy.new(function() end)
+            CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
+            CommsVisibility.ScheduleSnapshot = spy.new(function() end)
+            threadMock = stub(QuestieLoader:ImportModule("ThreadLib"), "ThreadInstant", function(threadFunction)
+                coroutine.wrap(function() threadFunction() end)()
+            end)
+        end)
+
+        after_each(function()
+            Questie.IsForever = originalForever
+            _G.C_QuestLog = originalQuestLog
+            numEntriesMock:revert()
+            titleMock:revert()
+            threadMock:revert()
+        end)
+
+        it("should untrack quests that are unchecked in the game's quest log on the first start", function()
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            assert.is_true(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[COLLECTING_KELP_ID])
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[0])
+            assert.is_true(Questie.db.char.nativeQuestWatchesSynced)
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.called()
+            assert.spy(MapIconVisibility.HideQuestIcons).was.not_called()
+        end)
+
+        it("should hide the icons of the untracked quests in a coroutine when hiding icons of untracked quests is enabled", function()
+            Questie.db.profile.hideUntrackedQuestsMapIcons = true
+            local ranInCoroutine = false
+            MapIconVisibility.HideQuestIcons = spy.new(function()
+                ranInCoroutine = coroutine.running() ~= nil
+            end)
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            assert.spy(MapIconVisibility.HideQuestIcons).was.called()
+            assert.is_true(ranInCoroutine)
+        end)
+
+        it("should only sync once per character", function()
+            QuestieTracker.SyncNativeUntrackedQuests()
+            Questie.db.char.AutoUntrackedQuests = {}
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+        end)
+
+        it("should not sync a character that already untracked quests in Questie", function()
+            Questie.db.char.AutoUntrackedQuests[COLLECTING_KELP_ID] = true
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+            assert.is_true(Questie.db.char.nativeQuestWatchesSynced)
+        end)
+
+        it("should not sync in manual tracking mode", function()
+            Questie.db.profile.autoTrackQuests = false
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+            assert.spy(numEntriesMock).was.not_called()
+        end)
+
+        it("should not sync on clients other than Forever", function()
+            Questie.IsForever = false
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+            assert.is_nil(Questie.db.char.nativeQuestWatchesSynced)
+        end)
+    end)
+
     describe("native-only quest tracking", function()
         local originalForever, originalQuestLog
         local titleMock, removeWatchMock, quest, QuestEventHandler
