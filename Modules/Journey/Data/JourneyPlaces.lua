@@ -38,7 +38,7 @@ end
 -- Zones
 -------------------------
 
----@return JourneyPlace[] groups In the order of their IDs: the continents first, the events last
+---@return JourneyPlace[] groups In display order, with Kalimdor before the Eastern Kingdoms
 function JourneyPlaces.GetGroups()
     local groups = {}
     for id, name in pairs(QuestieJourney.continents) do
@@ -46,7 +46,15 @@ function JourneyPlaces.GetGroups()
             table.insert(groups, {id = id, name = name})
         end
     end
-    table.sort(groups, function(a, b) return a.id < b.id end)
+    local keys = QuestieJourney.questCategoryKeys
+    local kalimdor, easternKingdoms = keys.KALIMDOR, keys.EASTERN_KINGDOMS
+    local function _DisplayOrder(id)
+        if id == kalimdor then return easternKingdoms end
+        if id == easternKingdoms then return kalimdor end
+        if id == keys.RAIDS then return keys.BATTLEGROUNDS + 0.5 end
+        return id
+    end
+    table.sort(groups, function(a, b) return _DisplayOrder(a.id) < _DisplayOrder(b.id) end)
     return groups
 end
 

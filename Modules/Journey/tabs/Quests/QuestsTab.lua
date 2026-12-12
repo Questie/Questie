@@ -15,6 +15,8 @@ local JourneyPage = QuestieLoader:ImportModule("JourneyPage")
 local JourneyPanes = QuestieLoader:ImportModule("JourneyPanes")
 ---@type JourneyPlaces
 local JourneyPlaces = QuestieLoader:ImportModule("JourneyPlaces")
+---@type JourneyPlacePictures
+local JourneyPlacePictures = QuestieLoader:ImportModule("JourneyPlacePictures")
 ---@type JourneyQuestsPage
 local JourneyQuestsPage = QuestieLoader:ImportModule("JourneyQuestsPage")
 ---@type JourneyTabBar
@@ -41,8 +43,7 @@ local SEARCH_PICTURE = "Interface\\Icons\\INV_Misc_Spyglass_03"
 -- the canvas.
 local SEARCH_BOX_X, SEARCH_BOX_Y = 4, 19
 
--- A capital city has the icon of the spell that teleports there. The other zones have the picture of their continent. From SpellMisc of
--- Mists. Every client with the city has its icon, checked in the files of each build.
+-- Capital cities without zone art fall back to their teleport spell. From SpellMisc of Mists.
 local CITY_PICTURES = {
     [1519] = 135763, -- Stormwind City, Spell_Arcane_TeleportStormWind
     [1537] = 135757, -- Ironforge
@@ -145,7 +146,17 @@ local function _GetPicture(source)
         if CLASS_OF_SORT[id] then
             return JourneyOverviewPage.GetClassPicture(CLASS_OF_SORT[id])
         end
-        return CITY_PICTURES[id] or PROFESSION_PICTURES[id] or JourneyOverviewPage.GetGroupPicture(JourneyPlaces.GetGroupOf(id))
+        local groupId = JourneyPlaces.GetGroupOf(id)
+        local keys = QuestieJourney.questCategoryKeys
+        local picture
+        if groupId == keys.EVENTS then
+            picture = JourneyPlacePictures.GetEvent(id)
+        elseif groupId == keys.DUNGEONS or groupId == keys.RAIDS then
+            picture = JourneyPlacePictures.GetDungeon(id)
+        elseif id > 0 and (groupId == keys.BATTLEGROUNDS or (groupId and JourneyPlaces.IsContinent(groupId))) then
+            picture = JourneyPlacePictures.GetZone(id)
+        end
+        return picture or CITY_PICTURES[id] or PROFESSION_PICTURES[id] or JourneyOverviewPage.GetGroupPicture(groupId)
     elseif kind == "faction" then
         return JourneyOverviewPage.FACTIONS_PICTURE
     end
@@ -170,6 +181,8 @@ local function _GetLabel(tab)
     local keys = QuestieJourney.questCategoryKeys
     if groupId == keys.DUNGEONS then
         return LFG_TYPE_DUNGEON
+    elseif groupId and groupId == keys.RAIDS then
+        return l10n("Raid")
     elseif groupId == keys.BATTLEGROUNDS then
         return BATTLEGROUND
     elseif groupId and not JourneyPlaces.IsContinent(groupId) then

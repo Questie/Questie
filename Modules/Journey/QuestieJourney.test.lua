@@ -258,7 +258,9 @@ describe("QuestieJourney", function()
             _G.CLASS = "Class"
             QuestieLoader:ImportModule("l10n").continentLookup = {}
             QuestieLoader:ImportModule("QuestiePlayer").GetLocalizedClassName = function() return "Warrior" end
-            local zoneMap, zones = {[12] = {[1] = true}}, {[1] = {[12] = "Elwynn Forest"}, [11] = {[-81] = "Warrior", [-161] = "Mage"}}
+            local zoneMap = {[12] = {[1] = true}, [2717] = {[2] = true}}
+            local zones = {[1] = {[12] = "Elwynn Forest"}, [9] = {[2717] = "Molten Core"}, [11] = {[-81] = "Warrior", [-161] = "Mage"}}
+            dofile("Modules/Journey/Data/JourneyData.lua")
             QuestieLoader:ImportModule("JourneyData").Build = function() return zoneMap, zones end
             local factionsPrepared = false
             QuestieLoader:ImportModule("QuestieJourneyFactions").Initialize = function() factionsPrepared = true end
@@ -275,6 +277,8 @@ describe("QuestieJourney", function()
             assert.are.equal("Class", QuestieJourney.continents[QuestieJourney.questCategoryKeys.CLASS])
             assert.are.equal(zoneMap, QuestieJourney.zoneMap)
             assert.are.equal(zones, QuestieJourney.zones)
+            assert.are_same({[2717] = "Molten Core"}, QuestieJourney.zones[QuestieJourney.questCategoryKeys.RAIDS])
+            assert.are_same({}, QuestieJourney.zones[QuestieJourney.questCategoryKeys.DUNGEONS])
             -- Only the player's class, the quests of others can't be done
             assert.are_same({[-81] = "Warrior"}, QuestieJourney.zones[QuestieJourney.questCategoryKeys.CLASS])
             assert.is_true(factionsPrepared)

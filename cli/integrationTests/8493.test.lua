@@ -21,7 +21,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
     local events, questLog
 
     local WOLVES, KOBOLDS = 7, 8 -- Only one of them can be done
-    local NOTE_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
+    local NOTE_ICON = [[Interface\Icons\INV_Misc_Note_03]]
     local ELWYNN = 12
     local GLOBALS = {
         "Questie", "GetUnitName", "UnitLevel", "UnitClassBase", "date", "time", "YES", "NO", "IsModifiedClick",
@@ -183,7 +183,8 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             "Journey/tabs/Quests/JourneyOverviewRows", "Journey/tabs/Quests/JourneyOverviewPage", "Journey/tabs/Quests/JourneyTabBar", "Journey/Details/QuestieJourneyUtils",
             "Journey/Data/QuestieJourneyFactions",
             "Journey/tabs/MyJourney/History", "Journey/Details/JourneyQuestDetails", "Journey/tabs/MyJourney/Note", "Journey/tabs/MyJourney/MyJourney",
-            "Journey/tabs/MyJourney/MyJourneyTab", "Journey/Data/QuestieSearch", "Journey/tabs/Quests/QuestsTab",
+            "Journey/tabs/MyJourney/MyJourneyTab", "Journey/Data/QuestieSearch", "Journey/tabs/Quests/JourneyPlacePictures",
+            "Journey/tabs/Quests/QuestsTab",
             "Quest/AvailableQuests/AvailableQuests", "Quest/QuestieQuest", "EventHandler/QuestEventHandler", "EventHandler/EventHandler",
         }) do
             dofile("Modules/" .. path .. ".lua")

@@ -31,7 +31,7 @@ local PICKER_WIDTH = 180
 local TOOLBAR_HEIGHT = 46
 local NOTE_BUTTON_WIDTH = 220
 
-local NOTE_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
+local NOTE_ICON = [[Interface\Icons\INV_Misc_Note_03]]
 
 -- What is listed
 local EVERYTHING, QUESTS, LEVELS, NOTES = "everything", "quests", "levels", "notes"

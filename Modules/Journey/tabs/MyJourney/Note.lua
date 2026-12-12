@@ -104,6 +104,9 @@ local function _CreateWindow()
         width = WINDOW_WIDTH,
         height = WINDOW_HEIGHT,
     })
+    window:SetPortraitTextureRaw([[Interface\Icons\INV_Misc_Note_03]], nil, nil, "TRILINEAR")
+    local portrait = window.PortraitContainer.portrait
+    if portrait then portrait:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 
     local canvas = window.canvasContainer
     local description = canvas:CreateFontString(nil, "ARTWORK", "GameFontHighlight")

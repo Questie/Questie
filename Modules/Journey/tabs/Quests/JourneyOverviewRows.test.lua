@@ -95,6 +95,23 @@ describe("JourneyOverviewRows", function()
         return region:IsVisible() and region.alpha ~= 0
     end
 
+    describe("HasPictureFrame", function()
+        it("should omit the frame when there is no picture, for an atlas, or for an uncropped file", function()
+            assert.is_false(JourneyOverviewRows.HasPictureFrame(nil))
+            assert.is_false(JourneyOverviewRows.HasPictureFrame({atlas = "classicon-mage"}))
+            assert.is_false(JourneyOverviewRows.HasPictureFrame({file = "dungeon.png"}))
+        end)
+
+        it("should frame regular icons referenced by ID or path", function()
+            assert.is_true(JourneyOverviewRows.HasPictureFrame(136241))
+            assert.is_true(JourneyOverviewRows.HasPictureFrame("eastern_kingdoms.png"))
+        end)
+
+        it("should frame a file with custom texture coordinates", function()
+            assert.is_true(JourneyOverviewRows.HasPictureFrame({file = 235485, texCoords = {0.1, 0.6, 0, 0.5}}))
+        end)
+    end)
+
     describe("tiles", function()
         -- Two are next to each other while both can be this wide
         local MIN_TILE_WIDTH, GAP = 170, 6

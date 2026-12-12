@@ -185,7 +185,7 @@ local function _ShowTab(button, tab, width)
     local middle = _SetArt(button, tab.isSelected)
     button.Frame:SetPoint("CENTER", button, "BOTTOMLEFT", PICTURE_X + PICTURE_SIZE / 2, middle)
     JourneyOverviewRows.SetPicture(button.Picture, tab.picture, PICTURE_SIZE)
-    button.Frame:SetShown(type(tab.picture) ~= "table")
+    button.Frame:SetShown(JourneyOverviewRows.HasPictureFrame(tab.picture))
     button.Here:SetShown(tab.isHere)
 
     -- The name is in the middle when there is no label below it

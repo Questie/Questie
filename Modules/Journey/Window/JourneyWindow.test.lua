@@ -74,7 +74,9 @@ describe("JourneyWindow", function()
         originalHistory = _G.HISTORY
         _G.HISTORY = "History"
         sizes = {quests = {}, history = {}}
-        _G.Questie = setmetatable({IsForever = true, db = {profile = {}, char = {journeyWindow = sizes}}}, {__index = originalQuestie})
+        _G.Questie = setmetatable({
+            IsForever = true, IsClassic = false, db = {profile = {}, char = {journeyWindow = sizes}},
+        }, {__index = originalQuestie})
         _G.GetUnitName = function() return "Thrall" end
         sounds = 0
         _G.PlaySound = function() sounds = sounds + 1 end
@@ -345,6 +347,42 @@ describe("JourneyWindow", function()
     end)
 
     describe("the side tabs", function()
+        for _, client in ipairs({{name = "Classic Era", isClassic = true}, {name = "another Classic client", isClassic = false}}) do
+            it("should use the bundled quest exclamation mark on " .. client.name, function()
+                _G.Questie.IsClassic, _G.Questie.IsForever = client.isClassic, false
+                dofile("Modules/Journey/Window/JourneyWindow.lua")
+                ui.atlases = {["questlog-tab-icon-quest"] = {}, ["questlog-tab-icon-quest-inactive"] = {}}
+                JourneyWindow.Show()
+
+                local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
+                assert.are_equal([[Interface\AddOns\Questie\Icons\available.blp]], tab.Icon.texture)
+                assert.is_nil(tab.Icon.atlas)
+                assert.are_same({32, 32}, {tab.Icon:GetSize()})
+                assert.are_equal(1, tab.Icon.alpha)
+
+                ClickTab("history")
+                assert.are_equal(0.65, tab.Icon.alpha)
+            end)
+        end
+
+        it("should use the World Map's active and inactive Quest Log icons on Forever", function()
+            local active, inactive = "questlog-tab-icon-quest", "questlog-tab-icon-quest-inactive"
+            ui.atlases = {[active] = {}, [inactive] = {}}
+            JourneyWindow.Show()
+
+            local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
+            assert.are_equal(active, tab.Icon.atlas)
+            assert.are_same({32, 32}, {tab.Icon:GetSize()})
+            assert.are_equal(-6, select(4, tab.Icon:GetPoint(1)))
+
+            ClickTab("history")
+            assert.are_equal(inactive, tab.Icon.atlas)
+            assert.are_equal(1, tab.Icon.alpha)
+
+            ClickTab("quests")
+            assert.are_equal(active, tab.Icon.atlas)
+        end)
+
         for _, tab in ipairs({{key = "quests", title = "Quests"}, {key = "history", title = "History"}}) do
             it("should show " .. tab.title .. " instead of the tab before it", function()
                 JourneyWindow.Show(tab.key == "quests" and "journey" or nil)
