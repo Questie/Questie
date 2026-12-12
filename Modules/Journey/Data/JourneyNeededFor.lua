@@ -153,10 +153,10 @@ function JourneyNeededFor.Start(onBuilt)
     -- Next to the page that the Journey opens on, which would wait for it otherwise
     JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
         JourneyNeededFor.Build(yieldIfNeeded)
-        onBuilt()
         local callbacks = waitingForBuild
         waitingForBuild = {}
-        for _, callback in ipairs(callbacks) do callback() end
+        xpcall(onBuilt, CallErrorHandler)
+        for _, callback in ipairs(callbacks) do xpcall(callback, CallErrorHandler) end
     end)
 end
 

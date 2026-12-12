@@ -194,6 +194,21 @@ describe("JourneyNeededFor", function()
 
     -- The first time the Journey is opened
     describe("Start", function()
+        it("reports failed refreshes without skipping later diagram requests", function()
+            local work, reported, notified = nil, {}, 0
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) work = job end
+            local original = CallErrorHandler
+            _G.CallErrorHandler = function(message) table.insert(reported, message) end
+            JourneyNeededFor.Start(function() error("details", 0) end)
+            JourneyNeededFor.WhenBuilt(function() error("diagram", 0) end)
+            JourneyNeededFor.WhenBuilt(function() notified = notified + 1 end)
+
+            work(NoYield)
+            _G.CallErrorHandler = original
+            assert.are_same({"details", "diagram"}, reported)
+            assert.are.equal(1, notified)
+        end)
+
         it("should build it in a thread the first time, and say so once it is built", function()
             local threads, knownWhenSaid = {}, {}
             QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) table.insert(threads, work) end
