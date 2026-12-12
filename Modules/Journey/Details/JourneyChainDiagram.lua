@@ -42,9 +42,9 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field cyclic boolean?
 
 local MAX_QUESTS = 64
-local BOX_WIDTH, BOX_HEIGHT = 172, 54
+local MIN_BOX_WIDTH, MAX_BOX_WIDTH, BOX_HEIGHT = 116, 172, 54
 local JUNCTION_WIDTH = 64
-local COLUMN_GAP, ROW_GAP, PADDING = 34, 52, 20
+local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
 local GOLD = {0.91, 0.72, 0.35}
@@ -402,7 +402,7 @@ local function _DrawJunction(canvas, node)
     _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[output.kind], LINE_PATTERNS[node.operator])
 end
 
-local function _DrawNode(canvas, index, node, currentId, makeStep)
+local function _DrawNode(canvas, index, node, currentId)
     local box = canvas.boxes[index]
     if not box then
         box = CreateFrame("Button", nil, canvas)
@@ -442,9 +442,9 @@ local function _DrawNode(canvas, index, node, currentId, makeStep)
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", canvas, "TOPLEFT", node.x, -node.y)
     box:SetSize(node.width, BOX_HEIGHT)
-    box.step = makeStep(node.id, isCurrent)
+    box.step = node.step
     box.breadcrumb = node.breadcrumb
-    local factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
+    local factionIcon = node.factionIcon
     box.icon:SetShown(node.breadcrumb == true)
     box.factionIcon:SetShown(factionIcon ~= nil)
     if factionIcon then box.factionIcon:SetTexture(factionIcon) end
@@ -535,7 +535,9 @@ local function _CreateWindow()
         _LayoutLegend(frame.legend, width - 32)
         local request = frame.chainRequest
         if request and request.redraw and frame:IsShown() then
-            request.redraw(frame.scroll:GetHorizontalScroll(), frame.scroll:GetVerticalScroll())
+            local x = frame.scroll:GetHorizontalScroll()
+            if math.abs(x - request.centeredScroll) < 1 then x = nil end
+            request.redraw(x, frame.scroll:GetVerticalScroll())
         end
     end
 
@@ -592,6 +594,8 @@ local function _CreateWindow()
     local canvas = CreateFrame("Frame", nil, scroll)
     canvas:SetSize(1, 1)
     canvas.boxes = {}
+    canvas.measureLabel = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    canvas.measureLabel:Hide()
     scroll:SetScrollChild(canvas)
     frame.scroll, frame.canvas = scroll, canvas
     frame:HookScript("OnHide", function() frame.chainRequest = nil end)
@@ -606,7 +610,10 @@ local function _GetMainChainRows(graph)
             node.chainScore = 0
             local continuation
             for _, edge in ipairs(node.outgoing) do
-                if edge.kind == "required" or edge.kind == "next" then
+                -- An unbranched breadcrumb can continue the centerline without
+                -- changing its optional relationship in the rendered diagram.
+                local soleBreadcrumb = #node.outgoing == 1 and edge.kind == "breadcrumb" and edge.to.id
+                if edge.kind == "required" or edge.kind == "next" or soleBreadcrumb then
                     local nextQuest = edge.to.operator and edge.to.outgoing[1].to or edge.to
                     edge.to.hasChainPredecessor = true
                     edge.chainScore = 1 + edge.to.chainScore
@@ -884,22 +891,59 @@ local function _PlacePorts(node, edges, neighbor, isIncoming)
     end
 end
 
-local function _Layout(canvas, scroll, graph)
-    local rows = _OrderRows(graph)
-    local maxColumn = 0
-    for _, row in ipairs(rows) do
-        for _, node in ipairs(row) do maxColumn = math.max(maxColumn, math.abs(node.layoutColumn)) end
+local function _PackRow(row)
+    -- Preserve the connector order, but leave only wire clearance beside a waypoint.
+    local cursor, beforeAxis, afterAxis = 0
+    for index, point in ipairs(row) do
+        if index > 1 then
+            cursor = cursor + ((row[index - 1].waypoint or point.waypoint) and WIRE_GAP or COLUMN_GAP)
+        end
+        point.x = cursor
+        cursor = cursor + point.width
+        if point.layoutColumn <= 0 then beforeAxis = _CenterX(point) end
+        if not afterAxis and point.layoutColumn >= 0 then afterAxis = _CenterX(point) end
     end
-    local columnWidth = BOX_WIDTH + COLUMN_GAP
-    local width = 2 * maxColumn * columnWidth + BOX_WIDTH + 2 * PADDING
-    local canvasWidth = math.max(width, scroll:GetWidth())
-    local centeredX = math.floor((canvasWidth - width) / 2)
-    local center = centeredX + width / 2
+    local axis
+    if not beforeAxis then
+        axis = -COLUMN_GAP - MIN_BOX_WIDTH / 2 -- A trailing branch to the right.
+    elseif not afterAxis then
+        axis = cursor + COLUMN_GAP + MIN_BOX_WIDTH / 2
+    else
+        axis = (beforeAxis + afterAxis) / 2
+    end
+    for _, point in ipairs(row) do point.x = point.x - axis end
+end
+
+local function _Layout(canvas, scroll, graph, currentId, makeStep)
+    local rows = _OrderRows(graph)
+    local leftBound, rightBound = 0, 0
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
-            node.width = node.waypoint and 0 or (node.operator and JUNCTION_WIDTH or BOX_WIDTH)
-            node.x = center + node.layoutColumn * columnWidth - node.width / 2
+            if node.id then
+                node.step = makeStep(node.id, node.id == currentId)
+                node.factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
+                canvas.measureLabel:SetText(node.step.text)
+                local insets = (node.breadcrumb and 29 or 8) + (node.factionIcon and 29 or 8)
+                local width = math.ceil(canvas.measureLabel:GetStringWidth()) + insets + 2
+                node.width = math.max(MIN_BOX_WIDTH, math.min(MAX_BOX_WIDTH, width))
+            else
+                node.width = node.waypoint and 0 or JUNCTION_WIDTH
+            end
         end
+        _PackRow(row)
+        for _, node in ipairs(row) do
+            leftBound = math.min(leftBound, node.x)
+            rightBound = math.max(rightBound, node.x + node.width)
+        end
+    end
+
+    -- Give the viewport enough room on either side to center even an outer quest.
+    local currentX = _CenterX(graph.byId[currentId])
+    local halfViewport = scroll:GetWidth() / 2
+    leftBound = math.min(leftBound - PADDING, currentX - halfViewport)
+    rightBound = math.max(rightBound + PADDING, currentX + halfViewport)
+    for _, row in ipairs(rows) do
+        for _, node in ipairs(row) do node.x = node.x - leftBound end
     end
     graph.rowGaps = _GetRowGaps(rows, graph)
     graph.rowY = {}
@@ -915,12 +959,13 @@ local function _Layout(canvas, scroll, graph)
         graph.rowHeights[rowIndex] = rowHeight
         y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
     end
-    canvas:SetSize(canvasWidth, math.max(y + PADDING, scroll:GetHeight()))
+    canvas:SetSize(rightBound - leftBound, math.max(y + PADDING, scroll:GetHeight()))
     for _, node in ipairs(graph.nodes) do
         _PlacePorts(node, node.incoming, _PreviousPoint, true)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
     end
     _RouteHops(graph)
+    return currentX - leftBound - halfViewport
 end
 
 local function _DrawGraph(graph, currentId, makeStep, panX, panY)
@@ -939,21 +984,22 @@ local function _DrawGraph(graph, currentId, makeStep, panX, panY)
     for _, texture in ipairs(wires.textures) do texture:Hide() end
     wires.used = 0
 
-    _Layout(canvas, window.scroll, graph)
+    local centeredScroll = _Layout(canvas, window.scroll, graph, currentId, makeStep)
     for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
     local boxIndex = 0
     for _, node in ipairs(graph.nodes) do
         if node.id then
             boxIndex = boxIndex + 1
-            _DrawNode(canvas, boxIndex, node, currentId, makeStep)
+            _DrawNode(canvas, boxIndex, node, currentId)
         else
             _DrawJunction(wires, node)
         end
     end
     window.scroll:UpdateScrollChildRect()
     local current = graph.byId[currentId]
-    _Pan(window.scroll, panX or _CenterX(current) - window.scroll:GetWidth() / 2,
+    _Pan(window.scroll, panX or centeredScroll,
         panY or current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
+    return centeredScroll
 end
 
 function JourneyChainDiagram.Hide()
@@ -984,7 +1030,9 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
         end
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
-        request.redraw = function(x, y) _DrawGraph(graph, currentId, makeStep, x, y) end
+        request.redraw = function(x, y)
+            request.centeredScroll = _DrawGraph(graph, currentId, makeStep, x, y)
+        end
         request.redraw()
     end)
 end

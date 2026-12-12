@@ -478,8 +478,8 @@ describe("JourneyChainDiagram", function()
             fields[2997] = {exclusiveTo = {2999, 3000}}
             fields[2999] = {exclusiveTo = {2997, 3000}}
             fields[3000] = {exclusiveTo = {2997, 2999}}
-            fields[10] = {preQuestGroup = {11, 12, 13, 14, 15}}
-            for id = 11, 15 do fields[id] = {} end
+            fields[10] = {preQuestGroup = {11, 12, 13, 14, 15, 16}}
+            for id = 11, 16 do fields[id] = {} end
 
             for _, questId in ipairs({1784, 10, 1784}) do
                 diagram.Show(questId, {}, {}, function(id) return {text = tostring(id)} end)
@@ -564,7 +564,7 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
-        it("scrolls to either outer prerequisite of a wide junction", function()
+        it("centers either outer prerequisite of a wide junction", function()
             fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
             for id = 1, 8 do fields[id] = {} end
             for _, selected in ipairs({1, 8}) do
@@ -574,7 +574,14 @@ describe("JourneyChainDiagram", function()
                 assert.are.equal(tostring(selected), box.label.text)
                 local _, _, _, x = box:GetPoint(1)
                 assert.is_true(scroll:GetHorizontalScrollRange() > 0)
-                assert.is_true(x >= scroll.scrollX and x + box:GetWidth() <= scroll.scrollX + scroll:GetWidth())
+                assert.are.equal(scroll:GetWidth() / 2, x + box:GetWidth() / 2 - scroll.scrollX)
+
+                popup.resizeGrip:OnMouseDown()
+                popup:SetWidth(960)
+                scroll:SetWidth(936)
+                popup.resizeGrip:OnMouseUp()
+                _, _, _, x = box:GetPoint(1)
+                assert.are.equal(scroll:GetWidth() / 2, x + box:GetWidth() / 2 - scroll.scrollX)
             end
         end)
 
@@ -680,12 +687,57 @@ describe("JourneyChainDiagram", function()
                     end
                 end
                 local axis = popup.scroll.scrollX + popup.scroll:GetWidth() / 2
-                assert.are.equal(axis, columns[224])
+                assert.are.equal(axis, columns[id])
                 assert.is_true(columns[267] < columns[224])
                 assert.are.equal(columns[224], columns[237])
                 assert.are.equal(columns[237], columns[263])
                 AssertNoCrossings(popup.canvas.wires)
             end
+        end)
+
+        it("centers Ruga's chain and leaves only wire clearance beside its three branches", function()
+            fields[1823] = {breadcrumbForQuestId = 1824}
+            fields[1824] = {nextQuestInChain = 1825}
+            fields[1825] = {preQuestSingle = {1824}, breadcrumbForQuestId = 1838}
+            fields[1838] = {preQuestSingle = {1824}, breadcrumbs = {1825}}
+            fields[1848] = {preQuestSingle = {1838}}
+            for index = 0, 2 do
+                local breadcrumb, step = 1839 + index, 1842 + index * 2
+                fields[breadcrumb] = {preQuestSingle = {1848}, breadcrumbForQuestId = step}
+                fields[step] = {preQuestSingle = {1848}, breadcrumbs = {breadcrumb}}
+                fields[step + 1] = {preQuestSingle = {step}}
+            end
+            neededFor.Build(function() end)
+
+            local names = {[1823] = "Speak with Ruga", [1840] = "Orm Stonehoof and the Brutal Helm"}
+            diagram.Show(1823, {}, {1824, 1825, 1838}, function(id) return {text = names[id] or ("Quest " .. id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local scroll, canvas = popup.scroll, popup.canvas
+            assert.are.equal(14, #canvas.boxes)
+            local _, _, _, startX = canvas.boxes[1]:GetPoint(1)
+            assert.are.equal(scroll:GetWidth() / 2, startX + canvas.boxes[1]:GetWidth() / 2 - scroll.scrollX)
+            assert.are.equal(0, scroll.scrollY)
+
+            local shortWidth, longWidth = math.huge, 0
+            local mainChain = {["Speak with Ruga"] = true, ["Quest 1824"] = true, ["Quest 1825"] = true,
+                ["Quest 1838"] = true, ["Quest 1848"] = true}
+            for _, box in ipairs(canvas.boxes) do
+                local width = box:GetWidth()
+                local _, _, _, x = box:GetPoint(1)
+                if mainChain[box.label.text] then
+                    assert.are.equal(scroll:GetWidth() / 2, x + width / 2 - scroll.scrollX)
+                end
+                shortWidth = math.min(shortWidth, width)
+                longWidth = math.max(longWidth, width)
+                assert.is_true(x >= scroll.scrollX and x + width <= scroll.scrollX + scroll:GetWidth())
+            end
+            assert.is_true(shortWidth < longWidth)
+            local longestTurn = 0
+            for index = 1, canvas.wires.used do
+                longestTurn = math.max(longestTurn, canvas.wires.textures[index]:GetWidth())
+            end
+            assert.is_true(longestTurn < 2 * longWidth, ("Widest turn: %.1f"):format(longestTurn))
+            AssertNoCrossings(canvas.wires)
         end)
 
         it("shows emblems along both Mithril Order routes without crossing the main chain", function()
