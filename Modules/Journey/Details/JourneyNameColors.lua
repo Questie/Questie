@@ -107,15 +107,17 @@ end
 ---@param name string
 ---@param onLoaded fun()? Called on the frame after the client knows the item, when it doesn't yet, so it can be shown again in
 ---its color. It has to be the same function each time for the same page or list, or that is shown again once for each.
----@return string text The name in the color of the quality of the item. As it is while the client doesn't know the item yet.
+---@return string text The name the client knows in the color of the quality of the item. As it is while the client doesn't know the item yet.
 function JourneyNameColors.Item(itemId, name, onLoaded)
-    local _, _, quality = QuestieCompat.GetItemInfo(itemId)
+    local clientName, _, quality = QuestieCompat.GetItemInfo(itemId)
     if not quality then
         if onLoaded then
             _WaitForItem(itemId, onLoaded)
         end
         return name
     end
+    -- The database has no translation for some items, like those only Forever has. The client knows the one of its language.
+    name = clientName or name
     local qualityColor = ITEM_QUALITY_COLORS[quality]
     return qualityColor and qualityColor.color:WrapTextInColorCode(name) or name
 end
