@@ -388,7 +388,7 @@ describe("JourneyChainDiagram", function()
                 for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
                 samples[#samples + 1] = widths
             end
-            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR", "XOR"}, names)
+            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "At least one", "Exactly one"}, names)
             assert.are.same({{32}, {32}, {32}, {2, 2, 2, 2, 2, 2}, {7, 7, 7}}, samples)
             assert.is_nil(popup.footerText)
 

@@ -171,6 +171,30 @@ local questsLocales = {
         ["zhCN"] = "任务链", -- AI 🤖
         ["zhTW"] = "任務鏈", -- AI 🤖
     },
+    ["At least one"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Mindestens eine", -- AI 🤖
+        ["esES"] = "Al menos una", -- AI 🤖
+        ["esMX"] = "Al menos una", -- AI 🤖
+        ["frFR"] = "Au moins une", -- AI 🤖
+        ["koKR"] = "하나 이상", -- AI 🤖
+        ["ptBR"] = "Pelo menos uma", -- AI 🤖
+        ["ruRU"] = "Хотя бы один", -- AI 🤖
+        ["zhCN"] = "至少一个", -- AI 🤖
+        ["zhTW"] = "至少一個", -- AI 🤖
+    },
+    ["Exactly one"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Genau eine", -- AI 🤖
+        ["esES"] = "Exactamente una", -- AI 🤖
+        ["esMX"] = "Exactamente una", -- AI 🤖
+        ["frFR"] = "Exactement une", -- AI 🤖
+        ["koKR"] = "정확히 하나", -- AI 🤖
+        ["ptBR"] = "Exatamente uma", -- AI 🤖
+        ["ruRU"] = "Ровно один", -- AI 🤖
+        ["zhCN"] = "恰好一个", -- AI 🤖
+        ["zhTW"] = "恰好一個", -- AI 🤖
+    },
     ["Incomplete chain"] = {
         ["enUS"] = true,
         ["deDE"] = "Unvollständige Questreihe", -- AI 🤖

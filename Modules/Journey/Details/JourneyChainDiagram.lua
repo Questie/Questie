@@ -483,8 +483,8 @@ local function _CreateLegend(content)
         {label = l10n("Pre Quests"), color = GOLD},
         {label = l10n("Breadcrumb Quests"), color = BLUE},
         {label = l10n("Parent to child quest"), color = PURPLE},
-        {label = "OR", color = {1, 1, 1}, pattern = LINE_PATTERNS.OR},
-        {label = "XOR", color = {1, 1, 1}, pattern = LINE_PATTERNS.XOR},
+        {label = l10n("At least one"), color = {1, 1, 1}, pattern = LINE_PATTERNS.OR},
+        {label = l10n("Exactly one"), color = {1, 1, 1}, pattern = LINE_PATTERNS.XOR},
     }
     local sampleWidth = 32
     local rowHeight = 18
