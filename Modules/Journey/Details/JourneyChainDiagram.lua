@@ -531,13 +531,17 @@ end
 
 local function _CreateWindow()
     local frame
-    local function Reflow(width)
+    local function Reflow(width, resetPan)
         _LayoutLegend(frame.legend, width - 32)
         local request = frame.chainRequest
         if request and request.redraw and frame:IsShown() then
-            local x = frame.scroll:GetHorizontalScroll()
-            if math.abs(x - request.centeredScroll) < 1 then x = nil end
-            request.redraw(x, frame.scroll:GetVerticalScroll())
+            local x, y
+            if not resetPan then
+                x, y = frame.scroll:GetHorizontalScroll(), frame.scroll:GetVerticalScroll()
+                if math.abs(x - request.defaultX) < 1 then x = nil end
+                if math.abs(y - request.defaultY) < 1 then y = nil end
+            end
+            request.redraw(x, y)
         end
     end
 
@@ -551,7 +555,7 @@ local function _CreateWindow()
         height = height,
         minWidth = 550,
         minHeight = 400,
-        onResized = Reflow,
+        onResized = function(resizedWidth) Reflow(resizedWidth) end,
     })
     local content = frame.canvasContainer
     frame.legend = _CreateLegend(content)
@@ -559,7 +563,7 @@ local function _CreateWindow()
     frame.resizeGrip:SetScript("OnDoubleClick", function()
         local defaultWidth, defaultHeight = _GetDefaultSize()
         frame:SetSize(defaultWidth, defaultHeight)
-        Reflow(defaultWidth)
+        Reflow(defaultWidth, true)
     end)
 
     local scroll = CreateFrame("ScrollFrame", nil, content)
@@ -956,9 +960,19 @@ local function _AlignContinuations(rows, centers, leftBound, rightBound)
     end
 end
 
+local function _GetHorizontalBounds(rows)
+    local left, right = math.huge, -math.huge
+    for _, row in ipairs(rows) do
+        for _, point in ipairs(row) do
+            left = math.min(left, point.x)
+            right = math.max(right, point.x + point.width)
+        end
+    end
+    return left, right
+end
+
 local function _Layout(canvas, scroll, graph, currentId, makeStep)
     local rows, centers = _OrderRows(graph)
-    local leftBound, rightBound = 0, 0
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
             if node.id then
@@ -970,20 +984,15 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
             end
         end
         _PackRow(row)
-        for _, node in ipairs(row) do
-            leftBound = math.min(leftBound, node.x)
-            rightBound = math.max(rightBound, node.x + node.width)
-        end
     end
+    local leftBound, rightBound = _GetHorizontalBounds(rows)
     _AlignContinuations(rows, centers, leftBound, rightBound)
 
-    -- Give the viewport enough room on either side to center even an outer quest.
-    local currentX = _CenterX(graph.byId[currentId])
-    local halfViewport = scroll:GetWidth() / 2
-    leftBound = math.min(leftBound - PADDING, currentX - halfViewport)
-    rightBound = math.max(rightBound + PADDING, currentX + halfViewport)
+    leftBound, rightBound = _GetHorizontalBounds(rows)
+    local canvasWidth = math.max(scroll:GetWidth(), rightBound - leftBound + 2 * PADDING)
+    local xOffset = (canvasWidth - leftBound - rightBound) / 2
     for _, row in ipairs(rows) do
-        for _, node in ipairs(row) do node.x = node.x - leftBound end
+        for _, node in ipairs(row) do node.x = node.x + xOffset end
     end
     graph.rowGaps = _GetRowGaps(rows, graph)
     graph.rowY = {}
@@ -999,13 +1008,18 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
         graph.rowHeights[rowIndex] = rowHeight
         y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
     end
-    canvas:SetSize(rightBound - leftBound, math.max(y + PADDING, scroll:GetHeight()))
+    local canvasHeight = math.max(y + PADDING, scroll:GetHeight())
+    local yOffset = (canvasHeight - y - PADDING) / 2
+    for rowIndex, row in ipairs(rows) do
+        graph.rowY[rowIndex] = graph.rowY[rowIndex] + yOffset
+        for _, node in ipairs(row) do node.y = node.y + yOffset end
+    end
+    canvas:SetSize(canvasWidth, canvasHeight)
     for _, node in ipairs(graph.nodes) do
         _PlacePorts(node, node.incoming, _PreviousPoint, true)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
     end
     _RouteHops(graph)
-    return currentX - leftBound - halfViewport
 end
 
 local function _DrawGraph(graph, currentId, makeStep, panX, panY)
@@ -1024,7 +1038,7 @@ local function _DrawGraph(graph, currentId, makeStep, panX, panY)
     for _, texture in ipairs(wires.textures) do texture:Hide() end
     wires.used = 0
 
-    local centeredScroll = _Layout(canvas, window.scroll, graph, currentId, makeStep)
+    _Layout(canvas, window.scroll, graph, currentId, makeStep)
     for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
     local boxIndex = 0
     for _, node in ipairs(graph.nodes) do
@@ -1035,11 +1049,16 @@ local function _DrawGraph(graph, currentId, makeStep, panX, panY)
             _DrawJunction(wires, node)
         end
     end
-    window.scroll:UpdateScrollChildRect()
+    local scroll = window.scroll
+    scroll:UpdateScrollChildRect()
     local current = graph.byId[currentId]
-    _Pan(window.scroll, panX or centeredScroll,
-        panY or current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
-    return centeredScroll
+    -- Center the graph horizontally, shifting only when the selected box would be
+    -- clipped. On tall graphs, start at the selected quest so its section is visible.
+    local centerX = scroll:GetHorizontalScrollRange() / 2
+    local defaultX = math.min(current.x - PADDING, math.max(centerX, current.x + BOX_WIDTH + PADDING - scroll:GetWidth()))
+    local defaultY = math.max(0, math.min(scroll:GetVerticalScrollRange(), current.y + (BOX_HEIGHT - scroll:GetHeight()) / 2))
+    _Pan(scroll, panX or defaultX, panY or defaultY)
+    return defaultX, defaultY
 end
 
 function JourneyChainDiagram.Hide()
@@ -1071,7 +1090,7 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         request.redraw = function(x, y)
-            request.centeredScroll = _DrawGraph(graph, currentId, makeStep, x, y)
+            request.defaultX, request.defaultY = _DrawGraph(graph, currentId, makeStep, x, y)
         end
         request.redraw()
     end)

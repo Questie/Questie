@@ -472,29 +472,35 @@ describe("JourneyChainDiagram", function()
             assert.are_same({550, 400}, {grip.minWidth, grip.minHeight})
         end)
 
-        it("centers the selected quest on first open and after switching diagram widths", function()
-            fields[1784] = {preQuestSingle = {1646}}
-            fields[1646] = {breadcrumbs = {2997, 2999, 3000}, nextQuestInChain = 1784}
-            fields[2997] = {exclusiveTo = {2999, 3000}}
-            fields[2999] = {exclusiveTo = {2997, 3000}}
-            fields[3000] = {exclusiveTo = {2997, 2999}}
+        local function GetDiagramBounds(canvas)
+            local left, right, top, bottom = math.huge, -math.huge, math.huge, -math.huge
+            local function Include(region)
+                local _, _, _, x, y = region:GetPoint(1)
+                left, right = math.min(left, x), math.max(right, x + region:GetWidth())
+                top, bottom = math.min(top, -y), math.max(bottom, -y + region:GetHeight())
+            end
+            for _, box in ipairs(canvas.boxes) do
+                if box:IsShown() then Include(box) end
+            end
+            for index = 1, canvas.wires.used do Include(canvas.wires.textures[index]) end
+            return left, right, top, bottom
+        end
+
+        it("centers the whole diagram across different widths and selected quests", function()
+            fields[1] = {nextQuestInChain = 2}
+            fields[2], fields[3] = {preQuestSingle = {1}}, {preQuestSingle = {1}}
             fields[10] = {preQuestGroup = {11, 12, 13, 14, 15, 16}}
             for id = 11, 16 do fields[id] = {} end
+            neededFor.Build(function() end)
 
-            for _, questId in ipairs({1784, 10, 1784}) do
+            for _, questId in ipairs({1, 10, 3}) do
                 diagram.Show(questId, {}, {}, function(id) return {text = tostring(id)} end)
                 local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
                 local scroll, canvas = popup.scroll, popup.canvas
-                for _, box in ipairs(canvas.boxes) do
-                    if box:IsShown() then
-                        local _, _, _, x = box:GetPoint(1)
-                        assert.is_true(x >= 0 and x + box:GetWidth() <= canvas:GetWidth())
-                        if box.label:IsShown() and box.label.text == tostring(questId) then
-                            local center = x + box:GetWidth() / 2 - scroll.scrollX
-                            assert.is_true(math.abs(center - scroll:GetWidth() / 2) <= 1)
-                        end
-                    end
-                end
+                local left, right, top, bottom = GetDiagramBounds(canvas)
+                assert.is_true(left >= 0 and right <= canvas:GetWidth())
+                assert.are.equal(scroll:GetWidth() / 2, (left + right) / 2 - scroll.scrollX)
+                assert.are.equal(scroll:GetHeight() / 2, (top + bottom) / 2 - scroll.scrollY)
                 assert.are.equal(questId == 10, scroll.scrollX > 0)
             end
         end)
@@ -509,13 +515,14 @@ describe("JourneyChainDiagram", function()
             for _, width in ipairs({550, 960}) do
                 popup.resizeGrip:OnMouseDown()
                 popup:SetWidth(width)
-                popup.scroll:SetWidth(width - 24) -- FakeUI does not resize anchored children
+                popup.scroll:SetSize(width - 24, width - 100) -- FakeUI does not resize anchored children
                 popup.resizeGrip:OnMouseUp()
                 assert.are.equal(width == 550, legend:GetHeight() > height)
                 assert.are.equal(count, #legend.children)
                 local box = popup.canvas.boxes[1]
-                local _, _, _, x = box:GetPoint(1)
+                local _, _, _, x, y = box:GetPoint(1)
                 assert.are.equal(popup.scroll:GetWidth() / 2, x + box:GetWidth() / 2)
+                assert.are.equal(popup.scroll:GetHeight() / 2, -y + box:GetHeight() / 2)
             end
         end)
 
@@ -545,13 +552,15 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(popup.scroll:GetWidth() / 2, x + box:GetWidth() / 2)
         end)
 
-        it("preserves the pan position until the resized viewport reaches the bounds", function()
+        it("preserves manual pan on resize and recenters on a double click", function()
             fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
             for id = 1, 8 do fields[id] = {} end
             for id = 11, 18 do fields[id] = {preQuestSingle = {id - 1}} end
             diagram.Show(18, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local scroll = popup.scroll
+            local defaultX, defaultY = scroll.scrollX, scroll.scrollY
+            local defaultWidth, defaultHeight = scroll:GetSize()
             scroll:SetHorizontalScroll(500)
             scroll:SetVerticalScroll(300)
             for _, width in ipairs({800, 1350}) do
@@ -562,9 +571,14 @@ describe("JourneyChainDiagram", function()
                 assert.are.equal(math.min(500, scroll:GetHorizontalScrollRange()), scroll.scrollX)
                 assert.are.equal(math.min(300, scroll:GetVerticalScrollRange()), scroll.scrollY)
             end
+            popup:HookScript("OnSizeChanged", function()
+                scroll:SetSize(defaultWidth, defaultHeight)
+            end)
+            popup.resizeGrip.scripts.OnDoubleClick(popup.resizeGrip)
+            assert.are.same({defaultX, defaultY}, {scroll.scrollX, scroll.scrollY})
         end)
 
-        it("centers either outer prerequisite of a wide junction", function()
+        it("keeps an outer prerequisite in view when the centered graph is wider than the window", function()
             fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
             for id = 1, 8 do fields[id] = {} end
             for _, selected in ipairs({1, 8}) do
@@ -574,14 +588,15 @@ describe("JourneyChainDiagram", function()
                 assert.are.equal(tostring(selected), box.label.text)
                 local _, _, _, x = box:GetPoint(1)
                 assert.is_true(scroll:GetHorizontalScrollRange() > 0)
-                assert.are.equal(scroll:GetWidth() / 2, x + box:GetWidth() / 2 - scroll.scrollX)
+                assert.is_true(x >= scroll.scrollX and x + box:GetWidth() <= scroll.scrollX + scroll:GetWidth())
+                assert.are.equal(selected == 1, x + box:GetWidth() / 2 - scroll.scrollX < scroll:GetWidth() / 2)
 
                 popup.resizeGrip:OnMouseDown()
                 popup:SetWidth(960)
                 scroll:SetWidth(936)
                 popup.resizeGrip:OnMouseUp()
                 _, _, _, x = box:GetPoint(1)
-                assert.are.equal(scroll:GetWidth() / 2, x + box:GetWidth() / 2 - scroll.scrollX)
+                assert.is_true(x >= scroll.scrollX and x + box:GetWidth() <= scroll.scrollX + scroll:GetWidth())
             end
         end)
 
@@ -596,7 +611,9 @@ describe("JourneyChainDiagram", function()
                 hidden[3094] = hideLastNote
                 diagram.Show(747, {}, {750, 780}, function(id) return {text = tostring(id)} end)
                 local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
-                local axis = popup.scroll.scrollX + popup.scroll:GetWidth() / 2
+                local root = popup.canvas.boxes[1]
+                local _, _, _, rootX = root:GetPoint(1)
+                local axis = rootX + root:GetWidth() / 2
                 local left, right = 0, 0
                 for _, box in ipairs(popup.canvas.boxes) do
                     if box:IsShown() then
@@ -635,16 +652,14 @@ describe("JourneyChainDiagram", function()
 
             diagram.Show(10, {}, {11}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
-            local axis = popup.scroll.scrollX + popup.scroll:GetWidth() / 2
             local offsets = {}
             for _, box in ipairs(popup.canvas.boxes) do
                 local _, _, _, x = box:GetPoint(1)
-                offsets[tonumber(box.label.text)] = x + box:GetWidth() / 2 - axis
+                offsets[tonumber(box.label.text)] = x
             end
-            assert.are.equal(0, offsets[10])
-            assert.are.equal(0, offsets[11])
+            assert.are.equal(offsets[10], offsets[11])
             for id = 20, 22 do assert.is_not_nil(offsets[id]) end
-            assert.are_not.equal(0, offsets[20])
+            assert.are_not.equal(offsets[10], offsets[20])
             assert.are.equal(offsets[20], offsets[21])
             assert.are.equal(offsets[20], offsets[22])
         end)
@@ -686,8 +701,6 @@ describe("JourneyChainDiagram", function()
                         columns[tonumber(box.label.text)] = x + box:GetWidth() / 2
                     end
                 end
-                local axis = popup.scroll.scrollX + popup.scroll:GetWidth() / 2
-                assert.are.equal(axis, columns[id])
                 assert.is_true(columns[267] < columns[224])
                 assert.are.equal(columns[224], columns[237])
                 assert.are.equal(columns[237], columns[263])
@@ -714,8 +727,8 @@ describe("JourneyChainDiagram", function()
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local scroll, canvas = popup.scroll, popup.canvas
             assert.are.equal(14, #canvas.boxes)
-            local _, _, _, startX = canvas.boxes[1]:GetPoint(1)
-            assert.are.equal(scroll:GetWidth() / 2, startX + canvas.boxes[1]:GetWidth() / 2 - scroll.scrollX)
+            local left, right = GetDiagramBounds(canvas)
+            assert.is_true(math.abs(scroll:GetWidth() / 2 - ((left + right) / 2 - scroll.scrollX)) <= 1)
             assert.are.equal(0, scroll.scrollY)
 
             local columns = {}
@@ -729,7 +742,7 @@ describe("JourneyChainDiagram", function()
                 assert.is_true(x >= scroll.scrollX and x + width <= scroll.scrollX + scroll:GetWidth())
             end
             for _, name in ipairs({"Speak with Ruga", "Quest 1824", "Quest 1825", "Quest 1838", "Quest 1848"}) do
-                assert.are.equal(scroll:GetWidth() / 2, columns[name])
+                assert.are.equal(columns["Speak with Ruga"], columns[name])
             end
             for id = 1842, 1846, 2 do
                 assert.are.equal(columns["Quest " .. id], columns["Quest " .. (id + 1)])
