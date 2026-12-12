@@ -171,6 +171,30 @@ local questsLocales = {
         ["zhCN"] = "任务链", -- AI 🤖
         ["zhTW"] = "任務鏈", -- AI 🤖
     },
+    ["Show chain diagram"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Kettendiagramm anzeigen",
+        ["esES"] = "Mostrar diagrama de cadena",
+        ["esMX"] = "Mostrar diagrama de cadena",
+        ["frFR"] = "Afficher le diagramme de la chaîne",
+        ["koKR"] = "연계 퀘스트 도표 보기",
+        ["ptBR"] = "Mostrar diagrama da sequência",
+        ["ruRU"] = "Показать схему цепочки",
+        ["zhCN"] = "显示任务链图",
+        ["zhTW"] = "顯示任務鏈圖",
+    },
+    ["Parent to child quest"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Übergeordnete Quest zur Unterquest",
+        ["esES"] = "Misión padre a misión hija",
+        ["esMX"] = "Misión padre a misión hija",
+        ["frFR"] = "Quête parente vers quête enfant",
+        ["koKR"] = "상위 퀘스트에서 하위 퀘스트로",
+        ["ptBR"] = "Missão pai para missão filha",
+        ["ruRU"] = "От родительского задания к дочернему",
+        ["zhCN"] = "父任务到子任务",
+        ["zhTW"] = "父任務到子任務",
+    },
     ["Your history"] = {
         ["enUS"] = true,
         ["deDE"] = "Dein Verlauf", -- AI 🤖

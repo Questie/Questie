@@ -1,0 +1,616 @@
+dofile("setupTests.lua")
+
+local FakeUI = dofile("cli/testData/options/FakeUI.lua")
+local ALLIANCE, HORDE = 4294967373, 8589934770
+
+describe("JourneyChainDiagram", function()
+    local diagram, fields, db, hidden, neededFor, player
+
+    before_each(function()
+        dofile("Modules/Libs/QuestieLoader.lua")
+        fields, hidden = {}, {}
+        Questie.db.char.complete = {}
+        db = QuestieLoader:ImportModule("QuestieDB")
+        db.QuestPointers = fields
+        db.raceKeys = {ALL_ALLIANCE = ALLIANCE, ALL_HORDE = HORDE}
+        db.QueryQuestSingle = function(id, key) return fields[id] and fields[id][key] end
+        db.GetNextQuestInChain = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") end
+        QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = hidden
+        QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) work(function() end) end
+        dofile("Modules/Journey/Data/JourneyNeededFor.lua")
+        neededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+        player = QuestieLoader:ImportModule("QuestiePlayer")
+        QuestieLoader:ImportModule("LibQuestieDB").Enum = {raceMaskById = {1, 2, 4, 8, 16, 32, 64, 128, 4294967296, 8589934592}}
+        local prerequisites = dofile("Modules/Journey/Data/JourneyPrerequisites.lua")
+        prerequisites.GetAllOf = function(id) return fields[id].preQuestGroup or {} end
+        dofile("Modules/Journey/Details/JourneyChainDiagram.lua")
+        diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
+    end)
+
+    it("filters the Mindless Ones branches by class while preserving faction rules", function()
+        local undead, priest, mage, paladin = 16, 16, 128, 2
+        fields[364] = {requiredRaces = HORDE, breadcrumbs = {363}}
+        fields[363] = {requiredRaces = undead, breadcrumbForQuestId = 364}
+        fields[3097] = {preQuestSingle = {364}, requiredRaces = undead, requiredClasses = priest}
+        fields[3098] = {preQuestSingle = {364}, requiredRaces = undead, requiredClasses = mage}
+        fields[90902] = {preQuestSingle = {364}, requiredRaces = HORDE, requiredClasses = paladin, nextQuestInChain = 91208}
+        fields[91208] = {preQuestSingle = {90902}, requiredRaces = HORDE, requiredClasses = paladin, requiredLevel = 4}
+        fields[2000] = {preQuestSingle = {364}, requiredRaces = HORDE, requiredMinRep = {72, 3000}}
+        fields[2001] = {preQuestSingle = {364}, requiredRaces = ALLIANCE}
+        neededFor.Build(function() end)
+
+        player.faction = "Horde"
+        player.HasRequiredRace = function() return false end
+        player.HasRequiredClass = function(mask) return mask == priest end
+        local graph = diagram.Build(364, {}, {})
+        assert.is_not_nil(graph.byId[363])
+        assert.is_not_nil(graph.byId[3097])
+        assert.is_nil(graph.byId[3098])
+        assert.is_nil(graph.byId[90902])
+        assert.is_not_nil(graph.byId[2000])
+        assert.is_nil(graph.byId[2001])
+
+        player.faction = "Alliance"
+        player.HasRequiredClass = function(mask) return mask == paladin end
+        graph = diagram.Build(364, {}, {})
+        assert.is_not_nil(graph.byId[363])
+        assert.is_nil(graph.byId[3097])
+        assert.is_nil(graph.byId[3098])
+        assert.is_not_nil(graph.byId[90902])
+        assert.is_not_nil(graph.byId[91208])
+        assert.is_not_nil(graph.byId[2000])
+        assert.is_nil(graph.byId[2001])
+    end)
+
+    it("stops routes at filtered steps and keeps the quest the player explicitly opened", function()
+        player.HasRequiredClass = function() return false end
+        fields[10] = {nextQuestInChain = 11}
+        fields[11] = {preQuestSingle = {10}, nextQuestInChain = 12, requiredClasses = 128}
+        fields[12] = {preQuestSingle = {11}}
+        neededFor.Build(function() end)
+
+        assert.is_false(diagram.HasRelatedQuest(10))
+        assert.is_nil(diagram.Build(10, {}, {11, 12}).byId[12])
+        assert.is_nil(diagram.Build(12, {10, 11}, {}).byId[10])
+        local selected = diagram.Build(11, {10}, {12})
+        assert.is_not_nil(selected.byId[11])
+        assert.are.equal(3, #selected.nodes)
+    end)
+
+    it("shows the entire Warrior chain when a non-Warrior opens one of its quests", function()
+        local warrior, mage = 1, 128
+        local chain = {1718, 1719, 1791, 1712, 1713, 1792}
+        for index, id in ipairs(chain) do
+            fields[id] = {requiredClasses = warrior}
+            if index > 1 then fields[id].preQuestSingle = {chain[index - 1]} end
+        end
+        fields[500] = {preQuestSingle = {1718}, requiredClasses = mage}
+        fields[501] = {preQuestSingle = {1718}, requiredClasses = warrior}
+        hidden[501] = true
+        neededFor.Build(function() end)
+        player.HasRequiredClass = function(mask) return mask == mage end
+
+        assert.is_true(diagram.HasRelatedQuest(1719))
+        for _, selectedId in ipairs(chain) do
+            local graph = diagram.Build(selectedId, {}, {})
+            assert.are.equal(#chain, #graph.nodes)
+            assert.are.equal(#chain - 1, #graph.edges)
+            for index, id in ipairs(chain) do
+                assert.are.equal(index, graph.byId[id].row)
+            end
+        end
+    end)
+
+    it("draws AND and OR branches and keeps optional breadcrumbs separate", function()
+        fields[1] = {preQuestGroup = {2, 3}, preQuestSingle = {4, 5}, breadcrumbs = {6}, nextQuestInChain = 7}
+        for id = 2, 7 do fields[id] = {} end
+        fields[6].nextQuestInChain = 1
+
+        local graph = diagram.Build(1, {4}, {7})
+        local current = graph.byId[1]
+        assert.are.equal("AND", current.incoming[1].from.gate)
+        assert.are.equal("OR", current.incoming[2].from.gate)
+        assert.are.equal(2, #current.incoming[1].from.incoming)
+        assert.are.equal(2, #current.incoming[2].from.incoming)
+        assert.are.equal("breadcrumb", current.incoming[3].kind)
+        assert.is_true(graph.byId[6].breadcrumb)
+        assert.are.equal("next", current.outgoing[1].kind)
+        assert.are.equal(3, current.row)
+        assert.are.equal(4, graph.byId[7].row)
+    end)
+
+    it("uses XOR for the mutually exclusive 994 and 995 quest choices", function()
+        fields[990] = {preQuestSingle = {994, 995}}
+        fields[994] = {exclusiveTo = {995}}
+        fields[995] = {exclusiveTo = {994}}
+
+        local graph = diagram.Build(990, {}, {})
+        assert.are.equal("XOR", graph.byId[990].incoming[1].from.gate)
+    end)
+
+    it("uses OR when alternative prerequisites also point forward to the target", function()
+        fields[5048] = {nextQuestInChain = 5050}
+        fields[5049] = {nextQuestInChain = 5050}
+        fields[5050] = {preQuestSingle = {5048, 5049}, nextQuestInChain = 5051}
+        fields[5051] = {preQuestSingle = {5050}}
+
+        local graph = diagram.Build(5049, {}, {})
+        local gate = graph.byId[5050].incoming[1].from
+        assert.are.equal("OR", gate.gate)
+        assert.are.equal(2, #gate.incoming)
+        assert.are.equal(gate, graph.byId[5048].outgoing[1].to)
+        assert.are.equal(gate, graph.byId[5049].outgoing[1].to)
+    end)
+
+    it("labels both faction alternatives for The Mithril Order", function()
+        fields[2757] = {requiredRaces = HORDE, nextQuestInChain = 2760}
+        fields[2759] = {requiredRaces = ALLIANCE, nextQuestInChain = 2760}
+        fields[2760] = {preQuestSingle = {2757, 2759}}
+        for faction, leadIn in pairs({Horde = 2757, Alliance = 2759}) do
+            player.faction = faction
+            for _, selected in ipairs({leadIn, 2760}) do
+                local graph = diagram.Build(selected, {}, {})
+                local gate = graph.byId[2760].incoming[1].from
+                assert.are.equal("OR", gate.gate)
+                assert.are.equal(2, #gate.incoming)
+                assert.are.equal("Horde", graph.byId[2757].faction)
+                assert.are.equal("Alliance", graph.byId[2759].faction)
+            end
+        end
+    end)
+
+    it("groups mutually exclusive breadcrumbs into a dashed blue XOR gate", function()
+        fields[1646] = {breadcrumbs = {2997, 2999, 3000}}
+        fields[2997] = {exclusiveTo = {2999, 3000}}
+        fields[2999] = {exclusiveTo = {2997, 3000}}
+        fields[3000] = {exclusiveTo = {2997, 2999}}
+
+        local graph = diagram.Build(1646, {}, {})
+        local gate = graph.byId[1646].incoming[1].from
+        assert.are.equal("XOR", gate.gate)
+        assert.are.equal("breadcrumb", gate.edgeKind)
+        assert.are.equal(3, #gate.incoming)
+        assert.are.equal("breadcrumb", graph.byId[1646].incoming[1].kind)
+        for _, edge in ipairs(graph.edges) do
+            if edge.from == gate or edge.to == gate then assert.are.equal("breadcrumb", edge.kind) end
+        end
+    end)
+
+    it("finds the same King's Lands chain from any branch, using prerequisites without forward pointers", function()
+        fields[224], fields[267] = {}, {}
+        fields[237], fields[263] = {preQuestSingle = {224}}, {preQuestSingle = {237}}
+        fields[217] = {preQuestGroup = {263, 267}}
+        fields[500] = {preQuestSingle = {263}}
+        hidden[500] = true
+        neededFor.Build(function() end)
+
+        assert.is_true(diagram.HasRelatedQuest(267))
+        assert.is_false(diagram.HasRelatedQuest(217))
+        for _, id in ipairs({217, 224, 237, 263, 267}) do
+            local graph = diagram.Build(id, {}, {})
+            assert.are.equal(6, #graph.nodes)
+            assert.are.equal(5, #graph.edges)
+            assert.is_nil(graph.byId[500])
+            assert.are.equal(graph.byId[237], graph.byId[224].outgoing[1].to)
+            assert.are.equal(graph.byId[263], graph.byId[237].outgoing[1].to)
+            local gate = graph.byId[217].incoming[1].from
+            assert.are.equal("AND", gate.gate)
+            assert.are.equal(gate, graph.byId[263].outgoing[1].to)
+            assert.are.equal(gate, graph.byId[267].outgoing[1].to)
+        end
+    end)
+
+    it("draws parent-to-child arrows from either end and follows children from their parent", function()
+        fields[1799] = {childQuests = {4962, 4963, 5000}, nextQuestInChain = 4962}
+        fields[4962] = {}
+        fields[4963] = {}
+        fields[5000] = {}
+        hidden[5000] = true
+        neededFor.Build(function() end)
+
+        assert.is_true(diagram.HasRelatedQuest(1799))
+        assert.is_true(diagram.HasRelatedQuest(4962))
+        for _, id in ipairs({1799, 4962}) do
+            local graph = diagram.Build(id, {}, {})
+            local parent, child = graph.byId[1799], graph.byId[4962]
+            assert.are.equal(1, #child.incoming)
+            assert.are.equal(parent, child.incoming[1].from)
+            assert.are.equal("parent", child.incoming[1].kind)
+            assert.is_true(parent.row < child.row)
+            assert.is_nil(graph.byId[5000])
+            if id == 1799 then
+                assert.are.equal("parent", graph.byId[4963].incoming[1].kind)
+            else
+                assert.is_nil(graph.byId[4963])
+            end
+        end
+    end)
+
+    it("keeps an active-parent arrow distinct from an explicit prerequisite", function()
+        fields[10] = {}
+        fields[11] = {parentQuest = 10, preQuestSingle = {10}}
+        neededFor.Build(function() end)
+
+        local graph = diagram.Build(11, {}, {})
+        local child = graph.byId[11]
+        assert.are.equal(2, #child.incoming)
+        assert.are.equal("required", child.incoming[1].kind)
+        assert.are.equal("parent", child.incoming[2].kind)
+    end)
+
+    it("keeps the Senir chain separate from quests that only share its prerequisite", function()
+        fields[182] = {nextQuestInChain = 218}
+        fields[218] = {preQuestSingle = {182}, nextQuestInChain = 282}
+        fields[282] = {preQuestSingle = {218}, nextQuestInChain = 420}
+        fields[420] = {preQuestSingle = {282}}
+        fields[96628] = {preQuestSingle = {282}, nextQuestInChain = 96608, breadcrumbForQuestId = 96608}
+        fields[96608] = {breadcrumbs = {96628}}
+        fields[97921] = {preQuestSingle = {96608}}
+        neededFor.Build(function() end)
+
+        local graph = diagram.Build(420, {182, 218, 282}, {})
+        assert.are.equal(4, #graph.nodes)
+        assert.are.equal(3, #graph.edges)
+        assert.are.equal(graph.byId[282], graph.byId[420].incoming[1].from)
+        assert.is_nil(graph.byId[96628])
+        assert.is_nil(graph.byId[97921])
+
+        local camping = diagram.Build(96628, {182, 218, 282}, {96608})
+        assert.is_not_nil(camping.byId[97921])
+        assert.is_nil(camping.byId[420])
+    end)
+
+    it("avoids cycles and excludes unavailable prerequisites", function()
+        fields[1] = {preQuestGroup = {2, 3, 4}}
+        fields[2] = {preQuestSingle = {1}}
+        fields[3] = {}
+        hidden[3] = true
+
+        local graph = diagram.Build(1, {}, {})
+        assert.are.equal(2, #graph.nodes)
+        assert.are.equal(1, #graph.edges)
+        assert.is_true(graph.cyclic)
+        assert.are.equal(graph.byId[2], graph.edges[1].from)
+    end)
+
+    it("treats a breadcrumb's own follow-up as optional when there is no reverse entry", function()
+        fields[1], fields[2] = {breadcrumbForQuestId = 2}, {}
+
+        local graph = diagram.Build(1, {}, {2})
+        assert.are.equal("breadcrumb", graph.edges[1].kind)
+        assert.is_true(graph.byId[1].breadcrumb)
+    end)
+
+    describe("the diagram popup", function()
+        local ui
+
+        before_each(function()
+            ui = FakeUI.Install()
+            UIParent:SetSize(1280, 720)
+            local createFrame = CreateFrame
+            _G.CreateFrame = function(frameType, name, parent, template)
+                local frame = createFrame(frameType, name, parent, template)
+                if frameType == "ScrollFrame" then
+                    frame:SetSize(720, 540)
+                    frame.EnableMouseWheel = function() end
+                    frame.SetScrollChild = function(self, child) self.child = child end
+                    frame.UpdateScrollChildRect = function() end
+                    frame.GetHorizontalScrollRange = function(self) return self.child:GetWidth() - self:GetWidth() end
+                    frame.GetVerticalScrollRange = function(self) return self.child:GetHeight() - self:GetHeight() end
+                    frame.SetHorizontalScroll = function(self, x) self.scrollX = x end
+                    frame.SetVerticalScroll = function(self, y) self.scrollY = y end
+                end
+                return frame
+            end
+            dofile("Localization/l10n.lua")
+            dofile("Modules/Options/QuestieOptionsUtils.lua")
+            dofile("Modules/Options/QuestieOptionsWindow.lua")
+        end)
+
+        after_each(function() ui.Restore() end)
+
+        it("outlines completed quests in green and keeps the selected quest distinguishable", function()
+            fields[1], fields[2] = {}, {}
+            local function MakeStep(id) return {text = "Quest " .. id} end
+
+            diagram.Show(1, {}, {2}, MakeStep)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local selected, following = unpack(popup.canvas.boxes)
+            local function CaptureColor(texture, ...) texture.color = {...} end
+            selected.border.SetColorTexture = CaptureColor
+            following.border.SetColorTexture = CaptureColor
+
+            Questie.db.char.complete[1] = true
+            diagram.Show(1, {}, {2}, MakeStep)
+            assert.are.same({0.35, 0.82, 0.38, 1}, selected.border.color)
+            assert.are.same({0.32, 0.41, 0.51, 1}, following.border.color)
+            local _, _, _, selectedInset = selected.fill:GetPoint(1)
+            local _, _, _, followingInset = following.fill:GetPoint(1)
+            assert.are.equal(2, selectedInset)
+            assert.are.equal(1, followingInset)
+        end)
+
+        it("shows line samples in the legend and uses dots for parent connectors", function()
+            fields[1], fields[2] = {childQuests = {2}}, {}
+            diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local labels = ui.FindAll(popup.legend, function(frame) return frame:IsObjectType("FontString") end)
+            local names, samples = {}, {}
+            for _, label in ipairs(labels) do
+                names[#names + 1] = label:GetText()
+                local marks = ui.FindAll(label:GetParent(), function(frame) return frame:IsObjectType("Texture") end)
+                local widths = {}
+                for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
+                samples[#samples + 1] = widths
+            end
+            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest"}, names)
+            assert.are.same({{32}, {7, 7, 7}, {2, 2, 2, 2, 2, 2}}, samples)
+            assert.is_nil(popup.footerText)
+
+            local wires = popup.canvas.wires
+            assert.is_true(wires.used > 5)
+            for index = 1, wires.used - 4 do
+                local dot = wires.textures[index]
+                assert.are.equal(2, dot:GetWidth())
+                assert.is_true(dot:GetHeight() <= 2)
+            end
+        end)
+
+        it("opens above Journey and draws the selected quest and its breadcrumb", function()
+            fields[1], fields[2] = {breadcrumbs = {2}}, {}
+            local windows = QuestieLoader:ImportModule("QuestieOptionsWindow")
+            local journey = windows.Create({
+                name = "QuestieJourneyFrame", title = "Journey", strata = "FULLSCREEN_DIALOG", width = 800, height = 500,
+            })
+            journey:Show()
+
+            diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+
+            assert.is_true(popup:IsShown())
+            assert.are.equal(journey.frameStrata, popup.frameStrata)
+            assert.is_true(popup:GetFrameLevel() > journey:GetFrameLevel())
+            assert.are.equal("Quest 1", popup.canvas.boxes[1].label.text)
+            assert.is_true(popup.canvas.boxes[2].icon:IsShown())
+
+            local _, _, _, questX, questY = popup.canvas.boxes[1]:GetPoint(1)
+            local _, _, _, crumbX, crumbY = popup.canvas.boxes[2]:GetPoint(1)
+            assert.are.equal(questX, crumbX)
+            assert.is_true(crumbY > questY)
+            local wires = popup.canvas.wires.textures
+            assert.is_true(#wires > 4)
+            local arrowBase, arrowTip = wires[#wires - 3], wires[#wires]
+            local _, _, _, _, baseY = arrowBase:GetPoint(1)
+            local _, _, _, _, tipY = arrowTip:GetPoint(1)
+            assert.is_true(baseY > tipY)
+            assert.is_true(arrowBase:GetWidth() > arrowTip:GetWidth())
+        end)
+
+        it("centers the selected quest on first open and after switching diagram widths", function()
+            fields[1784] = {preQuestSingle = {1646}}
+            fields[1646] = {breadcrumbs = {2997, 2999, 3000}, nextQuestInChain = 1784}
+            fields[2997] = {exclusiveTo = {2999, 3000}}
+            fields[2999] = {exclusiveTo = {2997, 3000}}
+            fields[3000] = {exclusiveTo = {2997, 2999}}
+            fields[10] = {preQuestGroup = {11, 12, 13, 14, 15}}
+            for id = 11, 15 do fields[id] = {} end
+
+            for _, questId in ipairs({1784, 10, 1784}) do
+                diagram.Show(questId, {}, {}, function(id) return {text = tostring(id)} end)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                local scroll, canvas = popup.scroll, popup.canvas
+                for _, box in ipairs(canvas.boxes) do
+                    if box:IsShown() then
+                        local _, _, _, x = box:GetPoint(1)
+                        assert.is_true(x >= 0 and x + box:GetWidth() <= canvas:GetWidth())
+                        if box.label:IsShown() and box.label.text == tostring(questId) then
+                            local center = x + box:GetWidth() / 2 - scroll.scrollX
+                            assert.is_true(math.abs(center - scroll:GetWidth() / 2) <= 1)
+                        end
+                    end
+                end
+                assert.are.equal(questId == 10, scroll.scrollX > 0)
+            end
+        end)
+
+        it("keeps the Hunt chain on the centerline with class notes on either side", function()
+            fields[747] = {nextQuestInChain = 750}
+            fields[750] = {preQuestSingle = {747}, nextQuestInChain = 780}
+            fields[780] = {preQuestSingle = {750}}
+            for id = 3091, 3094 do fields[id] = {preQuestSingle = {747}} end
+            neededFor.Build(function() end)
+
+            for _, hideLastNote in ipairs({false, true}) do
+                hidden[3094] = hideLastNote
+                diagram.Show(747, {}, {750, 780}, function(id) return {text = tostring(id)} end)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                local axis = popup.scroll.scrollX + popup.scroll:GetWidth() / 2
+                local left, right = 0, 0
+                for _, box in ipairs(popup.canvas.boxes) do
+                    if box:IsShown() then
+                        local _, _, _, x = box:GetPoint(1)
+                        local offset = x + box:GetWidth() / 2 - axis
+                        if tonumber(box.label.text) < 3091 then
+                            assert.are.equal(0, offset)
+                        elseif offset < 0 then
+                            left = left + 1
+                        elseif offset > 0 then
+                            right = right + 1
+                        end
+                    end
+                end
+                assert.are.equal(hideLastNote and 3 or 4, left + right)
+                assert.is_true(math.abs(left - right) <= 1)
+
+                local straightWires = 0
+                for _, wire in ipairs(popup.canvas.wires.textures) do
+                    local _, _, _, x = wire:GetPoint(1)
+                    if wire:IsShown() and x == axis and wire:GetWidth() == 2 and wire:GetHeight() > 8 then
+                        straightWires = straightWires + 1
+                    end
+                end
+                assert.are.equal(2, straightWires)
+            end
+        end)
+
+        it("follows the explicit continuation at a fork with a longer side branch", function()
+            fields[10] = {nextQuestInChain = 11}
+            fields[11] = {preQuestSingle = {10}}
+            fields[20] = {preQuestSingle = {10}, nextQuestInChain = 21}
+            fields[21] = {preQuestSingle = {20}, nextQuestInChain = 22}
+            fields[22] = {preQuestSingle = {21}}
+
+            diagram.Show(10, {}, {11}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local axis = popup.scroll.scrollX + popup.scroll:GetWidth() / 2
+            local offsets = {}
+            for _, box in ipairs(popup.canvas.boxes) do
+                local _, _, _, x = box:GetPoint(1)
+                offsets[tonumber(box.label.text)] = x + box:GetWidth() / 2 - axis
+            end
+            assert.are.equal(0, offsets[10])
+            assert.are.equal(0, offsets[11])
+            assert.are_not.equal(0, offsets[20])
+            assert.are.equal(offsets[20], offsets[21])
+            assert.are.equal(offsets[20], offsets[22])
+        end)
+
+        local function AssertNoCrossings(wires)
+            local horizontal, vertical = {}, {}
+            for index = 1, wires.used do
+                local texture = wires.textures[index]
+                local _, _, _, x, y = texture:GetPoint(1)
+                local width, height = texture:GetWidth(), texture:GetHeight()
+                -- The arrowhead itself is drawn in strips no wider than eight units.
+                if width > 8 and height == 2 then
+                    table.insert(horizontal, {x = x, lastX = x + width, y = -y})
+                elseif width == 2 and height > 2 then
+                    table.insert(vertical, {x = x, y = -y, lastY = -y + height})
+                end
+            end
+            for _, across in ipairs(horizontal) do
+                for _, down in ipairs(vertical) do
+                    local crosses = across.x < down.x and down.x < across.lastX
+                        and down.y < across.y and across.y < down.lastY
+                    assert.is_false(crosses)
+                end
+            end
+        end
+
+        it("keeps 224 on the right and routes 267 without crossings from every entry point", function()
+            fields[224], fields[267] = {}, {}
+            fields[237], fields[263] = {preQuestSingle = {224}}, {preQuestSingle = {237}}
+            fields[217] = {preQuestGroup = {263, 267}}
+
+            for _, id in ipairs({224, 217, 237, 263, 267}) do
+                diagram.Show(id, {}, {}, function(questId) return {text = tostring(questId)} end)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                local columns = {}
+                for _, box in ipairs(popup.canvas.boxes) do
+                    if box.label:IsShown() then
+                        local _, _, _, x = box:GetPoint(1)
+                        columns[tonumber(box.label.text)] = x + box:GetWidth() / 2
+                    end
+                end
+                local axis = popup.scroll.scrollX + popup.scroll:GetWidth() / 2
+                assert.are.equal(axis, columns[224])
+                assert.is_true(columns[267] < columns[224])
+                assert.are.equal(columns[224], columns[237])
+                assert.are.equal(columns[237], columns[263])
+                AssertNoCrossings(popup.canvas.wires)
+            end
+        end)
+
+        it("shows emblems along both Mithril Order routes without crossing the main chain", function()
+            fields[2756] = {requiredRaces = HORDE, nextQuestInChain = 2757}
+            fields[2757] = {requiredRaces = HORDE, preQuestSingle = {2756}, nextQuestInChain = 2760}
+            fields[2758] = {requiredRaces = ALLIANCE, nextQuestInChain = 2759}
+            fields[2759] = {requiredRaces = ALLIANCE, preQuestSingle = {2758}, nextQuestInChain = 2760}
+            fields[2760] = {preQuestSingle = {2757, 2759}}
+            fields[2761] = {preQuestSingle = {2760}, nextQuestInChain = 2764}
+            fields[2762], fields[2763] = {preQuestSingle = {2760}}, {preQuestSingle = {2760}}
+            fields[2764] = {preQuestSingle = {2761}}
+            fields[2765] = {preQuestGroup = {2761, 2762, 2763}}
+            for id = 2771, 2773 do fields[id] = {preQuestSingle = {2764}} end
+            fields[3321] = {preQuestGroup = {2771, 2772, 2773}}
+            player.faction = "Alliance"
+            neededFor.Build(function() end)
+            Questie.icons.faction_horde = "Horde crest"
+            Questie.icons.faction_alliance = "Alliance crest"
+
+            diagram.Show(2759, {2758}, {2760}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local emblems = {}
+            for _, box in ipairs(popup.canvas.boxes) do
+                if box.factionIcon:IsShown() then emblems[tonumber(box.label.text)] = box.factionIcon:GetTexture() end
+            end
+            assert.are.same({[2756] = "Horde crest", [2757] = "Horde crest",
+                [2758] = "Alliance crest", [2759] = "Alliance crest"}, emblems)
+            AssertNoCrossings(popup.canvas.wires)
+        end)
+
+        it("uses the corresponding gate artwork between branches and their follow-up", function()
+            fields[1], fields[2], fields[3] = {preQuestGroup = {2, 3}}, {}, {}
+            local function Step(id) return {text = "Quest " .. id} end
+            diagram.Show(1, {}, {}, Step)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local boxes = popup.canvas.boxes
+            local _, _, _, firstX, firstY = boxes[2]:GetPoint(1)
+            local _, _, _, secondX, secondY = boxes[3]:GetPoint(1)
+            local gate = boxes[4]
+            local _, _, _, _, gateY = gate:GetPoint(1)
+            local _, _, _, _, questY = boxes[1]:GetPoint(1)
+
+            local symbol = gate.symbol
+            assert.are.equal("Interface\\AddOns\\Questie\\Icons\\journey-chain-gates.png", symbol:GetTexture())
+            assert.are.same({0, 0.5, 0, 54 / 128}, symbol.texCoord)
+            assert.is_false(gate.label:IsShown())
+            assert.is_false(gate.border:IsShown())
+            assert.is_true(symbol:IsShown())
+            assert.are.equal(firstY, secondY)
+            assert.is_true(firstX < secondX)
+            assert.is_true(firstY > gateY)
+            assert.is_true(gateY > questY)
+
+            local function LastArrowTipY()
+                local wires = popup.canvas.wires
+                local _, _, _, _, y = wires.textures[wires.used]:GetPoint(1)
+                return y
+            end
+
+            fields[1] = {preQuestSingle = {2, 3}}
+            fields[2], fields[3] = {exclusiveTo = {3}}, {exclusiveTo = {2}}
+            diagram.Show(1, {}, {}, Step)
+
+            assert.are.equal(symbol, gate.symbol)
+            assert.are.same({0, 0.5, 0.5, 0.5 + 54 / 128}, symbol.texCoord)
+            local xorArrowY = LastArrowTipY()
+
+            fields[2], fields[3] = {}, {}
+            diagram.Show(1, {}, {}, Step)
+            assert.are.same({0.5, 1, 0, 54 / 128}, symbol.texCoord)
+            assert.is_true(math.abs(xorArrowY - LastArrowTipY() - 8) < 0.01)
+        end)
+
+        it("tints a breadcrumb XOR gate and shows breadcrumb icons only on the quests", function()
+            fields[1] = {breadcrumbs = {2, 3, 4}}
+            fields[2] = {exclusiveTo = {3, 4}}
+            fields[3] = {exclusiveTo = {2, 4}}
+            fields[4] = {exclusiveTo = {2, 3}}
+
+            diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local gate, breadcrumbIcons
+            breadcrumbIcons = 0
+            for _, box in ipairs(popup.canvas.boxes) do
+                if box.gate == "XOR" then gate = box end
+                if box.icon:IsShown() then breadcrumbIcons = breadcrumbIcons + 1 end
+            end
+
+            assert.is_not_nil(gate)
+            assert.are.same({0.50, 0.75, 0.93, 1}, gate.symbol.vertexColor)
+            assert.is_false(gate.icon:IsShown())
+            assert.are.equal(3, breadcrumbIcons)
+        end)
+    end)
+end)

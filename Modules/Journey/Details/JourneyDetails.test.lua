@@ -62,6 +62,23 @@ describe("JourneyDetails", function()
         assert.are.equal(10, RowHeight(4))
     end)
 
+    it("should only show the chain link button on captions that open a diagram", function()
+        local open = spy.new(function() end)
+        JourneyDetails.SetRows(details, {
+            {type = "caption", text = "Chain", onShowChain = open},
+            {type = "caption", text = "Rewards"},
+        })
+
+        assert.is_true(Part(1).Chain:IsShown())
+        assert.is_false(Part(2).Chain:IsShown())
+        local chain = Part(1).Chain
+        assert.are.equal("Interface\\AddOns\\Questie\\Icons\\journey-chain-link.png", chain.Icon:GetTexture())
+        chain:GetScript("OnEnter")(chain)
+        assert.are.equal("Show chain diagram", GameTooltip.text)
+        chain:GetScript("OnClick")(chain)
+        assert.spy(open).was.called(1)
+    end)
+
     it("should make rows high enough for their text, in its font and width", function()
         local long = string.rep("A long text with many words in it. ", 12)
         JourneyDetails.SetRows(details, {

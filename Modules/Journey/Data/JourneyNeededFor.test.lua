@@ -148,6 +148,50 @@ describe("JourneyNeededFor", function()
 
     end)
 
+    describe("GetDependentQuestIds", function()
+        it("indexes both prerequisite fields, including exact IDs and possible group substitutions", function()
+            quests[10], quests[11] = {exclusiveTo = {11}}, {exclusiveTo = {10}}
+            quests[100] = {preQuestGroup = {10}, preQuestSingle = {10}}
+            quests[101] = {preQuestGroup = {-10}}
+
+            JourneyNeededFor.Build(NoYield)
+
+            assert.are_same({100, 101}, JourneyNeededFor.GetDependentQuestIds(10))
+            assert.are_same({100}, JourneyNeededFor.GetDependentQuestIds(11))
+        end)
+
+        it("notifies a diagram opened before the index is ready", function()
+            local work
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) work = job end
+            quests[10], quests[100] = {}, {preQuestSingle = {10}}
+            local found
+            JourneyNeededFor.Start(NoYield)
+            JourneyNeededFor.WhenBuilt(function() found = JourneyNeededFor.GetDependentQuestIds(10) end)
+
+            assert.is_nil(found)
+            work(NoYield)
+            assert.are_same({100}, found)
+        end)
+    end)
+
+    describe("GetQuestHierarchyIds", function()
+        it("indexes both directions from either field and deduplicates reciprocal declarations", function()
+            quests[10] = {childQuests = {11, 12}}
+            quests[11] = {parentQuest = 10}
+            quests[12] = {}
+            quests[13] = {parentQuest = 10}
+            quests[14] = {parentQuest = 0}
+
+            JourneyNeededFor.Build(NoYield)
+
+            assert.are_same({11, 12, 13}, JourneyNeededFor.GetQuestHierarchyIds(10, "child"))
+            for _, id in ipairs({11, 12, 13}) do
+                assert.are_same({10}, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))
+            end
+            assert.are_same({}, JourneyNeededFor.GetQuestHierarchyIds(14, "parent"))
+        end)
+    end)
+
     -- The first time the Journey is opened
     describe("Start", function()
         it("should build it in a thread the first time, and say so once it is built", function()

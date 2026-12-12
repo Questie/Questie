@@ -61,6 +61,7 @@ describe("JourneyQuestDetails", function()
         QuestieLoader:ImportModule("QuestXP").GetQuestLogRewardXP = function() return 0 end
         -- Every requirement of the quest's fields, like QuestieDB has them. Those are met unless a test says otherwise.
         unmet = {}
+        QuestieLoader:ImportModule("QuestiePlayer").HasRequiredClass = function() return not unmet.requiredClasses end
         QuestieDB.IsDoableVerbose = function(id, _, _, withRequirements)
             if not withRequirements then
                 return "Unavailable: Level too low", true, 0
@@ -172,6 +173,9 @@ describe("JourneyQuestDetails", function()
         JourneyQuestCategories.GetShortDate = function() return "Nov 27" end
         JourneyQuestCategories.GetStatus = function(id) return "status of " .. id end
         dofile("Modules/Journey/Details/JourneyEntityDetails.lua")
+        dofile("Modules/Journey/Details/JourneyChainDiagram.lua")
+        QuestieLoader:ImportModule("JourneyNeededFor").GetDependentQuestIds = function() return {} end
+        QuestieLoader:ImportModule("JourneyNeededFor").GetQuestHierarchyIds = function() return {} end
         dofile("Modules/Journey/Details/JourneyQuestDetails.lua")
         JourneyQuestDetails = QuestieLoader:ImportModule("JourneyQuestDetails")
         JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
@@ -672,6 +676,51 @@ describe("JourneyQuestDetails", function()
     end)
 
     describe("related quests", function()
+        it("should offer the diagram for a quest linked only by a parent or child relationship", function()
+            for _, relation in ipairs({"parent", "child"}) do
+                QuestieLoader:ImportModule("JourneyNeededFor").GetQuestHierarchyIds = function(id, direction)
+                    return id == 93036 and direction == relation and {92517} or {}
+                end
+                local rows, caption = GetRows()
+                assert.are_same({"Quest 93036"}, Section(rows, "Chain"))
+                for _, row in ipairs(rows) do
+                    if row.onShowChain then caption = row end
+                end
+                assert.is_not_nil(caption)
+            end
+        end)
+
+        it("should offer the diagram from a quest with only a dependent quest", function()
+            questFields[92517] = {preQuestGroup = {93036}}
+            QuestieLoader:ImportModule("JourneyNeededFor").GetDependentQuestIds = function(id)
+                return id == 93036 and {92517} or {}
+            end
+            local rows = GetRows()
+            assert.are_same({"Quest 93036"}, Section(rows, "Chain"))
+            for _, row in ipairs(rows) do
+                if row.onShowChain then return end
+            end
+            error("missing diagram button")
+        end)
+
+        it("should open the diagram for a quest with only an incoming breadcrumb", function()
+            questFields[93036].breadcrumbs = {92517}
+            local diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
+            diagram.Show = spy.new(function(id, previous, following, makeStep)
+                assert.are.equal(93036, id)
+                assert.are.same({}, previous)
+                assert.are.same({}, following)
+                assert.are.equal("Quest 92517", makeStep(92517).text)
+            end)
+            local caption
+            for _, row in ipairs(GetRows()) do
+                if row.onShowChain then caption = row end
+            end
+            assert.is_not_nil(caption)
+            caption.onShowChain()
+            assert.spy(diagram.Show).was.called(1)
+        end)
+
         it("should lead to the quest before it in its chain", function()
             questFields[93036].preQuestSingle = {92517}
             local rows = GetRows()

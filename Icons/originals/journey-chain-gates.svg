@@ -1,0 +1,13 @@
+<!-- Render at 512 × 512 with rsvg-convert for Icons/journey-chain-gates.png. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <!-- A neutral stroke takes its exact color from the in-game texture tint. -->
+  <g fill="#323232" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- AND: flat input, rounded output. -->
+    <path d="M 3 5 H 61 V 24 C 61 40 48 53 32 53 S 3 40 3 24 Z"/>
+    <!-- OR: concave input and a tapered output. -->
+    <path id="or" transform="translate(64 0)" d="M 3 12 Q 32 28 61 12 C 57 28 46 44 32 53 C 18 44 7 28 3 12 Z"/>
+    <!-- XOR: repeat the input curve eight units above the OR body. -->
+    <use href="#or" transform="translate(-64 64)"/>
+    <path transform="translate(0 64)" d="M 3 4 Q 32 20 61 4" fill="none"/>
+  </g>
+</svg>

@@ -1,0 +1,925 @@
+---@class JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:CreateModule("JourneyChainDiagram")
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type QuestieCorrections
+local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+---@type JourneyPrerequisites
+local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
+---@type JourneyNeededFor
+local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+---@type QuestieOptionsWindow
+local QuestieOptionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
+---@type l10n
+local l10n = QuestieLoader:ImportModule("l10n")
+
+local MAX_QUESTS = 64
+local BOX_WIDTH, BOX_HEIGHT = 172, 54
+local GATE_WIDTH = 64
+local GATE_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\journey-chain-gates.png"
+-- The atlas has four 64-by-64 cells. The visible area ends at BOX_HEIGHT within each cell.
+local GATE_CELLS = {AND = {0, 0}, OR = {0.5, 0}, XOR = {0, 0.5}}
+local COLUMN_GAP, ROW_GAP, PADDING = 34, 52, 20
+local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
+local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
+local GOLD = {0.91, 0.72, 0.35}
+local GREEN = {0.35, 0.82, 0.38}
+local BLUE = {0.50, 0.75, 0.93}
+local PURPLE = {0.78, 0.57, 0.95}
+local SLATE = {0.32, 0.41, 0.51}
+local EDGE_STYLES = {
+    next = {color = SLATE},
+    required = {color = GOLD},
+    breadcrumb = {color = BLUE, mark = 7, gap = 5},
+    parent = {color = PURPLE, mark = 2, gap = 4},
+}
+local window
+
+local function _IsVisibleQuest(id)
+    return QuestieDB.QuestPointers[id] and not (QuestieCorrections.hiddenQuests or {})[id]
+end
+
+local function _IsCompletedQuest(id)
+    local completed = Questie.db and Questie.db.char and Questie.db.char.complete
+    return completed and completed[id] == true
+end
+
+local function _GetSelectedClassMask(id)
+    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
+    -- When inspecting a quest for another class, follow that class's chain.
+    if classes and classes ~= 0 and not QuestiePlayer.HasRequiredClass(classes) then
+        return classes
+    end
+end
+
+local function _MatchesClass(id, selectedClassMask)
+    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
+    if not classes or classes == 0 then return true end
+    if selectedClassMask then return bit.band(classes, selectedClassMask) ~= 0 end
+    return QuestiePlayer.HasRequiredClass(classes)
+end
+
+local function _CanReach(from, to, visited)
+    if from == to then return true end
+    if visited[from] then return false end
+    visited[from] = true
+    for _, edge in ipairs(from.outgoing) do
+        if _CanReach(edge.to, to, visited) then return true end
+    end
+    return false
+end
+
+local function _Connect(graph, from, to, kind)
+    for _, edge in ipairs(from.outgoing) do
+        -- The explicit parent relationship can coexist with an existing prerequisite.
+        if edge.to == to and (kind ~= "parent" or edge.kind == kind) then return end
+    end
+    if _CanReach(to, from, {}) then
+        graph.cyclic = true
+        return
+    end
+    local edge = {from = from, to = to, kind = kind}
+    from.outgoing[#from.outgoing + 1] = edge
+    to.incoming[#to.incoming + 1] = edge
+    graph.edges[#graph.edges + 1] = edge
+    if kind == "breadcrumb" and not from.gate then from.breadcrumb = true end
+end
+
+local function _Contains(ids, wanted)
+    for _, id in ipairs(ids) do
+        if id == wanted then return true end
+    end
+    return false
+end
+
+local function _GetDependentQuests(id)
+    local candidates = JourneyNeededFor.GetDependentQuestIds(id)
+    return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
+end
+
+local function _GetHierarchyQuests(id, relation)
+    local candidates = JourneyNeededFor.GetQuestHierarchyIds(id, relation)
+    return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
+end
+
+local function _NeedsQuest(dependent, prerequisite)
+    return _IsVisibleQuest(dependent)
+        and (_Contains(JourneyPrerequisites.GetAllOf(dependent), prerequisite)
+            or _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite))
+end
+
+function JourneyChainDiagram.HasRelatedQuest(id)
+    local selectedClassMask = _GetSelectedClassMask(id)
+    for _, relation in ipairs({"parent", "child"}) do
+        for _, related in ipairs(_GetHierarchyQuests(id, relation)) do
+            if related ~= id and _IsVisibleQuest(related) and _MatchesClass(related, selectedClassMask) then return true end
+        end
+    end
+    for _, dependent in ipairs(_GetDependentQuests(id)) do
+        if _NeedsQuest(dependent, id) and _MatchesClass(dependent, selectedClassMask) then return true end
+    end
+    return false
+end
+
+local function _GetForwardLink(id)
+    local breadcrumbFor = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
+    local targetId = QuestieDB.GetNextQuestInChain(id)
+    if not targetId or targetId == 0 then targetId = breadcrumbFor end
+    return targetId, targetId == breadcrumbFor and "breadcrumb" or "next"
+end
+
+---Questie represents mutually exclusive quest choices with reciprocal exclusiveTo links.
+local function _AreMutuallyExclusive(ids)
+    if #ids < 2 then return false end
+    for _, id in ipairs(ids) do
+        local exclusiveTo = QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}
+        for _, otherId in ipairs(ids) do
+            if id ~= otherId and not _Contains(exclusiveTo, otherId) then return false end
+        end
+    end
+    return true
+end
+
+local function _GetGateKind(ids, defaultKind)
+    return _AreMutuallyExclusive(ids) and "XOR" or defaultKind
+end
+
+local function _GetRow(node)
+    if node.row then return node.row end
+    local row = 1
+    for _, edge in ipairs(node.incoming) do
+        row = math.max(row, _GetRow(edge.from) + 1)
+    end
+    node.row = row
+    return row
+end
+
+---Show quests leading to the selected quest and its follow-ups.
+function JourneyChainDiagram.Build(currentId, previous, following)
+    local graph = {nodes = {}, edges = {}, byId = {}}
+    local quests, explicit = {}, {}
+    local selectedClassMask = _GetSelectedClassMask(currentId)
+
+    local function AddQuest(id)
+        if graph.byId[id] then return graph.byId[id] end
+        if not _IsVisibleQuest(id) then return end
+        if id ~= currentId and not _MatchesClass(id, selectedClassMask) then return end
+        if #quests >= MAX_QUESTS then
+            graph.limited = true
+            return
+        end
+        local node = {id = id, incoming = {}, outgoing = {}}
+        quests[#quests + 1] = node
+        graph.nodes[#graph.nodes + 1] = node
+        graph.byId[id] = node
+        return node
+    end
+
+    -- Find follow-ups before adding prerequisites. A quest that shares an earlier
+    -- prerequisite with this chain can lead into a separate storyline.
+    AddQuest(currentId)
+    for _, id in ipairs(following) do
+        if not AddQuest(id) then break end
+    end
+    for _, quest in ipairs(quests) do
+        local nextId = _GetForwardLink(quest.id)
+        if nextId and nextId > 0 then AddQuest(nextId) end
+        for _, dependent in ipairs(_GetDependentQuests(quest.id)) do
+            if _NeedsQuest(dependent, quest.id) then AddQuest(dependent) end
+        end
+        for _, child in ipairs(_GetHierarchyQuests(quest.id, "child")) do AddQuest(child) end
+    end
+    -- Stop a precomputed route at a filtered step so it cannot leave stray quests.
+    for index = #previous, 1, -1 do
+        if not AddQuest(previous[index]) then break end
+    end
+
+    local function AddRequirements(ids, target, gateKind, seen, edgeKind)
+        local sources = {}
+        for _, id in ipairs(ids) do
+            if not seen[id] then
+                local source = AddQuest(id)
+                if source and source ~= target and not _CanReach(target, source, {}) then
+                    sources[#sources + 1] = source
+                    seen[id] = true
+                elseif source then
+                    graph.cyclic = true
+                end
+            end
+        end
+        local destination = target
+        if #sources > 1 then
+            destination = {gate = gateKind, edgeKind = edgeKind, incoming = {}, outgoing = {}}
+            graph.nodes[#graph.nodes + 1] = destination
+            _Connect(graph, destination, target, edgeKind or "required")
+        end
+        for _, source in ipairs(sources) do
+            _Connect(graph, source, destination, edgeKind or "required")
+        end
+        return destination
+    end
+
+    -- Appending to quests also visits the prerequisites that were just discovered.
+    for _, target in ipairs(quests) do
+        local id = target.id
+        local seen = {}
+        explicit[id] = seen
+        local allOf = JourneyPrerequisites.GetAllOf(id)
+        AddRequirements(allOf, target, _GetGateKind(allOf, "AND"), seen)
+        local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true)
+        local covered = false
+        for _, alternative in ipairs(alternatives) do
+            if seen[alternative] then covered = true end
+        end
+        if not covered then
+            local destination = AddRequirements(alternatives, target, _GetGateKind(alternatives, "OR"), seen)
+            if destination.gate and factions then
+                for _, edge in ipairs(destination.incoming) do
+                    edge.from.faction = factions[edge.from.id]
+                end
+            end
+        end
+        local breadcrumbs = QuestieDB.QueryQuestSingle(id, "breadcrumbs") or {}
+        local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
+        local breadcrumbIds = {}
+        for _, breadcrumbId in ipairs(JourneyPrerequisites.GetForFaction(races, breadcrumbs)) do
+            local source = AddQuest(breadcrumbId)
+            if source and not seen[breadcrumbId] then breadcrumbIds[#breadcrumbIds + 1] = breadcrumbId end
+            seen[breadcrumbId] = true
+        end
+        if #breadcrumbIds > 0 then
+            AddRequirements(breadcrumbIds, target, _GetGateKind(breadcrumbIds, "OR"), {}, "breadcrumb")
+        end
+        for _, parent in ipairs(_GetHierarchyQuests(id, "parent")) do AddQuest(parent) end
+    end
+
+    for _, from in ipairs(quests) do
+        for _, child in ipairs(JourneyNeededFor.GetQuestHierarchyIds(from.id, "child")) do
+            local to = graph.byId[child]
+            if to then _Connect(graph, from, to, "parent") end
+        end
+    end
+
+    for _, from in ipairs(quests) do
+        local targetId, kind = _GetForwardLink(from.id)
+        from.nextId = kind == "next" and targetId or nil
+        local to = targetId and graph.byId[targetId]
+        if to and not explicit[to.id][from.id] then
+            _Connect(graph, from, to, kind)
+        end
+    end
+
+    local rows = {}
+    for _, node in ipairs(graph.nodes) do
+        local row = _GetRow(node)
+        rows[row] = rows[row] or {}
+        table.insert(rows[row], node)
+    end
+    graph.rows = rows
+
+    -- Carry the badge back along each route while its prerequisites are exclusive to the same faction.
+    for row = #rows, 2, -1 do
+        for _, node in ipairs(rows[row]) do
+            if node.faction then
+                for _, edge in ipairs(node.incoming) do
+                    local prerequisite = edge.from
+                    if prerequisite.id and not prerequisite.faction and (edge.kind == "required" or edge.kind == "next") then
+                        local races = QuestieDB.QueryQuestSingle(prerequisite.id, "requiredRaces")
+                        if JourneyPrerequisites.GetOnlyFaction(races) == node.faction then
+                            prerequisite.faction = node.faction
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return graph
+end
+
+local function _Rectangle(parent, layer, x, y, width, height, color, alpha)
+    local texture
+    if parent.textures then
+        parent.used = parent.used + 1
+        texture = parent.textures[parent.used] or parent:CreateTexture(nil, layer)
+        parent.textures[parent.used] = texture
+        texture:Show()
+    else
+        texture = parent:CreateTexture(nil, layer)
+    end
+    texture:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    texture:SetSize(width, height)
+    texture:SetColorTexture(color[1], color[2], color[3], alpha or 1)
+    return texture
+end
+
+local function _Segment(canvas, x1, y1, x2, y2, style)
+    local vertical = x1 == x2
+    local first = vertical and math.min(y1, y2) or math.min(x1, x2)
+    local last = vertical and math.max(y1, y2) or math.max(x1, x2)
+    if first == last then return end
+    local mark = style.mark or last - first
+    for position = first, last - 1, mark + (style.gap or 0) do
+        local length = math.min(mark, last - position)
+        if vertical then
+            _Rectangle(canvas, "BACKGROUND", x1, position, 2, length, style.color)
+        else
+            _Rectangle(canvas, "BACKGROUND", position, y1, length, 2, style.color)
+        end
+    end
+end
+
+---Input contour from the atlas artwork, including XOR's outer curve.
+local function _GateInputY(kind, x)
+    if kind == "AND" then return 5 end
+    local t = (x - 3) / 58
+    local endpointY = kind == "XOR" and 4 or 12
+    return endpointY + 32 * t * (1 - t)
+end
+
+local function _ShowGate(box, kind, color)
+    if not box.symbol then
+        box.symbol = box:CreateTexture(nil, "ARTWORK")
+        box.symbol:SetAllPoints(box)
+        box.symbol:SetTexture(GATE_TEXTURE)
+        box.symbol:SetSnapToPixelGrid(false)
+        box.symbol:SetTexelSnappingBias(0)
+    end
+    local cell = GATE_CELLS[kind]
+    box.symbol:SetTexCoord(cell[1], cell[1] + 0.5, cell[2], cell[2] + BOX_HEIGHT / 128)
+    box.symbol:SetVertexColor(color[1], color[2], color[3], 1)
+    box.symbol:Show()
+end
+
+local function _Arrow(canvas, x, y, color)
+    for index = 0, 3 do
+        _Rectangle(canvas, "BACKGROUND", x - 3 + index, y - 8 + 2 * index, 8 - 2 * index, 2, color)
+    end
+end
+
+local function _DrawEdge(canvas, edge)
+    local style = EDGE_STYLES[edge.kind]
+    for _, hop in ipairs(edge.hops) do
+        if hop.x1 == hop.x2 then
+            _Segment(canvas, hop.x1, hop.y1, hop.x2, hop.y2, style)
+        else
+            _Segment(canvas, hop.x1, hop.y1, hop.x1, hop.bend, style)
+            _Segment(canvas, hop.x1, hop.bend, hop.x2, hop.bend, style)
+            _Segment(canvas, hop.x2, hop.bend, hop.x2, hop.y2, style)
+        end
+    end
+    _Arrow(canvas, edge.entryX, edge.entryY, style.color)
+end
+
+local function _DrawNode(canvas, index, node, currentId, makeStep)
+    local box = canvas.boxes[index]
+    if not box then
+        box = CreateFrame("Button", nil, canvas)
+        canvas.boxes[index] = box
+        box:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+        box.border = _Rectangle(box, "BACKGROUND", 0, 0, 1, 1, SLATE)
+        box.border:SetAllPoints(box)
+        box.fill = box:CreateTexture(nil, "BORDER")
+        box.icon = box:CreateTexture(nil, "ARTWORK")
+        box.icon:SetSize(16, 16)
+        box.icon:SetPoint("TOPLEFT", 8, -7)
+        box.icon:SetTexture(BREADCRUMB_ICON)
+        box.factionIcon = box:CreateTexture(nil, "ARTWORK")
+        box.factionIcon:SetSize(18, 18)
+        box.factionIcon:SetPoint("TOPRIGHT", -7, -6)
+        box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        box.label:SetWordWrap(true)
+        box:SetScript("OnClick", function(self)
+            GameTooltip:Hide()
+            if self.step and self.step.onClick then
+                window:Hide()
+                self.step.onClick()
+            end
+        end)
+        box:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if self.gate then
+                GameTooltip:SetText(self.gate)
+                local explanation = self.gateEdgeKind == "breadcrumb" and l10n("Breadcrumb Quests")
+                    or (self.gate == "AND" and l10n("Pre Quests")
+                        or l10n("One of these quests"))
+                GameTooltip:AddLine(explanation)
+            else
+                if self.step.showTooltip then self.step.showTooltip() else GameTooltip:SetText(self.step.text) end
+                if self.breadcrumb then GameTooltip:AddLine(l10n("Breadcrumb Quests"), BLUE[1], BLUE[2], BLUE[3]) end
+            end
+            GameTooltip:Show()
+        end)
+        box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        box:HookScript("OnHide", function(self)
+            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        end)
+    end
+    local isCurrent = node.id == currentId
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", canvas, "TOPLEFT", node.x, -node.y)
+    box:SetSize(node.width, BOX_HEIGHT)
+    box.gate = node.gate
+    box.gateEdgeKind = node.edgeKind
+    box.step = node.id and makeStep(node.id, isCurrent)
+    box.breadcrumb = node.breadcrumb
+    box.faction = node.faction
+    local factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
+    box.border:SetShown(not node.gate)
+    box.fill:SetShown(not node.gate)
+    box.label:SetShown(not node.gate)
+    box.icon:SetShown(node.breadcrumb == true)
+    box.factionIcon:SetShown(factionIcon ~= nil)
+    if factionIcon then box.factionIcon:SetTexture(factionIcon) end
+    box:GetHighlightTexture():SetAlpha(node.gate and 0 or 1)
+    if node.gate then
+        _ShowGate(box, node.gate, node.edgeKind == "breadcrumb" and BLUE or GOLD)
+        box:Show()
+        return
+    end
+    if box.symbol then box.symbol:Hide() end
+    local completed = _IsCompletedQuest(node.id)
+    local color = completed and GREEN or (node.breadcrumb and BLUE or (isCurrent and GOLD or SLATE))
+    local borderWidth = completed and isCurrent and 2 or 1
+    box.border:SetColorTexture(color[1], color[2], color[3], 1)
+    box.fill:ClearAllPoints()
+    box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", borderWidth, -borderWidth)
+    box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -borderWidth, borderWidth)
+    box.fill:SetColorTexture(0.09, 0.13, 0.18, 1)
+    box.label:ClearAllPoints()
+    box.label:SetPoint("TOPLEFT", node.breadcrumb and 29 or 8, -5)
+    box.label:SetPoint("BOTTOMRIGHT", factionIcon and -29 or -8, 5)
+    box.label:SetJustifyH("LEFT")
+    box.label:SetText(box.step.text)
+    box:Show()
+end
+
+local function _Pan(scroll, x, y)
+    scroll:SetHorizontalScroll(math.min(scroll:GetHorizontalScrollRange(), math.max(0, x)))
+    scroll:SetVerticalScroll(math.min(scroll:GetVerticalScrollRange(), math.max(0, y)))
+end
+
+local function _CreateLegend(content, availableWidth)
+    local legend = CreateFrame("Frame", nil, content)
+    legend:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 6, 1)
+    legend:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -6, 1)
+    local divider = legend:CreateTexture(nil, "ARTWORK")
+    divider:SetPoint("TOPLEFT", legend, "TOPLEFT")
+    divider:SetPoint("TOPRIGHT", legend, "TOPRIGHT")
+    divider:SetHeight(1)
+    divider:SetColorTexture(0.53, 0.43, 0.31, 0.45)
+
+    local keys = {
+        {"required", l10n("Pre Quests")},
+        {"breadcrumb", l10n("Breadcrumb Quests")},
+        {"parent", l10n("Parent to child quest")},
+    }
+    local sampleWidth, itemGap, rowHeight = 32, 22, 18
+    local row = {width = 0}
+    local rows = {row}
+    for _, key in ipairs(keys) do
+        local item = CreateFrame("Frame", nil, legend)
+        local label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("LEFT", item, "LEFT", sampleWidth + 7, 0)
+        label:SetText(key[2])
+        local width = sampleWidth + 7 + math.ceil(label:GetStringWidth())
+        item:SetSize(width, rowHeight)
+        _Segment(item, 0, rowHeight / 2 - 1, sampleWidth, rowHeight / 2 - 1, EDGE_STYLES[key[1]])
+
+        if #row > 0 and row.width + itemGap + width > availableWidth then
+            row = {width = 0}
+            rows[#rows + 1] = row
+        end
+        row.width = row.width + width + (#row > 0 and itemGap or 0)
+        row[#row + 1] = item
+    end
+    for index, items in ipairs(rows) do
+        local x = -items.width / 2
+        for _, item in ipairs(items) do
+            item:SetPoint("TOPLEFT", legend, "TOP", x, -4 - (index - 1) * rowHeight)
+            x = x + item:GetWidth() + itemGap
+        end
+    end
+    legend:SetHeight(4 + #rows * rowHeight)
+    return legend
+end
+
+local function _CreateWindow()
+    local frame = QuestieOptionsWindow.Create({
+        name = "QuestieJourneyChainDiagramFrame",
+        title = l10n("Chain"),
+        strata = "FULLSCREEN_DIALOG", -- Match Journey, with the popup above its content.
+        isPopup = true,
+        width = math.min(760, UIParent:GetWidth() - 48),
+        height = math.min(720, UIParent:GetHeight() - 48),
+    })
+    local content = frame.canvasContainer
+    frame.legend = _CreateLegend(content, frame:GetWidth() - 32)
+
+    local scroll = CreateFrame("ScrollFrame", nil, content)
+    scroll:SetPoint("TOPLEFT", 2, -8)
+    scroll:SetPoint("BOTTOMRIGHT", frame.legend, "TOPRIGHT", 4, 6)
+    scroll:EnableMouse(true)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local x, y = self:GetHorizontalScroll(), self:GetVerticalScroll()
+        if IsShiftKeyDown() or self:GetVerticalScrollRange() == 0 then
+            x = x - delta * 66
+        else
+            y = y - delta * 66
+        end
+        _Pan(self, x, y)
+    end)
+    scroll:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then return end
+        local x, y = GetCursorPosition()
+        local left, top = self:GetHorizontalScroll(), self:GetVerticalScroll()
+        self:SetScript("OnUpdate", function(view)
+            if not IsMouseButtonDown("LeftButton") then
+                view:SetScript("OnUpdate", nil)
+                return
+            end
+            local cursorX, cursorY = GetCursorPosition()
+            local scale = view:GetEffectiveScale()
+            _Pan(view, left + (x - cursorX) / scale, top + (cursorY - y) / scale)
+        end)
+    end)
+    scroll:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    local canvas = CreateFrame("Frame", nil, scroll)
+    canvas:SetSize(1, 1)
+    canvas.boxes = {}
+    scroll:SetScrollChild(canvas)
+    frame.scroll, frame.canvas = scroll, canvas
+    return frame
+end
+
+local function _GetMainChainRows(graph)
+    -- Follow explicit next steps at forks. When the database leaves a fork open,
+    -- favor the route with more explicit steps, then the longer prerequisite path.
+    for row = #graph.rows, 1, -1 do
+        for _, node in ipairs(graph.rows[row]) do
+            node.chainScore = 0
+            local continuation
+            for _, edge in ipairs(node.outgoing) do
+                if edge.kind == "required" or edge.kind == "next" then
+                    local nextQuest = edge.to.gate and edge.to.outgoing[1].to or edge.to
+                    edge.to.hasChainPredecessor = true
+                    edge.chainScore = 1 + edge.to.chainScore
+                    if node.nextId and node.nextId == nextQuest.id then
+                        edge.chainScore = edge.chainScore + #graph.nodes
+                        continuation = edge
+                    end
+                    node.chainScore = math.max(node.chainScore, edge.chainScore)
+                end
+            end
+            if continuation then
+                node.chainScore = continuation.chainScore
+                for _, edge in ipairs(node.outgoing) do
+                    if edge ~= continuation then edge.chainScore = nil end
+                end
+            end
+        end
+    end
+
+    local best = 0
+    for _, node in ipairs(graph.nodes) do
+        if not node.hasChainPredecessor then best = math.max(best, node.chainScore) end
+    end
+    if best == 0 then return {} end
+
+    -- When several equally strong paths diverge, only center rows where they agree.
+    local centers, ambiguous, visited = {}, {}, {}
+    local function Mark(row, point)
+        if centers[row] and centers[row] ~= point then ambiguous[row] = true end
+        centers[row] = point
+    end
+    local function Visit(node)
+        if visited[node] then return end
+        visited[node] = true
+        Mark(node.row, node)
+        for _, edge in ipairs(node.outgoing) do
+            if edge.chainScore == node.chainScore then
+                edge.onMainChain = true
+                for index, point in ipairs(edge.waypoints) do Mark(node.row + index, point) end
+                Visit(edge.to)
+            end
+        end
+    end
+    for _, node in ipairs(graph.nodes) do
+        if not node.hasChainPredecessor and node.chainScore == best then Visit(node) end
+    end
+    for row in pairs(ambiguous) do centers[row] = nil end
+    return centers
+end
+
+local function _PlaceTrailingBranches(rows, lastCenter)
+    -- A side branch can outlast the central path. Keep it on its side even
+    -- when it is the only quest left in a row.
+    for rowIndex = lastCenter + 1, #rows do
+        local row, ranks = rows[rowIndex], {}
+        for _, point in ipairs(rows[rowIndex - 1]) do
+            for _, nextPoint in ipairs(point.layoutNext) do
+                ranks[nextPoint] = (ranks[nextPoint] or 0) + point.layoutColumn
+            end
+        end
+        local left, right = 0, 0
+        for _, point in ipairs(row) do
+            local rank = ranks[point] or 0
+            if rank < 0 then left = left + 1 end
+            if rank > 0 then right = right + 1 end
+        end
+        if left + right == #row then
+            local nextRight = 1
+            for _, point in ipairs(row) do
+                if ranks[point] < 0 then
+                    point.layoutColumn = -left
+                    left = left - 1
+                else
+                    point.layoutColumn = nextRight
+                    nextRight = nextRight + 1
+                end
+            end
+        end
+    end
+end
+
+local function _GetCenterSlot(row, column, preferredSlot)
+    if column == preferredSlot then return column end
+
+    -- Center the main path where doing so does not add crossings in the next row gap.
+    -- Swapping neighbors adds a crossing for each pair of destinations already in order,
+    -- and removes one for each pair in reverse order. Shared destinations have ordered ports.
+    local bestSlot, bestCrossings, addedCrossings = column, 0, 0
+    local direction = preferredSlot > column and 1 or -1
+    for slot = column + direction, preferredSlot, direction do
+        for _, target in ipairs(row[column].layoutNext) do
+            for _, otherTarget in ipairs(row[slot].layoutNext) do
+                local order = (otherTarget.layoutColumn - target.layoutColumn) * direction
+                if order > 0 then
+                    addedCrossings = addedCrossings + 1
+                elseif order < 0 then
+                    addedCrossings = addedCrossings - 1
+                end
+            end
+        end
+        if addedCrossings <= bestCrossings then
+            bestSlot, bestCrossings = slot, addedCrossings
+        end
+    end
+    return bestSlot
+end
+
+local function _OrderRows(graph)
+    local rows = {}
+    for rowIndex, row in ipairs(graph.rows) do
+        rows[rowIndex] = {}
+        for _, node in ipairs(row) do
+            node.layoutNext = {}
+            if node.gate then
+                node.layoutKey = ("%010d:%s:%010d"):format(node.outgoing[1].to.id, node.gate, node.incoming[1].from.id)
+            else
+                node.layoutKey = ("%010d"):format(node.id)
+            end
+            table.insert(rows[rowIndex], node)
+        end
+    end
+
+    -- Reserve a slot in every row a long connector passes through. That slot takes part
+    -- in the ordering just like a quest, keeping the connector alongside its branch.
+    for _, edge in ipairs(graph.edges) do
+        edge.waypoints = {}
+        local previous = edge.from
+        for rowIndex = edge.from.row + 1, edge.to.row - 1 do
+            local point = {waypoint = true, layoutNext = {}, layoutKey = edge.from.layoutKey .. ">" .. edge.to.layoutKey}
+            table.insert(rows[rowIndex], point)
+            table.insert(edge.waypoints, point)
+            table.insert(previous.layoutNext, point)
+            previous = point
+        end
+        table.insert(previous.layoutNext, edge.to)
+    end
+
+    local centers = _GetMainChainRows(graph)
+    local lastCenter
+    -- Work from the final row upward so each branch follows its destination's position.
+    for rowIndex = #rows, 1, -1 do
+        local row = rows[rowIndex]
+        for _, point in ipairs(row) do
+            local sum = 0
+            for _, successor in ipairs(point.layoutNext) do sum = sum + successor.layoutColumn end
+            point.layoutRank = sum / math.max(1, #point.layoutNext)
+        end
+        table.sort(row, function(a, b)
+            if a.layoutRank ~= b.layoutRank then return a.layoutRank < b.layoutRank end
+            if a.waypoint ~= b.waypoint then return a.waypoint == true end
+            return a.layoutKey < b.layoutKey
+        end)
+        local middle = (#row + 1) / 2
+        for column, point in ipairs(row) do
+            if point == centers[rowIndex] then
+                lastCenter = lastCenter or rowIndex
+                local preferredSlot = math.max(math.floor(middle), math.min(column, math.ceil(middle)))
+                local centralSlot = _GetCenterSlot(row, column, preferredSlot)
+                table.remove(row, column)
+                table.insert(row, centralSlot, point)
+                middle = centralSlot
+                break
+            end
+        end
+        for column, point in ipairs(row) do point.layoutColumn = column - middle end
+    end
+    if lastCenter then _PlaceTrailingBranches(rows, lastCenter) end
+    return rows
+end
+
+local function _CenterX(point)
+    return point.x + point.width / 2
+end
+
+local function _GetRowGaps(rows, graph)
+    local gaps = {}
+    for row = 1, #rows - 1 do
+        local left, right = 0, 0
+        for _, edge in ipairs(graph.edges) do
+            if edge.from.row <= row and edge.to.row > row then
+                local previous = edge.from
+                for _, point in ipairs(edge.waypoints) do
+                    if previous.row == row and _CenterX(previous) ~= _CenterX(point) then
+                        if _CenterX(previous) < _CenterX(point) then right = right + 1 else left = left + 1 end
+                    end
+                    previous = point
+                end
+                if previous.row == row and _CenterX(previous) ~= _CenterX(edge.to) then
+                    if _CenterX(previous) < _CenterX(edge.to) then right = right + 1 else left = left + 1 end
+                end
+            end
+        end
+        local lanes = math.max(left, right)
+        gaps[row] = math.max(ROW_GAP, 18 + lanes * 7)
+    end
+    return gaps
+end
+
+local function _RouteHops(graph)
+    local gaps = {}
+    local function AddHop(edge, row, x1, y1, x2, y2)
+        local hop = {x1 = x1, y1 = y1, x2 = x2, y2 = y2}
+        table.insert(edge.hops, hop)
+        if x1 == x2 then return end
+        gaps[row] = gaps[row] or {left = {}, right = {}}
+        local direction = x1 < x2 and "right" or "left"
+        table.insert(gaps[row][direction], hop)
+    end
+
+    for _, edge in ipairs(graph.edges) do
+        edge.hops = {}
+        local row = edge.from.row
+        local x, y = edge.exitX, edge.from.y + BOX_HEIGHT
+        for _, point in ipairs(edge.waypoints) do
+            local center = _CenterX(point)
+            AddHop(edge, row, x, y, center, point.y)
+            x, y, row = center, point.y, row + 1
+        end
+        AddHop(edge, row, x, y, edge.entryX, edge.entryY - 8)
+    end
+
+    -- Stagger bends in the same direction from the outside in so parallel wires keep
+    -- their order when they shift sideways in the same row gap.
+    local function PlaceBends(hops, gapTop, direction, gapHeight)
+        table.sort(hops, function(a, b)
+            if a.x1 ~= b.x1 then return direction * a.x1 < direction * b.x1 end
+            return direction * a.x2 < direction * b.x2
+        end)
+        for index, hop in ipairs(hops) do
+            hop.bend = gapTop + 8 + (gapHeight - 18) * index / (#hops + 1)
+        end
+    end
+    for row, gap in pairs(gaps) do
+        local gapTop = graph.rowY[row] + BOX_HEIGHT
+        PlaceBends(gap.left, gapTop, 1, graph.rowGaps[row])
+        PlaceBends(gap.right, gapTop, -1, graph.rowGaps[row])
+    end
+end
+
+local function _PreviousPoint(edge)
+    return edge.waypoints[#edge.waypoints] or edge.from
+end
+
+local function _NextPoint(edge)
+    return edge.waypoints[1] or edge.to
+end
+
+local function _PlacePorts(node, edges, neighbor, isIncoming)
+    table.sort(edges, function(a, b) return _CenterX(neighbor(a)) < _CenterX(neighbor(b)) end)
+    local centerPort
+    if node.layoutColumn == 0 then
+        for index, edge in ipairs(edges) do
+            if edge.onMainChain and neighbor(edge).layoutColumn == 0 then
+                centerPort = index
+                break
+            end
+        end
+    end
+    local span = node.width - 16
+    for index, edge in ipairs(edges) do
+        local port = 8 + span * index / (#edges + 1)
+        if centerPort then
+            if index <= centerPort then
+                port = 8 + span / 2 * index / centerPort
+            else
+                port = node.width / 2 + span / 2 * (index - centerPort) / (#edges - centerPort + 1)
+            end
+        end
+        if isIncoming then
+            edge.entryX = node.x + port
+            edge.entryY = node.y + (node.gate and _GateInputY(node.gate, port + 1) or 0)
+        else
+            edge.exitX = node.x + port
+        end
+    end
+end
+
+local function _Layout(canvas, scroll, graph)
+    local rows = _OrderRows(graph)
+    local maxColumn = 0
+    for _, row in ipairs(rows) do
+        for _, node in ipairs(row) do maxColumn = math.max(maxColumn, math.abs(node.layoutColumn)) end
+    end
+    local columnWidth = BOX_WIDTH + COLUMN_GAP
+    local width = 2 * maxColumn * columnWidth + BOX_WIDTH + 2 * PADDING
+    local canvasWidth = math.max(width, scroll:GetWidth())
+    local centeredX = math.floor((canvasWidth - width) / 2)
+    local center = centeredX + width / 2
+    for _, row in ipairs(rows) do
+        for _, node in ipairs(row) do
+            node.width = node.waypoint and 0 or (node.gate and GATE_WIDTH or BOX_WIDTH)
+            node.x = center + node.layoutColumn * columnWidth - node.width / 2
+        end
+    end
+    graph.rowGaps = _GetRowGaps(rows, graph)
+    graph.rowY = {}
+    local height = #rows * BOX_HEIGHT + 2 * PADDING
+    for row = 1, #rows - 1 do height = height + graph.rowGaps[row] end
+    canvas:SetSize(canvasWidth, math.max(height, scroll:GetHeight()))
+    local y = PADDING
+    for rowIndex, row in ipairs(rows) do
+        graph.rowY[rowIndex] = y
+        for _, node in ipairs(row) do node.y = y end
+        y = y + BOX_HEIGHT + (graph.rowGaps[rowIndex] or 0)
+    end
+    for _, node in ipairs(graph.nodes) do
+        _PlacePorts(node, node.incoming, _PreviousPoint, true)
+        _PlacePorts(node, node.outgoing, _NextPoint, false)
+    end
+    _RouteHops(graph)
+end
+
+local function _DrawGraph(graph, currentId, makeStep)
+    window.legend:Show()
+
+    local canvas = window.canvas
+    for _, box in ipairs(canvas.boxes) do box:Hide() end
+    -- Keep the texture pool attached to a single drawing layer for repeated opens.
+    if not canvas.wires then
+        canvas.wires = CreateFrame("Frame", nil, canvas)
+        canvas.wires:SetAllPoints(canvas)
+        canvas.wires:SetFrameLevel(canvas:GetFrameLevel())
+        canvas.wires.textures = {}
+    end
+    local wires = canvas.wires
+    for _, texture in ipairs(wires.textures) do texture:Hide() end
+    wires.used = 0
+
+    _Layout(canvas, window.scroll, graph)
+    for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
+    for index, node in ipairs(graph.nodes) do _DrawNode(canvas, index, node, currentId, makeStep) end
+    window.scroll:UpdateScrollChildRect()
+    local current = graph.byId[currentId]
+    _Pan(window.scroll, (canvas:GetWidth() - window.scroll:GetWidth()) / 2,
+        current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
+end
+
+function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
+    if not _IsVisibleQuest(currentId) then return end
+    window = window or _CreateWindow()
+    window:SetTitle(l10n("Chain") .. "  /  " .. makeStep(currentId, true).text)
+    window.scroll:Hide()
+    window.legend:Hide()
+    window:Show()
+
+    local request = {}
+    window.chainRequest = request
+    JourneyNeededFor.WhenBuilt(function()
+        if window.chainRequest ~= request or not window:IsShown() then return end
+        local graph = JourneyChainDiagram.Build(currentId, previous, following)
+        if not graph.byId[currentId] then
+            window:Hide()
+            return
+        end
+        window.scroll:Show()
+        _DrawGraph(graph, currentId, makeStep)
+    end)
+end
+
+return JourneyChainDiagram
