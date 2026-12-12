@@ -158,6 +158,7 @@ describe("JourneyNeededFor", function()
 
             assert.are_same({100, 101}, JourneyNeededFor.GetDependentQuestIds(10))
             assert.are_same({100}, JourneyNeededFor.GetDependentQuestIds(11))
+            assert.are_same({}, JourneyNeededFor.GetDependentQuestIds(101))
         end)
 
         it("notifies a diagram opened before the index is ready", function()
@@ -171,6 +172,9 @@ describe("JourneyNeededFor", function()
             assert.is_nil(found)
             work(NoYield)
             assert.are_same({100}, found)
+            local ready = spy.new(NoYield)
+            JourneyNeededFor.WhenBuilt(ready)
+            assert.spy(ready).was.called_with()
         end)
     end)
 

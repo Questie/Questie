@@ -161,6 +161,7 @@ function JourneyNeededFor.Start(onBuilt)
 end
 
 ---Wait for the index if the player opens the diagram while Journey is still building it.
+---@param callback fun()
 function JourneyNeededFor.WhenBuilt(callback)
     if isBuilt then
         callback()
@@ -171,6 +172,8 @@ function JourneyNeededFor.WhenBuilt(callback)
 end
 
 ---Candidate follow-ups. Journey resolves faction and prerequisite alternatives when it renders them.
+---@param questId QuestId
+---@return QuestId[]
 function JourneyNeededFor.GetDependentQuestIds(questId)
     return _SortedUnique(dependentQuestIds[questId])
 end
