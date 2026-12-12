@@ -42,7 +42,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field cyclic boolean?
 
 local MAX_QUESTS = 64
-local MIN_BOX_WIDTH, MAX_BOX_WIDTH, BOX_HEIGHT = 116, 172, 54
+local BOX_WIDTH, BOX_HEIGHT = 172, 54
 local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
@@ -594,8 +594,6 @@ local function _CreateWindow()
     local canvas = CreateFrame("Frame", nil, scroll)
     canvas:SetSize(1, 1)
     canvas.boxes = {}
-    canvas.measureLabel = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    canvas.measureLabel:Hide()
     scroll:SetScrollChild(canvas)
     frame.scroll, frame.canvas = scroll, canvas
     frame:HookScript("OnHide", function() frame.chainRequest = nil end)
@@ -781,7 +779,7 @@ local function _OrderRows(graph)
         for column, point in ipairs(row) do point.layoutColumn = column - middle end
     end
     if lastCenter then _PlaceTrailingBranches(rows, lastCenter) end
-    return rows
+    return rows, centers
 end
 
 local function _CenterX(point)
@@ -891,12 +889,16 @@ local function _PlacePorts(node, edges, neighbor, isIncoming)
     end
 end
 
+local function _HorizontalGap(left, right)
+    return (left.waypoint or right.waypoint) and WIRE_GAP or COLUMN_GAP
+end
+
 local function _PackRow(row)
     -- Preserve the connector order, but leave only wire clearance beside a waypoint.
     local cursor, beforeAxis, afterAxis = 0
     for index, point in ipairs(row) do
         if index > 1 then
-            cursor = cursor + ((row[index - 1].waypoint or point.waypoint) and WIRE_GAP or COLUMN_GAP)
+            cursor = cursor + _HorizontalGap(row[index - 1], point)
         end
         point.x = cursor
         cursor = cursor + point.width
@@ -905,27 +907,64 @@ local function _PackRow(row)
     end
     local axis
     if not beforeAxis then
-        axis = -COLUMN_GAP - MIN_BOX_WIDTH / 2 -- A trailing branch to the right.
+        axis = -COLUMN_GAP - BOX_WIDTH / 2 -- A trailing branch to the right.
     elseif not afterAxis then
-        axis = cursor + COLUMN_GAP + MIN_BOX_WIDTH / 2
+        axis = cursor + COLUMN_GAP + BOX_WIDTH / 2
     else
         axis = (beforeAxis + afterAxis) / 2
     end
     for _, point in ipairs(row) do point.x = point.x - axis end
 end
 
+local function _AlignContinuations(rows, centers, leftBound, rightBound)
+    local slots, runs = {}, {}
+    for _, row in ipairs(rows) do
+        for index, point in ipairs(row) do slots[point] = index end
+    end
+
+    local function AvailableCenters(node)
+        local center = _CenterX(node)
+        if centers[node.row] == node then return center, center end
+        local row, index = rows[node.row], slots[node]
+        local left, right = row[index - 1], row[index + 1]
+        local minX = left and left.x + left.width + _HorizontalGap(left, node) or leftBound
+        local maxX = right and right.x - _HorizontalGap(node, right) or rightBound
+        return minX + node.width / 2, maxX - node.width / 2
+    end
+
+    -- Single ports can share a vertical line. Extend each aligned run only while
+    -- preserving row order, waypoint clearance, and the existing diagram width.
+    for _, row in ipairs(rows) do
+        for _, from in ipairs(row) do
+            local edge = from.id and #from.outgoing == 1 and from.outgoing[1]
+            local to = edge and edge.to
+            if to and to.id and to.row == from.row + 1 and #to.incoming == 1 then
+                local run = runs[from] or {from}
+                local minX, maxX = AvailableCenters(to)
+                for _, node in ipairs(run) do
+                    local low, high = AvailableCenters(node)
+                    minX, maxX = math.max(minX, low), math.min(maxX, high)
+                end
+                if minX <= maxX then
+                    local center = math.max(minX, math.min(_CenterX(from), maxX))
+                    table.insert(run, to)
+                    for _, node in ipairs(run) do node.x = center - node.width / 2 end
+                    runs[to] = run
+                end
+            end
+        end
+    end
+end
+
 local function _Layout(canvas, scroll, graph, currentId, makeStep)
-    local rows = _OrderRows(graph)
+    local rows, centers = _OrderRows(graph)
     local leftBound, rightBound = 0, 0
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
             if node.id then
                 node.step = makeStep(node.id, node.id == currentId)
                 node.factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
-                canvas.measureLabel:SetText(node.step.text)
-                local insets = (node.breadcrumb and 29 or 8) + (node.factionIcon and 29 or 8)
-                local width = math.ceil(canvas.measureLabel:GetStringWidth()) + insets + 2
-                node.width = math.max(MIN_BOX_WIDTH, math.min(MAX_BOX_WIDTH, width))
+                node.width = BOX_WIDTH
             else
                 node.width = node.waypoint and 0 or JUNCTION_WIDTH
             end
@@ -936,6 +975,7 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
             rightBound = math.max(rightBound, node.x + node.width)
         end
     end
+    _AlignContinuations(rows, centers, leftBound, rightBound)
 
     -- Give the viewport enough room on either side to center even an outer quest.
     local currentX = _CenterX(graph.byId[currentId])

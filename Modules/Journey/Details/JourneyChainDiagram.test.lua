@@ -718,26 +718,50 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(scroll:GetWidth() / 2, startX + canvas.boxes[1]:GetWidth() / 2 - scroll.scrollX)
             assert.are.equal(0, scroll.scrollY)
 
-            local shortWidth, longWidth = math.huge, 0
-            local mainChain = {["Speak with Ruga"] = true, ["Quest 1824"] = true, ["Quest 1825"] = true,
-                ["Quest 1838"] = true, ["Quest 1848"] = true}
+            local columns = {}
+            local boxWidth, boxHeight = canvas.boxes[1]:GetSize()
             for _, box in ipairs(canvas.boxes) do
                 local width = box:GetWidth()
                 local _, _, _, x = box:GetPoint(1)
-                if mainChain[box.label.text] then
-                    assert.are.equal(scroll:GetWidth() / 2, x + width / 2 - scroll.scrollX)
-                end
-                shortWidth = math.min(shortWidth, width)
-                longWidth = math.max(longWidth, width)
+                columns[box.label.text] = x + width / 2 - scroll.scrollX
+                assert.are.equal(boxWidth, width)
+                assert.are.equal(boxHeight, box:GetHeight())
                 assert.is_true(x >= scroll.scrollX and x + width <= scroll.scrollX + scroll:GetWidth())
             end
-            assert.is_true(shortWidth < longWidth)
+            for _, name in ipairs({"Speak with Ruga", "Quest 1824", "Quest 1825", "Quest 1838", "Quest 1848"}) do
+                assert.are.equal(scroll:GetWidth() / 2, columns[name])
+            end
+            for id = 1842, 1846, 2 do
+                assert.are.equal(columns["Quest " .. id], columns["Quest " .. (id + 1)])
+            end
             local longestTurn = 0
             for index = 1, canvas.wires.used do
                 longestTurn = math.max(longestTurn, canvas.wires.textures[index]:GetWidth())
             end
-            assert.is_true(longestTurn < 2 * longWidth, ("Widest turn: %.1f"):format(longestTurn))
+            assert.is_true(longestTurn < 2 * boxWidth, ("Widest turn: %.1f"):format(longestTurn))
             AssertNoCrossings(canvas.wires)
+        end)
+
+        it("keeps side continuations straight when a middle branch ends early", function()
+            fields[1] = {}
+            for id = 2, 4 do fields[id] = {preQuestSingle = {1}} end
+            fields[5], fields[6] = {preQuestSingle = {2}}, {preQuestSingle = {4}}
+            fields[7], fields[8] = {preQuestSingle = {5}}, {preQuestSingle = {6}}
+            neededFor.Build(function() end)
+
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local columns = {}
+            for _, box in ipairs(popup.canvas.boxes) do
+                local _, _, _, x = box:GetPoint(1)
+                columns[tonumber(box.label.text)] = x
+            end
+            assert.is_true(columns[2] < columns[3] and columns[3] < columns[4])
+            assert.are.equal(columns[2], columns[5])
+            assert.are.equal(columns[5], columns[7])
+            assert.are.equal(columns[4], columns[6])
+            assert.are.equal(columns[6], columns[8])
+            AssertNoCrossings(popup.canvas.wires)
         end)
 
         it("shows emblems along both Mithril Order routes without crossing the main chain", function()
