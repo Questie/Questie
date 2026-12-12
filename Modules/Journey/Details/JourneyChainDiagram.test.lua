@@ -275,6 +275,21 @@ describe("JourneyChainDiagram", function()
         assert.are.equal(graph.byId[2], graph.edges[1].from)
     end)
 
+    it("keeps distinct forward targets and draws a shared destination only once as optional", function()
+        fields[1] = {nextQuestInChain = 2, breadcrumbForQuestId = 3}
+        fields[2], fields[3] = {}, {}
+        local graph = diagram.Build(1, {}, {})
+        assert.are.equal(2, #graph.edges)
+        assert.are.equal("next", graph.byId[2].incoming[1].kind)
+        assert.are.equal("breadcrumb", graph.byId[3].incoming[1].kind)
+        assert.are.equal(2, graph.byId[1].nextId)
+
+        fields[1].breadcrumbForQuestId = 2
+        graph = diagram.Build(1, {}, {})
+        assert.are.equal(1, #graph.edges)
+        assert.are.equal("breadcrumb", graph.byId[2].incoming[1].kind)
+    end)
+
     it("treats a breadcrumb's own follow-up as optional when there is no reverse entry", function()
         fields[1], fields[2] = {breadcrumbForQuestId = 2}, {}
 

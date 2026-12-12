@@ -30,6 +30,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field breadcrumb boolean?
 ---@field faction string?
 ---@field nextId QuestId?
+---@field breadcrumbId QuestId?
 
 ---@class JourneyChainDiagram.Graph
 ---@field nodes JourneyChainDiagram.Node[]
@@ -149,13 +150,6 @@ function JourneyChainDiagram.HasRelatedQuest(id)
     return false
 end
 
-local function _GetForwardLink(id)
-    local breadcrumbFor = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
-    local targetId = QuestieDB.GetNextQuestInChain(id)
-    if not targetId or targetId == 0 then targetId = breadcrumbFor end
-    return targetId, targetId == breadcrumbFor and "breadcrumb" or "next"
-end
-
 ---Questie represents mutually exclusive quest choices with reciprocal exclusiveTo links.
 local function _AreMutuallyExclusive(ids)
     if #ids < 2 then return false end
@@ -201,6 +195,11 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             return
         end
         local node = {id = id, incoming = {}, outgoing = {}}
+        local nextId = QuestieDB.GetNextQuestInChain(id)
+        local breadcrumbId = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
+        -- A shared destination is optional. Distinct targets need both links.
+        if nextId and nextId > 0 and nextId ~= breadcrumbId then node.nextId = nextId end
+        if breadcrumbId and breadcrumbId > 0 then node.breadcrumbId = breadcrumbId end
         quests[#quests + 1] = node
         graph.nodes[#graph.nodes + 1] = node
         graph.byId[id] = node
@@ -214,8 +213,8 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if not AddQuest(id) then break end
     end
     for _, quest in ipairs(quests) do
-        local nextId = _GetForwardLink(quest.id)
-        if nextId and nextId > 0 then AddQuest(nextId) end
+        if quest.nextId then AddQuest(quest.nextId) end
+        if quest.breadcrumbId then AddQuest(quest.breadcrumbId) end
         for _, dependent in ipairs(_GetDependentQuests(quest.id)) do
             if _NeedsQuest(dependent, quest.id) then AddQuest(dependent) end
         end
@@ -292,13 +291,15 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
     end
 
-    for _, from in ipairs(quests) do
-        local targetId, kind = _GetForwardLink(from.id)
-        from.nextId = kind == "next" and targetId or nil
-        local to = targetId and graph.byId[targetId]
+    local function ConnectForward(from, targetId, kind)
+        local to = graph.byId[targetId]
         if to and not explicit[to.id][from.id] then
             _Connect(graph, from, to, kind)
         end
+    end
+    for _, from in ipairs(quests) do
+        ConnectForward(from, from.nextId, "next")
+        ConnectForward(from, from.breadcrumbId, "breadcrumb")
     end
 
     local rows = {}
