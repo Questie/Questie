@@ -109,6 +109,9 @@ function JourneyResultsPage.GetNote(node)
     end
     if zoneId and zoneId > 0 then
         return ZoneDB.GetZoneName(zoneId)
+    elseif zoneId and zoneId < 0 and node.kind == "quest" then
+        -- A negative one is a quest sort, like a class or a profession
+        return ZoneDB.GetCategoryName(zoneId)
     end
 end
 

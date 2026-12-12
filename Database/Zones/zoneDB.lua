@@ -275,6 +275,24 @@ function ZoneDB.GetZoneName(areaId)
     return zoneName
 end
 
+---@type table<number, string>
+local categoryNameCache = {}
+
+---@param catId number A negative zoneOrSort, like a class or a profession
+---@return string categoryName Localized, or "Unknown Category"
+function ZoneDB.GetCategoryName(catId)
+    if categoryNameCache[catId] then
+        return categoryNameCache[catId]
+    end
+
+    if type(catId) == "number" and catId < 0 and type(l10n.questCategoryLookup[catId]) == "string" then
+        categoryNameCache[catId] = l10n(l10n.questCategoryLookup[catId])
+        return categoryNameCache[catId]
+    end
+
+    return "Unknown Category"
+end
+
 ---@param areaId AreaId
 ---@return boolean
 function ZoneDB.IsDungeonZone(areaId)

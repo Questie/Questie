@@ -64,7 +64,6 @@ local IsEquippableItem = QuestieCompat.IsEquippableItem
 
 local tinsert = table.insert
 
-local zoneCache = {}
 -- Runs while the tracker sort depends on the player's position.
 local movementTicker
 
@@ -299,21 +298,6 @@ function TrackerUtils:GetCompletionText(quest)
     end
 end
 
----@param catId number Catagory ID number
----@return string CatagoryName Catagory Name (Localized) or "Unknown Category"
-function TrackerUtils:GetCategoryNameByID(catId)
-    if zoneCache[catId] then
-        return zoneCache[catId]
-    end
-
-    if type(catId) == "number" and catId < 0 and type(l10n.questCategoryLookup[catId]) == "string" then
-        zoneCache[catId] = l10n(l10n.questCategoryLookup[catId])
-        return zoneCache[catId]
-    end
-
-    return "Unknown Category"
-end
-
 ---Clears Blizzard super tracking only when it points at the quest Questie focused, so other super tracking stays.
 ---@param questId QuestId
 local function _ClearSuperTrackedQuest(questId)
@@ -436,7 +420,7 @@ local function _GetZoneName(zoneOrSort, questId, nativeHeader)
             zoneName = ZoneDB.GetZoneName(zoneOrSort)
         elseif (zoneOrSort) < 0 then
             -- Valid CategoryID
-            zoneName = TrackerUtils:GetCategoryNameByID(zoneOrSort)
+            zoneName = ZoneDB.GetCategoryName(zoneOrSort)
         else
             -- The quest has no explicit zone or category. Fallback to "Unknown Zone"
             zoneName = l10n("Unknown Zone")
