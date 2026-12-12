@@ -519,6 +519,32 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
+        it("restores the default size and reflows the diagram when the grip is double-clicked", function()
+            fields[1] = {}
+            ui.stringWidth = 150
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local grip = popup.resizeGrip
+            local defaultWidth, defaultHeight = popup:GetSize()
+            local legendHeight = popup.legend:GetHeight()
+            popup:HookScript("OnSizeChanged", function(_, width, height)
+                -- FakeUI does not resize anchored children.
+                popup.scroll:SetSize(width - 24, height - 100)
+            end)
+            grip:OnMouseDown()
+            popup:SetSize(550, 400)
+            grip:OnMouseUp()
+            assert.is_true(popup.legend:GetHeight() > legendHeight)
+
+            grip.scripts.OnDoubleClick(grip)
+
+            assert.are.same({defaultWidth, defaultHeight}, {popup:GetSize()})
+            assert.are.equal(legendHeight, popup.legend:GetHeight())
+            local box = popup.canvas.boxes[1]
+            local _, _, _, x = box:GetPoint(1)
+            assert.are.equal(popup.scroll:GetWidth() / 2, x + box:GetWidth() / 2)
+        end)
+
         it("preserves the pan position until the resized viewport reaches the bounds", function()
             fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
             for id = 1, 8 do fields[id] = {} end

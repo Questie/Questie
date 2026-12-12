@@ -527,27 +527,40 @@ local function _LayoutLegend(legend, availableWidth)
     legend:SetHeight(4 + #rows * rowHeight)
 end
 
+local function _GetDefaultSize()
+    return math.min(760, UIParent:GetWidth() - 48), math.min(720, UIParent:GetHeight() - 48)
+end
+
 local function _CreateWindow()
-    local frame = QuestieOptionsWindow.Create({
+    local frame
+    local function Reflow(width)
+        _LayoutLegend(frame.legend, width - 32)
+        local request = frame.chainRequest
+        if request and request.redraw and frame:IsShown() then
+            request.redraw(frame.scroll:GetHorizontalScroll(), frame.scroll:GetVerticalScroll())
+        end
+    end
+
+    local width, height = _GetDefaultSize()
+    frame = QuestieOptionsWindow.Create({
         name = "QuestieJourneyChainDiagramFrame",
         title = l10n("Chain"),
         strata = "FULLSCREEN_DIALOG", -- Match Journey, with the popup above its content.
         isPopup = true,
-        width = math.min(760, UIParent:GetWidth() - 48),
-        height = math.min(720, UIParent:GetHeight() - 48),
+        width = width,
+        height = height,
         minWidth = 550,
         minHeight = 400,
-        onResized = function(width)
-            _LayoutLegend(window.legend, width - 32)
-            local request = window.chainRequest
-            if request and request.redraw and window:IsShown() then
-                request.redraw(window.scroll:GetHorizontalScroll(), window.scroll:GetVerticalScroll())
-            end
-        end,
+        onResized = Reflow,
     })
     local content = frame.canvasContainer
     frame.legend = _CreateLegend(content)
-    _LayoutLegend(frame.legend, frame:GetWidth() - 32)
+    _LayoutLegend(frame.legend, width - 32)
+    frame.resizeGrip:SetScript("OnDoubleClick", function()
+        local defaultWidth, defaultHeight = _GetDefaultSize()
+        frame:SetSize(defaultWidth, defaultHeight)
+        Reflow(defaultWidth)
+    end)
 
     local scroll = CreateFrame("ScrollFrame", nil, content)
     scroll:SetPoint("TOPLEFT", 2, -8)
