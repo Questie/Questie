@@ -15,6 +15,30 @@ local QuestieOptionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
+---@class JourneyChainDiagram.Edge
+---@field from JourneyChainDiagram.Node
+---@field to JourneyChainDiagram.Node
+---@field kind "next"|"required"|"breadcrumb"|"parent"
+
+---@class JourneyChainDiagram.Node
+---@field id QuestId? Only quest nodes have an ID
+---@field gate "AND"|"OR"|"XOR"?
+---@field edgeKind string?
+---@field incoming JourneyChainDiagram.Edge[]
+---@field outgoing JourneyChainDiagram.Edge[]
+---@field row number
+---@field breadcrumb boolean?
+---@field faction string?
+---@field nextId QuestId?
+
+---@class JourneyChainDiagram.Graph
+---@field nodes JourneyChainDiagram.Node[]
+---@field edges JourneyChainDiagram.Edge[]
+---@field rows JourneyChainDiagram.Node[][]
+---@field byId table<QuestId, JourneyChainDiagram.Node>
+---@field limited boolean?
+---@field cyclic boolean?
+
 local MAX_QUESTS = 64
 local BOX_WIDTH, BOX_HEIGHT = 172, 54
 local GATE_WIDTH = 64
@@ -110,6 +134,8 @@ local function _NeedsQuest(dependent, prerequisite)
             or _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite))
 end
 
+---@param id QuestId
+---@return boolean
 function JourneyChainDiagram.HasRelatedQuest(id)
     local selectedClassMask = _GetSelectedClassMask(id)
     for _, relation in ipairs({"parent", "child"}) do
@@ -157,6 +183,10 @@ local function _GetRow(node)
 end
 
 ---Show quests leading to the selected quest and its follow-ups.
+---@param currentId QuestId
+---@param previous QuestId[]
+---@param following QuestId[]
+---@return JourneyChainDiagram.Graph
 function JourneyChainDiagram.Build(currentId, previous, following)
     local graph = {nodes = {}, edges = {}, byId = {}}
     local quests, explicit = {}, {}
@@ -902,6 +932,10 @@ local function _DrawGraph(graph, currentId, makeStep)
         current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
 end
 
+---@param currentId QuestId
+---@param previous QuestId[]
+---@param following QuestId[]
+---@param makeStep fun(questId: QuestId, isCurrent: boolean): JourneyDetails.Row
 function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
     if not _IsVisibleQuest(currentId) then return end
     window = window or _CreateWindow()

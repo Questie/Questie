@@ -165,8 +165,10 @@ describe("JourneyChainDiagram", function()
         fields[2999] = {exclusiveTo = {2997, 3000}}
         fields[3000] = {exclusiveTo = {2997, 2999}}
 
+        ---@type JourneyChainDiagram.Graph
         local graph = diagram.Build(1646, {}, {})
         local gate = graph.byId[1646].incoming[1].from
+        assert.are.equal(gate, graph.rows[gate.row][1])
         assert.are.equal("XOR", gate.gate)
         assert.are.equal("breadcrumb", gate.edgeKind)
         assert.are.equal(3, #gate.incoming)
