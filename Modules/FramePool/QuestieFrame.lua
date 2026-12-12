@@ -110,6 +110,9 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     -- Replace SetVertexColor method
     texture.OLDSetVertexColor = texture.SetVertexColor
     texture.SetVertexColor = _QuestieFrame.SetVertexColor
+    -- Report the color the icon code asked for, not the dungeon-tinted one, so code that
+    -- reads the color and sets it again (fading, minimap twin) doesn't apply the tint twice
+    texture.GetVertexColor = _QuestieFrame.GetVertexColor
     texture.overlay = overlayTexture
     texture:SetVertexColor(1, 1, 1, 1)
 
@@ -207,6 +210,12 @@ function _QuestieFrame.SetVertexColor(self, r, g, b, a)
     if self.overlay then
         self.overlay:SetAlpha(self.a)
     end
+end
+
+-- The color last given to SetVertexColor, before the dungeon tint
+---@param self IconTexture
+function _QuestieFrame.GetVertexColor(self)
+    return self.r or 1, self.g or 1, self.b or 1, self.a or 1
 end
 
 -- Right clicks fall through to the map, so Blizzard zooms out/pings securely without causing taints.
@@ -414,6 +423,7 @@ local function _LeadsToDungeonQuest(questId)
         return cached
     end
     local result = false
+    local tagMissing = false
     local seen = {}
     local currentId = questId
     for _ = 0, DUNGEON_CHAIN_MAX_STEPS do
@@ -421,13 +431,22 @@ local function _LeadsToDungeonQuest(questId)
             break
         end
         seen[currentId] = true
-        if QuestieDB.IsDungeonQuest(currentId) then
+        local questTagId, questTagName = QuestieDB.GetQuestTagInfo(currentId)
+        if questTagId == QuestieDB.questTagIds.DUNGEON then
             result = true
             break
         end
+        if questTagId == nil and questTagName == nil then
+            -- No tag yet: either still loading (QuestieDB retries it) or the quest has none. The two look the
+            -- same, so the answer is not cached; working it out again costs at most a few table lookups.
+            tagMissing = true
+        end
         currentId = QuestieDB.GetNextQuestInChain(currentId)
     end
-    _leadsToDungeonCache[questId] = result
+    -- A "no" while a tag on the chain may still be loading is not final, so it is worked out again next time
+    if result or (not tagMissing) then
+        _leadsToDungeonCache[questId] = result
+    end
     return result
 end
 
@@ -463,10 +482,13 @@ end
 ---quest turns from gray to yellow.
 ---@param self IconFrame
 ---@param questIcon string
-function _QuestieFrame.SetQuestIcon(self, questIcon)
-    -- Purple "!" for available dungeon quests and their pre-quests (the gray low-level "!" stays gray)
+---@param iconType number? The quest's icon type, when it is not yet in self.data.Icon
+function _QuestieFrame.SetQuestIcon(self, questIcon, iconType)
+    -- Purple "!" for available dungeon quests and their pre-quests (the gray low-level "!" stays gray).
+    -- Decided by the icon type, not the texture path: the icon settings can give both types the same picture.
+    iconType = iconType or self.data.Icon
     local tint = nil
-    if self.data.Type == "available" and questIcon == Questie.usedIcons[Questie.ICON_TYPE_AVAILABLE]
+    if self.data.Type == "available" and iconType == Questie.ICON_TYPE_AVAILABLE
         and self.data.Id and _LeadsToDungeonQuest(self.data.Id) then
         tint = DUNGEON_QUEST_TINT
     end
