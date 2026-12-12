@@ -943,7 +943,7 @@ local function _DrawGraph(graph, currentId, makeStep)
     for index, node in ipairs(graph.nodes) do _DrawNode(canvas, index, node, currentId, makeStep) end
     window.scroll:UpdateScrollChildRect()
     local current = graph.byId[currentId]
-    _Pan(window.scroll, (canvas:GetWidth() - window.scroll:GetWidth()) / 2,
+    _Pan(window.scroll, _CenterX(current) - window.scroll:GetWidth() / 2,
         current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
 end
 

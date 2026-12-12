@@ -494,6 +494,20 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
+        it("scrolls to either outer prerequisite of a wide gate", function()
+            fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
+            for id = 1, 8 do fields[id] = {} end
+            for _, selected in ipairs({1, 8}) do
+                diagram.Show(selected, {}, {}, function(id) return {text = tostring(id)} end)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                local box, scroll = popup.canvas.boxes[1], popup.scroll
+                assert.are.equal(tostring(selected), box.label.text)
+                local _, _, _, x = box:GetPoint(1)
+                assert.is_true(scroll:GetHorizontalScrollRange() > 0)
+                assert.is_true(x >= scroll.scrollX and x + box:GetWidth() <= scroll.scrollX + scroll:GetWidth())
+            end
+        end)
+
         it("keeps the Hunt chain on the centerline with class notes on either side", function()
             fields[747] = {nextQuestInChain = 750}
             fields[750] = {preQuestSingle = {747}, nextQuestInChain = 780}
