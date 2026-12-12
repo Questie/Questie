@@ -428,6 +428,24 @@ describe("ZoneDB", function()
         end)
     end)
 
+    describe("GetCategoryName", function()
+        before_each(function()
+            dofile("Localization/l10n.lua")
+            local l10n = QuestieLoader:ImportModule("l10n")
+            l10n.questCategoryLookup = {[-161] = "Mage"}
+            l10n.translations = {["Mage"] = {enUS = true}}
+        end)
+
+        it("should return the name of a quest sort", function()
+            assert.are_equal("Mage", ZoneDB.GetCategoryName(-161))
+        end)
+
+        it("should return Unknown Category for an ID without a name", function()
+            assert.are_equal("Unknown Category", ZoneDB.GetCategoryName(-9999))
+            assert.are_equal("Unknown Category", ZoneDB.GetCategoryName(12))
+        end)
+    end)
+
     describe("GetZoneName", function()
         local l10n
 
