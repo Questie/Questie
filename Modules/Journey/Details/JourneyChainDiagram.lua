@@ -584,6 +584,7 @@ local function _CreateWindow()
     canvas.boxes = {}
     scroll:SetScrollChild(canvas)
     frame.scroll, frame.canvas = scroll, canvas
+    frame:HookScript("OnHide", function() frame.chainRequest = nil end)
     return frame
 end
 
@@ -931,6 +932,10 @@ local function _DrawGraph(graph, currentId, makeStep)
     local current = graph.byId[currentId]
     _Pan(window.scroll, (canvas:GetWidth() - window.scroll:GetWidth()) / 2,
         current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
+end
+
+function JourneyChainDiagram.Hide()
+    if window then window:Hide() end
 end
 
 ---@param currentId QuestId

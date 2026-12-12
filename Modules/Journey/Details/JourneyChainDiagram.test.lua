@@ -424,6 +424,24 @@ describe("JourneyChainDiagram", function()
             assert.is_true(arrowBase:GetWidth() > arrowTip:GetWidth())
         end)
 
+        it("discards pending draws when Journey closes and can open again", function()
+            fields[1] = {}
+            local pending
+            neededFor.WhenBuilt = function(callback) pending = callback end
+            local function Step(id) return {text = tostring(id)} end
+            diagram.Show(1, {}, {}, Step)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            diagram.Hide()
+            assert.is_false(popup:IsShown())
+            assert.is_nil(popup.chainRequest)
+            pending()
+            assert.are.equal(0, #popup.canvas.boxes)
+            diagram.Show(1, {}, {}, Step)
+            pending()
+            assert.is_true(popup:IsShown())
+            assert.are.equal(1, #popup.canvas.boxes)
+        end)
+
         it("has a resize grip like the Journey window", function()
             fields[1], fields[2] = {}, {}
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)

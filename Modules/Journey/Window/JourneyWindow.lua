@@ -8,6 +8,8 @@ local JourneyWindow = QuestieLoader:CreateModule("JourneyWindow")
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 local _QuestieJourney = QuestieJourney.private
+---@type JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 ---@type QuestieOptionsUtils
@@ -185,6 +187,7 @@ local function _CreateWindow()
         end,
     })
     window:SetPoint("CENTER", 0, ABOVE_CENTER)
+    window:HookScript("OnHide", JourneyChainDiagram.Hide)
     -- Double-clicking the grip resets the window to its default size, and forgets the saved one. The grip's mouse-up
     -- comes before the click, so it has already let go of the window and saved the size it was dragged to.
     window.resizeGrip:SetScript("OnDoubleClick", function()
