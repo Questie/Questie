@@ -717,8 +717,9 @@ local function _GetRequirements(quest)
     end
 
     local races, classes = required.requiredRaces, required.requiredClasses
-    if races and not races.isMet then
-        local isFaction = races.value == QuestieDB.raceKeys.ALL_ALLIANCE or races.value == QuestieDB.raceKeys.ALL_HORDE
+    local isFaction = races and (races.value == QuestieDB.raceKeys.ALL_ALLIANCE or races.value == QuestieDB.raceKeys.ALL_HORDE)
+    -- Being of the faction is nothing special, being of the right race is
+    if races and not (races.isMet and isFaction) then
         _AddRequirement(rows, isFaction and l10n("Faction") or l10n("Race"), QuestieLib:GetRaceString(races.value), races.isMet)
     end
     if classes then

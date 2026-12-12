@@ -514,6 +514,14 @@ describe("JourneyQuestDetails", function()
             assert.is_nil(Section(GetRows(), "Requirements"))
         end)
 
+        it("should list a race the player is of, but not a faction", function()
+            questFields[93036].requiredRaces = 1
+            assert.are.equal("checkmark", Icon("Race: Human"))
+
+            questFields[93036].requiredRaces = 178
+            assert.is_nil(Find(GetRows(), "Faction: Horde"))
+        end)
+
         it("should tell a faction from a single race", function()
             unmet.requiredRaces = true
             questFields[93036].requiredRaces = 1
