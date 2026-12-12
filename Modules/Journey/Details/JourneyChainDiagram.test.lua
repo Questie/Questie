@@ -319,6 +319,8 @@ describe("JourneyChainDiagram", function()
                     frame.GetVerticalScrollRange = function(self) return self.child:GetHeight() - self:GetHeight() end
                     frame.SetHorizontalScroll = function(self, x) self.scrollX = x end
                     frame.SetVerticalScroll = function(self, y) self.scrollY = y end
+                    frame.GetHorizontalScroll = function(self) return self.scrollX end
+                    frame.GetVerticalScroll = function(self) return self.scrollY end
                 end
                 return frame
             end
@@ -491,6 +493,45 @@ describe("JourneyChainDiagram", function()
                     end
                 end
                 assert.are.equal(questId == 10, scroll.scrollX > 0)
+            end
+        end)
+
+        it("recenters a narrow diagram and rewraps the same legend items on resize", function()
+            fields[1] = {}
+            ui.stringWidth = 150
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local legend = popup.legend
+            local height, count = legend:GetHeight(), #legend.children
+            for _, width in ipairs({550, 960}) do
+                popup.resizeGrip:OnMouseDown()
+                popup:SetWidth(width)
+                popup.scroll:SetWidth(width - 24) -- FakeUI does not resize anchored children
+                popup.resizeGrip:OnMouseUp()
+                assert.are.equal(width == 550, legend:GetHeight() > height)
+                assert.are.equal(count, #legend.children)
+                local box = popup.canvas.boxes[1]
+                local _, _, _, x = box:GetPoint(1)
+                assert.are.equal(popup.scroll:GetWidth() / 2, x + box:GetWidth() / 2)
+            end
+        end)
+
+        it("preserves the pan position until the resized viewport reaches the bounds", function()
+            fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
+            for id = 1, 8 do fields[id] = {} end
+            for id = 11, 18 do fields[id] = {preQuestSingle = {id - 1}} end
+            diagram.Show(18, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local scroll = popup.scroll
+            scroll:SetHorizontalScroll(500)
+            scroll:SetVerticalScroll(300)
+            for _, width in ipairs({800, 1350}) do
+                popup.resizeGrip:OnMouseDown()
+                popup:SetSize(width + 24, width - 100)
+                scroll:SetSize(width, width - 200)
+                popup.resizeGrip:OnMouseUp()
+                assert.are.equal(math.min(500, scroll:GetHorizontalScrollRange()), scroll.scrollX)
+                assert.are.equal(math.min(300, scroll:GetVerticalScrollRange()), scroll.scrollY)
             end
         end)
 

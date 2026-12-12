@@ -504,7 +504,7 @@ local function _Pan(scroll, x, y)
     scroll:SetVerticalScroll(math.min(scroll:GetVerticalScrollRange(), math.max(0, y)))
 end
 
-local function _CreateLegend(content, availableWidth)
+local function _CreateLegend(content)
     local legend = CreateFrame("Frame", nil, content)
     legend:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 6, 1)
     legend:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -6, 1)
@@ -519,18 +519,28 @@ local function _CreateLegend(content, availableWidth)
         {"breadcrumb", l10n("Breadcrumb Quests")},
         {"parent", l10n("Parent to child quest")},
     }
-    local sampleWidth, itemGap, rowHeight = 32, 22, 18
-    local row = {width = 0}
-    local rows = {row}
+    local sampleWidth = 32
+    local rowHeight = 18
+    legend.items = {}
     for _, key in ipairs(keys) do
         local item = CreateFrame("Frame", nil, legend)
+        table.insert(legend.items, item)
         local label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetPoint("LEFT", item, "LEFT", sampleWidth + 7, 0)
         label:SetText(key[2])
         local width = sampleWidth + 7 + math.ceil(label:GetStringWidth())
         item:SetSize(width, rowHeight)
         _Segment(item, 0, rowHeight / 2 - 1, sampleWidth, rowHeight / 2 - 1, EDGE_STYLES[key[1]])
+    end
+    return legend
+end
 
+local function _LayoutLegend(legend, availableWidth)
+    local itemGap, rowHeight = 22, legend.items[1]:GetHeight()
+    local row = {width = 0}
+    local rows = {row}
+    for _, item in ipairs(legend.items) do
+        local width = item:GetWidth()
         if #row > 0 and row.width + itemGap + width > availableWidth then
             row = {width = 0}
             rows[#rows + 1] = row
@@ -546,7 +556,6 @@ local function _CreateLegend(content, availableWidth)
         end
     end
     legend:SetHeight(4 + #rows * rowHeight)
-    return legend
 end
 
 local function _CreateWindow()
@@ -559,9 +568,17 @@ local function _CreateWindow()
         height = math.min(720, UIParent:GetHeight() - 48),
         minWidth = 550,
         minHeight = 400,
+        onResized = function(width)
+            _LayoutLegend(window.legend, width - 32)
+            local request = window.chainRequest
+            if request and request.redraw and window:IsShown() then
+                request.redraw(window.scroll:GetHorizontalScroll(), window.scroll:GetVerticalScroll())
+            end
+        end,
     })
     local content = frame.canvasContainer
-    frame.legend = _CreateLegend(content, frame:GetWidth() - 32)
+    frame.legend = _CreateLegend(content)
+    _LayoutLegend(frame.legend, frame:GetWidth() - 32)
 
     local scroll = CreateFrame("ScrollFrame", nil, content)
     scroll:SetPoint("TOPLEFT", 2, -8)
@@ -922,7 +939,7 @@ local function _Layout(canvas, scroll, graph)
     _RouteHops(graph)
 end
 
-local function _DrawGraph(graph, currentId, makeStep)
+local function _DrawGraph(graph, currentId, makeStep, panX, panY)
     window.legend:Show()
 
     local canvas = window.canvas
@@ -943,8 +960,8 @@ local function _DrawGraph(graph, currentId, makeStep)
     for index, node in ipairs(graph.nodes) do _DrawNode(canvas, index, node, currentId, makeStep) end
     window.scroll:UpdateScrollChildRect()
     local current = graph.byId[currentId]
-    _Pan(window.scroll, _CenterX(current) - window.scroll:GetWidth() / 2,
-        current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
+    _Pan(window.scroll, panX or _CenterX(current) - window.scroll:GetWidth() / 2,
+        panY or current.y + BOX_HEIGHT / 2 - window.scroll:GetHeight() / 2)
 end
 
 function JourneyChainDiagram.Hide()
@@ -975,7 +992,8 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
         end
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
-        _DrawGraph(graph, currentId, makeStep)
+        request.redraw = function(x, y) _DrawGraph(graph, currentId, makeStep, x, y) end
+        request.redraw()
     end)
 end
 
