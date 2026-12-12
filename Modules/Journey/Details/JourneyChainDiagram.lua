@@ -55,7 +55,6 @@ local SLATE = {0.32, 0.41, 0.51}
 local EDGE_COLORS = {next = SLATE, required = GOLD, breadcrumb = BLUE, parent = PURPLE}
 local DASH_PATTERN = {mark = 7, gap = 5}
 local LINE_PATTERNS = {
-    AND = {mark = 2, gap = 4},
     OR = DASH_PATTERN,
     XOR = DASH_PATTERN,
 }
@@ -486,7 +485,6 @@ local function _CreateLegend(content)
         {label = l10n("Breadcrumb Quests"), color = BLUE},
         {label = l10n("Parent to child quest"), color = PURPLE},
         {label = "OR", color = {1, 1, 1}, pattern = LINE_PATTERNS.OR},
-        {label = "AND", color = {1, 1, 1}, pattern = LINE_PATTERNS.AND},
     }
     local sampleWidth = 32
     local rowHeight = 18

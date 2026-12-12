@@ -375,7 +375,7 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(1, followingInset)
         end)
 
-        it("uses solid color samples for relationships and separate patterns for operators", function()
+        it("uses solid color samples for relationships and one dashed OR sample", function()
             fields[1], fields[2] = {childQuests = {2}}, {}
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -388,8 +388,8 @@ describe("JourneyChainDiagram", function()
                 for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
                 samples[#samples + 1] = widths
             end
-            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR", "AND"}, names)
-            assert.are.same({{32}, {32}, {32}, {7, 7, 7}, {2, 2, 2, 2, 2, 2}}, samples)
+            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR"}, names)
+            assert.are.same({{32}, {32}, {32}, {7, 7, 7}}, samples)
             assert.is_nil(popup.footerText)
 
             local wires = popup.canvas.wires
@@ -501,7 +501,7 @@ describe("JourneyChainDiagram", function()
 
         it("recenters a narrow diagram and rewraps the same legend items on resize", function()
             fields[1] = {}
-            ui.stringWidth = 150
+            ui.stringWidth = 120
             diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local legend = popup.legend
@@ -521,7 +521,7 @@ describe("JourneyChainDiagram", function()
 
         it("restores the default size and reflows the diagram when the grip is double-clicked", function()
             fields[1] = {}
-            ui.stringWidth = 150
+            ui.stringWidth = 120
             diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local grip = popup.resizeGrip
@@ -738,11 +738,11 @@ describe("JourneyChainDiagram", function()
             assert.is_true(questY - targetY > defaultSpacingWithJunction)
         end)
 
-        it("draws dots for AND and uses the same dashes for OR and XOR without gate boxes", function()
+        it("draws solid AND connectors and uses the same dashes for OR and XOR", function()
             fields[2], fields[3] = {}, {}
             local function Step(id) return {text = tostring(id)} end
             for _, pattern in ipairs({
-                {field = "preQuestGroup", mark = 2},
+                {field = "preQuestGroup", mark = 52 - 8}, -- Full row gap minus the arrowhead
                 {field = "preQuestSingle", mark = 7},
                 {field = "preQuestSingle", mark = 7, exclusive = true},
             }) do
