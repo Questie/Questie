@@ -469,6 +469,7 @@ describe("JourneyChainDiagram", function()
             fields[20] = {preQuestSingle = {10}, nextQuestInChain = 21}
             fields[21] = {preQuestSingle = {20}, nextQuestInChain = 22}
             fields[22] = {preQuestSingle = {21}}
+            neededFor.Build(function() end)
 
             diagram.Show(10, {}, {11}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -480,6 +481,7 @@ describe("JourneyChainDiagram", function()
             end
             assert.are.equal(0, offsets[10])
             assert.are.equal(0, offsets[11])
+            for id = 20, 22 do assert.is_not_nil(offsets[id]) end
             assert.are_not.equal(0, offsets[20])
             assert.are.equal(offsets[20], offsets[21])
             assert.are.equal(offsets[20], offsets[22])
