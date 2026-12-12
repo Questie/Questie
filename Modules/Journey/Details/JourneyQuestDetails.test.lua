@@ -697,6 +697,21 @@ describe("JourneyQuestDetails", function()
             assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function())
         end)
 
+        it("gives the current quest a details tooltip without making it clickable", function()
+            diagram.HasRelatedQuest = function(id) return id == 93036 end
+            diagram.Show = spy.new(function(_, _, _, makeStep)
+                local current = makeStep(93036, true)
+                assert.is_function(current.showTooltip)
+                assert.is_nil(current.onClick)
+            end)
+
+            local rows = GetRows()
+            for _, row in ipairs(rows) do
+                if row.onShowChain then row.onShowChain() end
+            end
+            assert.spy(diagram.Show).was.called(1)
+        end)
+
         it("should open the diagram for a quest with only an incoming breadcrumb", function()
             questFields[93036].breadcrumbs = {92517}
             diagram.Show = spy.new(function(id, previous, following, makeStep)

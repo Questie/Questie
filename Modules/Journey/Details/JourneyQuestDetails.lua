@@ -285,6 +285,7 @@ local function _GetStep(questId, isCurrent)
     }
     if isCurrent then
         row.tag = l10n("this quest")
+        row.showTooltip = function() JourneyLinks.FillTooltip("quest", questId, nil, false) end
         return row
     end
     return JourneyLinks.Link(row, "quest", questId)
