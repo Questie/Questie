@@ -398,6 +398,15 @@ describe("My Journey", function()
             Click("Quest 7")
         end)
 
+        it("refreshes the selected quest details when the relationship index is ready", function()
+            QuestieLoader:ImportModule("JourneyQuestDetails").GetRows = function(quest)
+                return {{type = "text", text = "Chain for " .. quest.Id}}
+            end
+            myJourney.ShowDetailsAgain()
+            assert.are_same({"Chain for 7"}, Details())
+            assert.are_same({"Quest 7"}, SelectedTexts())
+        end)
+
         it("should not be scrolled to when something was added", function()
             ui.visibleRows = 2
             myJourney.Refresh()
