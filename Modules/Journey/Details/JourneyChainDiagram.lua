@@ -395,6 +395,10 @@ local function _DrawJunction(canvas, node)
     for _, edge in ipairs(node.incoming) do
         left = math.min(left, edge.entryX)
         right = math.max(right, edge.entryX)
+        if #edge.points == 2 and edge.points[1].x == edge.points[2].x then
+            left = math.min(left, edge.points[1].x)
+            right = math.max(right, edge.points[1].x)
+        end
     end
     _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[output.kind], LINE_PATTERNS[node.operator])
 end
@@ -821,8 +825,8 @@ local function _AddPoint(points, x, y)
     end
 end
 
-local function _IsRouteClear(graph, edge, points, mergeInto)
-    local clearance = 4 -- Leave room for the line and its arrowhead.
+local function _IsRouteClear(graph, edge, points, mergeInto, routeClearance)
+    local clearance = routeClearance or 4 -- Leave room for the line and its arrowhead.
     for index = 2, #points do
         local from, to = points[index - 1], points[index]
         local left = math.min(from.x, to.x) - clearance
@@ -835,7 +839,9 @@ local function _IsRouteClear(graph, edge, points, mergeInto)
             end
         end
         for _, other in ipairs(graph.edges) do
-            if other ~= edge and other.from.y < bottom and other.points[#other.points].y > top then
+            local sharesJunction = (edge.from.operator and (other.to == edge.from or other.from == edge.from))
+                or (edge.to.operator and (other.to == edge.to or other.from == edge.to))
+            if other ~= edge and not sharesJunction and other.from.y < bottom and other.points[#other.points].y > top then
                 -- A branch may terminate on the horizontal segment it is joining.
                 local lastSegment = #other.points - (other == mergeInto and 1 or 0)
                 for i = 2, lastSegment do
@@ -858,8 +864,29 @@ local function _SimplifyRoute(graph, edge)
     local start, finish = points[1], points[#points]
     local target = edge.to
     -- A junction is a horizontal line. Quest boxes always receive a vertical arrow at the top.
+    if target.operator then
+        for _, incoming in ipairs(target.incoming) do
+            local approach, endpoint = incoming.points[#incoming.points - 1], incoming.points[#incoming.points]
+            if incoming ~= edge and approach.y == finish.y and start.x > math.min(approach.x, endpoint.x)
+                and start.x < math.max(approach.x, endpoint.x) then
+                local direct = {start, {x = start.x, y = finish.y}}
+                if _IsRouteClear(graph, edge, direct, target, 0) then
+                    edge.points = direct
+                    return
+                end
+            end
+        end
+    end
     if target.operator and (start.x < target.x - 8 or start.x > target.x + target.width + 8) then
         local shortcut = {start, {x = start.x, y = finish.y}, finish}
+        if _IsRouteClear(graph, edge, shortcut) then
+            edge.points = shortcut
+            return
+        end
+    end
+
+    if target.id and start.x ~= finish.x then
+        local shortcut = {start, {x = finish.x, y = start.y}, finish}
         if _IsRouteClear(graph, edge, shortcut) then
             edge.points = shortcut
             return

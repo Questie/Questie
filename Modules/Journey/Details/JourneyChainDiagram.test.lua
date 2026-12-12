@@ -924,7 +924,11 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(junction.y, approach.y)
             assert.are.equal(junction.y, endpoint.y)
             assert.is_true(approach.x < branch.exitX and branch.exitX < endpoint.x)
-            AssertTopEntry(junction.outgoing[1])
+            local into2765 = junction.outgoing[1]
+            AssertTopEntry(into2765)
+            assert.are.equal(3, #into2765.points)
+            assert.are.equal(into2765.points[1].y, into2765.points[2].y)
+            assert.are.equal(into2765.points[1].y, into2765.points[2].y)
             AssertNoCrossings(canvas.wires)
         end)
 
