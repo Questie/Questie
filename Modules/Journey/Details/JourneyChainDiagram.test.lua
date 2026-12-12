@@ -730,7 +730,15 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(canvas.wires)
         end)
 
-        it("points arrows into either side of a quest when the path is clear", function()
+        local function AssertTopEntry(edge)
+            local points = edge.points
+            local approach, tip = points[#points - 1], points[#points]
+            assert.are.same({x = edge.entryX, y = edge.to.y}, tip)
+            assert.are.equal(tip.x, approach.x)
+            assert.is_true(approach.y < tip.y)
+        end
+
+        it("turns above a quest box when approaching it from the left or right", function()
             fields[2], fields[10] = {}, {preQuestSingle = {2}}
 
             for _, id in ipairs({1, 3}) do
@@ -738,23 +746,15 @@ describe("JourneyChainDiagram", function()
                 neededFor.Build(function() end)
                 local graph, canvas = ShowGraph(10)
                 local wires = canvas.wires
-                local height = canvas.boxes[1]:GetHeight()
-                local source, target = graph.byId[id], graph.byId[10]
-                local edge = source.outgoing[1]
-                local fromRight = id > 2
-                local sideX = fromRight and target.x + target.width or target.x
-                local sideY = target.y + height / 2
-                assert.are.same({
-                    {x = edge.exitX, y = source.y + height},
-                    {x = edge.exitX, y = sideY},
-                    {x = sideX, y = sideY},
-                }, edge.points)
-                local arrowX = sideX + (fromRight and 6 or -8)
+                local edge = graph.byId[id].outgoing[1]
+                assert.are.equal(id > 2, edge.exitX > edge.entryX)
+                assert.are.equal(4, #edge.points)
+                AssertTopEntry(edge)
                 local arrowFound = false
                 for index = 1, wires.used do
                     local wire = wires.textures[index]
                     local _, _, _, x, y = wire:GetPoint(1)
-                    if x == arrowX and y == -(sideY - 3) and wire:GetWidth() == 2 and wire:GetHeight() == 8 then
+                    if x == edge.entryX - 3 and y == -(edge.to.y - 8) and wire:GetWidth() == 8 and wire:GetHeight() == 2 then
                         arrowFound = true
                         break
                     end
@@ -897,15 +897,19 @@ describe("JourneyChainDiagram", function()
             Questie.icons.faction_horde = "Horde crest"
             Questie.icons.faction_alliance = "Alliance crest"
 
-            diagram.Show(2759, {2758}, {2760}, function(id) return {text = tostring(id)} end)
-            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local graph, canvas = ShowGraph(2759, {2758})
             local emblems = {}
-            for _, box in ipairs(popup.canvas.boxes) do
+            for _, box in ipairs(canvas.boxes) do
                 if box.factionIcon:IsShown() then emblems[tonumber(box.label.text)] = box.factionIcon:GetTexture() end
             end
             assert.are.same({[2756] = "Horde crest", [2757] = "Horde crest",
                 [2758] = "Alliance crest", [2759] = "Alliance crest"}, emblems)
-            AssertNoCrossings(popup.canvas.wires)
+            assert.are.equal(1, #graph.byId[2772].incoming)
+            assert.are.equal(2764, graph.byId[2772].incoming[1].from.id)
+            for _, edge in ipairs(graph.edges) do
+                if edge.to.id then AssertTopEntry(edge) end
+            end
+            AssertNoCrossings(canvas.wires)
         end)
 
         it("leaves extra space for turns from waypoints into a dense AND junction", function()

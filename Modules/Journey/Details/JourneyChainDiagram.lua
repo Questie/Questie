@@ -371,14 +371,9 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern)
     end
 end
 
-local function _Arrow(canvas, x, y, color, direction)
+local function _Arrow(canvas, x, y, color)
     for index = 0, 3 do
-        if direction then
-            local left = direction > 0 and x - 8 + 2 * index or x + 6 - 2 * index
-            _Rectangle(canvas, "BACKGROUND", left, y - 3 + index, 2, 8 - 2 * index, color)
-        else
-            _Rectangle(canvas, "BACKGROUND", x - 3 + index, y - 8 + 2 * index, 8 - 2 * index, 2, color)
-        end
+        _Rectangle(canvas, "BACKGROUND", x - 3 + index, y - 8 + 2 * index, 8 - 2 * index, 2, color)
     end
 end
 
@@ -388,15 +383,9 @@ local function _DrawEdge(canvas, edge)
     local points = edge.points
     for index = 2, #points do
         local from, to = points[index - 1], points[index]
-        local x, y = to.x, to.y
         local hasArrow = index == #points and edge.to.id
-        local direction
-        if hasArrow then
-            direction = from.y == y and (from.x < x and 1 or -1) or nil
-            if direction then x = x - 8 * direction else y = y - 8 end
-        end
-        _Segment(canvas, from.x, from.y, x, y, color, pattern)
-        if hasArrow then _Arrow(canvas, to.x, to.y, color, direction) end
+        _Segment(canvas, from.x, from.y, to.x, hasArrow and to.y - 8 or to.y, color, pattern)
+        if hasArrow then _Arrow(canvas, to.x, to.y, color) end
     end
 end
 
@@ -866,10 +855,9 @@ local function _SimplifyRoute(graph, edge)
 
     local start, finish = points[1], points[#points]
     local target = edge.to
-    if start.x < target.x - 8 or start.x > target.x + target.width + 8 then
-        local sideX = target.id and (start.x < target.x and target.x or target.x + target.width) or finish.x
-        local sideY = target.id and target.y + BOX_HEIGHT / 2 or target.y
-        local shortcut = {start, {x = start.x, y = sideY}, {x = sideX, y = sideY}}
+    -- A junction is a horizontal line. Quest boxes always receive a vertical arrow at the top.
+    if target.operator and (start.x < target.x - 8 or start.x > target.x + target.width + 8) then
+        local shortcut = {start, {x = start.x, y = finish.y}, finish}
         if _IsRouteClear(graph, edge, shortcut) then
             edge.points = shortcut
             return
@@ -877,7 +865,7 @@ local function _SimplifyRoute(graph, edge)
     end
 
     if #points > 4 then
-        -- Keep the last top-entry lane when a side entry is blocked.
+        -- Drop directly to the last bend when there is room above the target.
         local bend = points[#points - 1].y
         local shortcut = {{x = start.x, y = start.y}}
         _AddPoint(shortcut, start.x, bend)
