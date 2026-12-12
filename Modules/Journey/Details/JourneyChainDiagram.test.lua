@@ -388,8 +388,8 @@ describe("JourneyChainDiagram", function()
                 for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
                 samples[#samples + 1] = widths
             end
-            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR", "XOR", "AND"}, names)
-            assert.are.same({{32}, {32}, {32}, {7, 7, 7}, {12, 12}, {2, 2, 2, 2, 2, 2}}, samples)
+            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR", "AND"}, names)
+            assert.are.same({{32}, {32}, {32}, {7, 7, 7}, {2, 2, 2, 2, 2, 2}}, samples)
             assert.is_nil(popup.footerText)
 
             local wires = popup.canvas.wires
@@ -712,13 +712,13 @@ describe("JourneyChainDiagram", function()
             assert.is_true(questY - targetY > defaultSpacingWithJunction)
         end)
 
-        it("draws dots for AND, short dashes for OR, and long dashes for XOR without gate boxes", function()
+        it("draws dots for AND and uses the same dashes for OR and XOR without gate boxes", function()
             fields[2], fields[3] = {}, {}
             local function Step(id) return {text = tostring(id)} end
             for _, pattern in ipairs({
                 {field = "preQuestGroup", mark = 2},
                 {field = "preQuestSingle", mark = 7},
-                {field = "preQuestSingle", mark = 12, exclusive = true},
+                {field = "preQuestSingle", mark = 7, exclusive = true},
             }) do
                 fields[1] = {[pattern.field] = {2, 3}}
                 fields[2].exclusiveTo = pattern.exclusive and {3}
@@ -753,7 +753,7 @@ describe("JourneyChainDiagram", function()
             for index = 2, 4 do assert.is_true(boxes[index].icon:IsShown()) end
             local firstMark = popup.canvas.wires.textures[1]
             assert.are.same({0.50, 0.75, 0.93, 1}, firstMark.color)
-            assert.are.equal(12, firstMark:GetHeight())
+            assert.are.equal(7, firstMark:GetHeight())
         end)
     end)
 end)
