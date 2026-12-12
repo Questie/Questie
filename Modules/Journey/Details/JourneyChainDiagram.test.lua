@@ -442,6 +442,21 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(1, #popup.canvas.boxes)
         end)
 
+        it("allows map-only hiding for the selected quest while filtering related quests", function()
+            QuestieLoader:ImportModule("QuestieQuestBlacklist").HIDE_ON_MAP = "HIDE_ON_MAP"
+            fields[1], fields[2], fields[3] = {preQuestGroup = {2, 3}}, {}, {}
+            hidden[1], hidden[3] = "HIDE_ON_MAP", "HIDE_ON_MAP"
+            assert.is_true(diagram.CanShow(1))
+            assert.is_false(diagram.CanShow(404))
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            assert.are.equal(2, #popup.canvas.boxes)
+            assert.are.equal("1", popup.canvas.boxes[1].label.text)
+            assert.are.equal("2", popup.canvas.boxes[2].label.text)
+            hidden[1] = true
+            assert.is_false(diagram.CanShow(1))
+        end)
+
         it("has a resize grip like the Journey window", function()
             fields[1], fields[2] = {}, {}
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)

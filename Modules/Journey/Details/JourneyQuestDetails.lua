@@ -813,12 +813,14 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
         for _, id in ipairs(previous) do table.insert(chain, _GetStep(id)) end
         table.insert(chain, _GetStep(quest.Id, true))
         for _, id in ipairs(following) do table.insert(chain, _GetStep(id)) end
+        local onShowChain
+        if JourneyChainDiagram.CanShow(quest.Id) then
+            onShowChain = function() JourneyChainDiagram.Show(quest.Id, previous, following, _GetStep) end
+        end
         table.insert(rows, {
             type = "caption",
             text = l10n("Chain") .. Questie:Colorize("   " .. (#previous + 1) .. " / " .. #chain, "gray"),
-            onShowChain = function()
-                JourneyChainDiagram.Show(quest.Id, previous, following, _GetStep)
-            end,
+            onShowChain = onShowChain,
         })
         for _, row in ipairs(chain) do table.insert(rows, row) end
     end

@@ -676,6 +676,14 @@ describe("JourneyQuestDetails", function()
     end)
 
     describe("related quests", function()
+        it("keeps the chain text without an action when the diagram cannot open", function()
+            questFields[93036].preQuestSingle = {92517}
+            QuestieCorrections.hiddenQuests[93036] = true
+            local rows = GetRows()
+            assert.are_same({"Quest 92517", "Quest 93036"}, Section(rows, "Chain"))
+            for _, row in ipairs(rows) do assert.is_nil(row.onShowChain) end
+        end)
+
         it("should offer the diagram for a quest linked only by a parent or child relationship", function()
             for _, relation in ipairs({"parent", "child"}) do
                 QuestieLoader:ImportModule("JourneyNeededFor").GetQuestHierarchyIds = function(id, direction)

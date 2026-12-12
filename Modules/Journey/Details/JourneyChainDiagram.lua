@@ -6,6 +6,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type QuestieCorrections
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+---@type QuestieQuestBlacklist
+local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 ---@type JourneyPrerequisites
 local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 ---@type JourneyNeededFor
@@ -64,6 +66,14 @@ local window
 
 local function _IsVisibleQuest(id)
     return QuestieDB.QuestPointers[id] and not (QuestieCorrections.hiddenQuests or {})[id]
+end
+
+---A quest hidden only on the map may still be opened from its Journey page.
+---@param id QuestId
+---@return boolean
+function JourneyChainDiagram.CanShow(id)
+    local hidden = QuestieCorrections.hiddenQuests[id]
+    return not not QuestieDB.QuestPointers[id] and (not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP)
 end
 
 local function _IsCompletedQuest(id)
@@ -188,8 +198,11 @@ function JourneyChainDiagram.Build(currentId, previous, following)
 
     local function AddQuest(id)
         if graph.byId[id] then return graph.byId[id] end
-        if not _IsVisibleQuest(id) then return end
-        if id ~= currentId and not _MatchesClass(id, selectedClassMask) then return end
+        if id == currentId then
+            if not JourneyChainDiagram.CanShow(id) then return end
+        elseif not _IsVisibleQuest(id) or not _MatchesClass(id, selectedClassMask) then
+            return
+        end
         if #quests >= MAX_QUESTS then
             graph.limited = true
             return
@@ -943,7 +956,7 @@ end
 ---@param following QuestId[]
 ---@param makeStep fun(questId: QuestId, isCurrent: boolean): JourneyDetails.Row
 function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
-    if not _IsVisibleQuest(currentId) then return end
+    if not JourneyChainDiagram.CanShow(currentId) then return end
     window = window or _CreateWindow()
     local title = "  /  " .. makeStep(currentId, true).text
     window:SetTitle(l10n("Chain") .. title)
