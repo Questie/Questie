@@ -36,6 +36,16 @@ describe("JourneyPrerequisites", function()
         _G.LibQuestieDB = originalLibQuestieDB
     end)
 
+    describe("GetOnlyFaction", function()
+        it("distinguishes faction-specific race masks from shared and unrestricted masks", function()
+            assert.are.equal("Alliance", JourneyPrerequisites.GetOnlyFaction(4294967296))
+            assert.are.equal("Horde", JourneyPrerequisites.GetOnlyFaction(8589934592))
+            assert.is_nil(JourneyPrerequisites.GetOnlyFaction(ALLIANCE + HORDE))
+            assert.is_nil(JourneyPrerequisites.GetOnlyFaction(0))
+            assert.is_nil(JourneyPrerequisites.GetOnlyFaction(nil))
+        end)
+    end)
+
     describe("GetShown", function()
         it("should leave out the other faction's version of a prerequisite", function()
             requiredRaces = {[79366] = HORDE, [96135] = ALLIANCE}
@@ -126,6 +136,28 @@ describe("JourneyPrerequisites", function()
             QuestieDB.QueryQuestSingle = function(questId, field)
                 return field == "preQuestSingle" and preQuestSingle[questId] or field == "requiredRaces" and requiredRaces[questId] or nil
             end
+        end)
+
+        it("labels both faction routes only when requested for a shared quest", function()
+            requiredRaces = {[79366] = HORDE, [96135] = ALLIANCE}
+            preQuestSingle[QUEST] = {79366, NOT_IN_DATABASE, 96135}
+            assert.are_same({79366}, JourneyPrerequisites.GetOneOf(QUEST))
+            local ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
+            assert.are_same({79366, 96135}, ids)
+            assert.are_same({[79366] = "Horde", [96135] = "Alliance"}, factions)
+
+            requiredRaces[QUEST] = ALLIANCE
+            ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
+            assert.are_same({96135}, ids)
+            assert.is_nil(factions)
+        end)
+
+        it("keeps the unlabelled fallback when every alternative belongs to the other faction", function()
+            requiredRaces = {[79366] = ALLIANCE, [96135] = ALLIANCE}
+            preQuestSingle[QUEST] = {79366, 96135}
+            local ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
+            assert.are_same({79366, 96135}, ids)
+            assert.is_nil(factions)
         end)
 
         it("should leave out the quests that aren't in the database", function()
