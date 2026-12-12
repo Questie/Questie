@@ -513,6 +513,8 @@ local function _CreateWindow()
         isPopup = true,
         width = math.min(760, UIParent:GetWidth() - 48),
         height = math.min(720, UIParent:GetHeight() - 48),
+        minWidth = 550,
+        minHeight = 400,
     })
     local content = frame.canvasContainer
     frame.legend = _CreateLegend(content, frame:GetWidth() - 32)

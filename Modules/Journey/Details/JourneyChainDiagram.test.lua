@@ -386,6 +386,16 @@ describe("JourneyChainDiagram", function()
             assert.is_true(arrowBase:GetWidth() > arrowTip:GetWidth())
         end)
 
+        it("has a resize grip like the Journey window", function()
+            fields[1], fields[2] = {}, {}
+            diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local grip = ui.FindByTemplate(popup, "PanelResizeButtonTemplate")[1]
+
+            assert.are.equal(popup, grip.target)
+            assert.are_same({550, 400}, {grip.minWidth, grip.minHeight})
+        end)
+
         it("centers the selected quest on first open and after switching diagram widths", function()
             fields[1784] = {preQuestSingle = {1646}}
             fields[1646] = {breadcrumbs = {2997, 2999, 3000}, nextQuestInChain = 1784}
