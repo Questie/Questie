@@ -171,6 +171,18 @@ local questsLocales = {
         ["zhCN"] = "任务链", -- AI 🤖
         ["zhTW"] = "任務鏈", -- AI 🤖
     },
+    ["Incomplete chain"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Unvollständige Questreihe",
+        ["esES"] = "Cadena incompleta",
+        ["esMX"] = "Cadena incompleta",
+        ["frFR"] = "Suite de quêtes incomplète",
+        ["koKR"] = "불완전한 연계 퀘스트",
+        ["ptBR"] = "Sequência incompleta",
+        ["ruRU"] = "Неполная цепочка заданий",
+        ["zhCN"] = "任务链不完整",
+        ["zhTW"] = "任務鏈不完整",
+    },
     ["Show chain diagram"] = {
         ["enUS"] = true,
         ["deDE"] = "Kettendiagramm anzeigen",

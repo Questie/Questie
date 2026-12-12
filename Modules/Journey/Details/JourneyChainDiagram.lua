@@ -940,7 +940,8 @@ end
 function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
     if not _IsVisibleQuest(currentId) then return end
     window = window or _CreateWindow()
-    window:SetTitle(l10n("Chain") .. "  /  " .. makeStep(currentId, true).text)
+    local title = "  /  " .. makeStep(currentId, true).text
+    window:SetTitle(l10n("Chain") .. title)
     window.scroll:Hide()
     window.legend:Hide()
     window:Show()
@@ -954,6 +955,7 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
             window:Hide()
             return
         end
+        if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         _DrawGraph(graph, currentId, makeStep)
     end)

@@ -307,6 +307,9 @@ describe("JourneyChainDiagram", function()
             local createFrame = CreateFrame
             _G.CreateFrame = function(frameType, name, parent, template)
                 local frame = createFrame(frameType, name, parent, template)
+                if name == "QuestieJourneyChainDiagramFrame" then
+                    frame.SetTitle = function(self, title) self.title = title end
+                end
                 if frameType == "ScrollFrame" then
                     frame:SetSize(720, 540)
                     frame.EnableMouseWheel = function() end
@@ -325,6 +328,24 @@ describe("JourneyChainDiagram", function()
         end)
 
         after_each(function() ui.Restore() end)
+
+        it("marks only diagrams that exceed the quest limit as incomplete", function()
+            local ids = {}
+            fields[1] = {preQuestGroup = ids}
+            for id = 2, 65 do
+                fields[id] = {}
+                table.insert(ids, id)
+            end
+            local function Step(id) return {text = tostring(id)} end
+            diagram.Show(1, {}, {}, Step)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            assert.are.equal("Incomplete chain  /  1", popup.title)
+            assert.are.equal(65, #popup.canvas.boxes) -- 64 quests and the AND gate
+
+            table.remove(ids)
+            diagram.Show(1, {}, {}, Step)
+            assert.are.equal("Chain  /  1", popup.title)
+        end)
 
         it("outlines completed quests in green and keeps the selected quest distinguishable", function()
             fields[1], fields[2] = {}, {}
