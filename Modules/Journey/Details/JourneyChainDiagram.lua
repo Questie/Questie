@@ -821,7 +821,7 @@ local function _AddPoint(points, x, y)
     end
 end
 
-local function _IsRouteClear(graph, edge, points)
+local function _IsRouteClear(graph, edge, points, mergeInto)
     local clearance = 4 -- Leave room for the line and its arrowhead.
     for index = 2, #points do
         local from, to = points[index - 1], points[index]
@@ -836,7 +836,9 @@ local function _IsRouteClear(graph, edge, points)
         end
         for _, other in ipairs(graph.edges) do
             if other ~= edge and other.from.y < bottom and other.points[#other.points].y > top then
-                for i = 2, #other.points do
+                -- A branch may terminate on the horizontal segment it is joining.
+                local lastSegment = #other.points - (other == mergeInto and 1 or 0)
+                for i = 2, lastSegment do
                     local a, b = other.points[i - 1], other.points[i]
                     if a.y > bottom then break end
                     if b.y >= top and math.min(a.x, b.x) <= right and math.max(a.x, b.x) >= left then
@@ -872,6 +874,27 @@ local function _SimplifyRoute(graph, edge)
         _AddPoint(shortcut, finish.x, bend)
         _AddPoint(shortcut, finish.x, finish.y)
         if _IsRouteClear(graph, edge, shortcut) then edge.points = shortcut end
+    end
+end
+
+local function _JoinJunctionInputs(graph, junction)
+    for _, edge in ipairs(junction.incoming) do
+        local points = edge.points
+        local start = points[1]
+        -- Keep horizontal approaches in place so other inputs can land on them.
+        if #points > 2 and points[#points - 1].y < junction.y then
+            for _, other in ipairs(junction.incoming) do
+                local approach, endPoint = other.points[#other.points - 1], other.points[#other.points]
+                if edge.kind == other.kind and approach.y == junction.y
+                    and start.x > math.min(approach.x, endPoint.x) and start.x < math.max(approach.x, endPoint.x) then
+                    local direct = {start, {x = start.x, y = junction.y}}
+                    if _IsRouteClear(graph, edge, direct, other) then
+                        edge.points = direct
+                        break
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -929,6 +952,9 @@ local function _RouteHops(graph)
         end
     end
     for _, edge in ipairs(graph.edges) do _SimplifyRoute(graph, edge) end
+    for _, node in ipairs(graph.nodes) do
+        if node.operator then _JoinJunctionInputs(graph, node) end
+    end
 end
 
 local function _PreviousPoint(edge)

@@ -880,7 +880,7 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(popup.canvas.wires)
         end)
 
-        it("shows emblems along both Mithril Order routes without crossing the main chain", function()
+        it("shows Mithril Order emblems and drops the 2763 prerequisite straight into the shared line", function()
             fields[2756] = {requiredRaces = HORDE, nextQuestInChain = 2757}
             fields[2757] = {requiredRaces = HORDE, preQuestSingle = {2756}, nextQuestInChain = 2760}
             fields[2758] = {requiredRaces = ALLIANCE, nextQuestInChain = 2759}
@@ -909,6 +909,22 @@ describe("JourneyChainDiagram", function()
             for _, edge in ipairs(graph.edges) do
                 if edge.to.id then AssertTopEntry(edge) end
             end
+            AssertNoCrossings(canvas.wires)
+
+            graph, canvas = ShowGraph(2760, {2758, 2759})
+            local junction = graph.byId[2765].incoming[1].from
+            local branch = graph.byId[2763].outgoing[1]
+            assert.are.equal(junction, branch.to)
+            assert.are.same({
+                {x = branch.exitX, y = branch.from.y + canvas.boxes[1]:GetHeight()},
+                {x = branch.exitX, y = junction.y},
+            }, branch.points)
+            local shared = graph.byId[2762].outgoing[1].points
+            local approach, endpoint = shared[#shared - 1], shared[#shared]
+            assert.are.equal(junction.y, approach.y)
+            assert.are.equal(junction.y, endpoint.y)
+            assert.is_true(approach.x < branch.exitX and branch.exitX < endpoint.x)
+            AssertTopEntry(junction.outgoing[1])
             AssertNoCrossings(canvas.wires)
         end)
 
