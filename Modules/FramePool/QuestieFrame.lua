@@ -191,7 +191,13 @@ end
 ---@param b number
 ---@param a number
 function _QuestieFrame.SetVertexColor(self, r, g, b, a)
-    self:OLDSetVertexColor(r, g, b, a)
+    -- Dungeon quest tint: multiplies whatever color the icon code asks for
+    local tint = self.questTint
+    if tint then
+        self:OLDSetVertexColor((r or 1) * tint[1], (g or 1) * tint[2], (b or 1) * tint[3], a)
+    else
+        self:OLDSetVertexColor(r, g, b, a)
+    end
     --We save the colors to the texture object, this way we don't need to use GetVertexColor
     self.r = r or 1
     self.g = g or 1
@@ -393,6 +399,38 @@ end
 -- a badge in the top-right corner.
 local STARTER_BADGE_SIZE = 0.62 -- of the icon
 
+-- Color of the "!" for available dungeon quests (applied to the desaturated icon).
+local DUNGEON_QUEST_TINT = {0.8, 0.4, 1.0}
+
+-- A quest counts as a dungeon quest when it, or a quest later in its chain (up to 10 steps), is one.
+local DUNGEON_CHAIN_MAX_STEPS = 10
+local _leadsToDungeonCache = {}
+
+---@param questId QuestId
+---@return boolean
+local function _LeadsToDungeonQuest(questId)
+    local cached = _leadsToDungeonCache[questId]
+    if cached ~= nil then
+        return cached
+    end
+    local result = false
+    local seen = {}
+    local currentId = questId
+    for _ = 0, DUNGEON_CHAIN_MAX_STEPS do
+        if (not currentId) or currentId == 0 or seen[currentId] or (not QuestieDB.QuestPointers[currentId]) then
+            break
+        end
+        seen[currentId] = true
+        if QuestieDB.IsDungeonQuest(currentId) then
+            result = true
+            break
+        end
+        currentId = QuestieDB.GetNextQuestInChain(currentId)
+    end
+    _leadsToDungeonCache[questId] = result
+    return result
+end
+
 ---@param starterType StarterType
 ---@return string picture The icon of what starts the quest. Questie's own art, as icon themes may make the objective
 ---icons look alike, and the badge's inset is fitted to it.
@@ -426,12 +464,30 @@ end
 ---@param self IconFrame
 ---@param questIcon string
 function _QuestieFrame.SetQuestIcon(self, questIcon)
+    -- Purple "!" for available dungeon quests and their pre-quests (the gray low-level "!" stays gray)
+    local tint = nil
+    if self.data.Type == "available" and questIcon == Questie.usedIcons[Questie.ICON_TYPE_AVAILABLE]
+        and self.data.Id and _LeadsToDungeonQuest(self.data.Id) then
+        tint = DUNGEON_QUEST_TINT
+    end
+
     if self.data.StarterType then
         local _, badgeInset = _GetStarterLook(self.data.StarterType)
         _ShowStarterBadge(self.overlayTexture, questIcon, badgeInset)
+        self.overlayTexture:SetDesaturated(tint ~= nil)
+        if tint then
+            self.overlayTexture:SetVertexColor(tint[1], tint[2], tint[3], 1)
+        else
+            self.overlayTexture:SetVertexColor(1, 1, 1, 1)
+        end
+        tint = nil -- the starter picture itself (loot bag / cogwheel) keeps its colors
     else
         self.texture:SetTexture(questIcon)
     end
+
+    self.texture.questTint = tint
+    self.texture:SetDesaturated(tint ~= nil)
+    self.texture:SetVertexColor(self.texture.r, self.texture.g, self.texture.b, self.texture.a)
 end
 
 ---@param self IconFrame
@@ -532,6 +588,11 @@ function _QuestieFrame.Unload(self)
     HBDPins:RemoveWorldMapIcon(Questie, self)
     QuestieDBMIntegration:UnregisterHudQuestIcon(tostring(self))
 
+    -- Drop the dungeon tint so the recycled frame draws other icons in their own colors
+    self.texture.questTint = nil
+    self.texture:SetDesaturated(false)
+    self.overlayTexture:SetDesaturated(false)
+    self.overlayTexture:SetVertexColor(1, 1, 1, 1)
     self.texture:SetVertexColor(1, 1, 1, 1)
     self.miniMapIcon = nil;
 
