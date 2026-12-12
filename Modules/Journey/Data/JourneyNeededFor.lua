@@ -1,5 +1,6 @@
 ---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
----items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
+---items quests need that an NPC drops or an object contains. Also indexes prerequisite and parent/child relationships.
+---QuestieDB only tells it of each quest, so Build goes through all
 ---of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
 ---it: about half a second on Era, in a small share of each frame. Until then it knows of nothing, and the pages are shown
 ---again once it is built.
@@ -21,6 +22,10 @@ local questIdsByKind = {item = {}, npc = {}, object = {}}
 ---Empty until Build is done
 ---@type table<"npc"|"object", table<number, ItemId[]>>
 local questItemIdsByKind = {npc = {}, object = {}}
+local dependentQuestIds = {}
+local questHierarchy = {parent = {}, child = {}}
+local waitingForBuild = {}
+local isBuilt = false
 ---Whether it was started building already
 ---@type boolean
 local isStarted = false
@@ -48,6 +53,12 @@ local function _Unique(...)
     return ids
 end
 
+local function _SortedUnique(ids)
+    local sorted = _Unique(ids or {})
+    table.sort(sorted)
+    return sorted
+end
+
 ---@param questId QuestId
 ---@param itemId ItemId
 ---@return boolean
@@ -67,7 +78,30 @@ end
 ---@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
 function JourneyNeededFor.Build(yieldIfNeeded)
     local byKind = {item = {}, npc = {}, object = {}}
+    local dependents = {}
+    local hierarchy = {parent = {}, child = {}}
     for questId in pairs(QuestieDB.QuestPointers) do
+        -- Some relationships are recorded at only one end in QuestieDB.
+        local parent = QuestieDB.QueryQuestSingle(questId, "parentQuest")
+        if parent and parent > 0 then
+            _Add(hierarchy.parent, questId, parent)
+            _Add(hierarchy.child, parent, questId)
+        end
+        for _, child in ipairs(QuestieDB.QueryQuestSingle(questId, "childQuests") or {}) do
+            _Add(hierarchy.child, questId, child)
+            _Add(hierarchy.parent, child, questId)
+        end
+        for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
+            _Add(dependents, prerequisite, questId)
+        end
+        for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
+            _Add(dependents, math.abs(prerequisite), questId)
+            if prerequisite > 0 and QuestieDB.QuestPointers[prerequisite] then
+                for _, alternative in ipairs(QuestieDB.QueryQuestSingle(prerequisite, "exclusiveTo") or {}) do
+                    _Add(dependents, alternative, questId)
+                end
+            end
+        end
         local objectives = QuestieDB.QueryQuestSingle(questId, "objectives") or {}
         for _, creature in ipairs(objectives[1] or {}) do _Add(byKind.npc, creature[1], questId) end
         for _, object in ipairs(objectives[2] or {}) do _Add(byKind.object, object[1], questId) end
@@ -103,6 +137,9 @@ function JourneyNeededFor.Build(yieldIfNeeded)
         yieldIfNeeded()
     end
     questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
+    dependentQuestIds = dependents
+    questHierarchy = hierarchy
+    isBuilt = true
 end
 
 ---Builds it in a thread, the first time it is called.
@@ -116,8 +153,36 @@ function JourneyNeededFor.Start(onBuilt)
     -- Next to the page that the Journey opens on, which would wait for it otherwise
     JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
         JourneyNeededFor.Build(yieldIfNeeded)
-        onBuilt()
+        local callbacks = waitingForBuild
+        waitingForBuild = {}
+        xpcall(onBuilt, CallErrorHandler)
+        for _, callback in ipairs(callbacks) do xpcall(callback, CallErrorHandler) end
     end)
+end
+
+---Wait for the index if the player opens the diagram while Journey is still building it.
+---@param callback fun()
+function JourneyNeededFor.WhenBuilt(callback)
+    if isBuilt then
+        callback()
+        return
+    end
+    table.insert(waitingForBuild, callback)
+    JourneyNeededFor.Start(function() end)
+end
+
+---Candidate follow-ups. Journey resolves faction and prerequisite alternatives when it renders them.
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetDependentQuestIds(questId)
+    return _SortedUnique(dependentQuestIds[questId])
+end
+
+---@param questId QuestId
+---@param relation "parent"|"child"
+---@return QuestId[]
+function JourneyNeededFor.GetQuestHierarchyIds(questId, relation)
+    return _SortedUnique(questHierarchy[relation][questId])
 end
 
 ---The quests that need an item, NPC or object. For an item also those QuestieDB relates to it (relatedQuests, which only a

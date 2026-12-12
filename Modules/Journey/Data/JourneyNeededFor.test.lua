@@ -148,8 +148,71 @@ describe("JourneyNeededFor", function()
 
     end)
 
+    describe("GetDependentQuestIds", function()
+        it("indexes both prerequisite fields, including exact IDs and possible group substitutions", function()
+            quests[10], quests[11] = {exclusiveTo = {11}}, {exclusiveTo = {10}}
+            quests[100] = {preQuestGroup = {10}, preQuestSingle = {10}}
+            quests[101] = {preQuestGroup = {-10}}
+
+            JourneyNeededFor.Build(NoYield)
+
+            assert.are_same({100, 101}, JourneyNeededFor.GetDependentQuestIds(10))
+            assert.are_same({100}, JourneyNeededFor.GetDependentQuestIds(11))
+            assert.are_same({}, JourneyNeededFor.GetDependentQuestIds(101))
+        end)
+
+        it("notifies a diagram opened before the index is ready", function()
+            local work
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) work = job end
+            quests[10], quests[100] = {}, {preQuestSingle = {10}}
+            local found
+            JourneyNeededFor.Start(NoYield)
+            JourneyNeededFor.WhenBuilt(function() found = JourneyNeededFor.GetDependentQuestIds(10) end)
+
+            assert.is_nil(found)
+            work(NoYield)
+            assert.are_same({100}, found)
+            local ready = spy.new(NoYield)
+            JourneyNeededFor.WhenBuilt(ready)
+            assert.spy(ready).was.called_with()
+        end)
+    end)
+
+    describe("GetQuestHierarchyIds", function()
+        it("indexes both directions from either field and deduplicates reciprocal declarations", function()
+            quests[10] = {childQuests = {11, 12}}
+            quests[11] = {parentQuest = 10}
+            quests[12] = {}
+            quests[13] = {parentQuest = 10}
+            quests[14] = {parentQuest = 0}
+
+            JourneyNeededFor.Build(NoYield)
+
+            assert.are_same({11, 12, 13}, JourneyNeededFor.GetQuestHierarchyIds(10, "child"))
+            for _, id in ipairs({11, 12, 13}) do
+                assert.are_same({10}, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))
+            end
+            assert.are_same({}, JourneyNeededFor.GetQuestHierarchyIds(14, "parent"))
+        end)
+    end)
+
     -- The first time the Journey is opened
     describe("Start", function()
+        it("reports failed refreshes without skipping later diagram requests", function()
+            local work, reported, notified = nil, {}, 0
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) work = job end
+            local original = CallErrorHandler
+            _G.CallErrorHandler = function(message) table.insert(reported, message) end
+            JourneyNeededFor.Start(function() error("details", 0) end)
+            JourneyNeededFor.WhenBuilt(function() error("diagram", 0) end)
+            JourneyNeededFor.WhenBuilt(function() notified = notified + 1 end)
+
+            work(NoYield)
+            _G.CallErrorHandler = original
+            assert.are_same({"details", "diagram"}, reported)
+            assert.are.equal(1, notified)
+        end)
+
         it("should build it in a thread the first time, and say so once it is built", function()
             local threads, knownWhenSaid = {}, {}
             QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) table.insert(threads, work) end

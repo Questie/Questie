@@ -33,6 +33,8 @@ local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategorie
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type JourneyDetails
 local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
+---@type JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type JourneyEntityDetails
 local JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
 ---@type JourneyNameColors
@@ -283,6 +285,7 @@ local function _GetStep(questId, isCurrent)
     }
     if isCurrent then
         row.tag = l10n("this quest")
+        row.showTooltip = function() JourneyLinks.FillTooltip("quest", questId, nil, false) end
         return row
     end
     return JourneyLinks.Link(row, "quest", questId)
@@ -660,6 +663,7 @@ end
 ---What the player needs for the quest, as QuestieDB.IsDoableVerbose checks it. The quests first, as they are needed most often.
 ---@param quest Quest
 ---@return JourneyDetails.Row[]
+---@return boolean hasQuestPrerequisites
 local function _GetRequirements(quest)
     local _, _, _, requirements = QuestieDB.IsDoableVerbose(quest.Id, false, false, true)
     ---@type table<string, QuestieDB.Requirement>
@@ -668,7 +672,8 @@ local function _GetRequirements(quest)
 
     -- The quests show whether the player finished them. Each of them, without those the player can't do (JourneyPrerequisites).
     local rows = {}
-    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(rows, _GetRequiredQuestStep(id)) end
+    local allOf = JourneyPrerequisites.GetAllOf(quest.Id)
+    for _, id in ipairs(allOf) do table.insert(rows, _GetRequiredQuestStep(id)) end
     local oneOf = JourneyPrerequisites.GetOneOf(quest.Id)
     if #oneOf > 1 then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("One of these quests"), JourneyDetails.LABEL_COLOR)})
@@ -725,7 +730,7 @@ local function _GetRequirements(quest)
     if classes then
         _AddRequirement(rows, l10n("Class"), QuestieLib:GetClassString(classes.value), classes.isMet)
     end
-    return rows
+    return rows, #allOf + #oneOf > 0
 end
 
 ---Why a quest is unavailable is said by its requirements
@@ -790,7 +795,8 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     JourneyDetails.AddSection(rows, l10n("Where"), who)
 
     -- The quests are also in the chain, but there it isn't said that the quest needs them
-    JourneyDetails.AddSection(rows, l10n("Requirements"), _GetRequirements(quest))
+    local requirements, hasQuestPrerequisites = _GetRequirements(quest)
+    JourneyDetails.AddSection(rows, l10n("Requirements"), requirements)
 
     -- Optional quests that lead here. Each faction often has its own. Unlike prerequisites, none of them may fit.
     local breadcrumbIds = {}
@@ -804,12 +810,20 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     JourneyDetails.AddSection(rows, l10n("Breadcrumb Quests"), breadcrumbs)
 
     local previous, following = _GetPreviousInChain(quest), _GetNextInChain(quest)
-    if #previous + #following > 0 then
+    if #previous + #following + #breadcrumbs > 0 or hasQuestPrerequisites or JourneyChainDiagram.HasRelatedQuest(quest.Id) then
         local chain = {}
         for _, id in ipairs(previous) do table.insert(chain, _GetStep(id)) end
         table.insert(chain, _GetStep(quest.Id, true))
         for _, id in ipairs(following) do table.insert(chain, _GetStep(id)) end
-        table.insert(rows, {type = "caption", text = l10n("Chain") .. Questie:Colorize("   " .. (#previous + 1) .. " / " .. #chain, "gray")})
+        local onShowChain
+        if JourneyChainDiagram.CanShow(quest.Id) then
+            onShowChain = function() JourneyChainDiagram.Show(quest.Id, previous, following, _GetStep) end
+        end
+        table.insert(rows, {
+            type = "caption",
+            text = l10n("Chain") .. Questie:Colorize("   " .. (#previous + 1) .. " / " .. #chain, "gray"),
+            onShowChain = onShowChain,
+        })
         for _, row in ipairs(chain) do table.insert(rows, row) end
     end
 

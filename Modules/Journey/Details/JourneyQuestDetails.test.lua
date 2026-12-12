@@ -1,5 +1,6 @@
 dofile("setupTests.lua")
 
+local match = require("luassert.match")
 local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
 
 describe("JourneyQuestDetails", function()
@@ -16,6 +17,7 @@ describe("JourneyQuestDetails", function()
     }
     local originalStrings, originalLibQuestieDB = {}, nil
     local questFields, hidden, opened, itemsWaitedFor, unmet, originalCSpell, originalBreakUp
+    local diagram
     local questFrames, flashedQuests, nearestSpawnZone, nearestStarterZone
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
@@ -61,6 +63,7 @@ describe("JourneyQuestDetails", function()
         QuestieLoader:ImportModule("QuestXP").GetQuestLogRewardXP = function() return 0 end
         -- Every requirement of the quest's fields, like QuestieDB has them. Those are met unless a test says otherwise.
         unmet = {}
+        QuestieLoader:ImportModule("QuestiePlayer").HasRequiredClass = function() return not unmet.requiredClasses end
         QuestieDB.IsDoableVerbose = function(id, _, _, withRequirements)
             if not withRequirements then
                 return "Unavailable: Level too low", true, 0
@@ -172,6 +175,10 @@ describe("JourneyQuestDetails", function()
         JourneyQuestCategories.GetShortDate = function() return "Nov 27" end
         JourneyQuestCategories.GetStatus = function(id) return "status of " .. id end
         dofile("Modules/Journey/Details/JourneyEntityDetails.lua")
+        diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
+        diagram.HasRelatedQuest = function() return false end
+        diagram.CanShow = function() return true end
+        diagram.Show = spy.new(function() end)
         dofile("Modules/Journey/Details/JourneyQuestDetails.lua")
         JourneyQuestDetails = QuestieLoader:ImportModule("JourneyQuestDetails")
         JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
@@ -680,6 +687,56 @@ describe("JourneyQuestDetails", function()
     end)
 
     describe("related quests", function()
+        it("keeps the chain text without an action when the diagram cannot open", function()
+            questFields[93036].preQuestSingle = {92517}
+            diagram.CanShow = function() return false end
+            local rows = GetRows()
+            assert.are_same({"Quest 92517", "Quest 93036"}, Section(rows, "Chain"))
+            for _, row in ipairs(rows) do assert.is_nil(row.onShowChain) end
+        end)
+
+        it("opens the diagram when the index supplies the only relationship", function()
+            diagram.HasRelatedQuest = function(id) return id == 93036 end
+            local rows = GetRows()
+            assert.are_same({"Quest 93036"}, Section(rows, "Chain"))
+            for _, row in ipairs(rows) do
+                if row.onShowChain then row.onShowChain() end
+            end
+            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function())
+        end)
+
+        it("gives the current quest a details tooltip without making it clickable", function()
+            diagram.HasRelatedQuest = function(id) return id == 93036 end
+            diagram.Show = spy.new(function(_, _, _, makeStep)
+                local current = makeStep(93036, true)
+                assert.is_function(current.showTooltip)
+                assert.is_nil(current.onClick)
+            end)
+
+            local rows = GetRows()
+            for _, row in ipairs(rows) do
+                if row.onShowChain then row.onShowChain() end
+            end
+            assert.spy(diagram.Show).was.called(1)
+        end)
+
+        it("should open the diagram for a quest with only an incoming breadcrumb", function()
+            questFields[93036].breadcrumbs = {92517}
+            diagram.Show = spy.new(function(id, previous, following, makeStep)
+                assert.are.equal(93036, id)
+                assert.are.same({}, previous)
+                assert.are.same({}, following)
+                assert.are.equal("Quest 92517", makeStep(92517).text)
+            end)
+            local caption
+            for _, row in ipairs(GetRows()) do
+                if row.onShowChain then caption = row end
+            end
+            assert.is_not_nil(caption)
+            caption.onShowChain()
+            assert.spy(diagram.Show).was.called(1)
+        end)
+
         it("should lead to the quest before it in its chain", function()
             questFields[93036].preQuestSingle = {92517}
             local rows = GetRows()

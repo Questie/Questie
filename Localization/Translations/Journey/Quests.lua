@@ -171,6 +171,66 @@ local questsLocales = {
         ["zhCN"] = "任务链", -- AI 🤖
         ["zhTW"] = "任務鏈", -- AI 🤖
     },
+    ["At least one"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Mindestens eine", -- AI 🤖
+        ["esES"] = "Al menos una", -- AI 🤖
+        ["esMX"] = "Al menos una", -- AI 🤖
+        ["frFR"] = "Au moins une", -- AI 🤖
+        ["koKR"] = "하나 이상", -- AI 🤖
+        ["ptBR"] = "Pelo menos uma", -- AI 🤖
+        ["ruRU"] = "Хотя бы один", -- AI 🤖
+        ["zhCN"] = "至少一个", -- AI 🤖
+        ["zhTW"] = "至少一個", -- AI 🤖
+    },
+    ["Exactly one"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Genau eine", -- AI 🤖
+        ["esES"] = "Exactamente una", -- AI 🤖
+        ["esMX"] = "Exactamente una", -- AI 🤖
+        ["frFR"] = "Exactement une", -- AI 🤖
+        ["koKR"] = "정확히 하나", -- AI 🤖
+        ["ptBR"] = "Exatamente uma", -- AI 🤖
+        ["ruRU"] = "Ровно один", -- AI 🤖
+        ["zhCN"] = "恰好一个", -- AI 🤖
+        ["zhTW"] = "恰好一個", -- AI 🤖
+    },
+    ["Incomplete chain"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Unvollständige Questreihe", -- AI 🤖
+        ["esES"] = "Cadena incompleta", -- AI 🤖
+        ["esMX"] = "Cadena incompleta", -- AI 🤖
+        ["frFR"] = "Suite de quêtes incomplète", -- AI 🤖
+        ["koKR"] = "불완전한 연계 퀘스트", -- AI 🤖
+        ["ptBR"] = "Sequência incompleta", -- AI 🤖
+        ["ruRU"] = "Неполная цепочка заданий", -- AI 🤖
+        ["zhCN"] = "任务链不完整", -- AI 🤖
+        ["zhTW"] = "任務鏈不完整", -- AI 🤖
+    },
+    ["Show chain diagram"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Kettendiagramm anzeigen", -- AI 🤖
+        ["esES"] = "Mostrar diagrama de cadena", -- AI 🤖
+        ["esMX"] = "Mostrar diagrama de cadena", -- AI 🤖
+        ["frFR"] = "Afficher le diagramme de la chaîne", -- AI 🤖
+        ["koKR"] = "연계 퀘스트 도표 보기", -- AI 🤖
+        ["ptBR"] = "Mostrar diagrama da sequência", -- AI 🤖
+        ["ruRU"] = "Показать схему цепочки", -- AI 🤖
+        ["zhCN"] = "显示任务链图", -- AI 🤖
+        ["zhTW"] = "顯示任務鏈圖", -- AI 🤖
+    },
+    ["Parent to child quest"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Übergeordnete Quest zur Unterquest", -- AI 🤖
+        ["esES"] = "Misión padre a misión hija", -- AI 🤖
+        ["esMX"] = "Misión padre a misión hija", -- AI 🤖
+        ["frFR"] = "Quête parente vers quête enfant", -- AI 🤖
+        ["koKR"] = "상위 퀘스트에서 하위 퀘스트로", -- AI 🤖
+        ["ptBR"] = "Missão pai para missão filha", -- AI 🤖
+        ["ruRU"] = "От родительского задания к дочернему", -- AI 🤖
+        ["zhCN"] = "父任务到子任务", -- AI 🤖
+        ["zhTW"] = "父任務到子任務", -- AI 🤖
+    },
     ["Your history"] = {
         ["enUS"] = true,
         ["deDE"] = "Dein Verlauf", -- AI 🤖
