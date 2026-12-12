@@ -163,7 +163,7 @@ DisabledWatchRefresh = function()
             MapIconVisibility.ShowQuestIcons()
             MapIconVisibility.HideQuestIcons()
             for questId, acceptance in ActiveQuests.Iterate() do
-                if acceptance.quest and (not QuestieQuest:ShouldShowQuestNotes(questId)) and not QuestieQuest.KeepsUntrackedTurnIn(questId) then
+                if acceptance.quest and (not QuestieQuest:ShouldShowQuestNotes(questId)) and not QuestieQuest.KeepsUntrackedTurnIn(questId) and not QuestieQuest.KeepsUntrackedTooltips() then
                     QuestieTooltips:RemoveQuest(questId)
                 end
             end
@@ -1388,7 +1388,7 @@ function QuestieTracker:UntrackQuestId(questId)
             -- Completed turn-in pins stay unless the player turns that off.
             MapIconVisibility.HideQuestIcons()
 
-            if not QuestieQuest.KeepsUntrackedTurnIn(questId) then
+            if not QuestieQuest.KeepsUntrackedTurnIn(questId) and not QuestieQuest.KeepsUntrackedTooltips() then
                 QuestieTooltips:RemoveQuest(questId)
             end
         end)
