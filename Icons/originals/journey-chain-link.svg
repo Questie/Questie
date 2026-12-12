@@ -1,7 +1,0 @@
-<!-- Render with rsvg-convert for Icons/journey-chain-link.png. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 24 24">
-  <g transform="rotate(-45 12 12)" fill="none" stroke="#ffc95c" stroke-width="2.6" stroke-linecap="round">
-    <path d="M 10.5 7.5 H 6 a 4.5 4.5 0 0 0 0 9 h 4.25 a 4.5 4.5 0 0 0 4.3 -3.2"/>
-    <path d="M 13.5 16.5 H 18 a 4.5 4.5 0 0 0 0 -9 h -4.25 a 4.5 4.5 0 0 0 -4.3 3.2"/>
-  </g>
-</svg>
