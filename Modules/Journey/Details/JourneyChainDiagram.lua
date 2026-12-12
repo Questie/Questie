@@ -1008,13 +1008,7 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
         graph.rowHeights[rowIndex] = rowHeight
         y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
     end
-    local canvasHeight = math.max(y + PADDING, scroll:GetHeight())
-    local yOffset = (canvasHeight - y - PADDING) / 2
-    for rowIndex, row in ipairs(rows) do
-        graph.rowY[rowIndex] = graph.rowY[rowIndex] + yOffset
-        for _, node in ipairs(row) do node.y = node.y + yOffset end
-    end
-    canvas:SetSize(canvasWidth, canvasHeight)
+    canvas:SetSize(canvasWidth, math.max(y + PADDING, scroll:GetHeight()))
     for _, node in ipairs(graph.nodes) do
         _PlacePorts(node, node.incoming, _PreviousPoint, true)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
@@ -1052,11 +1046,10 @@ local function _DrawGraph(graph, currentId, makeStep, panX, panY)
     local scroll = window.scroll
     scroll:UpdateScrollChildRect()
     local current = graph.byId[currentId]
-    -- Center the graph horizontally, shifting only when the selected box would be
-    -- clipped. On tall graphs, start at the selected quest so its section is visible.
+    -- Center horizontally and start at the top. Scroll just enough to keep the selected box in view.
     local centerX = scroll:GetHorizontalScrollRange() / 2
     local defaultX = math.min(current.x - PADDING, math.max(centerX, current.x + BOX_WIDTH + PADDING - scroll:GetWidth()))
-    local defaultY = math.max(0, math.min(scroll:GetVerticalScrollRange(), current.y + (BOX_HEIGHT - scroll:GetHeight()) / 2))
+    local defaultY = math.max(0, current.y + BOX_HEIGHT + PADDING - scroll:GetHeight())
     _Pan(scroll, panX or defaultX, panY or defaultY)
     return defaultX, defaultY
 end
