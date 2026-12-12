@@ -108,8 +108,8 @@ describe("JourneyChainDiagram", function()
 
         local graph = diagram.Build(1, {4}, {7})
         local current = graph.byId[1]
-        assert.are.equal("AND", current.incoming[1].from.gate)
-        assert.are.equal("OR", current.incoming[2].from.gate)
+        assert.are.equal("AND", current.incoming[1].from.operator)
+        assert.are.equal("OR", current.incoming[2].from.operator)
         assert.are.equal(2, #current.incoming[1].from.incoming)
         assert.are.equal(2, #current.incoming[2].from.incoming)
         assert.are.equal("breadcrumb", current.incoming[3].kind)
@@ -125,7 +125,7 @@ describe("JourneyChainDiagram", function()
         fields[995] = {exclusiveTo = {994}}
 
         local graph = diagram.Build(990, {}, {})
-        assert.are.equal("XOR", graph.byId[990].incoming[1].from.gate)
+        assert.are.equal("XOR", graph.byId[990].incoming[1].from.operator)
     end)
 
     it("uses OR when alternative prerequisites also point forward to the target", function()
@@ -135,11 +135,11 @@ describe("JourneyChainDiagram", function()
         fields[5051] = {preQuestSingle = {5050}}
 
         local graph = diagram.Build(5049, {}, {})
-        local gate = graph.byId[5050].incoming[1].from
-        assert.are.equal("OR", gate.gate)
-        assert.are.equal(2, #gate.incoming)
-        assert.are.equal(gate, graph.byId[5048].outgoing[1].to)
-        assert.are.equal(gate, graph.byId[5049].outgoing[1].to)
+        local junction = graph.byId[5050].incoming[1].from
+        assert.are.equal("OR", junction.operator)
+        assert.are.equal(2, #junction.incoming)
+        assert.are.equal(junction, graph.byId[5048].outgoing[1].to)
+        assert.are.equal(junction, graph.byId[5049].outgoing[1].to)
     end)
 
     it("labels both faction alternatives for The Mithril Order", function()
@@ -150,16 +150,16 @@ describe("JourneyChainDiagram", function()
             player.faction = faction
             for _, selected in ipairs({leadIn, 2760}) do
                 local graph = diagram.Build(selected, {}, {})
-                local gate = graph.byId[2760].incoming[1].from
-                assert.are.equal("OR", gate.gate)
-                assert.are.equal(2, #gate.incoming)
+                local junction = graph.byId[2760].incoming[1].from
+                assert.are.equal("OR", junction.operator)
+                assert.are.equal(2, #junction.incoming)
                 assert.are.equal("Horde", graph.byId[2757].faction)
                 assert.are.equal("Alliance", graph.byId[2759].faction)
             end
         end
     end)
 
-    it("groups mutually exclusive breadcrumbs into a dashed blue XOR gate", function()
+    it("groups mutually exclusive breadcrumbs as XOR", function()
         fields[1646] = {breadcrumbs = {2997, 2999, 3000}}
         fields[2997] = {exclusiveTo = {2999, 3000}}
         fields[2999] = {exclusiveTo = {2997, 3000}}
@@ -167,14 +167,13 @@ describe("JourneyChainDiagram", function()
 
         ---@type JourneyChainDiagram.Graph
         local graph = diagram.Build(1646, {}, {})
-        local gate = graph.byId[1646].incoming[1].from
-        assert.are.equal(gate, graph.rows[gate.row][1])
-        assert.are.equal("XOR", gate.gate)
-        assert.are.equal("breadcrumb", gate.edgeKind)
-        assert.are.equal(3, #gate.incoming)
+        local junction = graph.byId[1646].incoming[1].from
+        assert.are.equal(junction, graph.rows[junction.row][1])
+        assert.are.equal("XOR", junction.operator)
+        assert.are.equal(3, #junction.incoming)
         assert.are.equal("breadcrumb", graph.byId[1646].incoming[1].kind)
         for _, edge in ipairs(graph.edges) do
-            if edge.from == gate or edge.to == gate then assert.are.equal("breadcrumb", edge.kind) end
+            if edge.from == junction or edge.to == junction then assert.are.equal("breadcrumb", edge.kind) end
         end
     end)
 
@@ -195,10 +194,10 @@ describe("JourneyChainDiagram", function()
             assert.is_nil(graph.byId[500])
             assert.are.equal(graph.byId[237], graph.byId[224].outgoing[1].to)
             assert.are.equal(graph.byId[263], graph.byId[237].outgoing[1].to)
-            local gate = graph.byId[217].incoming[1].from
-            assert.are.equal("AND", gate.gate)
-            assert.are.equal(gate, graph.byId[263].outgoing[1].to)
-            assert.are.equal(gate, graph.byId[267].outgoing[1].to)
+            local junction = graph.byId[217].incoming[1].from
+            assert.are.equal("AND", junction.operator)
+            assert.are.equal(junction, graph.byId[263].outgoing[1].to)
+            assert.are.equal(junction, graph.byId[267].outgoing[1].to)
         end
     end)
 
@@ -307,6 +306,12 @@ describe("JourneyChainDiagram", function()
             local createFrame = CreateFrame
             _G.CreateFrame = function(frameType, name, parent, template)
                 local frame = createFrame(frameType, name, parent, template)
+                local createTexture = frame.CreateTexture
+                frame.CreateTexture = function(self, ...)
+                    local texture = createTexture(self, ...)
+                    texture.SetColorTexture = function(region, ...) region.color = {...} end
+                    return texture
+                end
                 if name == "QuestieJourneyChainDiagramFrame" then
                     frame.SetTitle = function(self, title) self.title = title end
                 end
@@ -342,7 +347,7 @@ describe("JourneyChainDiagram", function()
             diagram.Show(1, {}, {}, Step)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             assert.are.equal("Incomplete chain  /  1", popup.title)
-            assert.are.equal(65, #popup.canvas.boxes) -- 64 quests and the AND gate
+            assert.are.equal(64, #popup.canvas.boxes)
 
             table.remove(ids)
             diagram.Show(1, {}, {}, Step)
@@ -370,7 +375,7 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(1, followingInset)
         end)
 
-        it("shows line samples in the legend and uses dots for parent connectors", function()
+        it("uses solid color samples for relationships and separate patterns for operators", function()
             fields[1], fields[2] = {childQuests = {2}}, {}
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -383,17 +388,13 @@ describe("JourneyChainDiagram", function()
                 for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
                 samples[#samples + 1] = widths
             end
-            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest"}, names)
-            assert.are.same({{32}, {7, 7, 7}, {2, 2, 2, 2, 2, 2}}, samples)
+            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "OR", "XOR", "AND"}, names)
+            assert.are.same({{32}, {32}, {32}, {7, 7, 7}, {12, 12}, {2, 2, 2, 2, 2, 2}}, samples)
             assert.is_nil(popup.footerText)
 
             local wires = popup.canvas.wires
-            assert.is_true(wires.used > 5)
-            for index = 1, wires.used - 4 do
-                local dot = wires.textures[index]
-                assert.are.equal(2, dot:GetWidth())
-                assert.is_true(dot:GetHeight() <= 2)
-            end
+            assert.are.equal(5, wires.used) -- One solid segment and four arrow strips
+            assert.are.same({0.78, 0.57, 0.95, 1}, wires.textures[1].color)
         end)
 
         it("opens above Journey and draws the selected quest and its breadcrumb", function()
@@ -419,6 +420,8 @@ describe("JourneyChainDiagram", function()
             assert.is_true(crumbY > questY)
             local wires = popup.canvas.wires.textures
             assert.is_true(#wires > 4)
+            assert.are.equal(5, popup.canvas.wires.used)
+            assert.are.same({0.50, 0.75, 0.93, 1}, wires[1].color)
             local arrowBase, arrowTip = wires[#wires - 3], wires[#wires]
             local _, _, _, _, baseY = arrowBase:GetPoint(1)
             local _, _, _, _, tipY = arrowTip:GetPoint(1)
@@ -535,7 +538,7 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
-        it("scrolls to either outer prerequisite of a wide gate", function()
+        it("scrolls to either outer prerequisite of a wide junction", function()
             fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
             for id = 1, 8 do fields[id] = {} end
             for _, selected in ipairs({1, 8}) do
@@ -687,7 +690,7 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(popup.canvas.wires)
         end)
 
-        it("leaves extra space for turns from waypoints into a dense AND gate", function()
+        it("leaves extra space for turns from waypoints into a dense AND junction", function()
             local group = {}
             fields[1] = {preQuestGroup = group}
             for id = 2, 21 do
@@ -699,78 +702,58 @@ describe("JourneyChainDiagram", function()
             fields[22] = {}
             diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
-            local gateY, questY
+            local targetY, questY
             for _, box in ipairs(popup.canvas.boxes) do
                 local _, _, _, _, y = box:GetPoint(1)
-                if box.gate == "AND" then gateY = y end
+                if box.label.text == "1" then targetY = y end
                 if box.label.text == "2" then questY = y end
             end
-            local defaultRowSpacing = 54 + 52
-            assert.is_true(questY - gateY > defaultRowSpacing)
+            local defaultSpacingWithJunction = 54 + 2 * 52
+            assert.is_true(questY - targetY > defaultSpacingWithJunction)
         end)
 
-        it("uses the corresponding gate artwork between branches and their follow-up", function()
-            fields[1], fields[2], fields[3] = {preQuestGroup = {2, 3}}, {}, {}
-            local function Step(id) return {text = "Quest " .. id} end
-            diagram.Show(1, {}, {}, Step)
-            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
-            local boxes = popup.canvas.boxes
-            local _, _, _, firstX, firstY = boxes[2]:GetPoint(1)
-            local _, _, _, secondX, secondY = boxes[3]:GetPoint(1)
-            local gate = boxes[4]
-            local _, _, _, _, gateY = gate:GetPoint(1)
-            local _, _, _, _, questY = boxes[1]:GetPoint(1)
-
-            local symbol = gate.symbol
-            assert.are.equal("Interface\\AddOns\\Questie\\Icons\\journey-chain-gates.png", symbol:GetTexture())
-            assert.are.same({0, 0.5, 0, 54 / 128}, symbol.texCoord)
-            assert.is_false(gate.label:IsShown())
-            assert.is_false(gate.border:IsShown())
-            assert.is_true(symbol:IsShown())
-            assert.are.equal(firstY, secondY)
-            assert.is_true(firstX < secondX)
-            assert.is_true(firstY > gateY)
-            assert.is_true(gateY > questY)
-
-            local function LastArrowTipY()
-                local wires = popup.canvas.wires
-                local _, _, _, _, y = wires.textures[wires.used]:GetPoint(1)
-                return y
-            end
-
-            fields[1] = {preQuestSingle = {2, 3}}
-            fields[2], fields[3] = {exclusiveTo = {3}}, {exclusiveTo = {2}}
-            diagram.Show(1, {}, {}, Step)
-
-            assert.are.equal(symbol, gate.symbol)
-            assert.are.same({0, 0.5, 0.5, 0.5 + 54 / 128}, symbol.texCoord)
-            local xorArrowY = LastArrowTipY()
-
+        it("draws dots for AND, short dashes for OR, and long dashes for XOR without gate boxes", function()
             fields[2], fields[3] = {}, {}
-            diagram.Show(1, {}, {}, Step)
-            assert.are.same({0.5, 1, 0, 54 / 128}, symbol.texCoord)
-            assert.is_true(math.abs(xorArrowY - LastArrowTipY() - 8) < 0.01)
+            local function Step(id) return {text = tostring(id)} end
+            for _, pattern in ipairs({
+                {field = "preQuestGroup", mark = 2},
+                {field = "preQuestSingle", mark = 7},
+                {field = "preQuestSingle", mark = 12, exclusive = true},
+            }) do
+                fields[1] = {[pattern.field] = {2, 3}}
+                fields[2].exclusiveTo = pattern.exclusive and {3}
+                fields[3].exclusiveTo = pattern.exclusive and {2}
+                diagram.Show(1, {}, {}, Step)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                assert.are.equal(3, #popup.canvas.boxes)
+                local target = popup.canvas.boxes[1]
+                local _, _, _, _, targetY = target:GetPoint(1)
+                local _, _, _, _, inputY = popup.canvas.boxes[2]:GetPoint(1)
+                assert.are.equal(54 + 2 * 52, inputY - targetY)
+
+                local wires = popup.canvas.wires
+                assert.is_true(wires.used > 5)
+                assert.are.same({0.91, 0.72, 0.35, 1}, wires.textures[1].color)
+                assert.are.equal(2, wires.textures[1]:GetWidth())
+                assert.are.equal(pattern.mark, wires.textures[1]:GetHeight())
+            end
         end)
 
-        it("tints a breadcrumb XOR gate and shows breadcrumb icons only on the quests", function()
+        it("uses blue dashes for mutually exclusive breadcrumbs and keeps their quest icons", function()
             fields[1] = {breadcrumbs = {2, 3, 4}}
             fields[2] = {exclusiveTo = {3, 4}}
             fields[3] = {exclusiveTo = {2, 4}}
             fields[4] = {exclusiveTo = {2, 3}}
 
-            diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
-            local gate, breadcrumbIcons
-            breadcrumbIcons = 0
-            for _, box in ipairs(popup.canvas.boxes) do
-                if box.gate == "XOR" then gate = box end
-                if box.icon:IsShown() then breadcrumbIcons = breadcrumbIcons + 1 end
-            end
-
-            assert.is_not_nil(gate)
-            assert.are.same({0.50, 0.75, 0.93, 1}, gate.symbol.vertexColor)
-            assert.is_false(gate.icon:IsShown())
-            assert.are.equal(3, breadcrumbIcons)
+            local boxes = popup.canvas.boxes
+            assert.are.equal(4, #boxes)
+            assert.is_false(boxes[1].icon:IsShown())
+            for index = 2, 4 do assert.is_true(boxes[index].icon:IsShown()) end
+            local firstMark = popup.canvas.wires.textures[1]
+            assert.are.same({0.50, 0.75, 0.93, 1}, firstMark.color)
+            assert.are.equal(12, firstMark:GetHeight())
         end)
     end)
 end)

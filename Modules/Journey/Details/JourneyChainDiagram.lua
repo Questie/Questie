@@ -24,8 +24,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 ---@class JourneyChainDiagram.Node
 ---@field id QuestId? Only quest nodes have an ID
----@field gate "AND"|"OR"|"XOR"?
----@field edgeKind string?
+---@field operator ("AND"|"OR"|"XOR")? Only prerequisite junctions have an operator
 ---@field incoming JourneyChainDiagram.Edge[]
 ---@field outgoing JourneyChainDiagram.Edge[]
 ---@field row number
@@ -44,10 +43,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 local MAX_QUESTS = 64
 local BOX_WIDTH, BOX_HEIGHT = 172, 54
-local GATE_WIDTH = 64
-local GATE_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\journey-chain-gates.png"
--- The atlas has four 64-by-64 cells. The visible area ends at BOX_HEIGHT within each cell.
-local GATE_CELLS = {AND = {0, 0}, OR = {0.5, 0}, XOR = {0, 0.5}}
+local JUNCTION_WIDTH = 64
 local COLUMN_GAP, ROW_GAP, PADDING = 34, 52, 20
 local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
@@ -56,11 +52,11 @@ local GREEN = {0.35, 0.82, 0.38}
 local BLUE = {0.50, 0.75, 0.93}
 local PURPLE = {0.78, 0.57, 0.95}
 local SLATE = {0.32, 0.41, 0.51}
-local EDGE_STYLES = {
-    next = {color = SLATE},
-    required = {color = GOLD},
-    breadcrumb = {color = BLUE, mark = 7, gap = 5},
-    parent = {color = PURPLE, mark = 2, gap = 4},
+local EDGE_COLORS = {next = SLATE, required = GOLD, breadcrumb = BLUE, parent = PURPLE}
+local LINE_PATTERNS = {
+    AND = {mark = 2, gap = 4},
+    OR = {mark = 7, gap = 5},
+    XOR = {mark = 12, gap = 6},
 }
 local window
 
@@ -119,7 +115,7 @@ local function _Connect(graph, from, to, kind)
     from.outgoing[#from.outgoing + 1] = edge
     to.incoming[#to.incoming + 1] = edge
     graph.edges[#graph.edges + 1] = edge
-    if kind == "breadcrumb" and not from.gate then from.breadcrumb = true end
+    if kind == "breadcrumb" and from.id then from.breadcrumb = true end
 end
 
 local function _Contains(ids, wanted)
@@ -172,7 +168,7 @@ local function _AreMutuallyExclusive(ids)
     return true
 end
 
-local function _GetGateKind(ids, defaultKind)
+local function _GetOperator(ids, defaultKind)
     return _AreMutuallyExclusive(ids) and "XOR" or defaultKind
 end
 
@@ -238,7 +234,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if not AddQuest(previous[index]) then break end
     end
 
-    local function AddRequirements(ids, target, gateKind, seen, edgeKind)
+    local function AddRequirements(ids, target, operator, seen, edgeKind)
         local sources = {}
         for _, id in ipairs(ids) do
             if not seen[id] then
@@ -253,7 +249,8 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         local destination = target
         if #sources > 1 then
-            destination = {gate = gateKind, edgeKind = edgeKind, incoming = {}, outgoing = {}}
+            -- A junction keeps each group together when a quest has more than one kind of incoming link.
+            destination = {operator = operator, incoming = {}, outgoing = {}}
             graph.nodes[#graph.nodes + 1] = destination
             _Connect(graph, destination, target, edgeKind or "required")
         end
@@ -269,15 +266,15 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         local seen = {}
         explicit[id] = seen
         local allOf = JourneyPrerequisites.GetAllOf(id)
-        AddRequirements(allOf, target, _GetGateKind(allOf, "AND"), seen)
+        AddRequirements(allOf, target, _GetOperator(allOf, "AND"), seen)
         local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true)
         local covered = false
         for _, alternative in ipairs(alternatives) do
             if seen[alternative] then covered = true end
         end
         if not covered then
-            local destination = AddRequirements(alternatives, target, _GetGateKind(alternatives, "OR"), seen)
-            if destination.gate and factions then
+            local destination = AddRequirements(alternatives, target, _GetOperator(alternatives, "OR"), seen)
+            if destination.operator and factions then
                 for _, edge in ipairs(destination.incoming) do
                     edge.from.faction = factions[edge.from.id]
                 end
@@ -292,7 +289,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             seen[breadcrumbId] = true
         end
         if #breadcrumbIds > 0 then
-            AddRequirements(breadcrumbIds, target, _GetGateKind(breadcrumbIds, "OR"), {}, "breadcrumb")
+            AddRequirements(breadcrumbIds, target, _GetOperator(breadcrumbIds, "OR"), {}, "breadcrumb")
         end
         for _, parent in ipairs(_GetHierarchyQuests(id, "parent")) do AddQuest(parent) end
     end
@@ -342,7 +339,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     return graph
 end
 
-local function _Rectangle(parent, layer, x, y, width, height, color, alpha)
+local function _Rectangle(parent, layer, x, y, width, height, color)
     local texture
     if parent.textures then
         parent.used = parent.used + 1
@@ -354,46 +351,25 @@ local function _Rectangle(parent, layer, x, y, width, height, color, alpha)
     end
     texture:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     texture:SetSize(width, height)
-    texture:SetColorTexture(color[1], color[2], color[3], alpha or 1)
+    texture:SetColorTexture(color[1], color[2], color[3], 1)
     return texture
 end
 
-local function _Segment(canvas, x1, y1, x2, y2, style)
+local function _Segment(canvas, x1, y1, x2, y2, color, pattern)
     local vertical = x1 == x2
     local first = vertical and math.min(y1, y2) or math.min(x1, x2)
     local last = vertical and math.max(y1, y2) or math.max(x1, x2)
     if first == last then return end
-    local mark = style.mark or last - first
-    for position = first, last - 1, mark + (style.gap or 0) do
+    local mark = pattern and pattern.mark or last - first
+    local step = pattern and (pattern.mark + pattern.gap) or mark
+    for position = first, last - 1, step do
         local length = math.min(mark, last - position)
         if vertical then
-            _Rectangle(canvas, "BACKGROUND", x1, position, 2, length, style.color)
+            _Rectangle(canvas, "BACKGROUND", x1, position, 2, length, color)
         else
-            _Rectangle(canvas, "BACKGROUND", position, y1, length, 2, style.color)
+            _Rectangle(canvas, "BACKGROUND", position, y1, length, 2, color)
         end
     end
-end
-
----Input contour from the atlas artwork, including XOR's outer curve.
-local function _GateInputY(kind, x)
-    if kind == "AND" then return 5 end
-    local t = (x - 3) / 58
-    local endpointY = kind == "XOR" and 4 or 12
-    return endpointY + 32 * t * (1 - t)
-end
-
-local function _ShowGate(box, kind, color)
-    if not box.symbol then
-        box.symbol = box:CreateTexture(nil, "ARTWORK")
-        box.symbol:SetAllPoints(box)
-        box.symbol:SetTexture(GATE_TEXTURE)
-        box.symbol:SetSnapToPixelGrid(false)
-        box.symbol:SetTexelSnappingBias(0)
-    end
-    local cell = GATE_CELLS[kind]
-    box.symbol:SetTexCoord(cell[1], cell[1] + 0.5, cell[2], cell[2] + BOX_HEIGHT / 128)
-    box.symbol:SetVertexColor(color[1], color[2], color[3], 1)
-    box.symbol:Show()
 end
 
 local function _Arrow(canvas, x, y, color)
@@ -403,17 +379,28 @@ local function _Arrow(canvas, x, y, color)
 end
 
 local function _DrawEdge(canvas, edge)
-    local style = EDGE_STYLES[edge.kind]
+    local color = EDGE_COLORS[edge.kind]
+    local pattern = LINE_PATTERNS[edge.from.operator or edge.to.operator]
     for _, hop in ipairs(edge.hops) do
         if hop.x1 == hop.x2 then
-            _Segment(canvas, hop.x1, hop.y1, hop.x2, hop.y2, style)
+            _Segment(canvas, hop.x1, hop.y1, hop.x2, hop.y2, color, pattern)
         else
-            _Segment(canvas, hop.x1, hop.y1, hop.x1, hop.bend, style)
-            _Segment(canvas, hop.x1, hop.bend, hop.x2, hop.bend, style)
-            _Segment(canvas, hop.x2, hop.bend, hop.x2, hop.y2, style)
+            _Segment(canvas, hop.x1, hop.y1, hop.x1, hop.bend, color, pattern)
+            _Segment(canvas, hop.x1, hop.bend, hop.x2, hop.bend, color, pattern)
+            _Segment(canvas, hop.x2, hop.bend, hop.x2, hop.y2, color, pattern)
         end
     end
-    _Arrow(canvas, edge.entryX, edge.entryY, style.color)
+    if edge.to.id then _Arrow(canvas, edge.entryX, edge.entryY, color) end
+end
+
+local function _DrawJunction(canvas, node)
+    local output = node.outgoing[1]
+    local left, right = output.exitX, output.exitX
+    for _, edge in ipairs(node.incoming) do
+        left = math.min(left, edge.entryX)
+        right = math.max(right, edge.entryX)
+    end
+    _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[output.kind], LINE_PATTERNS[node.operator])
 end
 
 local function _DrawNode(canvas, index, node, currentId, makeStep)
@@ -443,16 +430,8 @@ local function _DrawNode(canvas, index, node, currentId, makeStep)
         end)
         box:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if self.gate then
-                GameTooltip:SetText(self.gate)
-                local explanation = self.gateEdgeKind == "breadcrumb" and l10n("Breadcrumb Quests")
-                    or (self.gate == "AND" and l10n("Pre Quests")
-                        or l10n("One of these quests"))
-                GameTooltip:AddLine(explanation)
-            else
-                if self.step.showTooltip then self.step.showTooltip() else GameTooltip:SetText(self.step.text) end
-                if self.breadcrumb then GameTooltip:AddLine(l10n("Breadcrumb Quests"), BLUE[1], BLUE[2], BLUE[3]) end
-            end
+            if self.step.showTooltip then self.step.showTooltip() else GameTooltip:SetText(self.step.text) end
+            if self.breadcrumb then GameTooltip:AddLine(l10n("Breadcrumb Quests"), BLUE[1], BLUE[2], BLUE[3]) end
             GameTooltip:Show()
         end)
         box:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -464,25 +443,12 @@ local function _DrawNode(canvas, index, node, currentId, makeStep)
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", canvas, "TOPLEFT", node.x, -node.y)
     box:SetSize(node.width, BOX_HEIGHT)
-    box.gate = node.gate
-    box.gateEdgeKind = node.edgeKind
-    box.step = node.id and makeStep(node.id, isCurrent)
+    box.step = makeStep(node.id, isCurrent)
     box.breadcrumb = node.breadcrumb
-    box.faction = node.faction
     local factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
-    box.border:SetShown(not node.gate)
-    box.fill:SetShown(not node.gate)
-    box.label:SetShown(not node.gate)
     box.icon:SetShown(node.breadcrumb == true)
     box.factionIcon:SetShown(factionIcon ~= nil)
     if factionIcon then box.factionIcon:SetTexture(factionIcon) end
-    box:GetHighlightTexture():SetAlpha(node.gate and 0 or 1)
-    if node.gate then
-        _ShowGate(box, node.gate, node.edgeKind == "breadcrumb" and BLUE or GOLD)
-        box:Show()
-        return
-    end
-    if box.symbol then box.symbol:Hide() end
     local completed = _IsCompletedQuest(node.id)
     local color = completed and GREEN or (node.breadcrumb and BLUE or (isCurrent and GOLD or SLATE))
     local borderWidth = completed and isCurrent and 2 or 1
@@ -515,9 +481,12 @@ local function _CreateLegend(content)
     divider:SetColorTexture(0.53, 0.43, 0.31, 0.45)
 
     local keys = {
-        {"required", l10n("Pre Quests")},
-        {"breadcrumb", l10n("Breadcrumb Quests")},
-        {"parent", l10n("Parent to child quest")},
+        {label = l10n("Pre Quests"), color = GOLD},
+        {label = l10n("Breadcrumb Quests"), color = BLUE},
+        {label = l10n("Parent to child quest"), color = PURPLE},
+        {label = "OR", color = {1, 1, 1}, pattern = LINE_PATTERNS.OR},
+        {label = "XOR", color = {1, 1, 1}, pattern = LINE_PATTERNS.XOR},
+        {label = "AND", color = {1, 1, 1}, pattern = LINE_PATTERNS.AND},
     }
     local sampleWidth = 32
     local rowHeight = 18
@@ -527,10 +496,10 @@ local function _CreateLegend(content)
         table.insert(legend.items, item)
         local label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetPoint("LEFT", item, "LEFT", sampleWidth + 7, 0)
-        label:SetText(key[2])
+        label:SetText(key.label)
         local width = sampleWidth + 7 + math.ceil(label:GetStringWidth())
         item:SetSize(width, rowHeight)
-        _Segment(item, 0, rowHeight / 2 - 1, sampleWidth, rowHeight / 2 - 1, EDGE_STYLES[key[1]])
+        _Segment(item, 0, rowHeight / 2 - 1, sampleWidth, rowHeight / 2 - 1, key.color, key.pattern)
     end
     return legend
 end
@@ -627,7 +596,7 @@ local function _GetMainChainRows(graph)
             local continuation
             for _, edge in ipairs(node.outgoing) do
                 if edge.kind == "required" or edge.kind == "next" then
-                    local nextQuest = edge.to.gate and edge.to.outgoing[1].to or edge.to
+                    local nextQuest = edge.to.operator and edge.to.outgoing[1].to or edge.to
                     edge.to.hasChainPredecessor = true
                     edge.chainScore = 1 + edge.to.chainScore
                     if node.nextId and node.nextId == nextQuest.id then
@@ -740,8 +709,8 @@ local function _OrderRows(graph)
         rows[rowIndex] = {}
         for _, node in ipairs(row) do
             node.layoutNext = {}
-            if node.gate then
-                node.layoutKey = ("%010d:%s:%010d"):format(node.outgoing[1].to.id, node.gate, node.incoming[1].from.id)
+            if node.operator then
+                node.layoutKey = ("%010d:%s:%010d"):format(node.outgoing[1].to.id, node.operator, node.incoming[1].from.id)
             else
                 node.layoutKey = ("%010d"):format(node.id)
             end
@@ -839,13 +808,13 @@ local function _RouteHops(graph)
     for _, edge in ipairs(graph.edges) do
         edge.hops = {}
         local row = edge.from.row
-        local x, y = edge.exitX, edge.from.y + BOX_HEIGHT
+        local x, y = edge.exitX, edge.from.y + (edge.from.id and BOX_HEIGHT or 0)
         for _, point in ipairs(edge.waypoints) do
             local center = _CenterX(point)
             AddHop(edge, row, x, y, center, point.y)
             x, y, row = center, point.y, row + 1
         end
-        AddHop(edge, row, x, y, edge.entryX, edge.entryY - 8)
+        AddHop(edge, row, x, y, edge.entryX, edge.entryY - (edge.to.id and 8 or 0))
     end
 
     -- Stagger bends in the same direction from the outside in so parallel wires keep
@@ -860,7 +829,7 @@ local function _RouteHops(graph)
         end
     end
     for row, gap in pairs(gaps) do
-        local gapTop = graph.rowY[row] + BOX_HEIGHT
+        local gapTop = graph.rowY[row] + graph.rowHeights[row]
         PlaceBends(gap.left, gapTop, 1, graph.rowGaps[row])
         PlaceBends(gap.right, gapTop, -1, graph.rowGaps[row])
     end
@@ -897,7 +866,7 @@ local function _PlacePorts(node, edges, neighbor, isIncoming)
         end
         if isIncoming then
             edge.entryX = node.x + port
-            edge.entryY = node.y + (node.gate and _GateInputY(node.gate, port + 1) or 0)
+            edge.entryY = node.y
         else
             edge.exitX = node.x + port
         end
@@ -917,21 +886,25 @@ local function _Layout(canvas, scroll, graph)
     local center = centeredX + width / 2
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
-            node.width = node.waypoint and 0 or (node.gate and GATE_WIDTH or BOX_WIDTH)
+            node.width = node.waypoint and 0 or (node.operator and JUNCTION_WIDTH or BOX_WIDTH)
             node.x = center + node.layoutColumn * columnWidth - node.width / 2
         end
     end
     graph.rowGaps = _GetRowGaps(rows, graph)
     graph.rowY = {}
-    local height = #rows * BOX_HEIGHT + 2 * PADDING
-    for row = 1, #rows - 1 do height = height + graph.rowGaps[row] end
-    canvas:SetSize(canvasWidth, math.max(height, scroll:GetHeight()))
+    graph.rowHeights = {}
     local y = PADDING
     for rowIndex, row in ipairs(rows) do
         graph.rowY[rowIndex] = y
-        for _, node in ipairs(row) do node.y = y end
-        y = y + BOX_HEIGHT + (graph.rowGaps[rowIndex] or 0)
+        local rowHeight = 0
+        for _, node in ipairs(row) do
+            node.y = y
+            if node.id then rowHeight = BOX_HEIGHT end
+        end
+        graph.rowHeights[rowIndex] = rowHeight
+        y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
     end
+    canvas:SetSize(canvasWidth, math.max(y + PADDING, scroll:GetHeight()))
     for _, node in ipairs(graph.nodes) do
         _PlacePorts(node, node.incoming, _PreviousPoint, true)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
@@ -957,7 +930,15 @@ local function _DrawGraph(graph, currentId, makeStep, panX, panY)
 
     _Layout(canvas, window.scroll, graph)
     for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
-    for index, node in ipairs(graph.nodes) do _DrawNode(canvas, index, node, currentId, makeStep) end
+    local boxIndex = 0
+    for _, node in ipairs(graph.nodes) do
+        if node.id then
+            boxIndex = boxIndex + 1
+            _DrawNode(canvas, boxIndex, node, currentId, makeStep)
+        else
+            _DrawJunction(wires, node)
+        end
+    end
     window.scroll:UpdateScrollChildRect()
     local current = graph.byId[currentId]
     _Pan(window.scroll, panX or _CenterX(current) - window.scroll:GetWidth() / 2,
