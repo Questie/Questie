@@ -21,8 +21,6 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerQuestTooltip
 local TrackerQuestTooltip = QuestieLoader:ImportModule("TrackerQuestTooltip")
----@type QuestMapHover
-local QuestMapHover = QuestieLoader:ImportModule("QuestMapHover")
 
 local coYield = coroutine.yield
 
@@ -55,10 +53,6 @@ function TrackerLinePool.Initialize(questFrame)
     local yieldCount = 0
     for i = 1, linePoolSize do
         local line = TrackerLine.New(i, trackerQuestFrame.ScrollChildFrame, previousLine, TrackerLinePool.OnHighlightEnter, TrackerLinePool.OnHighlightLeave, TrackerLinePool.AddQuestLine, TrackerLinePool.AddScenarioLine)
-        -- The tracker can hide under the mouse without the line sending OnLeave.
-        line:HookScript("OnHide", function()
-            QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
-        end)
         linePool[i] = line
         previousLine = line
 
@@ -330,13 +324,6 @@ function TrackerLinePool.SetAllItemButtonAlpha(alpha)
 end
 
 TrackerLinePool.OnHighlightEnter = function(self)
-    local quest = self.Quest
-    if quest then
-        QuestMapHover.HighlightQuest(quest.Id, QuestMapHover.SOURCE_TRACKER)
-    else
-        QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
-    end
-
     if Questie.db.profile.trackerDisableHoverFade then
         return
     end
@@ -354,8 +341,6 @@ TrackerLinePool.OnHighlightEnter = function(self)
 end
 
 TrackerLinePool.OnHighlightLeave = function()
-    QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
-
     local highestIndex = TrackerLinePool.GetHighestIndex()
     for i = 1, highestIndex do
         linePool[i]:SetAlpha(1)
@@ -387,24 +372,43 @@ function TrackerLinePool.RefreshHighlight()
     TrackerQuestTooltip.Hide()
 
     local highestIndex = TrackerLinePool.GetHighestIndex()
+    ---@type TrackerLineFrame?
+    local hoveredLine
     for i = 1, highestIndex do
         local line = linePool[i]
         if line:IsVisible() and (line:IsMouseOver() or _IsButtonHovered(line)) then
-            -- A zone header highlights its zone, like hovering its expand zone button does.
-            -- The header line is taller than the button, so the bottom strip only hits the line.
-            local expandZone = line.expandZone
-            if expandZone and expandZone:IsVisible() then
-                TrackerLinePool.OnHighlightEnter(expandZone)
-            else
-                TrackerLinePool.OnHighlightEnter(line)
-            end
-            if not _IsButtonHovered(line) then
-                TrackerQuestTooltip.Show(line)
-            end
-            TrackerQuestLogButton.Attach(line)
-            return
+            hoveredLine = line
+            break
         end
     end
+    local onLineItself = hoveredLine ~= nil and (not _IsButtonHovered(hoveredLine))
+
+    -- The maps preview what the line under the cursor shows, as its tooltip does. The redraw can have changed it,
+    -- or moved another line under a cursor resting on the quest log button, without any line's OnEnter or OnLeave.
+    for i = 1, highestIndex do
+        local line = linePool[i]
+        if line == hoveredLine and onLineItself then
+            TrackerLine.StartPreview(line)
+        else
+            TrackerLine.EndPreview(line)
+        end
+    end
+
+    if not hoveredLine then
+        return
+    end
+    -- A zone header highlights its zone, like hovering its expand zone button does.
+    -- The header line is taller than the button, so the bottom strip only hits the line.
+    local expandZone = hoveredLine.expandZone
+    if expandZone and expandZone:IsVisible() then
+        TrackerLinePool.OnHighlightEnter(expandZone)
+    else
+        TrackerLinePool.OnHighlightEnter(hoveredLine)
+    end
+    if onLineItself then
+        TrackerQuestTooltip.Show(hoveredLine)
+    end
+    TrackerQuestLogButton.Attach(hoveredLine)
 end
 
 ---@param questId QuestId

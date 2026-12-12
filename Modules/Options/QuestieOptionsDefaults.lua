@@ -67,6 +67,12 @@ function QuestieOptionsDefaults:Load()
             questObjectiveColors = false,
             questMinimapObjectiveColors = false,
             enableObjectives = true,
+            enableQuestiePolygons = false,
+            showPolygonsOnAccept = false,
+            polygonAreaTooltips = true,
+            -- PROTOTYPE: MinimapCanvas' party dots, and their size: 1 to 2, see MinimapCanvas.PartyDotCover.
+            minimapPartyDots = true,
+            minimapPartyDotSize = 1,
             enableTurnins = true,
             enableAvailable = true,
             showAvailableQuests = true,
@@ -266,6 +272,13 @@ function QuestieOptionsDefaults:Load()
             collapsedZones = {},
             minAllQuestsInZone = {},
             collapsedQuests = {},
+            -- Persistent objective colors as {color = palette name, zone = UiMapId, real = ObjectiveIndex?};
+            -- see ObjectiveColors.Get.
+            objectiveColors = {},
+            -- Questie blobs state for this character; see Modules/Map/Polygon/QuestiePolygon.lua.
+            polygon = {
+                objectiveVisibility = {},
+            },
         },
         global = {
             questieLocale = "enUS",

@@ -8,7 +8,7 @@ describe("VersionCheckDB", function()
 
     ---Enough of QuestieDB for Check to accept it.
     local function _Library()
-        return {Enum = {raceMaskById = {}, factionRaceMasks = {Alliance = 1, Horde = 2}}}
+        return {Enum = {raceMaskById = {}, factionRaceMasks = {Alliance = 1, Horde = 2}, iconTypes = {}}}
     end
 
     ---@param answer table? What GetLibQuestieDB returns
@@ -74,6 +74,19 @@ describe("VersionCheckDB", function()
 
         assert.are_equal(global, QuestieLoader:ImportModule("LibQuestieDB"))
         assert.are_same({false, "Questie requires QuestieDB contract 6; installed QuestieDB version: 1.1.1. QuestieDB contract mismatch."},
+            {VersionCheckDB.Check()})
+    end)
+
+    it("rejects the library given for Questie's contract without icon types, whatever the global has", function()
+        local given = _Library()
+        given.Enum.iconTypes = nil
+        _InstallGetLibQuestieDB(given)
+        _G.LibQuestieDB = _Library()
+
+        local VersionCheckDB = _Load()
+
+        assert.are_same({false, "Questie requires QuestieDB contract 6; installed QuestieDB version: 1.1.1. " ..
+            "The provider icon types are unavailable. Update QuestieDB and reload."},
             {VersionCheckDB.Check()})
     end)
 

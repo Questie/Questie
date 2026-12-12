@@ -18,6 +18,9 @@ local FLASH_STEP_SECONDS = 0.065
 local LOAD_CHECK_SECONDS = 0.05
 ---@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
 local flashingIcons = {}
+---@type table<table, table?> The data each icon of the running flash showed when it started. Quest removal or a quest
+---area rebuild can unload a flashing icon and the pool hand it out for other data, which keeps its own size.
+local flashingIconData = {}
 
 ---Whether flashing the frame can be seen: a world map icon that isn't hidden, like by hiding its quest.
 ---@param frame table?
@@ -57,13 +60,14 @@ local function _StopFlash()
     flashTicker:Cancel()
     flashTicker = nil
     for _, frame in pairs(flashingIcons) do
-        if frame._size then
+        if frame._size and frame.data == flashingIconData[frame] then
             frame:SetWidth(frame._size)
             frame:SetHeight(frame._size)
-            frame._size = nil
         end
+        frame._size = nil
     end
     flashingIcons = {}
+    flashingIconData = {}
     _ForEachFlashableIcon(function(icon)
         if icon._hidden_by_flash then
             icon._hidden_by_flash = nil
@@ -108,10 +112,12 @@ function MapIconFlash.Flash(frames)
     -- Only the flashed icons' patrol paths show during the flash.
     local flashedData = {}
     local toFlash = {}
+    local dataAtStart = {}
     for frame in pairs(isFlashed) do
         tinsert(toFlash, frame)
         -- todo: move into frame.session
         frame._size = frame:GetWidth()
+        dataAtStart[frame] = frame.data
         if frame.data then
             flashedData[frame.data] = true
         end
@@ -122,11 +128,14 @@ function MapIconFlash.Flash(frames)
     local flashB = true
     local flashDone = 0
     flashingIcons = toFlash
+    flashingIconData = dataAtStart
     local ticker
     ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
         for _, frame in pairs(toFlash) do
-            frame:SetWidth(frame._size + flashW)
-            frame:SetHeight(frame._size + flashW)
+            if frame.data == dataAtStart[frame] then
+                frame:SetWidth(frame._size + flashW)
+                frame:SetHeight(frame._size + flashW)
+            end
         end
         if flashB then
             if flashW < 10 then
@@ -147,8 +156,10 @@ function MapIconFlash.Flash(frames)
                             end
                             ticker:Cancel()
                             for _, frame in pairs(toFlash) do
-                                frame:SetWidth(frame._size)
-                                frame:SetHeight(frame._size)
+                                if frame.data == dataAtStart[frame] then
+                                    frame:SetWidth(frame._size)
+                                    frame:SetHeight(frame._size)
+                                end
                                 frame._size = nil
                             end
                         end)

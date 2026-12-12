@@ -4,7 +4,6 @@ describe("TrackerLinePool", function()
     local TrackerLinePool
     local TrackerData
     local TrackerQuestTooltip
-    local QuestMapHover
     local originalObjectiveColor
 
     before_each(function()
@@ -13,9 +12,6 @@ describe("TrackerLinePool", function()
         TrackerData.GetObjectiveText = spy.new(function() return "Updated objective text" end)
         TrackerQuestTooltip = QuestieLoader:ImportModule("TrackerQuestTooltip")
         TrackerQuestTooltip.Show, TrackerQuestTooltip.Hide = spy.new(function() end), spy.new(function() end)
-        QuestMapHover = QuestieLoader:ImportModule("QuestMapHover")
-        QuestMapHover.HighlightQuest, QuestMapHover.ClearQuest = spy.new(function() end), spy.new(function() end)
-        QuestMapHover.SOURCE_TRACKER, QuestMapHover.SOURCE_MAP_QUEST_LOG = "Tracker", "MapQuestLog"
         Questie.db.profile.trackerDisableHoverFade = false
         dofile("Modules/Tracker/LinePool/TrackerQuestLogButton.lua")
         dofile("Modules/Tracker/LinePool/TrackerLinePool.lua")
@@ -94,7 +90,9 @@ describe("TrackerLinePool", function()
     end)
 
     describe("RefreshHighlight", function()
-        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog
+        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog, originalStartPreview, originalEndPreview
+        ---@type table<table, true> The lines whose map preview runs
+        local previewing
 
         local function _Hoverable(object)
             object.mouseOver = false
@@ -107,7 +105,6 @@ describe("TrackerLinePool", function()
         local function _Line()
             local line = _Hoverable({alpha = 1})
             function line:SetAlpha(alpha) self.alpha = alpha end
-            function line:HookScript(_, OnHide) line.onHide = OnHide end
             line.questFocus = _Hoverable({})
             line.playButton = _Hoverable({})
             line.expandQuest = _Hoverable({})
@@ -131,6 +128,10 @@ describe("TrackerLinePool", function()
                 lines[#lines + 1] = line
                 return line
             end
+            originalStartPreview, originalEndPreview = TrackerLine.StartPreview, TrackerLine.EndPreview
+            previewing = {}
+            TrackerLine.StartPreview = function(line) previewing[line] = true end
+            TrackerLine.EndPreview = function(line) previewing[line] = nil end
             TrackerItemButton.New = function()
                 local button = _Hoverable({Hide = function() end})
                 function button:GetParent() return self.parent end
@@ -152,6 +153,8 @@ describe("TrackerLinePool", function()
 
         after_each(function()
             QuestieLoader:ImportModule("TrackerLine").New = originalTrackerLineNew
+            QuestieLoader:ImportModule("TrackerLine").StartPreview = originalStartPreview
+            QuestieLoader:ImportModule("TrackerLine").EndPreview = originalEndPreview
             QuestieLoader:ImportModule("TrackerItemButton").New = originalItemButtonNew
             _G.C_QuestLog = originalQuestLog
         end)
@@ -170,6 +173,33 @@ describe("TrackerLinePool", function()
             assert.spy(TrackerQuestTooltip.Show).was.called_with(lines[3])
         end)
 
+        it("should preview only the line now under the mouse after a redraw, ending the preview of the line it was", function()
+            -- The mouse rests on the quest log button, which a redraw moves to the line now below it without an OnEnter.
+            previewing[lines[1]] = true
+            lines[2].mouseOver = true
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.are.same({[lines[2]] = true}, previewing)
+        end)
+
+        it("should preview no line whose button is hovered after a redraw, as hovering the button doesn't", function()
+            previewing[lines[2]] = true
+            lines[2].questFocus.mouseOver = true
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.are.same({}, previewing)
+        end)
+
+        it("should end every preview after a redraw that leaves no line under the mouse", function()
+            previewing[lines[1]], previewing[lines[3]] = true, true
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.are.same({}, previewing)
+        end)
+
         it("should move the quest log button over the line now under the mouse after a redraw", function()
             local questLogButton = QuestieLoader:ImportModule("TrackerQuestLogButton")
             local originalAttach = questLogButton.Attach
@@ -180,21 +210,6 @@ describe("TrackerLinePool", function()
 
             assert.spy(questLogButton.Attach).was.called_with(lines[2])
             questLogButton.Attach = originalAttach
-        end)
-
-        it("should clear the icon highlight when the tracker hides under the mouse", function()
-            lines[1].onHide()
-
-            assert.spy(QuestMapHover.ClearQuest).was.called_with("Tracker")
-        end)
-
-        it("should highlight the icons of the quest under the mouse after a redraw", function()
-            lines[1].Quest = {Id = 123}
-            lines[1].mouseOver = true
-
-            TrackerLinePool.RefreshHighlight()
-
-            assert.spy(QuestMapHover.HighlightQuest).was.called_with(123, "Tracker")
         end)
 
         it("should highlight the quest of a line whose button is hovered outside the line frame", function()
@@ -256,29 +271,6 @@ describe("TrackerLinePool", function()
             assert.are_same({1, 1, 1}, {lines[1].alpha, lines[2].alpha, lines[3].alpha})
             assert.spy(TrackerQuestTooltip.Hide).was.called(1)
             assert.spy(TrackerQuestTooltip.Show).was.not_called()
-        end)
-    end)
-
-    describe("quest hover highlight", function()
-        it("should highlight the hovered quest's icons even when hover fading is disabled", function()
-            Questie.db.profile.trackerDisableHoverFade = true
-
-            TrackerLinePool.OnHighlightEnter({Quest = {Id = 7}})
-
-            assert.spy(QuestMapHover.HighlightQuest).was.called_with(7, "Tracker")
-        end)
-
-        it("should clear the icon highlight for a line without a quest", function()
-            TrackerLinePool.OnHighlightEnter({Recipe = {}})
-
-            assert.spy(QuestMapHover.HighlightQuest).was.not_called()
-            assert.spy(QuestMapHover.ClearQuest).was.called_with("Tracker")
-        end)
-
-        it("should clear the icon highlight when the pointer leaves the line", function()
-            TrackerLinePool.OnHighlightLeave()
-
-            assert.spy(QuestMapHover.ClearQuest).was.called_with("Tracker")
         end)
     end)
 
