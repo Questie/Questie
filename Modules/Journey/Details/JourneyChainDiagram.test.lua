@@ -632,6 +632,28 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(popup.canvas.wires)
         end)
 
+        it("leaves extra space for turns from waypoints into a dense AND gate", function()
+            local group = {}
+            fields[1] = {preQuestGroup = group}
+            for id = 2, 21 do
+                fields[id] = {}
+                table.insert(group, id)
+            end
+            -- All other inputs pass through the row occupied by quest 2.
+            fields[2].preQuestSingle = {22}
+            fields[22] = {}
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local gateY, questY
+            for _, box in ipairs(popup.canvas.boxes) do
+                local _, _, _, _, y = box:GetPoint(1)
+                if box.gate == "AND" then gateY = y end
+                if box.label.text == "2" then questY = y end
+            end
+            local defaultRowSpacing = 54 + 52
+            assert.is_true(questY - gateY > defaultRowSpacing)
+        end)
+
         it("uses the corresponding gate artwork between branches and their follow-up", function()
             fields[1], fields[2], fields[3] = {preQuestGroup = {2, 3}}, {}, {}
             local function Step(id) return {text = "Quest " .. id} end

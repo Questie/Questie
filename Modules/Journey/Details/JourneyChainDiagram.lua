@@ -738,7 +738,7 @@ local function _OrderRows(graph)
         edge.waypoints = {}
         local previous = edge.from
         for rowIndex = edge.from.row + 1, edge.to.row - 1 do
-            local point = {waypoint = true, layoutNext = {}, layoutKey = edge.from.layoutKey .. ">" .. edge.to.layoutKey}
+            local point = {waypoint = true, row = rowIndex, layoutNext = {}, layoutKey = edge.from.layoutKey .. ">" .. edge.to.layoutKey}
             table.insert(rows[rowIndex], point)
             table.insert(edge.waypoints, point)
             table.insert(previous.layoutNext, point)
