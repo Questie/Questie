@@ -82,6 +82,7 @@ local function _GetPicture(groupId)
         [keys.CATACLYSM] = PICTURES .. "cataclysm.png",
         [keys.THE_MAELSTROM] = PICTURES .. "cataclysm.png", -- Its zones are those of Cataclysm too
         [keys.PANDARIA] = PICTURES .. "pandaria.png",
+        [keys.ZEPHRAS_ISLE] = "Interface\\Icons\\achievement_dungeon_skywall", -- Only Forever has the group
         [keys.DUNGEONS] = DUNGEONS_PICTURE,
         [keys.RAIDS] = RAIDS_PICTURE,
         [keys.CLASS] = JourneyOverviewPage.GetClassPicture(UnitClassBase("player")),
