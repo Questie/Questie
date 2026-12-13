@@ -1011,6 +1011,14 @@ describe("JourneyOverviewPage", function()
         end)
     end)
 
+    describe("GetGroupPicture", function()
+        it("should have the icon of Zephras Isle for its group", function()
+            Open()
+
+            assert.are.equal("Interface\\Icons\\achievement_dungeon_skywall", JourneyOverviewPage.GetGroupPicture(keys.ZEPHRAS_ISLE))
+        end)
+    end)
+
     describe("GetClassPicture", function()
         it("should be the atlas of a class where the client has it, otherwise its icon", function()
             ui.atlases = {["classicon-mage"] = {}}
