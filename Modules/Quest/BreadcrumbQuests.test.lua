@@ -15,6 +15,7 @@ describe("BreadcrumbQuests", function()
     local QuestieAnnounce
     ---@type BreadcrumbQuests
     local BreadcrumbQuests
+    local playerLevel
 
     before_each(function()
         Questie.db.profile.questAnnounceIncompleteBreadcrumb = false
@@ -25,7 +26,8 @@ describe("BreadcrumbQuests", function()
         QuestieDB.QueryQuestSingle = function() return nil end
         QuestieDB.QuestPointers = {}
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
-        QuestiePlayer.GetPlayerLevel = function() return 1 end
+        playerLevel = 1
+        QuestiePlayer.GetPlayerLevel = function() return playerLevel end
         ActiveQuests.Reset()
         QuestieAnnounce = QuestieLoader:ImportModule("QuestieAnnounce")
 
@@ -125,7 +127,7 @@ describe("BreadcrumbQuests", function()
 
         it("allows acceptance when the blocked quest is above its required maximum level", function()
             questFields[282].requiredMaxLevel = 77
-            QuestiePlayer.GetPlayerLevel = function() return 80 end
+            playerLevel = 80
 
             BreadcrumbQuests.CheckQuestAcceptance(287)
 
