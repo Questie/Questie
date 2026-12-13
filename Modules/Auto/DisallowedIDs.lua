@@ -71,6 +71,7 @@ _AutoQuesting.disallowedQuests = {
         [667] = true, -- Shakes O'Breen (Death From Below)
         [731] = true, -- Prospector Remtravel (The Absent Minded Prospector)
         [836] = true, -- Homing Robot OOX-09/HL (Rescue OOX-09/HL!)
+        [841] = true, -- Chief Engineer Bilgewhizzle (Another Power Source?)
         [863] = true, -- Wizzlecrank's Shredder (The Escape)
         [898] = true, -- Gilthares Firebough (Free From the Hold)
         [938] = true, -- Mist (Mist)
