@@ -364,6 +364,7 @@ describe("JourneyWindow", function()
             local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
 
             assert.are.equal([[Interface\AddOns\Questie\Icons\available.blp]], tab.Icon.texture)
+            assert.are_same({32, 32}, {tab.Icon.width, tab.Icon.height}) -- It is 32 pixels, which stretched would be blurry
         end)
 
         -- The quests have their search box there instead, and hide the title when they are selected
