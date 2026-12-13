@@ -59,16 +59,11 @@ local LINE_PATTERNS = {
 }
 local window
 
-local function _IsVisibleQuest(id)
-    return QuestieDB.QuestPointers[id] and not (QuestieCorrections.hiddenQuests or {})[id]
-end
-
----A quest hidden only on the map may still be opened from its Journey page.
+---Journey can open a quest by ID even when Questie's visibility rules hide it.
 ---@param id QuestId
 ---@return boolean
 function JourneyChainDiagram.CanShow(id)
-    local hidden = QuestieCorrections.hiddenQuests[id]
-    return not not QuestieDB.QuestPointers[id] and (not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP)
+    return not not QuestieDB.QuestPointers[id]
 end
 
 local function _IsCompletedQuest(id)
@@ -89,6 +84,26 @@ local function _MatchesClass(id, selectedClassMask)
     if not classes or classes == 0 then return true end
     if selectedClassMask then return bit.band(classes, selectedClassMask) ~= 0 end
     return QuestiePlayer.HasRequiredClass(classes)
+end
+
+local function _IncludeHiddenQuests(selectedId)
+    local hidden = QuestieCorrections.hiddenQuests[selectedId]
+    -- When inspecting a hidden quest, its prerequisites and follow-ups may be hidden too.
+    return hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP
+end
+
+local function _CanIncludeQuest(id, includeHidden, selectedClassMask)
+    return id and JourneyChainDiagram.CanShow(id)
+        and (includeHidden or not QuestieCorrections.hiddenQuests[id])
+        and _MatchesClass(id, selectedClassMask)
+end
+
+local function _GetForwardLinks(id)
+    local nextId = QuestieDB.GetNextQuestInChain(id)
+    local breadcrumbId = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
+    -- A shared destination is optional. Distinct targets need both links.
+    return nextId and nextId > 0 and nextId ~= breadcrumbId and nextId or nil,
+        breadcrumbId and breadcrumbId > 0 and breadcrumbId or nil
 end
 
 local function _CanReach(from, to, visited)
@@ -135,22 +150,28 @@ local function _GetHierarchyQuests(id, relation)
 end
 
 local function _NeedsQuest(dependent, prerequisite)
-    return _IsVisibleQuest(dependent)
-        and (_Contains(JourneyPrerequisites.GetAllOf(dependent), prerequisite)
-            or _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite))
+    return _Contains(JourneyPrerequisites.GetAllOf(dependent), prerequisite)
+        or _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite)
 end
 
 ---@param id QuestId
 ---@return boolean
 function JourneyChainDiagram.HasRelatedQuest(id)
     local selectedClassMask = _GetSelectedClassMask(id)
+    local includeHidden = _IncludeHiddenQuests(id)
+    local function CanShowRelated(related)
+        return related ~= id and _CanIncludeQuest(related, includeHidden, selectedClassMask)
+    end
+
+    local nextId, breadcrumbId = _GetForwardLinks(id)
+    if CanShowRelated(nextId) or CanShowRelated(breadcrumbId) then return true end
     for _, relation in ipairs({"parent", "child"}) do
         for _, related in ipairs(_GetHierarchyQuests(id, relation)) do
-            if related ~= id and _IsVisibleQuest(related) and _MatchesClass(related, selectedClassMask) then return true end
+            if CanShowRelated(related) then return true end
         end
     end
     for _, dependent in ipairs(_GetDependentQuests(id)) do
-        if _NeedsQuest(dependent, id) and _MatchesClass(dependent, selectedClassMask) then return true end
+        if CanShowRelated(dependent) and _NeedsQuest(dependent, id) then return true end
     end
     return false
 end
@@ -190,12 +211,13 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local graph = {nodes = {}, edges = {}, byId = {}}
     local quests, explicit = {}, {}
     local selectedClassMask = _GetSelectedClassMask(currentId)
+    local includeHidden = _IncludeHiddenQuests(currentId)
 
     local function AddQuest(id)
         if graph.byId[id] then return graph.byId[id] end
         if id == currentId then
             if not JourneyChainDiagram.CanShow(id) then return end
-        elseif not _IsVisibleQuest(id) or not _MatchesClass(id, selectedClassMask) then
+        elseif not _CanIncludeQuest(id, includeHidden, selectedClassMask) then
             return
         end
         if #quests >= MAX_QUESTS then
@@ -203,11 +225,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             return
         end
         local node = {id = id, incoming = {}, outgoing = {}}
-        local nextId = QuestieDB.GetNextQuestInChain(id)
-        local breadcrumbId = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
-        -- A shared destination is optional. Distinct targets need both links.
-        if nextId and nextId > 0 and nextId ~= breadcrumbId then node.nextId = nextId end
-        if breadcrumbId and breadcrumbId > 0 then node.breadcrumbId = breadcrumbId end
+        node.nextId, node.breadcrumbId = _GetForwardLinks(id)
         quests[#quests + 1] = node
         graph.nodes[#graph.nodes + 1] = node
         graph.byId[id] = node
@@ -224,7 +242,9 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if quest.nextId then AddQuest(quest.nextId) end
         if quest.breadcrumbId then AddQuest(quest.breadcrumbId) end
         for _, dependent in ipairs(_GetDependentQuests(quest.id)) do
-            if _NeedsQuest(dependent, quest.id) then AddQuest(dependent) end
+            if _CanIncludeQuest(dependent, includeHidden, selectedClassMask) and _NeedsQuest(dependent, quest.id) then
+                AddQuest(dependent)
+            end
         end
         for _, child in ipairs(_GetHierarchyQuests(quest.id, "child")) do AddQuest(child) end
     end

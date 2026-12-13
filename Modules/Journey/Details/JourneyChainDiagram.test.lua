@@ -101,6 +101,39 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
+    it("shows the Conqueror chain from any of its quests while phase-hidden on Forever", function()
+        dofile("Database/Corrections/ContentPhases/ContentPhases.lua")
+        dofile("Database/Corrections/ContentPhases/Forever.lua")
+        local contentPhases = QuestieLoader:ImportModule("ContentPhases")
+        contentPhases.BlacklistForeverQuestsByPhase(hidden, 2)
+
+        fields[8752] = {}
+        for id = 8753, 8756 do fields[id] = {preQuestSingle = {id - 1}} end
+        neededFor.Build(function() end)
+
+        assert.is_true(diagram.HasRelatedQuest(8752))
+        for id = 8752, 8756 do
+            assert.is_true(hidden[id])
+            assert.is_true(diagram.CanShow(id))
+            local graph = diagram.Build(id, {}, {})
+            assert.are.equal(5, #graph.nodes)
+            for step = 8753, 8756 do
+                assert.are.equal(graph.byId[step - 1], graph.byId[step].incoming[1].from)
+            end
+        end
+    end)
+
+    it("finds forward-only chain and breadcrumb links for a hidden quest", function()
+        fields[1], fields[2] = {nextQuestInChain = 2}, {breadcrumbForQuestId = 3}
+        fields[3], fields[4] = {}, {}
+        hidden[1], hidden[2], hidden[3], hidden[4] = true, true, true, true
+
+        assert.is_true(diagram.HasRelatedQuest(1))
+        assert.is_true(diagram.HasRelatedQuest(2))
+        assert.is_false(diagram.HasRelatedQuest(4))
+        assert.are.equal(2, #diagram.Build(1, {}, {}).edges)
+    end)
+
     it("draws AND and OR branches and keeps optional breadcrumbs separate", function()
         fields[1] = {preQuestGroup = {2, 3}, preQuestSingle = {4, 5}, breadcrumbs = {6}, nextQuestInChain = 7}
         for id = 2, 7 do fields[id] = {} end
@@ -459,7 +492,9 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("1", popup.canvas.boxes[1].label.text)
             assert.are.equal("2", popup.canvas.boxes[2].label.text)
             hidden[1] = true
-            assert.is_false(diagram.CanShow(1))
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            assert.is_true(popup:IsShown())
+            assert.is_true(popup.canvas.boxes[3]:IsShown())
         end)
 
         it("has a resize grip like the Journey window", function()
