@@ -183,8 +183,8 @@ describe("native tracker options", function()
             local items = _SortItems()
 
             -- The dropdown only shows options that are listed in sortOrder
-            assert.are.same({"none", "alphabetical", "proximity"}, items.zoneSort.sortOrder)
-            assert.are.equal(3, _CountKeys(items.zoneSort.options()))
+            assert.are.same({"none", "alphabetical", "level", "proximity"}, items.zoneSort.sortOrder)
+            assert.are.equal(4, _CountKeys(items.zoneSort.options()))
             for _, sortName in ipairs(items.zoneSort.sortOrder) do
                 assert.is_string(items.zoneSort.options()[sortName])
                 if sortName ~= "none" then
