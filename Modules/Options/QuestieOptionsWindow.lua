@@ -272,13 +272,14 @@ function QuestieOptionsWindow.CreateSideTab(window, tabKey, tabData, previousSid
 
     -- Not parented to the background, so it can move on its own when the button is pressed
     local icon = sideTab:CreateTexture(nil, "ARTWORK")
+    local iconSize = tabData.iconSize or (isForever and 62 or 36)
     if isForever then
-        icon:SetPoint("CENTER", sideTab, "CENTER", -1, 0)
-        icon:SetSize(62, 62)
+        icon:SetPoint("CENTER", sideTab, "CENTER", tabData.iconOffsetX or -2, 0) -- By default where the mask is
     else
-        icon:SetPoint("TOPLEFT", sideTab, "TOPLEFT", 1, -9)
-        icon:SetSize(36, 36)
+        local inset = (36 - iconSize) / 2
+        icon:SetPoint("TOPLEFT", sideTab, "TOPLEFT", 1 + inset, -9 - inset)
     end
+    icon:SetSize(iconSize, iconSize)
     _SetTabIcon(icon, tabData)
     sideTab.Icon = icon
 
