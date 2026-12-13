@@ -414,10 +414,16 @@ local DUNGEON_QUEST_TINT = {0.8, 0.4, 1.0}
 -- A quest counts as a dungeon quest when it, or a quest later in its chain (up to 10 steps), is one.
 local DUNGEON_CHAIN_MAX_STEPS = 10
 local _leadsToDungeonCache = {}
+-- Quests answered while a tag on their chain was missing, checked again once QuestieDB's tag retry has run
+local DUNGEON_RECHECK_DELAY = 2 -- seconds; QuestieDB retries a missing tag once, 1 second after the first lookup
+local _pendingDungeonRechecks = {}
+local _dungeonRecheckScheduled = false
+local _RecheckPendingDungeonQuests
 
 ---@param questId QuestId
+---@param final boolean? True when tags will not load any more, so the answer is cached either way
 ---@return boolean
-local function _LeadsToDungeonQuest(questId)
+local function _LeadsToDungeonQuest(questId, final)
     local cached = _leadsToDungeonCache[questId]
     if cached ~= nil then
         return cached
@@ -443,11 +449,34 @@ local function _LeadsToDungeonQuest(questId)
         end
         currentId = QuestieDB.GetNextQuestInChain(currentId)
     end
-    -- A "no" while a tag on the chain may still be loading is not final, so it is worked out again next time
-    if result or (not tagMissing) then
+    -- A "no" while a tag on the chain may still be loading is not final: it is checked again after the tag retry
+    if result or (not tagMissing) or final then
         _leadsToDungeonCache[questId] = result
+    else
+        _pendingDungeonRechecks[questId] = true
+        if not _dungeonRecheckScheduled then
+            _dungeonRecheckScheduled = true
+            C_Timer.After(DUNGEON_RECHECK_DELAY, _RecheckPendingDungeonQuests)
+        end
     end
     return result
+end
+
+-- Once the tags have had their retry, the answer is final. Icons that turn out to lead to a dungeon quest are
+-- recolored in place through SetQuestIcon, which keeps their size and fade.
+_RecheckPendingDungeonQuests = function()
+    _dungeonRecheckScheduled = false
+    local pending = _pendingDungeonRechecks
+    _pendingDungeonRechecks = {}
+    for questId in pairs(pending) do
+        if _LeadsToDungeonQuest(questId, true) then
+            for _, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
+                if frame and frame.data and frame.data.Type == "available" and frame.data.Id == questId then
+                    frame:SetQuestIcon(Questie.usedIcons[frame.data.Icon])
+                end
+            end
+        end
+    end
 end
 
 ---@param starterType StarterType
