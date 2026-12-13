@@ -245,8 +245,8 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
             handleMapIcon(icon)
         end
     else
-        for pin in HBDPins.worldmapProvider:GetMap():EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
-            handleMapIcon(pin.icon)
+        for icon in HBDPins:EnumerateWorldMapIcons() do
+            handleMapIcon(icon)
         end
     end
     -- HereBeDragons hides icons out of range, and distance fades them out; given icons count anyway.

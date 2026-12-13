@@ -42,7 +42,7 @@ function _HBDHooks:OnMapChanged()
     _HBDHooks.ORG_OnMapChanged(HBDPins.worldmapProvider)
 
     local mapScale = QuestieMap.GetScaleValue()
-    for pin in HBDPins.worldmapProvider:GetMap():EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
-        QuestieMap.utils.RescaleIcon(pin.icon, mapScale)
+    for icon in HBDPins:EnumerateWorldMapIcons() do
+        QuestieMap.utils.RescaleIcon(icon, mapScale)
     end
 end

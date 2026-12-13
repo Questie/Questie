@@ -70,20 +70,12 @@ describe("MapIconTooltip objective wording", function()
             texture = {GetVertexColor = function() return 1, 1, 1, 1 end, SetVertexColor = function() end},
             data = {Id = 1, Type = "item", ObjectiveIndex = 3, ObjectiveData = objective, Name = "Windstone"},
         }
-        -- Show traverses visible pins; only one pin participates in these renderer tests.
+        -- Show traverses the icons on the map; only one icon participates in these renderer tests.
         pins = QuestieLoader:ImportModule("HBDPins")
         pins.activeMinimapPins = nil
-        pins.worldmapProvider = {GetMap = function()
-            return {EnumeratePinsByTemplate = function()
-                local returned = false
-                return function()
-                    if not returned then
-                        returned = true
-                        return {icon = icon}
-                    end
-                end
-            end}
-        end}
+        pins.EnumerateWorldMapIcons = function()
+            return pairs({[icon] = true})
+        end
         dofile("Modules/Tooltips/MapIconTooltip.lua")
         MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
         now = 1

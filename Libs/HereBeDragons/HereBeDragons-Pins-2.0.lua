@@ -376,28 +376,79 @@ worldmapPinsPool.resetterFunc = worldmapPinsPool.resetFunc
 -- register pin pool with the world map
 WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
 
+-- Questie modification: all icons share one canvas-sized pin instead of one pin each. The map canvas updates every pin
+-- whenever it opens, which made opening the map stutter with hundreds of icons. The icons are placed and scaled
+-- here instead, and only again when the zoom or the canvas size changes.
+local worldmapContainer -- the acquired container pin
+local worldmapIconX, worldmapIconY = {}, {} -- icon -> normalized position on the current map
+local layoutScale, layoutWidth, layoutHeight
+
+-- The scale the per-icon pins had from SetScalingLimits(1, 1.0, 1.2) and the global pin scale
+local function _GetIconScale(map)
+    local zoom = math.min(math.max(map:GetCanvasZoomPercent() or 0, 0), 1)
+    return (1 + 0.2 * zoom) / map:GetCanvasScale() * (map.GetGlobalPinScale and map:GetGlobalPinScale() or 1)
+end
+
+local function _PlaceIcon(icon)
+    icon:SetScale(layoutScale)
+    icon:ClearAllPoints()
+    -- Offsets are in the icon's own scaled units
+    icon:SetPoint("CENTER", worldmapContainer, "TOPLEFT",
+        worldmapIconX[icon] * layoutWidth / layoutScale, -worldmapIconY[icon] * layoutHeight / layoutScale)
+end
+
+local function _ReleaseIcon(icon)
+    worldmapIconPins[icon] = nil
+    worldmapIconX[icon] = nil
+    worldmapIconY[icon] = nil
+    icon:Hide()
+    icon:SetParent(UIParent)
+    icon:ClearAllPoints()
+    icon:SetScale(1) -- icon frames are pooled and reused on the minimap
+end
+
+local function _LayoutIcons(force)
+    if not worldmapContainer then return end
+    local map = worldmapProvider:GetMap()
+    local scale = _GetIconScale(map)
+    local width, height = map:GetCanvas():GetSize()
+    if (not force) and layoutScale and math.abs(layoutScale - scale) < 1e-4 and layoutWidth == width and layoutHeight == height then
+        return
+    end
+    layoutScale, layoutWidth, layoutHeight = scale, width, height
+    worldmapContainer:SetSize(width, height)
+    for icon in pairs(worldmapIconPins) do
+        _PlaceIcon(icon)
+    end
+end
+
 -- provider base API
 function worldmapProvider:RemoveAllData()
+    for icon in pairs(worldmapIconPins) do
+        _ReleaseIcon(icon)
+    end
     TaintWatch.Note("HBD RemoveAllPinsByTemplate") -- Questie modification
     self:GetMap():RemoveAllPinsByTemplate(WORLDMAP_PIN_TEMPLATE)
 end
 
--- Questie modification: look up the pin directly instead of scanning all pins, which made bulk removal O(n^2)
 function worldmapProvider:RemovePinByIcon(icon)
-    local pin = worldmapIconPins[icon]
-    if pin and pin.icon == icon then
-        TaintWatch.Note("HBD RemovePin") -- Questie modification
-        self:GetMap():RemovePin(pin)
+    if worldmapIconPins[icon] then
+        _ReleaseIcon(icon)
     end
 end
 
 function worldmapProvider:RemovePinsByRef(ref)
-    for pin in self:GetMap():EnumeratePinsByTemplate(WORLDMAP_PIN_TEMPLATE) do
-        if pin.icon and worldmapPinRegistry[ref][pin.icon] then
-            TaintWatch.Note("HBD RemovePin") -- Questie modification
-            self:GetMap():RemovePin(pin)
-        end
+    for icon in pairs(worldmapPinRegistry[ref]) do
+        self:RemovePinByIcon(icon)
     end
+end
+
+function worldmapProvider:OnCanvasScaleChanged()
+    _LayoutIcons(false)
+end
+
+function worldmapProvider:OnCanvasSizeChanged()
+    _LayoutIcons(false)
 end
 
 -- Questie modification
@@ -494,9 +545,22 @@ function worldmapProvider:HandlePin(icon, data)
         x, y = HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
     end
     if x and y then
-        TaintWatch.Note("HBD AcquirePin") -- Questie modification
-        self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE, icon, x, y, data.frameLevelType)
+        if not worldmapContainer then
+            TaintWatch.Note("HBD AcquirePin") -- Questie modification
+            self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE)
+            _LayoutIcons(true)
+        end
+        worldmapIconPins[icon] = worldmapContainer
+        worldmapIconX[icon], worldmapIconY[icon] = x, y
+        icon:SetParent(worldmapContainer)
+        _PlaceIcon(icon)
+        icon:Show()
     end
+end
+
+--- Questie modification: the icons placed on the world map
+function pins:EnumerateWorldMapIcons()
+    return pairs(worldmapIconPins)
 end
 
 --  map pin base API
@@ -505,27 +569,21 @@ function worldmapProviderPin:OnLoad()
     self:SetScalingLimits(1, 1.0, 1.2)
 end
 
-function worldmapProviderPin:OnAcquired(icon, x, y, frameLevelType)
-    self:UseFrameLevelType(frameLevelType or "PIN_FRAME_LEVEL_AREA_POI")
-    self:SetPosition(x, y)
+function worldmapProviderPin:OnAcquired()
+    self:SetPosition(0.5, 0.5)
+    worldmapContainer = self
+end
 
-    self.icon = icon
-    worldmapIconPins[icon] = self -- Questie modification
-    icon:SetParent(self)
-    icon:ClearAllPoints()
-    icon:SetPoint("CENTER", self, "CENTER")
-    icon:Show()
+-- The container stays at canvas scale; the icons carry the pin scale
+function worldmapProviderPin:ApplyCurrentScale()
 end
 
 function worldmapProviderPin:OnReleased()
-    if self.icon then
-        if worldmapIconPins[self.icon] == self then -- Questie modification
-            worldmapIconPins[self.icon] = nil
+    if worldmapContainer == self then
+        for icon in pairs(worldmapIconPins) do
+            _ReleaseIcon(icon)
         end
-        self.icon:Hide()
-        self.icon:SetParent(UIParent)
-        self.icon:ClearAllPoints()
-        self.icon = nil
+        worldmapContainer = nil
     end
 end
 
