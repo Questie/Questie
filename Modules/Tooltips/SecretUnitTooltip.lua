@@ -21,6 +21,8 @@ local _QuestieTooltips = QuestieTooltips.private
 -- Like QuestieTooltips, raids get no Questie NPC lines.
 local MAX_GROUP_MEMBER_COUNT = 6
 local initialized = false
+-- Blizzard can run the post-call again for the same build, e.g. when a corpse's loot info arrives.
+local lineAdded = false
 -- Spawns do not change, so whether an NPC spawns in the current zone is kept until the zone changes.
 local spawnsInZone, spawnsInZoneId = {}, nil
 
@@ -134,7 +136,7 @@ end
 ---@param data table?
 ---@return nil
 local function _AddSecretUnitData(tooltip, data)
-    if tooltip ~= GameTooltip or (not _IsSecretUnit(data)) or _QuestieTooltips.IsNativeQuestFallback()
+    if tooltip ~= GameTooltip or lineAdded or (not _IsSecretUnit(data)) or _QuestieTooltips.IsNativeQuestFallback()
         or tooltip:IsForbidden() or (not Questie.db.profile.enableTooltips)
         or QuestiePlayer.numberOfGroupMembers > MAX_GROUP_MEMBER_COUNT then
         return
@@ -166,6 +168,7 @@ local function _AddSecretUnitData(tooltip, data)
     end
     local text = Forever.SelectUnitText(unitName, candidates)
     if text then
+        lineAdded = true
         tooltip:AddLine(text, 1, 1, 1, false)
     end
 end
@@ -183,5 +186,8 @@ function SecretUnitTooltip.Initialize()
     end
     initialized = true
     SecretUnitTooltipCache.Initialize(_BuildCandidates, _GetCandidatesState)
+    GameTooltip:HookScript("OnTooltipCleared", function()
+        lineAdded = false
+    end)
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, _AddSecretUnitData)
 end

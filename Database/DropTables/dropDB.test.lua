@@ -21,9 +21,9 @@ describe("DropDB support data", function()
 
     before_each(function()
         originalLoadstring = _G.loadstring
+        mock = LoadQuestieDBMock()
         dofile("Database/SupportValidation.lua")
         QuestieLoader:ImportModule("SupportValidation").ValidateDropTables = function() return true end
-        mock = LoadQuestieDBMock()
         Expansions = QuestieLoader:ImportModule("Expansions")
         SelectExpansion(Expansions.Era)
         mock.supportModules.QuestieItemDropCorrections = {

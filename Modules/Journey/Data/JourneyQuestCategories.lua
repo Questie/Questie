@@ -82,7 +82,7 @@ end
 ---@return string? text What QuestieDB says about it
 ---@return string? stateName
 local function _GetCategory(questId)
-    local text, _, state = QuestieDB.IsDoableVerbose(questId, false, true, true)
+    local text, _, state = QuestieDB.IsDoableVerbose(questId, true, true)
     local name = _GetStateName(state)
     local category = CATEGORY_BY_STATE[name]
 
@@ -195,7 +195,7 @@ function JourneyQuestCategories.GetProgress(questId)
         collected = collected + (objective.Collected or 0)
         needed = needed + (objective.Needed or 0)
     end
-    return needed > 1 and collected .. "/" .. needed or nil
+    return needed > 0 and collected .. "/" .. needed or nil
 end
 
 ---@param timestamp number
@@ -344,7 +344,7 @@ function JourneyQuestCategories.GetStatus(questId)
         return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. Questie:Colorize(l10n("Unavailable") .. l10n(": "), "red")
             .. (reason or l10n("Exclusive quest completed"))
     end
-    return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. (QuestieDB.IsDoableVerbose(questId, false, true, true) or "")
+    return JourneyIcon.GetMarkup(Questie.icons["cross"]) .. (QuestieDB.IsDoableVerbose(questId, true, true) or "")
 end
 
 ---@param questId QuestId

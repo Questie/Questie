@@ -3023,7 +3023,6 @@ globals = {
     -----------------------------------------------------> Project Specific
     "Questie",
     "QuestieLoader",
-    "LibQuestieDB",
     "ICON_TYPE_COMPLETE",
     "ICON_TYPE_EVENT",
     "ICON_TYPE_GLOW",
@@ -3057,3 +3056,7 @@ globals = {
     "mock",
     "WithIdSettings",
 }
+
+-- Questie reads QuestieDB only as the module VersionCheckDB provides; tests install their fakes as the globals.
+files["**/*.test.lua"] = {globals = {"LibQuestieDB", "GetLibQuestieDB"}}
+files["Modules/VersionCheckDB.lua"] = {read_globals = {"LibQuestieDB", "GetLibQuestieDB"}}

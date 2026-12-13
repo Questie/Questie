@@ -22,6 +22,7 @@ describe("QuestieJourneyFactions", function()
                 return otherIds
             end,
         })}}
+        QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
 
         quests, hiddenQuests, eventQuests = {}, {}, {}
         factionNames = {[STORMWIND] = "Stormwind", [DARNASSUS] = "Darnassus", [NEW_FACTION] = "New Faction"}

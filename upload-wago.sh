@@ -119,12 +119,13 @@ if ! printf '%s\n' "$reservation" | grep -q '^\*'; then
   fail_upload 1
 fi
 
+# --form-string sends the metadata as is; -F would cut it at the first ";" in the changelog.
 response=$(curl -sS \
     -o response.txt \
     -w "%{http_code}" \
     -H "authorization: Bearer $WAGO_API_TOKEN" \
     -H "accept: application/json" \
-    -F "metadata=$WAGO_METADATA" \
+    --form-string "metadata=$WAGO_METADATA" \
     -F "file=@$RELEASE_DIR/$BUNDLED_ZIP" \
     "https://addons.wago.io/api/projects/qv634BKb/version") || fail_upload "$?"
 

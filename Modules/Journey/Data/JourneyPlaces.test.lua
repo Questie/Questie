@@ -72,7 +72,7 @@ describe("JourneyPlaces", function()
         QuestieJourney.zoneMap = {[ELWYNN_FOREST] = {[1] = true, [2] = true}, [MAGE] = {[3] = true}}
         QuestieJourney.factionMap = {[STORMWIND] = {[2] = true}}
 
-        QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function(_, zoneId)
+        QuestieLoader:ImportModule("ZoneDB").GetZoneName = function(zoneId)
             return zoneId == TIRISFAL_GLADES and "Tirisfal Glades" or "Unknown Zone"
         end
         currentZoneId = ELWYNN_FOREST
@@ -101,11 +101,39 @@ describe("JourneyPlaces", function()
     end
 
     describe("zones", function()
-        it("should list the groups that have zones, in the order of their IDs", function()
+        it("should list the groups that have zones, with Kalimdor before the Eastern Kingdoms", function()
             -- Outland isn't on this client, and the events have no quests
             assert.are_same({
-                {id = 1, name = "Eastern Kingdoms"}, {id = 2, name = "Kalimdor"}, {id = 9, name = "Dungeons"}, {id = 11, name = "Class"},
+                {id = 2, name = "Kalimdor"}, {id = 1, name = "Eastern Kingdoms"}, {id = 9, name = "Dungeons"}, {id = 11, name = "Class"},
             }, JourneyPlaces.GetGroups())
+        end)
+
+        it("should list every group of the Journey, the raids after the battlegrounds", function()
+            local keys = QuestieJourney.questCategoryKeys
+            local continents, zones = {}, {}
+            for _, id in pairs(keys) do
+                continents[id], zones[id] = "Group " .. id, {[1] = "Zone"}
+            end
+            QuestieJourney.continents, QuestieJourney.zones = continents, zones
+
+            local ids = {}
+            for _, group in ipairs(JourneyPlaces.GetGroups()) do
+                table.insert(ids, group.id)
+            end
+
+            assert.are_same({
+                keys.KALIMDOR, keys.EASTERN_KINGDOMS, keys.OUTLAND, keys.NORTHREND, keys.CATACLYSM, keys.THE_MAELSTROM, keys.PANDARIA,
+                keys.ZEPHRAS_ISLE, keys.DUNGEONS, keys.BATTLEGROUNDS, keys.RAIDS, keys.CLASS, keys.PROFESSIONS, keys.EVENTS,
+                keys.PET_BATTLES, keys.SCENARIOS,
+            }, ids)
+        end)
+
+        it("should tell the raids from the dungeons", function()
+            local keys = QuestieJourney.questCategoryKeys
+
+            assert.is_true(JourneyPlaces.IsRaids(keys.RAIDS))
+            assert.is_false(JourneyPlaces.IsRaids(keys.DUNGEONS))
+            assert.is_false(JourneyPlaces.IsContinent(keys.RAIDS))
         end)
 
         it("should list the zones of a group by name, each with its group", function()
@@ -215,10 +243,10 @@ describe("JourneyPlaces", function()
 
             local zones, factions = JourneyPlaces.Search("sT")
 
-            -- Kalimdor comes after the Eastern Kingdoms, but Stonetalon starts with it
-            assert.are_same({"Stormwind City", "Stonetalon Mountains", "Burning Steppes", "Elwynn Forest", "Westfall"}, Names(zones))
+            -- Both start with it, so Kalimdor's Stonetalon comes before the Eastern Kingdoms' Stormwind
+            assert.are_same({"Stonetalon Mountains", "Stormwind City", "Burning Steppes", "Elwynn Forest", "Westfall"}, Names(zones))
             assert.are_same({"Steamwheedle Cartel", "Stormwind", "Frostwolf Clan"}, Names(factions))
-            assert.are_same({id = STORMWIND_CITY, name = "Stormwind City", group = "Eastern Kingdoms", groupId = 1}, zones[1])
+            assert.are_same({id = STONETALON_MOUNTAINS, name = "Stonetalon Mountains", group = "Kalimdor", groupId = 2}, zones[1])
         end)
 
         it("should only find whole names when asked for exact matches", function()

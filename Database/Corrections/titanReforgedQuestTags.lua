@@ -42,6 +42,7 @@ function TitanReforgedQuestTags.LoadQuestTagCorrections()
         [95104] = {62, l10n("Raid")}, -- Animist's Embodiment
         [95105] = {62, l10n("Raid")}, -- Lunar Embodiment
         [95106] = {62, l10n("Raid")}, -- Naturalist's Embodiment
+        [96212] = {62, l10n("Raid")}, -- Trial of the Naaru: Magtheridon
         [96312] = {62, l10n("Raid")}, -- Brutallus Must Die!
         [96315] = {62, l10n("Raid")}, -- XT-002 Deconstructor Must Die!
         [96318] = {62, l10n("Raid")}, -- Shade of Aran Must Die!

@@ -21,6 +21,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 -- Provider-owned support: bind at file load because other modules already need the zone IDs.
 -- Keep these tables read-only and leave malformed containers for Initialize to report.
@@ -231,9 +233,64 @@ function ZoneDB:GetLocalizedDungeonName(areaId)
 
     if dungeonName then
         -- The Questie DB has an entry for the area being a dungeon. We still prefer the Blizzard name if found.
-        return C_Map.GetAreaInfo(areaId) or dungeonName
+        return C_Map.GetAreaInfo(areaId) or l10n(dungeonName)
     end
     return nil
+end
+
+---@type table<AreaId, string>
+local zoneNameCache = {}
+
+---Returns the name of an area, preferring the client's name over Questie's own translations.
+---@param areaId AreaId
+---@return string zoneName l10n("Unknown Zone") when no source knows the area
+function ZoneDB.GetZoneName(areaId)
+    if type(areaId) ~= "number" or areaId <= 0 then
+        return l10n("Unknown Zone")
+    end
+
+    if zoneNameCache[areaId] then
+        return zoneNameCache[areaId]
+    end
+
+    local zoneName = C_Map.GetAreaInfo(areaId) or ZoneDB:GetLocalizedDungeonName(areaId)
+    if (not zoneName) then
+        for _, zones in pairs(l10n.zoneLookup) do
+            if zones[areaId] then
+                zoneName = l10n(zones[areaId])
+                break
+            end
+        end
+    end
+    if (not zoneName) and l10n.zoneCategoryLookup[9][areaId] then
+        zoneName = l10n(l10n.zoneCategoryLookup[9][areaId])
+    end
+
+    if (not zoneName) then
+        Questie.Debug(Questie.DEBUG_CRITICAL, "[ZoneDB.GetZoneName]: Unable to find a zone name for areaId", areaId)
+        return l10n("Unknown Zone")
+    end
+
+    zoneNameCache[areaId] = zoneName
+    return zoneName
+end
+
+---@type table<number, string>
+local categoryNameCache = {}
+
+---@param catId number A negative zoneOrSort, like a class or a profession
+---@return string categoryName Localized, or "Unknown Category"
+function ZoneDB.GetCategoryName(catId)
+    if categoryNameCache[catId] then
+        return categoryNameCache[catId]
+    end
+
+    if type(catId) == "number" and catId < 0 and type(l10n.questCategoryLookup[catId]) == "string" then
+        categoryNameCache[catId] = l10n(l10n.questCategoryLookup[catId])
+        return categoryNameCache[catId]
+    end
+
+    return "Unknown Category"
 end
 
 ---@param areaId AreaId

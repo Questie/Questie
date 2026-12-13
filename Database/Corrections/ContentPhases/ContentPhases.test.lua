@@ -1,6 +1,7 @@
 dofile("setupTests.lua")
 
 dofile("Database/Corrections/ContentPhases/Anniversary.lua")
+dofile("Database/Corrections/ContentPhases/Forever.lua")
 dofile("Database/Corrections/ContentPhases/SeasonOfMastery.lua")
 dofile("Database/Corrections/ContentPhases/SeasonOfDiscovery.lua")
 
@@ -12,6 +13,51 @@ describe("ContentPhases", function()
     before_each(function()
         dofile("Database/Corrections/ContentPhases/ContentPhases.lua")
         ContentPhases = QuestieLoader:ImportModule("ContentPhases")
+    end)
+
+    describe("IsInvasionActiveForCurrentFlavor", function()
+        local flags = {"IsEra", "IsSoM", "IsSoD", "IsAnniversaryEra", "IsAnniversaryHardcore", "IsForever", "IsTBC", "IsWotlk", "IsTitanReforged", "IsCata", "IsMoP"}
+        local original = {}
+
+        before_each(function()
+            for _, flag in ipairs(flags) do
+                original[flag] = Questie[flag]
+                Questie[flag] = false
+            end
+            for flavor in pairs(ContentPhases.IsInvasionActive) do
+                ContentPhases.IsInvasionActive[flavor] = false
+            end
+        end)
+
+        after_each(function()
+            for _, flag in ipairs(flags) do
+                Questie[flag] = original[flag]
+            end
+        end)
+
+        for flag, flavor in pairs({
+            IsEra = "Era", IsSoM = "SoM", IsSoD = "SoD", IsAnniversaryEra = "Anniversary", IsAnniversaryHardcore = "Anniversary",
+            IsForever = "Forever", IsTBC = "TBC", IsWotlk = "Wotlk", IsTitanReforged = "TitanReforged", IsCata = "Cata", IsMoP = "MoP",
+        }) do
+            it("should follow the " .. flavor .. " switch on " .. flag, function()
+                Questie[flag] = true
+                assert.is_false(ContentPhases.IsInvasionActiveForCurrentFlavor())
+
+                ContentPhases.IsInvasionActive[flavor] = true
+                assert.is_true(ContentPhases.IsInvasionActiveForCurrentFlavor())
+            end)
+        end
+
+        it("should keep Wotlk and TitanReforged independent", function()
+            Questie.IsWotlk, Questie.IsTitanReforged = true, true
+            ContentPhases.IsInvasionActive.Wotlk = true
+
+            assert.is_false(ContentPhases.IsInvasionActiveForCurrentFlavor())
+        end)
+
+        it("should be inactive on flavors without a switch", function()
+            assert.is_false(ContentPhases.IsInvasionActiveForCurrentFlavor())
+        end)
     end)
 
     describe("BlacklistAnniversaryQuestsByPhase", function()
@@ -60,16 +106,26 @@ describe("ContentPhases", function()
             assert.is_true(questToBlacklist[9250]) -- Phase 7
         end)
 
-        it("should blacklist correct quests for phase 6", function()
+        it("should not blacklist anything for phase 6", function()
             local questToBlacklist = ContentPhases.BlacklistAnniversaryQuestsByPhase({}, 6)
 
-            assert.is_true(questToBlacklist[9085]) -- Phase 6 hidden invasion
+            assert.same({}, questToBlacklist)
+        end)
+    end)
+
+    describe("BlacklistForeverQuestsByPhase", function()
+        it("should blacklist later phase quests for phase 1", function()
+            local questToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase({}, 1)
+
+            assert.is_true(questToBlacklist[7761]) -- Phase 3
+            assert.is_true(questToBlacklist[8041]) -- Phase 4
+            assert.is_true(questToBlacklist[8286]) -- Phase 5
         end)
 
-        it("should blacklist correct quests for phase 7", function()
-            local questToBlacklist = ContentPhases.BlacklistAnniversaryQuestsByPhase({}, 7)
+        it("should not blacklist the phase 3 quests for phase 3", function()
+            local questToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase({}, 3)
 
-            assert.same({}, questToBlacklist) -- Phase 7 (invasion active)
+            assert.is_nil(questToBlacklist[7761])
         end)
     end)
 

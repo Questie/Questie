@@ -19,6 +19,7 @@ describe("JourneyResultsPage", function()
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
         local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+        dofile("Modules/Journey/QuestieJourney.lua")
         QuestieJourney.continents = {[1] = "Eastern Kingdoms", [2] = "Kalimdor", [9] = "Dungeons"}
         QuestieJourney.zones = {
             [1] = {[STORMWIND_CITY] = "Stormwind City", [ELWYNN_FOREST] = "Elwynn Forest", [WESTFALL] = "Westfall"},
@@ -45,7 +46,8 @@ describe("JourneyResultsPage", function()
         QuestieDB.QueryNPCSingle = function(id, field) return field == "zoneID" and npcZones[id] or nil end
         QuestieDB.QueryObjectSingle = function(id, field) return field == "zoneID" and objectZones[id] or nil end
         -- Like the zone names, which have a name for anything
-        QuestieLoader:ImportModule("QuestieJourneyUtils").GetZoneName = function(_, zoneId) return ZONE_NAMES[zoneId] or "Unknown Zone" end
+        QuestieLoader:ImportModule("ZoneDB").GetZoneName = function(zoneId) return ZONE_NAMES[zoneId] or "Unknown Zone" end
+        QuestieLoader:ImportModule("ZoneDB").GetCategoryName = function(id) return id == MAGE and "Mage" or "Unknown Category" end
 
         -- The colors of names are tested with JourneyNameColors
         local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
@@ -163,11 +165,17 @@ describe("JourneyResultsPage", function()
             assert.are.equal("Elwynn Forest", JourneyResultsPage.GetNote({value = 55, kind = "object"}))
         end)
 
-        it("should say nothing for a quest of a quest sort, or something without a zone", function()
+        it("should say the sort of a quest that is listed by one", function()
             questZones[7] = MAGE
+
+            assert.are.equal("Mage", JourneyResultsPage.GetNote({value = 7, kind = "quest"}))
+        end)
+
+        it("should say nothing for something without a zone", function()
+            questZones[8] = 0
             npcZones[1] = 0
 
-            assert.is_nil(JourneyResultsPage.GetNote({value = 7, kind = "quest"}))
+            assert.is_nil(JourneyResultsPage.GetNote({value = 8, kind = "quest"}))
             assert.is_nil(JourneyResultsPage.GetNote({value = 1, kind = "npc"}))
             assert.is_nil(JourneyResultsPage.GetNote({value = 2, kind = "object"}))
             assert.is_nil(JourneyResultsPage.GetNote({value = 2589, kind = "item"}))

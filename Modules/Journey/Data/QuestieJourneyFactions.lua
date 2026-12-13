@@ -18,6 +18,8 @@ local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local factionIDs = LibQuestieDB.Enum.factionIDs
 
@@ -78,6 +80,7 @@ QuestieJourneyFactions.expansionFactionCandidates = {
         factionIDs.THE_WATCHERS,
         factionIDs.BROTHERHOOD_OF_THE_HORSE,
         factionIDs.POWDERFUSE,
+        factionIDs.RAVASAUR_TRAINERS,
     },
     tbc = {
         factionIDs.SILVERMOON_CITY,

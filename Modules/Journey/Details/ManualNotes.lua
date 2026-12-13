@@ -8,6 +8,8 @@ local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type ZoneDB
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+---@type MapIconFlash
+local MapIconFlash = QuestieLoader:ImportModule("MapIconFlash")
 ---@type JourneyThread
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 ---@type l10n
@@ -133,13 +135,16 @@ function ManualNotes.GetMap(zoneId)
     return ZoneDB:GetUiMapIdByAreaId(entrances and entrances[1][1] or zoneId)
 end
 
----Shows something and opens the map at it.
+---Shows something, opens the map at it and flashes it. Flashing hides all other icons, which must not happen on a map that
+---did not switch.
 ---@param kind ManualNoteKind
 ---@param id number
 ---@param uiMapId UiMapId
 function ManualNotes.OpenMap(kind, id, uiMapId)
     ManualNotes.Show(kind, id)
-    if not QuestieCompat.OpenWorldMap(uiMapId) then
+    if QuestieCompat.OpenWorldMap(uiMapId) then
+        MapIconFlash.FlashManual(kind, id)
+    else
         Questie:Print(l10n("Can't open the map while in combat. Open it manually."))
     end
 end

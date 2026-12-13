@@ -16,7 +16,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieLink
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
-local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial
+local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
 local shouldRunAuto = true
 local indexedQuestPointers
@@ -132,6 +132,9 @@ function AutoQuesting.OnQuestDetail()
     if (not Questie.db.profile.autoAccept.pvp) then
         doAcceptQuest = doAcceptQuest and (not QuestieDB.IsPvPQuest(questId))
     end
+    if (not Questie.db.profile.autoAccept.dungeon) then
+        doAcceptQuest = doAcceptQuest and (not _IsDungeonOrRaidQuest(questId))
+    end
 
     if doAcceptQuest then
         TaintWatch.Note("AcceptQuest")
@@ -162,13 +165,24 @@ function AutoQuesting.OnQuestGreeting()
             -- It is correct to use SelectAvailableQuest, instead of QuestieCompat.SelectAvailableQuest
             -- TODO: Do we want to call SelectAvailableQuest in QuestieCompat.SelectAvailableQuest when C_GossipInfo.GetAvailableQuests() is an empty table?
             local indexToAccept = 1
-            if not Questie.db.profile.autoAccept.trivial then
+            local filterTrivial = (not Questie.db.profile.autoAccept.trivial)
+            local filterDungeon = (not Questie.db.profile.autoAccept.dungeon)
+            if filterTrivial or filterDungeon then
                 indexToAccept = 0
                 local npcGuid = UnitGUID("npc")
                 for i = 1, availableQuestsCount do
                     local questId = QuestieCompat.GetQuestGreetingQuestID(i, false, npcGuid)
-                    local questLevel = questId > 0 and QuestieDB.QueryQuestSingle(questId, "questLevel") or nil
-                    if not QuestieDB.IsTrivial(questLevel) then
+                    local shouldAccept = true
+                    if filterTrivial then
+                        local questLevel = questId > 0 and QuestieDB.QueryQuestSingle(questId, "questLevel") or nil
+                        if QuestieDB.IsTrivial(questLevel) then
+                            shouldAccept = false
+                        end
+                    end
+                    if shouldAccept and filterDungeon and questId > 0 and _IsDungeonOrRaidQuest(questId) then
+                        shouldAccept = false
+                    end
+                    if shouldAccept then
                         indexToAccept = i
                         break
                     end
@@ -215,7 +229,8 @@ function AutoQuesting.OnGossipShow()
             local indexToAccept = 0
 
             -- Skip per-quest filtering only when all Auto Accept variants are allowed.
-            if Questie.db.profile.autoAccept.trivial and Questie.db.profile.autoAccept.repeatable and Questie.db.profile.autoAccept.pvp then
+            if Questie.db.profile.autoAccept.trivial and Questie.db.profile.autoAccept.repeatable
+                and Questie.db.profile.autoAccept.pvp and Questie.db.profile.autoAccept.dungeon then
                 indexToAccept = 1
             else
                 for i = 1, #availableQuests do
@@ -234,6 +249,12 @@ function AutoQuesting.OnGossipShow()
                     if (not Questie.db.profile.autoAccept.pvp) then
                         local isPvP = QuestieDB.IsPvPQuest(availableQuests[i].questID)
                         if isPvP then
+                            shouldAccept = false
+                        end
+                    end
+
+                    if (not Questie.db.profile.autoAccept.dungeon) then
+                        if _IsDungeonOrRaidQuest(availableQuests[i].questID) then
                             shouldAccept = false
                         end
                     end
@@ -366,6 +387,21 @@ _IsGossipQuestTrivial = function(quest)
     end
 
     return QuestieDB.IsTrivial(questLevel)
+end
+
+--- Dungeon, raid and heroic quests are filtered. A quest whose data is not loaded yet can't be classified
+--- (a missing tag looks like an untagged quest), so it is filtered too and left for the player to accept manually.
+---@param questId number?
+---@return boolean
+_IsDungeonOrRaidQuest = function(questId)
+    if (not questId) or questId == 0 then
+        return false
+    end
+    if (not HaveQuestData(questId)) then
+        return true
+    end
+
+    return QuestieDB.IsDungeonQuest(questId) or QuestieDB.IsRaidQuest(questId) or QuestieDB.IsHeroicQuest(questId)
 end
 
 _IsQuestAllowedToAccept = function()

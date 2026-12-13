@@ -66,12 +66,21 @@ function JourneyFactions.GetStandingAt(reputation)
     }
 end
 
+---A friendship, like with the Tillers in Mists, has ranks of its own instead of Hated to Exalted. They take other amounts of
+---reputation, and aren't supported yet.
 ---@param factionId FactionId
----@return JourneyFactions.Standing? standing Nil for a friendship, like with the Tillers in Mists
+---@return boolean
+function JourneyFactions.IsFriendship(factionId)
+    -- Blizzard tells them apart like this in Mists' ReputationFrame.lua. The function is in the GossipInfoDocumentation of every
+    -- client.
+    local friendship = C_GossipInfo.GetFriendshipReputation(factionId)
+    return friendship ~= nil and (friendship.friendshipFactionID or 0) > 0
+end
+
+---@param factionId FactionId
+---@return JourneyFactions.Standing? standing Nil for a friendship
 function JourneyFactions.GetStanding(factionId)
-    -- A friendship has ranks of its own, which take other amounts of reputation, and they aren't supported yet. Blizzard
-    -- tells them apart like this in Mists' ReputationFrame.lua. The function is in the GossipInfoDocumentation of every client.
-    if C_GossipInfo.GetFriendshipReputation(factionId).friendshipFactionID > 0 then
+    if JourneyFactions.IsFriendship(factionId) then
         return nil
     end
     local name, _, _, _, _, reputation = QuestieCompat.GetFactionInfoByID(factionId)

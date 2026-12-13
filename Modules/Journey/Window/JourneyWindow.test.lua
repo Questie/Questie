@@ -358,6 +358,14 @@ describe("JourneyWindow", function()
             end)
         end
 
+        it("should use Questie's quest icon for the quests", function()
+            JourneyWindow.Show()
+
+            local tab = ui.FindAll(FindWindow(), function(frame) return frame.name == "$parent_Tab_quests" end)[1]
+
+            assert.are.equal([[Interface\AddOns\Questie\Icons\available.blp]], tab.Icon.texture)
+        end)
+
         -- The quests have their search box there instead, and hide the title when they are selected
         it("should show the title again when the tab before hid it", function()
             local title

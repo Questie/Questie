@@ -10,6 +10,12 @@ local modules = {}
 
 QuestieLoader._modules = modules -- store reference so modules can be iterated for profiling
 
+-- Tables another addon owns, which ImportModule hands out by name (see ProvideModule). They stay out of
+-- `modules`: PopulateGlobals and the profiler walk that and rewrite what they find, and these tables are
+-- shared with every other addon using them.
+---@type table<string, table>
+local providedModules = {}
+
 -------------------------
 -- Load timing
 -------------------------
@@ -169,12 +175,33 @@ function QuestieLoader:ImportModule(name)
     if moduleCallObserver then
         moduleCallObserver(name)
     end
+    local provided = providedModules[name]
+    if provided then
+        return provided
+    end
     if (not modules[name]) then
         modules[name] = { private = {} }
         return modules[name]
     else
         return modules[name]
     end
+end
+
+---Makes ImportModule hand out `library`, a table another addon owns, as the module `name`.
+---
+---A module imported early is an empty table its own file fills in later. A provided table can't be filled in
+---that way, so it must be provided before any file imports it. Providing it again replaces it for later
+---imports; files that imported it already keep the table they got.
+---@param name string @Module name
+---@param library table @The other addon's table, handed out as it is
+function QuestieLoader:ProvideModule(name, library)
+    if type(library) ~= "table" then
+        error(("QuestieLoader: %s must be provided as a table, got %s"):format(name, type(library)), 2)
+    end
+    if modules[name] then
+        error(("QuestieLoader: %s was imported before it was provided"):format(name), 2)
+    end
+    providedModules[name] = library
 end
 
 ---Closes the preceding load interval and opens one for a file or XML group that has no module call.

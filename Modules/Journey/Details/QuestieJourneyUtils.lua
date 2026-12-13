@@ -17,18 +17,6 @@ function QuestieJourneyUtils:GetSortedZoneKeys(zones)
     return zoneNames
 end
 
----@param id AreaId
----@return string
-function QuestieJourneyUtils:GetZoneName(id)
-    for _, zones in pairs(l10n.zoneLookup) do
-        if zones[id] then
-            return l10n(zones[id])
-        end
-    end
-    local dungeonName = l10n.zoneCategoryLookup[9][id]
-    return l10n(dungeonName or "Unknown Zone")
-end
-
 ---@param desc (string[]|string)? Nil for a quest that is completed right away
 ---@return string
 function QuestieJourneyUtils.CreateObjectiveText(desc)

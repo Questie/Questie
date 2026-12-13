@@ -215,6 +215,7 @@ describe("JourneyDetails", function()
         for name, change in pairs({
             ["a text"] = {row = 1, field = "text", value = "Boars"},
             ["an icon behind a text"] = {row = 3, field = "trailingIcon", value = "checkmark"},
+            ["an icon in front of a text"] = {row = 3, field = "leadingIcon", value = "checkmark"},
             ["a font"] = {row = 3, field = "font", value = "GameFontNormalMed1"},
             ["a gap"] = {row = 4, field = "height", value = 20},
             ["an item"] = {row = 5, field = "itemId", value = 726},
@@ -305,6 +306,20 @@ describe("JourneyDetails", function()
                 assert.is_true(IconLeft() >= Part(1).Text:GetStringWidth())
                 assert.is_true(IconLeft() < Part(1).Text:GetStringWidth() + 10)
             end
+        end)
+
+        it("should be indented by its icon in front of it, and not keep it", function()
+            JourneyDetails.SetRows(details, {{type = "text", text = "Level: 5", leadingIcon = "checkmark"}})
+
+            assert.is_true(Part(1).LeadingIcon:IsShown())
+            assert.are.equal("checkmark", Part(1).LeadingIcon:GetTexture())
+            assert.are.equal(26, select(4, Part(1).Text:GetPoint(1)))
+            assert.are.equal(-4, select(5, Part(1).Text:GetPoint(1)))
+
+            JourneyDetails.SetRows(details, {{type = "text", text = "Quest ID: 7"}})
+
+            assert.is_false(Part(1).LeadingIcon:IsShown())
+            assert.are.equal(0, select(4, Part(1).Text:GetPoint(1)))
         end)
 
         it("should not keep the icon of what its row showed before", function()

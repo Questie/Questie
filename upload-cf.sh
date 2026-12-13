@@ -151,11 +151,12 @@ if ! printf '%s\n' "$reservation" | grep -q '^\*'; then
   fail_upload 1
 fi
 
+# --form-string sends the metadata as is; -F would cut it at the first ";" in the changelog.
 response=$(curl -sS \
     -o response.txt \
     -w "%{http_code}" \
     -H "X-API-TOKEN: $CF_API_TOKEN" \
-    -F "metadata=$CF_METADATA" \
+    --form-string "metadata=$CF_METADATA" \
     -F "file=@$CF_ZIP" \
     "https://wow.curseforge.com/api/projects/334372/upload-file") || fail_upload "$?"
 

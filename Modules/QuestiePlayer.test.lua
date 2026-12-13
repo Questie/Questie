@@ -5,6 +5,8 @@ describe("QuestiePlayer", function()
     local QuestiePlayer
 
     before_each(function()
+        _G.LibQuestieDB = {Enum = {}}
+        QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
         dofile("Modules/QuestiePlayer.lua")
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
     end)
@@ -13,7 +15,7 @@ describe("QuestiePlayer", function()
         -- Independent test values; the provider's encoding inventory is tested in QuestieDB.
         local RACE_ID = {HUMAN = 1, SKYBORNE_ALLIANCE = 95, SKYBORNE_HORDE = 96}
         local RACE_MASK = {HUMAN = 1, ORC = 2, SKYBORNE_ALLIANCE = 4294967296, SKYBORNE_HORDE = 8589934592}
-        local globalNames = {"LibQuestieDB", "UnitLevel", "UnitRace", "UnitClass", "UnitFactionGroup"}
+        local globalNames = {"UnitLevel", "UnitRace", "UnitClass", "UnitFactionGroup"}
         local savedGlobals
         local originalFaction
         local originalLevel
@@ -27,11 +29,11 @@ describe("QuestiePlayer", function()
             originalFaction = QuestiePlayer.faction
             originalLevel = QuestiePlayer.private.playerLevel
             raceId = RACE_ID.HUMAN
-            _G.LibQuestieDB = {Enum = {raceMaskById = {
+            LibQuestieDB.Enum.raceMaskById = {
                 [RACE_ID.HUMAN] = RACE_MASK.HUMAN,
                 [RACE_ID.SKYBORNE_ALLIANCE] = RACE_MASK.SKYBORNE_ALLIANCE,
                 [RACE_ID.SKYBORNE_HORDE] = RACE_MASK.SKYBORNE_HORDE,
-            }}}
+            }
             _G.UnitLevel = function() return 1 end
             _G.UnitRace = function() return "Test Race", "TestRace", raceId end
             _G.UnitClass = function() return "Mage", "MAGE", 8 end

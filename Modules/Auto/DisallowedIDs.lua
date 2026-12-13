@@ -52,6 +52,8 @@ _AutoQuesting.disallowedNPCs = {
     [19936] = true, -- Arazmodu (The Scale of Sands)
     [25112] = true, -- Anchorite Ayuri (Shattered Sun Offensive Charity NPC)
     [25163] = true, -- Anchorite Kairthos (Shattered Sun Offensive Title NPC)
+    -- Forever
+    [266861] = true, --Nelanna Keeneye <Quartermaster>
 }
 
 _AutoQuesting.disallowedQuests = {
@@ -69,6 +71,7 @@ _AutoQuesting.disallowedQuests = {
         [667] = true, -- Shakes O'Breen (Death From Below)
         [731] = true, -- Prospector Remtravel (The Absent Minded Prospector)
         [836] = true, -- Homing Robot OOX-09/HL (Rescue OOX-09/HL!)
+        [841] = true, -- Chief Engineer Bilgewhizzle (Another Power Source?)
         [863] = true, -- Wizzlecrank's Shredder (The Escape)
         [898] = true, -- Gilthares Firebough (Free From the Hold)
         [938] = true, -- Mist (Mist)
@@ -200,6 +203,7 @@ _AutoQuesting.disallowedQuests = {
         [94927] = true, -- Dunston Checks Out
         [94963] = true, -- Biting the Hand
         [94969] = true, -- Krol'dok No More!
+        [94992] = true, -- Rescue Roundup
         [96067] = true, -- Rock 'em and Sock 'em
         [96204] = true, -- The Windshaper's Wrath
         [96811] = true, -- Escaping the Shadows

@@ -64,6 +64,58 @@ describe("QuestieLoader", function()
         end)
     end)
 
+    describe("provided modules", function()
+        before_each(function()
+            _G.QuestieProfilerEnabled = nil
+            LoadQuestieLoader()
+        end)
+
+        after_each(function()
+            _G.ProvidedLibrary = nil
+        end)
+
+        it("hands out the provided table itself from ImportModule", function()
+            local library = {Quest = {}}
+
+            QuestieLoader:ProvideModule("ProvidedLibrary", library)
+
+            assert.are_equal(library, QuestieLoader:ImportModule("ProvidedLibrary"))
+            assert.is_nil(library.private)
+        end)
+
+        it("never publishes a provided table as a global, which the other addon may own", function()
+            local othersGlobal = {}
+            _G.ProvidedLibrary = othersGlobal
+            QuestieLoader:ProvideModule("ProvidedLibrary", {})
+
+            QuestieLoader:PopulateGlobals()
+
+            assert.are_equal(othersGlobal, _G.ProvidedLibrary)
+        end)
+
+        it("refuses a name a file already imported, which holds an empty module instead", function()
+            QuestieLoader:ImportModule("ImportedEarly")
+
+            assert.has_error(function() QuestieLoader:ProvideModule("ImportedEarly", {}) end,
+                "QuestieLoader: ImportedEarly was imported before it was provided")
+        end)
+
+        it("refuses anything but a table", function()
+            assert.has_error(function() QuestieLoader:ProvideModule("Missing", nil) end,
+                "QuestieLoader: Missing must be provided as a table, got nil")
+        end)
+
+        it("hands out a replacement to later imports", function()
+            local first, second = {}, {}
+            QuestieLoader:ProvideModule("Replaced", first)
+            QuestieLoader:ImportModule("Replaced")
+
+            QuestieLoader:ProvideModule("Replaced", second)
+
+            assert.are_equal(second, QuestieLoader:ImportModule("Replaced"))
+        end)
+    end)
+
     describe("module call observer", function()
         before_each(function()
             _G.QuestieProfilerEnabled = nil

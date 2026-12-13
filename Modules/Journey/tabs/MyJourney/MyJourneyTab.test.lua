@@ -315,6 +315,19 @@ describe("My Journey", function()
             assert.are_same({{"QUESTIE_DELETE_NOTE_CONFIRM", nil, nil, journey[3]}}, popups)
         end)
 
+        it("should show a note with the icon of a note", function()
+            Click("January 2026")
+            Click("Thursday, January 1")
+
+            local icons = {}
+            for _, row in ipairs(ui.Rows(canvas, 1)) do
+                if row.Label.text:find("Remember", 1, true) then
+                    table.insert(icons, row.Icon:GetTexture())
+                end
+            end
+            assert.are_same({[[Interface\Icons\INV_Misc_Note_03]]}, icons)
+        end)
+
         it("should show a note as it was written, whatever is in it", function()
             table.insert(journey, {Event = "Note", Title = "50% done", Note = "Only 100% counts, %s said", Timestamp = FEBRUARY + 180})
             myJourney.Refresh()

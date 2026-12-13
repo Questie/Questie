@@ -328,6 +328,30 @@ describe("native tracker options", function()
         assert.spy(tracker.Update).was.called_with(tracker)
     end)
 
+    it("offers Slug outlines after the plain ones and passes the chosen flags to the tracker", function()
+        dofile("Localization/l10n.lua")
+        dofile("Localization/Translations/Options/Tracker.lua")
+        local l10n = QuestieLoader:ImportModule("l10n")
+        local option = LoadTab().group_fonts.items.fontOutline
+        l10n:SetUILocale("enUS")
+        local englishLabels = option.options()
+        l10n:SetUILocale("deDE")
+        local germanLabels = option.options()
+        l10n:SetUILocale("enUS")
+
+        assert.are.same({"", "OUTLINE", "OUTLINE, SLUG", "THICKOUTLINE, SLUG"}, option.sortOrder)
+        assert.are.equal("Slug Outline", englishLabels["OUTLINE, SLUG"])
+        assert.are.equal("Slug Thick Outline", englishLabels["THICKOUTLINE, SLUG"])
+        assert.are.equal("Slug-Kontur", germanLabels["OUTLINE, SLUG"])
+        assert.are.equal("Dicke Slug-Kontur", germanLabels["THICKOUTLINE, SLUG"])
+
+        option.set("THICKOUTLINE, SLUG")
+
+        assert.are.equal("THICKOUTLINE, SLUG", Questie.db.profile.trackerFontOutline)
+        assert.are.equal("THICKOUTLINE, SLUG", option.get())
+        assert.spy(tracker.Update).was.called_with(tracker)
+    end)
+
     -- Quest-log checks skip unchanged quests, so this setting must request the quest lines itself.
     it("lays out the tracker when always showing it expands a minimized tracker", function()
         Questie.db.char.isTrackerExpanded = false

@@ -4,8 +4,6 @@ local JourneyPlaces = QuestieLoader:CreateModule("JourneyPlaces")
 
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
----@type QuestieJourneyUtils
-local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type JourneyThread
@@ -40,15 +38,26 @@ end
 -- Zones
 -------------------------
 
----@return JourneyPlace[] groups In the order of their IDs: the continents first, the events last
+---The groups in the order they are shown. Kalimdor is left of the Eastern Kingdoms, like on the world map.
+---@return number[]
+local function _GetGroupOrder()
+    local keys = QuestieJourney.questCategoryKeys
+    return {
+        keys.KALIMDOR, keys.EASTERN_KINGDOMS, keys.OUTLAND, keys.NORTHREND, keys.CATACLYSM, keys.THE_MAELSTROM, keys.PANDARIA,
+        keys.ZEPHRAS_ISLE, keys.DUNGEONS, keys.BATTLEGROUNDS, keys.RAIDS, keys.CLASS, keys.PROFESSIONS, keys.EVENTS, keys.PET_BATTLES,
+        keys.SCENARIOS,
+    }
+end
+
+---@return JourneyPlace[] groups In display order: the continents first, the events last
 function JourneyPlaces.GetGroups()
     local groups = {}
-    for id, name in pairs(QuestieJourney.continents) do
-        if QuestieJourney.zones[id] and next(QuestieJourney.zones[id]) then
+    for _, id in ipairs(_GetGroupOrder()) do
+        local name = QuestieJourney.continents[id]
+        if name and QuestieJourney.zones[id] and next(QuestieJourney.zones[id]) then
             table.insert(groups, {id = id, name = name})
         end
     end
-    table.sort(groups, function(a, b) return a.id < b.id end)
     return groups
 end
 
@@ -86,7 +95,7 @@ function JourneyPlaces.GetZoneName(zoneId)
     if groupId then
         return QuestieJourney.zones[groupId][zoneId]
     end
-    return zoneId > 0 and QuestieJourneyUtils:GetZoneName(zoneId) or ""
+    return zoneId > 0 and ZoneDB.GetZoneName(zoneId) or ""
 end
 
 ---@return AreaId? zoneId Of a zone with quests of its own, not of a part of it. Nil where the client doesn't tell the zone.
@@ -106,6 +115,12 @@ end
 ---@return boolean
 function JourneyPlaces.IsDungeons(groupId)
     return groupId == QuestieJourney.questCategoryKeys.DUNGEONS
+end
+
+---@param groupId number
+---@return boolean
+function JourneyPlaces.IsRaids(groupId)
+    return groupId == QuestieJourney.questCategoryKeys.RAIDS
 end
 
 -------------------------

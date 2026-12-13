@@ -68,6 +68,8 @@ describe("Tooltip", function()
         QuestieLoader:ImportModule("QuestLogCache").TryGetQuest = function(id) return cached[id] end
         local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
         ZoneDB.GetParentZoneId = function() return nil end
+        -- l10n imports QuestieDB when it loads. These tests read none of it, unless they provide their own.
+        QuestieLoader:ProvideModule("LibQuestieDB", {})
         dofile("Localization/l10n.lua")
         dofile("Modules/Tooltips/Forever.lua")
 
@@ -327,6 +329,7 @@ describe("Tooltip", function()
                 originalProvider = _G.LibQuestieDB
                 originalGetTooltip = QuestieTooltips.GetTooltip
                 _G.LibQuestieDB = {Object = {IdsByName = spy.new(function() return {1001} end)}}
+                QuestieLoader:ProvideModule("LibQuestieDB", LibQuestieDB)
                 QuestieTooltips.GetTooltip = spy.new(function() return {"Quest objective"} end)
                 _G.TooltipDataProcessor = nil
                 GameTooltip.GetUnit = spy.new(function() end)

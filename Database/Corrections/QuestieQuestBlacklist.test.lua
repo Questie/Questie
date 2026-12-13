@@ -1,8 +1,10 @@
 dofile("setupTests.lua")
 
 dofile("Database/Corrections/ContentPhases/Anniversary.lua")
+dofile("Database/Corrections/ContentPhases/Forever.lua")
 dofile("Database/Corrections/ContentPhases/SeasonOfMastery.lua")
 dofile("Database/Corrections/ContentPhases/SeasonOfDiscovery.lua")
+dofile("Database/Corrections/ContentPhases/MistsOfPandaria.lua")
 
 dofile("Database/Corrections/ContentPhases/ContentPhases.lua")
 local ContentPhases = QuestieLoader:ImportModule("ContentPhases")
@@ -15,6 +17,7 @@ describe("QuestieQuestBlacklist", function()
         Questie.IsSoD = false
         Questie.IsTBC = false
         Questie.IsMoP = false
+        Questie.IsCata = false
         Questie.IsTitanReforged = false
         Questie.IsForever = false
     end)
@@ -32,12 +35,6 @@ describe("QuestieQuestBlacklist", function()
         for _, questId in ipairs(titanQuestIds) do
             assert.is_nil(generalBlacklist[questId], "Titan quest unexpectedly remains in the general blacklist: " .. questId)
         end
-    end)
-
-    it("keeps unreleased Titan raid weeklies in the Titan blacklist", function()
-        local titanBlacklist = QuestieQuestBlacklist.LoadAutoBlacklistIsTitanReforged()
-
-        assert.is_true(titanBlacklist[96318])
     end)
 
     it("should blacklist SoD quests which are never available", function()
@@ -135,5 +132,61 @@ describe("QuestieQuestBlacklist", function()
         local eraBlacklist = QuestieQuestBlacklist:Load()
         assert.is_falsy(eraBlacklist[1380])
         assert.is_falsy(eraBlacklist[1381])
+    end)
+
+    describe("invasion quests", function()
+        before_each(function()
+            Questie.IsEra = true
+            Questie.IsWotlk = false
+            Questie.IsSoM = false
+            Questie.IsAnniversaryEra = false
+            Questie.IsAnniversaryHardcore = false
+            ContentPhases.IsInvasionActive.Era = false
+        end)
+
+        after_each(function()
+            Questie.IsEra = false
+            Questie.IsForever = false
+        end)
+
+        it("should blacklist invasion quests on Cata and MoP", function()
+            Questie.IsEra = false
+
+            for _, flag in ipairs({"IsCata", "IsMoP"}) do
+                Questie[flag] = true
+                assert.is_true(QuestieQuestBlacklist:Load()[9085])
+                Questie[flag] = false
+            end
+        end)
+
+        it("should blacklist invasion quests while the invasion is inactive", function()
+            local questToBlacklist = QuestieQuestBlacklist:Load()
+
+            assert.is_true(questToBlacklist[9085])
+            assert.is_true(questToBlacklist[9343])
+            assert.is_true(questToBlacklist[12752])
+            assert.is_true(questToBlacklist[12616])
+        end)
+
+        it("should not blacklist invasion quests while the invasion is active", function()
+            ContentPhases.IsInvasionActive.Era = true
+
+            local questToBlacklist = QuestieQuestBlacklist:Load()
+
+            assert.is_falsy(questToBlacklist[9085])
+            assert.is_falsy(questToBlacklist[9343])
+            assert.is_falsy(questToBlacklist[12752])
+            assert.is_falsy(questToBlacklist[12616])
+        end)
+
+        it("should not blacklist invasion quests on Forever while its invasion is active", function()
+            Questie.IsEra = false
+            Questie.IsForever = true
+            ContentPhases.IsInvasionActive.Forever = true
+
+            assert.is_falsy(QuestieQuestBlacklist:Load()[9085])
+
+            ContentPhases.IsInvasionActive.Forever = false
+        end)
     end)
 end)

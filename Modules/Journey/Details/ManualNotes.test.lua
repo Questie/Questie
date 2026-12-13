@@ -7,7 +7,7 @@ describe("ManualNotes", function()
     local ManualNotes
     local ui
     local originalQuestie
-    local notes, openedMap, canOpenMap, messages
+    local notes, openedMap, canOpenMap, messages, flashed
 
     local ELWYNN, DEADMINES, WESTFALL = 12, 1581, 40
     local ELWYNN_MAP, WESTFALL_MAP = 1429, 1436
@@ -62,6 +62,9 @@ describe("ManualNotes", function()
             if canOpenMap then openedMap = uiMapId end
             return canOpenMap
         end
+
+        flashed = {}
+        QuestieLoader:ImportModule("MapIconFlash").FlashManual = function(kind, id) table.insert(flashed, {kind, id}) end
 
         dofile("Modules/Journey/Details/ManualNotes.lua")
         ManualNotes = QuestieLoader:ImportModule("ManualNotes")
@@ -279,6 +282,12 @@ describe("ManualNotes", function()
             assert.are.equal(ELWYNN_MAP, openedMap)
         end)
 
+        it("should flash the note once the map is open", function()
+            ManualNotes.OpenMap("object", 55, ELWYNN_MAP)
+
+            assert.are_same({{"object", 55}}, flashed)
+        end)
+
         it("should say so when combat prevents it", function()
             canOpenMap = false
 
@@ -286,6 +295,7 @@ describe("ManualNotes", function()
 
             assert.are_same({"Can't open the map while in combat. Open it manually."}, messages)
             assert.are_same({197}, ShownNotes())
+            assert.are_same({}, flashed)
         end)
     end)
 end)

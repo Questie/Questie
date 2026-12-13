@@ -46,6 +46,7 @@ local typeCharToFull = {
     ["m"] = "monster",
     ["o"] = "object",
     ["i"] = "item",
+    ["e"] = "event",
 }
 
 -- drawnByQuest[questId] = { objectives = { synthetic objective tables }, iconCount = number }
@@ -428,7 +429,9 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
 
             -- A row described by an extra objective brings its spawns and may have no Id, see QuestieDB.GetQuest
             local rowSpawnList = objData and objData.spawnList
-            if objType and (objId or rowSpawnList) then
+            -- A triggerEnd event has neither an Id nor a spawn list, only coordinates
+            local rowCoordinates = objData and objData.Coordinates
+            if objType and (objId or rowSpawnList or rowCoordinates) then
                 local cachedSpawnList = rowSpawnList or (spawnListCache[questId] and spawnListCache[questId][objectiveIndex])
                 -- Fetch the API text for this objective, if available.
                 local apiObjective = apiObjectives and apiObjectives[objectiveIndex]
@@ -448,6 +451,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                     -- Map tooltips replace the native counter with each remote player's progress.
                     NativeText = apiObjective and apiObjective.text,
                     Icon = objData and objData.Icon,
+                    Coordinates = rowCoordinates,
                     Completed = false,
                     -- Pre-fill from cache so PopulateObjective skips rebuilding the spawn list.
                     spawnList = cachedSpawnList or {},

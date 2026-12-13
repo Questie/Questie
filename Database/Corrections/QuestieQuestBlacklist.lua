@@ -998,37 +998,7 @@ function QuestieQuestBlacklist:Load()
         [10500] = Expansions.Current >= Expansions.Tbc,
         [10501] = Expansions.Current >= Expansions.Tbc,
 
-        -- Classic Phase 6 Invasion quests
-        [9085] = Expansions.Current >= Expansions.Cata, -- Shadows of Doom
-        [9094] = Expansions.Current >= Expansions.Cata, -- Argent Dawn Gloves
-        [9153] = Expansions.Current >= Expansions.Cata, -- Under the Shadow
-        [9154] = Expansions.Current >= Expansions.Cata, -- Light's Hope Chapel
         [9247] = true, -- The Keeper's Call (Blizzard forgot to implement in Era and Anniversary)
-        [9260] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Stormwind
-        [9261] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Ironforge
-        [9262] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Darnassus
-        [9263] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Orgrimmar
-        [9264] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of Thunder Bluff
-        [9265] = Expansions.Current >= Expansions.Cata, -- Investigate the Scourge of the Undercity
-        [9292] = Expansions.Current >= Expansions.Cata, -- Cracked Necrotic Crystal
-        [9295] = Expansions.Current >= Expansions.Cata, -- Letter from the Front
-        [9299] = Expansions.Current >= Expansions.Cata, -- Note from the Front
-        [9300] = Expansions.Current >= Expansions.Cata, -- Page from the Front
-        [9301] = Expansions.Current >= Expansions.Cata, -- Envelope from the Front
-        [9302] = Expansions.Current >= Expansions.Cata, -- Missive from the Front
-        [9304] = Expansions.Current >= Expansions.Cata, -- Document from the Front
-        [9310] = Expansions.Current >= Expansions.Cata, -- Faint Necrotic Crystal
-        [9317] = Expansions.Current >= Expansions.Cata, -- Consecrated Sharpening Stones
-        [9318] = Expansions.Current >= Expansions.Cata, -- Blessed Wizard Oil
-        [9320] = Expansions.Current >= Expansions.Cata, -- Major Mana Potion
-        [9321] = Expansions.Current >= Expansions.Cata, -- Major Healing Potion
-        [9333] = Expansions.Current >= Expansions.Cata, -- Argent Dawn Gloves
-        [9334] = Expansions.Current >= Expansions.Cata, -- Blessed Wizard Oil
-        [9335] = Expansions.Current >= Expansions.Cata, -- Consecrated Sharpening Stones
-        [9336] = Expansions.Current >= Expansions.Cata, -- Major Healing Potion
-        [9337] = Expansions.Current >= Expansions.Cata, -- Major Mana Potion
-        [9341] = Expansions.Current >= Expansions.Cata, -- Tabard of the Argent Dawn
-        [9343] = Expansions.Current >= Expansions.Cata, -- Tabard of the Argent Dawn
 
         ----- TBC -------------- TBC quests --------------- TBC -----
         ----- TBC ------------- starting here -------------- TBC -----
@@ -1552,19 +1522,6 @@ function QuestieQuestBlacklist:Load()
         [14087] = true, -- mulgore (tauren)
         [14088] = true, -- durotar (troll)
         [14089] = true, -- tirisfal (undead)
-
-        -- Scourge invasion
-        [12616] = true,
-        [12752] = true,
-        [12753] = true,
-        [12772] = true,
-        [12775] = true,
-        [12777] = true,
-        [12782] = true,
-        [12783] = true,
-        [12784] = true,
-        [12808] = true,
-        [12811] = true,
 
         --- Phase 2 Secrets of Ulduar
         [13372] = true, -- 10man EoE keys become unavailable with P2
@@ -6857,6 +6814,8 @@ function QuestieQuestBlacklist:Load()
         [29740] = true, -- Evershade the Elder
         [29741] = true, -- Sekhemi the Elder
         [29742] = true, -- Menkhaf the Elder
+        [98977] = true, -- Mossheart the Elder
+        [98983] = true, -- Frostleaf the Elder
 
         [82948] = true, -- Boosted quest
         [82949] = true, -- Boosted quest
@@ -7062,7 +7021,7 @@ function QuestieQuestBlacklist:Load()
         [78147] = HIDE_ON_MAP, -- Crimes Against Anatomy
         [78148] = HIDE_ON_MAP, -- Runes of the Sorcerer-Kings
         [78149] = HIDE_ON_MAP, -- Fury of the Land
-        [78150] = HIDE_ON_MAP, -- Friend of the Library -- TODO fix questhubs for these 3 quests
+        [78150] = HIDE_ON_MAP, -- Friend of the Library -- TODO fix questhubs for these 4 quests
         [78916] = not Questie.IsSoD, -- The Heart of the Void
         [78917] = not Questie.IsSoD, -- The Heart of the Void
         [79090] = not Questie.IsSoD, -- Repelling Invaders
@@ -7075,7 +7034,7 @@ function QuestieQuestBlacklist:Load()
         [79097] = HIDE_ON_MAP, -- Baxtan: On Destructive Magics
         [79098] = not Questie.IsSoD, -- Clear the Forest!
         [79535] = HIDE_ON_MAP, -- Basilisks: Should Petrification be Feared?
-        [79536] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 3 quest
+        [79536] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 4 quests
         [79637] = not Questie.IsSoD, -- A Ticking Present - SoD replacement for 8769s
         [79731] = not Questie.IsSoD, -- The Troll Scroll
         [79947] = HIDE_ON_MAP, -- Geomancy: The Stone-Cold Truth
@@ -7153,10 +7112,11 @@ function QuestieQuestBlacklist:Load()
         [81955] = HIDE_ON_MAP, -- A Mind of Metal
         [81956] = HIDE_ON_MAP, -- Conjurer's Codex
         [82068] = not Questie.IsSoD, -- Fight the Nightmare Incursions
-        [82208] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 3 quests
+        [82208] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 4 quests
         [82656] = not Questie.IsSoD, -- Wild Leather Vest - SoD replacement for 2856
         [82657] = not Questie.IsSoD, -- Wild Leather Vest - SoD replacement for 2849
         [82662] = not Questie.IsSoD, -- The Way of the Weaponsmith - SoD replacement for 5284
+        [84394] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 4 quests
         [84395] = HIDE_ON_MAP, -- Undead Potatoes
         [84396] = HIDE_ON_MAP, -- Magma or Lava?
         [84397] = HIDE_ON_MAP, -- Northern Kalimdor - A Comprehensive Guide
@@ -7187,6 +7147,7 @@ function QuestieQuestBlacklist:Load()
         [93928] = true, -- Of Mice and Milk
         [94969] = true, -- Krol'dok No More!
         [95056] = true, -- Krol'dok No More!
+        [95181] = true, -- Twilight Scouting Report
 
         [96339] = HIDE_ON_MAP, -- Legacy Reward: Replica Ironforge Air Rifle -- todo fix
         [96383] = HIDE_ON_MAP, -- Legacy Reward: Spectral Bear Cub -- todo fix
@@ -7208,9 +7169,21 @@ function QuestieQuestBlacklist:Load()
     elseif Questie.IsSoM then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for SoM...")
         questsToBlacklist = ContentPhases.BlacklistSoMQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.SoM)
+    elseif Questie.IsForever then
+        Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for Forever...")
+        questsToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.Forever)
     elseif Questie.IsMoP then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for MoP...")
         questsToBlacklist = ContentPhases.BlacklistMoPQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.MoP)
+    end
+
+    if (not ContentPhases.IsInvasionActiveForCurrentFlavor()) then
+        for questId in pairs(QuestieQuestBlacklist.InvasionQuests) do
+            questsToBlacklist[questId] = true
+        end
+        for questId in pairs(QuestieQuestBlacklist.WotlkInvasionQuests) do
+            questsToBlacklist[questId] = true
+        end
     end
 
     return questsToBlacklist
@@ -7362,6 +7335,20 @@ QuestieQuestBlacklist.InvasionQuests = {
     [9337] = true, -- Major Mana Potion
     [9341] = true, -- Tabard of the Argent Dawn
     [9343] = true, -- Tabard of the Argent Dawn
+}
+
+QuestieQuestBlacklist.WotlkInvasionQuests = {
+    [12616] = true, -- Chamber of Secrets
+    [12752] = true, -- Desperate Research
+    [12753] = true, -- A Desperate Alliance
+    [12772] = true, -- A Desperate Alliance
+    [12775] = true, -- A Desperate Alliance
+    [12777] = true, -- A Desperate Alliance
+    [12782] = true, -- Desperate Research
+    [12783] = true, -- Desperate Research
+    [12784] = true, -- Desperate Research
+    [12808] = true, -- A Desperate Alliance
+    [12811] = true, -- Desperate Research
 }
 
 ---@return table<QuestId, boolean>
@@ -8043,7 +8030,7 @@ function QuestieQuestBlacklist.LoadAutoBlacklistIsTitanReforged()
 
         -- Raid weeklies not yet available on Titan Reforged
         -- [96315] = true, -- XT-002 Deconstructor Must Die!
-        [96318] = true, -- Shade of Aran Must Die!
+        -- [96318] = true, -- Shade of Aran Must Die!
 
         -- Black Knight
         -- [13633] = true, -- The Black Knight of Westfall?
@@ -8672,42 +8659,41 @@ function QuestieQuestBlacklist.LoadAutoBlacklistIsTitanReforged()
         [8288] = true, -- Only One May Rise
 
         -- Karazhan
-        [9824] = true, -- Arcane Disturbances
-        [9644] = true, -- Nightbane
-        [9645] = true, -- The Master's Terrace
-        [9637] = true, -- Kalynna's Request
-        [9630] = true, -- Medivh's Journal
-        [9843] = true, -- Keanna's Log
-        [9844] = true, -- A Demonic Presence
-        [9640] = true, -- The Shade of Aran
-        [9639] = true, -- Kamsis
-        [9825] = true, -- Restless Activity
-        [9840] = true, -- Assessing the Situation
-        [9638] = true, -- In Good Hands
-        [10732] = true, -- Path of the Violet Protector
-        [12616] = true, -- Chamber of Secrets
-        [11216] = true, -- Archmage Alturus
-        [11031] = true, -- Archmage No More
-        [10731] = true, -- Path of the Violet Assassin
-        [10735] = true, -- Down the Violet Path
-        [10733] = true, -- Down the Violet Path
+        -- [9824] = true, -- Arcane Disturbances
+        -- [9644] = true, -- Nightbane
+        -- [9645] = true, -- The Master's Terrace
+        -- [9637] = true, -- Kalynna's Request
+        -- [9630] = true, -- Medivh's Journal
+        -- [9843] = true, -- Keanna's Log
+        -- [9844] = true, -- A Demonic Presence
+        -- [9640] = true, -- The Shade of Aran
+        -- [9639] = true, -- Kamsis
+        -- [9825] = true, -- Restless Activity
+        -- [9840] = true, -- Assessing the Situation
+        -- [9638] = true, -- In Good Hands
+        -- [10732] = true, -- Path of the Violet Protector
+        -- [11216] = true, -- Archmage Alturus
+        -- [11031] = true, -- Archmage No More
+        -- [10731] = true, -- Path of the Violet Assassin
+        -- [10735] = true, -- Down the Violet Path
+        -- [10733] = true, -- Down the Violet Path
         [9613] = true, -- Deprecated: Keanna's Will
-        [10738] = true, -- Distinguished Service
-        [10734] = true, -- Down the Violet Path
-        [9838] = true, -- The Violet Eye
-        [10729] = true, -- Path of the Violet Mage
-        [10726] = true, -- Eminence Among the Violet Eye
-        [10739] = true, -- Distinguished Service
-        [10741] = true, -- Distinguished Service
-        [10725] = true, -- Eminence Among the Violet Eye
-        [11034] = true, -- Restorer No More
-        [10727] = true, -- Eminence Among the Violet Eye
-        [10730] = true, -- Path of the Violet Restorer
-        [10736] = true, -- Down the Violet Path
-        [10740] = true, -- Distinguished Service
-        [11032] = true, -- Protector No More
-        [11033] = true, -- Assassin No More
-        [10728] = true, -- Eminence Among the Violet Eye
+        -- [10738] = true, -- Distinguished Service
+        -- [10734] = true, -- Down the Violet Path
+        -- [9838] = true, -- The Violet Eye
+        -- [10729] = true, -- Path of the Violet Mage
+        -- [10726] = true, -- Eminence Among the Violet Eye
+        -- [10739] = true, -- Distinguished Service
+        -- [10741] = true, -- Distinguished Service
+        -- [10725] = true, -- Eminence Among the Violet Eye
+        -- [11034] = true, -- Restorer No More
+        -- [10727] = true, -- Eminence Among the Violet Eye
+        -- [10730] = true, -- Path of the Violet Restorer
+        -- [10736] = true, -- Down the Violet Path
+        -- [10740] = true, -- Distinguished Service
+        -- [11032] = true, -- Protector No More
+        -- [11033] = true, -- Assassin No More
+        -- [10728] = true, -- Eminence Among the Violet Eye
 
         [78752] = true, -- Proof of Demise: Titan Rune Protocol Gamma -- not available on Titan servers
         [78753] = true, -- Proof of Demise: Threats to Azeroth -- not available on Titan servers
