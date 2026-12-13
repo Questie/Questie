@@ -7021,7 +7021,7 @@ function QuestieQuestBlacklist:Load()
         [78147] = HIDE_ON_MAP, -- Crimes Against Anatomy
         [78148] = HIDE_ON_MAP, -- Runes of the Sorcerer-Kings
         [78149] = HIDE_ON_MAP, -- Fury of the Land
-        [78150] = HIDE_ON_MAP, -- Friend of the Library -- TODO fix questhubs for these 3 quests
+        [78150] = HIDE_ON_MAP, -- Friend of the Library -- TODO fix questhubs for these 4 quests
         [78916] = not Questie.IsSoD, -- The Heart of the Void
         [78917] = not Questie.IsSoD, -- The Heart of the Void
         [79090] = not Questie.IsSoD, -- Repelling Invaders
@@ -7034,7 +7034,7 @@ function QuestieQuestBlacklist:Load()
         [79097] = HIDE_ON_MAP, -- Baxtan: On Destructive Magics
         [79098] = not Questie.IsSoD, -- Clear the Forest!
         [79535] = HIDE_ON_MAP, -- Basilisks: Should Petrification be Feared?
-        [79536] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 3 quest
+        [79536] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 4 quests
         [79637] = not Questie.IsSoD, -- A Ticking Present - SoD replacement for 8769s
         [79731] = not Questie.IsSoD, -- The Troll Scroll
         [79947] = HIDE_ON_MAP, -- Geomancy: The Stone-Cold Truth
@@ -7112,10 +7112,11 @@ function QuestieQuestBlacklist:Load()
         [81955] = HIDE_ON_MAP, -- A Mind of Metal
         [81956] = HIDE_ON_MAP, -- Conjurer's Codex
         [82068] = not Questie.IsSoD, -- Fight the Nightmare Incursions
-        [82208] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 3 quests
+        [82208] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 4 quests
         [82656] = not Questie.IsSoD, -- Wild Leather Vest - SoD replacement for 2856
         [82657] = not Questie.IsSoD, -- Wild Leather Vest - SoD replacement for 2849
         [82662] = not Questie.IsSoD, -- The Way of the Weaponsmith - SoD replacement for 5284
+        [84394] = HIDE_ON_MAP, -- Greater Friend of the Library -- TODO fix questhubs for these 4 quests
         [84395] = HIDE_ON_MAP, -- Undead Potatoes
         [84396] = HIDE_ON_MAP, -- Magma or Lava?
         [84397] = HIDE_ON_MAP, -- Northern Kalimdor - A Comprehensive Guide
@@ -7146,6 +7147,7 @@ function QuestieQuestBlacklist:Load()
         [93928] = true, -- Of Mice and Milk
         [94969] = true, -- Krol'dok No More!
         [95056] = true, -- Krol'dok No More!
+        [95181] = true, -- Twilight Scouting Report
 
         [96339] = HIDE_ON_MAP, -- Legacy Reward: Replica Ironforge Air Rifle -- todo fix
         [96383] = HIDE_ON_MAP, -- Legacy Reward: Spectral Bear Cub -- todo fix
