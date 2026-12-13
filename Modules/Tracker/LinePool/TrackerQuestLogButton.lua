@@ -164,8 +164,24 @@ local function _OnUpdate(_, elapsed)
     end
 end
 
+local deferFrame
+
 function TrackerQuestLogButton.Initialize()
     if overlay or (not Questie.IsForever) then
+        return
+    end
+
+    -- Setting up a secure button is blocked in combat, e.g. when Questie loads after a /reload in combat.
+    -- Until combat ends the tracker lines work without the button.
+    if InCombatLockdown() then
+        if not deferFrame then
+            deferFrame = CreateFrame("Frame")
+            deferFrame:SetScript("OnEvent", function(self)
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                TrackerQuestLogButton.Initialize()
+            end)
+        end
+        deferFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
 

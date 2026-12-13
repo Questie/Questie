@@ -129,6 +129,34 @@ describe("TrackerQuestLogButton", function()
             assert.is_nil(overlay)
         end)
 
+        it("should wait for the combat to end before setting up the secure button, which combat blocks", function()
+            local frames = {}
+            _G.CreateFrame = function(_, name)
+                local frame = _FakeFrame()
+                frame.name = name
+                frame.UnregisterEvent = function() end
+                table.insert(frames, frame)
+                return frame
+            end
+            _G.RegisterStateDriver = spy.new(function() end)
+            combat = true
+            dofile("Modules/Tracker/LinePool/TrackerQuestLogButton.lua")
+            local button = QuestieLoader:ImportModule("TrackerQuestLogButton")
+            button.Initialize()
+
+            assert.are.equal(1, #frames)
+            assert.is_nil(frames[1].name)
+            assert.are_same({"PLAYER_REGEN_ENABLED"}, frames[1].events)
+            assert.spy(_G.RegisterStateDriver).was_not.called()
+
+            combat = false
+            frames[1].scripts.OnEvent(frames[1], "PLAYER_REGEN_ENABLED")
+
+            assert.are.equal(2, #frames)
+            assert.are.equal("Questie_QuestLogButton", frames[2].name)
+            assert.spy(_G.RegisterStateDriver).was.called_with(match.is_ref(frames[2]), "visibility", "[combat] hide; show")
+        end)
+
         it("should hide the button in combat through the secure state driver", function()
             assert.spy(_G.RegisterStateDriver).was.called_with(match.is_ref(overlay), "visibility", "[combat] hide; show")
             assert.are_same({"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED"}, overlay.events)
