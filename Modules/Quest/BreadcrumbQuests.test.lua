@@ -1,7 +1,10 @@
 dofile("setupTests.lua")
+dofile("Database/Corrections/QuestieQuestBlacklist.lua")
 dofile("Modules/Quest/ActiveQuests.lua")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
+---@type QuestieQuestBlacklist
+local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 dofile("Localization/l10n.lua")
 
 local QUEST_ID = 123
@@ -21,6 +24,8 @@ describe("BreadcrumbQuests", function()
         Questie.db.profile.questAnnounceIncompleteBreadcrumb = false
         Questie.db.profile.autoAccept = {enabled = false, abandonBreadcrumbFollowup = false}
         Questie.db.char.complete = {}
+        Questie.db.char.hidden = {}
+        QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {}
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QueryQuestSingle = function() return nil end
@@ -133,6 +138,34 @@ describe("BreadcrumbQuests", function()
 
             assert.spy(_G.AbandonQuest).was.not_called()
             assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows accepting Warchief's Command: Ashenvale when To the Mor'shan Rampart is unavailable", function()
+            questFields[28493] = {name = "Warchief's Command: Ashenvale!"}
+            questFields[28876] = {name = "To the Mor'shan Rampart", exclusiveTo = {28493}}
+            questLogIndexes[28493] = 1
+            QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests[28876] = true
+
+            BreadcrumbQuests.CheckQuestAcceptance(28493)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("still protects a blocked quest hidden only on the map", function()
+            QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests[282] = QuestieQuestBlacklist.HIDE_ON_MAP
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.called(1)
+        end)
+
+        it("still protects a blocked quest hidden by the player", function()
+            Questie.db.char.hidden[282] = true
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.called(1)
         end)
 
         it("allows acceptance when the protection option is off", function()
