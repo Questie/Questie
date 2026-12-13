@@ -50,6 +50,7 @@ describe("JourneyData", function()
         -- Observe calls without replacing the implementations under test.
         spy.on(ZoneDB, "GetZonesWithQuests")
         spy.on(ZoneDB, "GetRelevantZones")
+        dofile("Modules/Journey/QuestieJourney.lua")
         dofile("Modules/Journey/Data/JourneyData.lua")
         JourneyData = QuestieLoader:ImportModule("JourneyData")
     end)
@@ -104,5 +105,59 @@ describe("JourneyData", function()
         assert.spy(ZoneDB.GetZonesWithQuests).was.called(1)
         assert.spy(ZoneDB.GetRelevantZones).was.called(1)
         assert.spy(ZoneDB.GetRelevantZones).was.called_with(zoneMap)
+    end)
+
+    describe("raids", function()
+        local DEADMINES, MOLTEN_CORE, ZUL_GURUB = 1581, 2717, 1977
+        local keys
+
+        ---@param expansion number
+        ---@return table<number, table<ZoneOrSort, string>> zones
+        local function BuildFor(expansion)
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+            local original = Expansions.Current
+            Expansions.Current = expansion
+            local _, zones = JourneyData.Build(false)
+            Expansions.Current = original
+            return zones
+        end
+
+        before_each(function()
+            keys = QuestieLoader:ImportModule("QuestieJourney").questCategoryKeys
+            QuestieLoader:ImportModule("l10n").zoneCategoryLookup[9] = {
+                [DEADMINES] = "The Deadmines", [MOLTEN_CORE] = "Molten Core", [ZUL_GURUB] = "Zul'Gurub",
+            }
+            quests[105] = {zoneOrSort = DEADMINES}
+            quests[106] = {zoneOrSort = MOLTEN_CORE}
+            quests[107] = {zoneOrSort = ZUL_GURUB}
+        end)
+
+        it("should list the raids in their own group instead of with the dungeons", function()
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+
+            local zones = BuildFor(Expansions.Tbc)
+
+            assert.are_same({[DEADMINES] = "The Deadmines"}, zones[keys.DUNGEONS])
+            assert.are_same({[MOLTEN_CORE] = "Molten Core", [ZUL_GURUB] = "Zul'Gurub"}, zones[keys.RAIDS])
+        end)
+
+        it("should list Zul'Gurub with the dungeons once Cataclysm made it one", function()
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+
+            local zones = BuildFor(Expansions.Cata)
+
+            assert.are_same({[DEADMINES] = "The Deadmines", [ZUL_GURUB] = "Zul'Gurub"}, zones[keys.DUNGEONS])
+            assert.are_same({[MOLTEN_CORE] = "Molten Core"}, zones[keys.RAIDS])
+        end)
+
+        it("should have no raid group when there are no raids", function()
+            quests[106], quests[107] = nil, nil
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+
+            local zones = BuildFor(Expansions.Tbc)
+
+            assert.are_same({[DEADMINES] = "The Deadmines"}, zones[keys.DUNGEONS])
+            assert.is_nil(zones[keys.RAIDS])
+        end)
     end)
 end)

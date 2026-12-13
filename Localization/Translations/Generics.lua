@@ -350,6 +350,18 @@ local genericsLocales = {
         ["zhCN"] = "团队",
         ["zhTW"] = "團隊",
     },
+    ["Raids"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Schlachtzüge", -- AI 🤖
+        ["esES"] = "Bandas", -- AI 🤖
+        ["esMX"] = "Bandas", -- AI 🤖
+        ["frFR"] = "Raids", -- AI 🤖
+        ["koKR"] = "레이드", -- AI 🤖
+        ["ptBR"] = "Raides", -- AI 🤖
+        ["ruRU"] = "Рейды", -- AI 🤖
+        ["zhCN"] = "团队副本", -- AI 🤖
+        ["zhTW"] = "團隊副本", -- AI 🤖
+    },
     ["Account"] = {
         ["enUS"] = true,
         ["deDE"] = true,
