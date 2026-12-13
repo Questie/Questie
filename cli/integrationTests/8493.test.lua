@@ -315,6 +315,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         Import("QuestLifecycle").UpdateQuest = function() end
         Import("QuestieNameplate").UpdateNameplate = function() end
         Import("QuestieTracker").UpdateQuestLines = function() end
+        Import("QuestieTracker").QueueUpdate = function() end
         Import("QuestiePartyObjectives").ScheduleUpdate = function() end
         Import("QuestieAPI").Enums = {QuestUpdateTriggerReason = {}}
         Import("QuestieAPI").PropagateQuestUpdate = function() end

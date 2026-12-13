@@ -78,28 +78,6 @@ local questLogRetryTimer
 local QUEST_LOG_RETRY_MAX_DELAY = 320 -- seconds; 20, 40, 80, 160, then 320
 local questLogRetryDelay = MARKER_EVENT_TIMEFRAME
 
--- QUEST_LOG_UPDATE can fire every second and the combat queue does not drain in combat.
--- Keep at most one queued update; it reads current data when it runs.
-local trackerUpdateQueued = false
-local trackerUpdateForced = false
-
----Queues one tracker update unless one is already waiting in the combat queue.
----@param onlyIfChanged boolean? See QuestieTracker:Update. A forced request sharing the queued update keeps it forced.
-local function _QueueTrackerUpdate(onlyIfChanged)
-    trackerUpdateForced = trackerUpdateForced or not onlyIfChanged
-    if trackerUpdateQueued then
-        return
-    end
-    trackerUpdateQueued = true
-    QuestieCombatQueue:Queue(function()
-        local forced = trackerUpdateForced
-        -- Clear first so events during the update can queue the next one.
-        trackerUpdateQueued = false
-        trackerUpdateForced = false
-        QuestieTracker:Update(not forced)
-    end)
-end
-
 -- One fallback for the whole quest log, not one timer per quest. Repeated requests keep the existing deadline.
 -- Re-enter the normal update path so cache reconciliation, notifications and combat-queued rendering stay together.
 -- UpdateAllQuests cancels the fallback when it runs and rearms it only while loading remains unresolved.
@@ -301,7 +279,7 @@ function QuestEventHandler.QuestAccepted(questLogIndex, questId)
     QuestieLib.RepairMissingItemNames(questId)
     _QuestEventHandler:HandleQuestAccepted(questId, false)
     -- The title can be displayed before objective data finishes loading.
-    _QueueTrackerUpdate()
+    QuestieTracker.QueueUpdate()
 
     BreadcrumbQuests.CheckQuestAcceptance(questId)
 end
@@ -346,7 +324,7 @@ function _QuestEventHandler:HandleQuestAccepted(questId, isRetry)
 
     QuestieJourney:AcceptQuest(questId)
     if isRetry then
-        _QueueTrackerUpdate()
+        QuestieTracker.QueueUpdate()
     end
     QuestieAnnounce:AcceptedQuest(questId)
 
@@ -523,7 +501,7 @@ function QuestEventHandler.QuestLogUpdate()
 
     -- Native membership and loading titles can change even when no objective scan is needed.
     -- The tracker compares its quest data and skips the layout when nothing changed.
-    _QueueTrackerUpdate(true)
+    QuestieTracker.QueueUpdate(true)
 end
 
 --- Fires whenever a quest objective progressed
@@ -580,6 +558,31 @@ end
 --- This is for debugging of #6734
 function QuestEventHandler.GetQuestLogStates()
     return questLog
+end
+
+-- Combat does not drain the combat queue, so every objective change during a pull would add its own entry, and each
+-- entry starts its own timer when the queue drains. One pending request is enough: the tracker update reads current data.
+local trackerUpdatePending = false
+
+---Requests one tracker update shortly after objective changes, unless one is already pending.
+function _QuestEventHandler.QueueTrackerUpdate()
+    if trackerUpdatePending then
+        return
+    end
+
+    -- The combat queue drops entries before it is initialized. Nothing waits then, so the next request must queue again.
+    trackerUpdatePending = QuestieCombatQueue:Queue(function()
+        C_Timer.After(1.0, function()
+            -- Clear first so changes during the update can queue the next one.
+            trackerUpdatePending = false
+            -- Don't update tracker if we're in a pet battle
+            if Expansions.Current >= Expansions.MoP and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
+                Questie.Debug(Questie.DEBUG_DEVELOP, "[Quest Event] Skipped UnitQuestLogChanged tracker update - in pet battle")
+                return
+            end
+            QuestieTracker.QueueUpdate()
+        end)
+    end)
 end
 
 --- Does a full scan of the quest log and updates every quest that is in the QUEST_ACCEPTED state and which hash changed
@@ -661,16 +664,7 @@ function _QuestEventHandler:UpdateAllQuests(doRetryWithoutChanges)
             QuestieAPI.PropagateQuestUpdate(questId, objIds, QuestieAPI.Enums.QuestUpdateTriggerReason.QUEST_UPDATED)
         end
         JourneyWindow.Refresh() -- A quest can be ready to turn in now
-        QuestieCombatQueue:Queue(function()
-            C_Timer.After(1.0, function()
-                -- Don't update tracker if we're in a pet battle
-                if Expansions.Current >= Expansions.MoP and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
-                    Questie.Debug(Questie.DEBUG_DEVELOP, "[Quest Event] Skipped UnitQuestLogChanged tracker update - in pet battle")
-                    return
-                end
-                QuestieTracker:Update()
-            end)
-        end)
+        _QuestEventHandler.QueueTrackerUpdate()
     else
         Questie.Debug(Questie.DEBUG_INFO, "Nothing to update")
     end
