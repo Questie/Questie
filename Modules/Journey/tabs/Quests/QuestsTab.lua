@@ -170,6 +170,8 @@ local function _GetLabel(tab)
     local keys = QuestieJourney.questCategoryKeys
     if groupId == keys.DUNGEONS then
         return LFG_TYPE_DUNGEON
+    elseif groupId == keys.RAIDS then
+        return l10n("Raid")
     elseif groupId == keys.BATTLEGROUNDS then
         return BATTLEGROUND
     elseif groupId and not JourneyPlaces.IsContinent(groupId) then

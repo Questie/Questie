@@ -44,7 +44,7 @@ local function _GetGroupOrder()
     local keys = QuestieJourney.questCategoryKeys
     return {
         keys.KALIMDOR, keys.EASTERN_KINGDOMS, keys.OUTLAND, keys.NORTHREND, keys.CATACLYSM, keys.THE_MAELSTROM, keys.PANDARIA,
-        keys.ZEPHRAS_ISLE, keys.DUNGEONS, keys.BATTLEGROUNDS, keys.CLASS, keys.PROFESSIONS, keys.EVENTS, keys.PET_BATTLES,
+        keys.ZEPHRAS_ISLE, keys.DUNGEONS, keys.BATTLEGROUNDS, keys.RAIDS, keys.CLASS, keys.PROFESSIONS, keys.EVENTS, keys.PET_BATTLES,
         keys.SCENARIOS,
     }
 end
@@ -115,6 +115,12 @@ end
 ---@return boolean
 function JourneyPlaces.IsDungeons(groupId)
     return groupId == QuestieJourney.questCategoryKeys.DUNGEONS
+end
+
+---@param groupId number
+---@return boolean
+function JourneyPlaces.IsRaids(groupId)
+    return groupId == QuestieJourney.questCategoryKeys.RAIDS
 end
 
 -------------------------

@@ -108,6 +108,34 @@ describe("JourneyPlaces", function()
             }, JourneyPlaces.GetGroups())
         end)
 
+        it("should list every group of the Journey, the raids after the battlegrounds", function()
+            local keys = QuestieJourney.questCategoryKeys
+            local continents, zones = {}, {}
+            for _, id in pairs(keys) do
+                continents[id], zones[id] = "Group " .. id, {[1] = "Zone"}
+            end
+            QuestieJourney.continents, QuestieJourney.zones = continents, zones
+
+            local ids = {}
+            for _, group in ipairs(JourneyPlaces.GetGroups()) do
+                table.insert(ids, group.id)
+            end
+
+            assert.are_same({
+                keys.KALIMDOR, keys.EASTERN_KINGDOMS, keys.OUTLAND, keys.NORTHREND, keys.CATACLYSM, keys.THE_MAELSTROM, keys.PANDARIA,
+                keys.ZEPHRAS_ISLE, keys.DUNGEONS, keys.BATTLEGROUNDS, keys.RAIDS, keys.CLASS, keys.PROFESSIONS, keys.EVENTS,
+                keys.PET_BATTLES, keys.SCENARIOS,
+            }, ids)
+        end)
+
+        it("should tell the raids from the dungeons", function()
+            local keys = QuestieJourney.questCategoryKeys
+
+            assert.is_true(JourneyPlaces.IsRaids(keys.RAIDS))
+            assert.is_false(JourneyPlaces.IsRaids(keys.DUNGEONS))
+            assert.is_false(JourneyPlaces.IsContinent(keys.RAIDS))
+        end)
+
         it("should list the zones of a group by name, each with its group", function()
             assert.are_same({
                 {id = BURNING_STEPPES, name = "Burning Steppes", group = "Eastern Kingdoms", groupId = 1},
