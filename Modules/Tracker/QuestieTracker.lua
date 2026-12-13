@@ -845,6 +845,28 @@ end
 -- TrackerData revision shown by the last completed layout. Nil makes the next quest-log check lay out.
 local layoutRevision
 
+-- Combat does not drain the combat queue and nothing in it is deduplicated, so every request made during a pull
+-- would otherwise become its own layout afterwards. Keep at most one queued update; it reads current data when it runs.
+local trackerUpdateQueued = false
+local trackerUpdateForced = false
+
+---Queues one tracker update unless one is already waiting in the combat queue.
+---@param onlyIfChanged boolean? See QuestieTracker:Update. A forced request sharing the queued update keeps it forced.
+function QuestieTracker.QueueUpdate(onlyIfChanged)
+    trackerUpdateForced = trackerUpdateForced or (not onlyIfChanged)
+    if trackerUpdateQueued then
+        return
+    end
+    -- The combat queue drops entries before it is initialized. Nothing waits then, so the next request must queue again.
+    trackerUpdateQueued = QuestieCombatQueue:Queue(function()
+        local forced = trackerUpdateForced
+        -- Clear first so events during the update can queue the next one.
+        trackerUpdateQueued = false
+        trackerUpdateForced = false
+        QuestieTracker:Update(not forced)
+    end)
+end
+
 ---@param onlyIfChanged boolean? Skip the layout when quest data is unchanged since the last one. Only for quest-log events.
 function QuestieTracker:Update(onlyIfChanged)
     if not onlyIfChanged then

@@ -754,6 +754,7 @@ describe("TrackerData", function()
             QuestieLoader:ImportModule("QuestieCombatQueue").Queue = function(_, callback) callback() end
             local tracker = QuestieLoader:ImportModule("QuestieTracker")
             tracker.Update = function() TrackerData.Refresh() end
+            tracker.QueueUpdate = function() tracker:Update() end
             tracker.UpdateQuestLines = function(id) TrackerData.RefreshQuest(id) end
             QuestieLoader:ImportModule("JourneyWindow").Refresh = function() end
             dofile("Modules/EventHandler/QuestEventHandler.lua")

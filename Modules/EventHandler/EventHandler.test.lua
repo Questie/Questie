@@ -148,6 +148,7 @@ describe("EventHandler event dispatch", function()
             originalUpdate, originalQueue = QuestieTracker.Update, QuestieCombatQueue.Queue
             originalCurrencyDisplayUpdate = QuestEventHandler.CurrencyDisplayUpdate
             QuestieTracker.Update = spy.new(function() end)
+            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
             QuestieCombatQueue.Queue = function(_, callback) callback() end
             Questie.db.profile.trackerEnabled = true
             TrackerRecipes.IsSupported = function() return true end
@@ -338,6 +339,7 @@ describe("EventHandler event dispatch", function()
             QuestiePlayer.SetPlayerLevel = function() end
             QuestieJourney.PlayerLevelUp = function() end
             QuestieTracker.Update = function() end
+            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
             AvailableQuests.ResetLevelRequirementCache = function() end
             queued = {}
             QuestieCombatQueue.Queue = function(_, callback) table.insert(queued, callback) end
@@ -458,6 +460,7 @@ describe("EventHandler event dispatch", function()
             savedQueue, savedUpdate = QuestieCombatQueue.Queue, QuestieTracker.Update
             QuestieCombatQueue.Queue = function(_, callback) callback() end
             QuestieTracker.Update = spy.new(function() end)
+            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
 
             QuestieLoader:ImportModule("EventHandler"):RegisterEarlyEvents()
         end)
@@ -516,6 +519,7 @@ describe("EventHandler event dispatch", function()
             QuestieReputation.Update = spy.new(function() return false, false end)
             QuestieCombatQueue.Queue = spy.new(function(_, callback) callback() end)
             QuestieTracker.Update = spy.new(function() end)
+            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
             QuestieInit.Init = function() end
             savedSystemCallbacks.ReputationChange = QuestEventHandler.ReputationChange
             QuestEventHandler.ReputationChange = spy.new(function() end)

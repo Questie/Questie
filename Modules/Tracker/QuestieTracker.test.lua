@@ -156,6 +156,75 @@ describe("QuestieTracker", function()
         end)
     end)
 
+    describe("QueueUpdate", function()
+        local queued
+
+        before_each(function()
+            queued = {}
+            QuestieCombatQueue.Queue = function(_, callback)
+                queued[#queued + 1] = callback
+                return true
+            end
+            QuestieTracker.Update = spy.new(function() end)
+        end)
+
+        it("should keep one update queued while the combat queue is paused", function()
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate()
+
+            assert.are.equal(1, #queued)
+            queued[1]()
+            assert.spy(QuestieTracker.Update).was.called(1)
+        end)
+
+        it("should run the update as a check when every request was a check", function()
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate(true)
+
+            queued[1]()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, true)
+        end)
+
+        it("should run a forced update when a forced request shares the queued update", function()
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate()
+            QuestieTracker.QueueUpdate(true)
+
+            queued[1]()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, false)
+        end)
+
+        it("should queue again when the combat queue dropped the update", function()
+            local accepting = false
+            QuestieCombatQueue.Queue = function(_, callback)
+                if accepting then
+                    queued[#queued + 1] = callback
+                end
+                return accepting
+            end
+
+            QuestieTracker.QueueUpdate()
+            accepting = true
+            QuestieTracker.QueueUpdate()
+
+            assert.are.equal(1, #queued)
+        end)
+
+        it("should queue the next update once the queued one ran and forget its forced state", function()
+            QuestieTracker.QueueUpdate()
+            queued[1]()
+
+            QuestieTracker.QueueUpdate(true)
+            assert.are.equal(2, #queued)
+            queued[2]()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, true)
+        end)
+    end)
+
     describe("IsTrackedByQuestie", function()
         it("should return false when questId is nil", function()
             assert.is_false(QuestieTracker.IsTrackedByQuestie(nil))
