@@ -21,7 +21,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
     local events, questLog
 
     local WOLVES, KOBOLDS = 7, 8 -- Only one of them can be done
-    local NOTE_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
+    local NOTE_ICON = "Interface\\Icons\\INV_Misc_Note_03"
     local ELWYNN = 12
     local GLOBALS = {
         "Questie", "GetUnitName", "UnitLevel", "UnitClassBase", "date", "time", "YES", "NO", "IsModifiedClick",
