@@ -673,14 +673,14 @@ describe("JourneyChainDiagram", function()
                 assert.are.equal(hideLastNote and 3 or 4, left + right)
                 assert.is_true(math.abs(left - right) <= 1)
 
-                local straightWires = 0
+                local straightLength = 0
                 for _, wire in ipairs(popup.canvas.wires.textures) do
                     local _, _, _, x = wire:GetPoint(1)
                     if wire:IsShown() and x == axis and wire:GetWidth() == 2 and wire:GetHeight() > 8 then
-                        straightWires = straightWires + 1
+                        straightLength = straightLength + wire:GetHeight()
                     end
                 end
-                assert.are.equal(2, straightWires)
+                assert.are.equal(2 * (52 - 8), straightLength) -- Row gaps minus arrowheads.
             end
         end)
 
@@ -728,13 +728,13 @@ describe("JourneyChainDiagram", function()
             end
         end
 
-        local function ShowGraph(currentId, previous)
+        local function ShowGraph(currentId, previous, following, makeStep)
             local build, graph = diagram.Build
             diagram.Build = function(...)
                 graph = build(...)
                 return graph
             end
-            diagram.Show(currentId, previous or {}, {}, function(id) return {text = tostring(id)} end)
+            diagram.Show(currentId, previous or {}, following or {}, makeStep or function(id) return {text = tostring(id)} end)
             diagram.Build = build
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             return graph, popup.canvas
@@ -861,9 +861,11 @@ describe("JourneyChainDiagram", function()
             neededFor.Build(function() end)
 
             local names = {[1823] = "Speak with Ruga", [1840] = "Orm Stonehoof and the Brutal Helm"}
-            diagram.Show(1823, {}, {1824, 1825, 1838}, function(id) return {text = names[id] or ("Quest " .. id)} end)
+            local graph, canvas = ShowGraph(1823, {}, {1824, 1825, 1838}, function(id)
+                return {text = names[id] or ("Quest " .. id)}
+            end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
-            local scroll, canvas = popup.scroll, popup.canvas
+            local scroll = popup.scroll
             assert.are.equal(14, #canvas.boxes)
             local left, right = GetDiagramBounds(canvas)
             assert.is_true(math.abs(scroll:GetWidth() / 2 - ((left + right) / 2 - scroll.scrollX)) <= 1)
@@ -885,9 +887,22 @@ describe("JourneyChainDiagram", function()
             for id = 1842, 1846, 2 do
                 assert.are.equal(columns["Quest " .. id], columns["Quest " .. (id + 1)])
             end
+            local source = graph.byId[1848]
+            assert.is_true(#source.outgoing > 1)
+            for _, edge in ipairs(source.outgoing) do
+                assert.is_not_nil(edge.sharedSegments)
+                assert.are.same({x = source.x + source.width / 2, y = source.y + boxHeight}, edge.points[1])
+            end
+            for _, id in ipairs({1842, 1844, 1846}) do
+                local step = graph.byId[id]
+                assert.are.equal(1, #step.outgoing)
+                assert.are.same({x = step.x + step.width / 2, y = step.y + boxHeight}, step.outgoing[1].points[1])
+            end
             local longestTurn = 0
-            for index = 1, canvas.wires.used do
-                longestTurn = math.max(longestTurn, canvas.wires.textures[index]:GetWidth())
+            for _, edge in ipairs(graph.edges) do
+                for index = 2, #edge.points do
+                    longestTurn = math.max(longestTurn, math.abs(edge.points[index].x - edge.points[index - 1].x))
+                end
             end
             assert.is_true(longestTurn < 2 * boxWidth, ("Widest turn: %.1f"):format(longestTurn))
             AssertNoCrossings(canvas.wires)
@@ -915,7 +930,7 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(popup.canvas.wires)
         end)
 
-        it("shows Mithril Order emblems and drops the 2763 prerequisite straight into the shared line", function()
+        it("shows Mithril Order emblems and joins prerequisite branches at one height", function()
             fields[2756] = {requiredRaces = HORDE, nextQuestInChain = 2757}
             fields[2757] = {requiredRaces = HORDE, preQuestSingle = {2756}, nextQuestInChain = 2760}
             fields[2758] = {requiredRaces = ALLIANCE, nextQuestInChain = 2759}
@@ -944,15 +959,64 @@ describe("JourneyChainDiagram", function()
             for _, edge in ipairs(graph.edges) do
                 if edge.to.id then AssertTopEntry(edge) end
             end
+            for _, id in ipairs({2760, 2765, 3321}) do
+                local junction = graph.byId[id].incoming[1].from
+                assert.is_not_nil(junction.operator)
+                for _, edge in ipairs(junction.incoming) do
+                    local points = edge.points
+                    local approach, tip = points[#points - 1], points[#points]
+                    assert.are.equal(junction.y, tip.y)
+                    if approach.x == tip.x then
+                        -- A branch may drop straight into the shared line, with no final turn.
+                        assert.are.equal(2, #points, ("%d -> %d"):format(edge.from.id, id))
+                    else
+                        assert.are.equal(junction.y, approach.y)
+                    end
+                end
+            end
             AssertNoCrossings(canvas.wires)
 
             graph, canvas = ShowGraph(2760, {2758, 2759})
+            for _, id in ipairs({2760, 2764}) do
+                local source = graph.byId[id]
+                local stem = source.outgoing[1].points
+                local left, right = stem[2].x, stem[2].x
+                for _, edge in ipairs(source.outgoing) do
+                    assert.are.same(stem[1], edge.points[1])
+                    assert.are.same(stem[2], edge.points[2])
+                    assert.is_true(edge.points[2].y > edge.points[1].y)
+                    AssertTopEntry(edge)
+                    local turn = edge.points[3]
+                    if turn.y == stem[2].y then
+                        left, right = math.min(left, turn.x), math.max(right, turn.x)
+                    end
+                end
+                local sharedLines = 0
+                for index = 1, canvas.wires.used do
+                    local wire = canvas.wires.textures[index]
+                    local _, _, _, x, y = wire:GetPoint(1)
+                    if x == left and y == -stem[2].y and wire:GetHeight() == 2 and wire:GetWidth() == right - left + 2 then
+                        sharedLines = sharedLines + 1
+                    end
+                end
+                assert.are.equal(1, sharedLines)
+            end
             local junction = graph.byId[2765].incoming[1].from
+            local into2764 = graph.byId[2764].incoming[1]
+            assert.are.equal(graph.byId[2761], into2764.from)
+            local groupInput
+            for _, edge in ipairs(into2764.from.outgoing) do
+                if edge.to == junction then groupInput = edge end
+            end
+            assert.is_not_nil(groupInput)
+            assert.are.equal(into2764.points[1].y, groupInput.points[1].y)
+            assert.are_not.equal(into2764.points[1].x, groupInput.points[1].x)
             local branch = graph.byId[2763].outgoing[1]
             assert.are.equal(junction, branch.to)
             assert.are.same({
                 {x = branch.exitX, y = branch.from.y + canvas.boxes[1]:GetHeight()},
                 {x = branch.exitX, y = junction.y},
+                {x = branch.entryX, y = junction.y},
             }, branch.points)
             local shared = graph.byId[2762].outgoing[1].points
             local approach, endpoint = shared[#shared - 1], shared[#shared]
@@ -974,11 +1038,29 @@ describe("JourneyChainDiagram", function()
                 assert.are.same({x = edge.exitX, y = bottom}, exit)
                 assert.are.equal(exit.x, first.x)
                 assert.is_true(first.y > exit.y)
-                if edge.entryX ~= edge.exitX then turningBranches = turningBranches + 1 end
+                if edge.entryX ~= edge.exitX then
+                    assert.are.equal(first.y, edge.points[3].y)
+                    turningBranches = turningBranches + 1
+                end
                 AssertTopEntry(edge)
             end
             assert.is_true(turningBranches >= 2)
             AssertNoCrossings(canvas.wires)
+        end)
+
+        it("uses separate exits when a quest is an input to multiple prerequisite groups", function()
+            fields[1], fields[2], fields[3] = {}, {}, {}
+            fields[4] = {preQuestGroup = {1, 2}}
+            fields[5] = {preQuestGroup = {1, 3}}
+            neededFor.Build(function() end)
+
+            local graph = ShowGraph(1)
+            local edges = graph.byId[1].outgoing
+            assert.are.equal(2, #edges)
+            assert.are.equal("AND", edges[1].to.operator)
+            assert.are.equal("AND", edges[2].to.operator)
+            assert.are.equal(edges[1].points[1].y, edges[2].points[1].y)
+            assert.are_not.equal(edges[1].points[1].x, edges[2].points[1].x)
         end)
 
         it("leaves extra space for turns from waypoints into a dense AND junction", function()

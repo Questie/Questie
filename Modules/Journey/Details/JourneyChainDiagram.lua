@@ -45,6 +45,7 @@ local MAX_QUESTS = 64
 local BOX_WIDTH, BOX_HEIGHT = 172, 54
 local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
+local TURN_TOP_INSET, TURN_BOTTOM_INSET = 8, 10
 local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
 local GOLD = {0.91, 0.72, 0.35}
@@ -401,24 +402,27 @@ local function _DrawEdge(canvas, edge)
     local color = EDGE_COLORS[edge.kind]
     local pattern = LINE_PATTERNS[edge.from.operator or edge.to.operator]
     local points = edge.points
-    for index = 2, #points do
+    for index = 2 + (edge.sharedSegments or 0), #points do
         local from, to = points[index - 1], points[index]
-        local hasArrow = index == #points and edge.to.id
-        _Segment(canvas, from.x, from.y, to.x, hasArrow and to.y - 8 or to.y, color, pattern)
-        if hasArrow then _Arrow(canvas, to.x, to.y, color) end
+        -- The junction draws the full horizontal span with a single line pattern.
+        local onJunction = from.y == to.y and ((index == 2 and edge.from.operator) or (index == #points and edge.to.operator))
+        if not onJunction then
+            local hasArrow = index == #points and edge.to.id
+            _Segment(canvas, from.x, from.y, to.x, hasArrow and to.y - 8 or to.y, color, pattern)
+            if hasArrow then _Arrow(canvas, to.x, to.y, color) end
+        end
     end
 end
 
 local function _DrawJunction(canvas, node)
     local output = node.outgoing[1]
-    local left, right = output.exitX, output.exitX
+    local departure = output.points[2]
+    local outputX = departure.y == node.y and departure.x or output.exitX
+    local left, right = math.min(output.exitX, outputX), math.max(output.exitX, outputX)
     for _, edge in ipairs(node.incoming) do
-        left = math.min(left, edge.entryX)
-        right = math.max(right, edge.entryX)
-        if #edge.points == 2 and edge.points[1].x == edge.points[2].x then
-            left = math.min(left, edge.points[1].x)
-            right = math.max(right, edge.points[1].x)
-        end
+        local tip, approach = edge.points[#edge.points], edge.points[#edge.points - 1]
+        left = math.min(left, tip.x, approach.y == node.y and approach.x or tip.x)
+        right = math.max(right, tip.x, approach.y == node.y and approach.x or tip.x)
     end
     _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[output.kind], LINE_PATTERNS[node.operator])
 end
@@ -845,8 +849,8 @@ local function _AddPoint(points, x, y)
     end
 end
 
-local function _IsRouteClear(graph, edge, points, mergeInto, routeClearance)
-    local clearance = routeClearance or 4 -- Leave room for the line and its arrowhead.
+local function _IsRouteClear(graph, edge, points, siblings)
+    local clearance = 4 -- Leave room for the line and its arrowhead.
     for index = 2, #points do
         local from, to = points[index - 1], points[index]
         local left = math.min(from.x, to.x) - clearance
@@ -861,10 +865,9 @@ local function _IsRouteClear(graph, edge, points, mergeInto, routeClearance)
         for _, other in ipairs(graph.edges) do
             local sharesJunction = (edge.from.operator and (other.to == edge.from or other.from == edge.from))
                 or (edge.to.operator and (other.to == edge.to or other.from == edge.to))
-            if other ~= edge and not sharesJunction and other.from.y < bottom and other.points[#other.points].y > top then
-                -- A branch may terminate on the horizontal segment it is joining.
-                local lastSegment = #other.points - (other == mergeInto and 1 or 0)
-                for i = 2, lastSegment do
+            local sharesFork = siblings and siblings[other]
+            if other ~= edge and not sharesJunction and not sharesFork and other.from.y < bottom and other.points[#other.points].y > top then
+                for i = 2, #other.points do
                     local a, b = other.points[i - 1], other.points[i]
                     if a.y > bottom then break end
                     if b.y >= top and math.min(a.x, b.x) <= right and math.max(a.x, b.x) >= left then
@@ -883,27 +886,6 @@ local function _SimplifyRoute(graph, edge)
 
     local start, finish = points[1], points[#points]
     local target = edge.to
-    -- A junction is a horizontal line. Quest boxes always receive a vertical arrow at the top.
-    if target.operator then
-        for _, incoming in ipairs(target.incoming) do
-            local approach, endpoint = incoming.points[#incoming.points - 1], incoming.points[#incoming.points]
-            if incoming ~= edge and approach.y == finish.y and start.x > math.min(approach.x, endpoint.x)
-                and start.x < math.max(approach.x, endpoint.x) then
-                local direct = {start, {x = start.x, y = finish.y}}
-                if _IsRouteClear(graph, edge, direct, target, 0) then
-                    edge.points = direct
-                    return
-                end
-            end
-        end
-    end
-    if target.operator and (start.x < target.x - 8 or start.x > target.x + target.width + 8) then
-        local shortcut = {start, {x = start.x, y = finish.y}, finish}
-        if _IsRouteClear(graph, edge, shortcut) then
-            edge.points = shortcut
-            return
-        end
-    end
 
     -- Only a junction can run horizontally from its origin. Quest boxes exit downward.
     if edge.from.operator and target.id and start.x ~= finish.x then
@@ -928,22 +910,64 @@ end
 local function _JoinJunctionInputs(graph, junction)
     for _, edge in ipairs(junction.incoming) do
         local points = edge.points
-        local start = points[1]
-        -- Keep horizontal approaches in place so other inputs can land on them.
-        if #points > 2 and points[#points - 1].y < junction.y then
-            for _, other in ipairs(junction.incoming) do
-                local approach, endPoint = other.points[#other.points - 1], other.points[#other.points]
-                if edge.kind == other.kind and approach.y == junction.y
-                    and start.x > math.min(approach.x, endPoint.x) and start.x < math.max(approach.x, endPoint.x) then
-                    local direct = {start, {x = start.x, y = junction.y}}
-                    if _IsRouteClear(graph, edge, direct, other) then
-                        edge.points = direct
-                        break
-                    end
+        if #points > 2 then
+            local start = points[1]
+            local direct = {{x = start.x, y = start.y}}
+            _AddPoint(direct, start.x, junction.y)
+            _AddPoint(direct, edge.entryX, junction.y)
+            if _IsRouteClear(graph, edge, direct) then
+                edge.points = direct
+            elseif #points > 3 then
+                -- Keep earlier detours when the source cannot drop straight to the junction.
+                local approach = {}
+                for i = 1, #points - 3 do
+                    approach[i] = {x = points[i].x, y = points[i].y}
                 end
+                _AddPoint(approach, approach[#approach].x, junction.y)
+                _AddPoint(approach, edge.entryX, junction.y)
+                if _IsRouteClear(graph, edge, approach) then edge.points = approach end
             end
         end
     end
+end
+
+local function _JoinBoxOutputs(graph, node, edges)
+    local bottom = node.y + BOX_HEIGHT
+    local nextRowY = graph.rowY[node.row + 1]
+    local forkY = (bottom + nextRowY) / 2
+    local onlyExit = #edges == #node.outgoing
+    local stemX = onlyExit and _CenterX(node) or (edges[1].exitX + edges[#edges].exitX) / 2
+    local siblings, routes = {}, {}
+    for _, edge in ipairs(edges) do
+        siblings[edge] = true
+        if not onlyExit and edge.onMainChain then stemX = edge.exitX end
+    end
+
+    local left, right = stemX, stemX
+    for _, edge in ipairs(edges) do
+        local points = edge.points
+        local branchX, tail = edge.exitX, 2
+        -- Move the first sideways turn onto the shared line and keep the rest of the route.
+        if #points > 3 and points[2].y == points[3].y and points[2].y < nextRowY then
+            branchX, tail = points[3].x, 4
+        end
+        local route = {{x = branchX, y = forkY}}
+        for i = tail, #points do
+            _AddPoint(route, points[i].x, points[i].y)
+        end
+        if branchX ~= stemX then table.insert(route, 1, {x = stemX, y = forkY}) end
+        table.insert(route, 1, {x = stemX, y = bottom})
+        if points[tail].y < forkY or not _IsRouteClear(graph, edge, route, siblings) then return end
+        routes[edge] = route
+        left, right = math.min(left, branchX), math.max(right, branchX)
+    end
+
+    for _, edge in ipairs(edges) do
+        edge.points = routes[edge]
+        edge.exitX = stemX
+        edge.sharedSegments = edge.points[2].y == edge.points[3].y and 2 or 1
+    end
+    graph.forks[#graph.forks + 1] = {x = stemX, top = bottom, y = forkY, left = left, right = right, kind = edges[1].kind}
 end
 
 local function _RouteHops(graph)
@@ -979,7 +1003,8 @@ local function _RouteHops(graph)
             return direction * a.x2 < direction * b.x2
         end)
         for index, hop in ipairs(hops) do
-            hop.bend = gapTop + 8 + (gapHeight - 18) * index / (#hops + 1)
+            local turnSpace = gapHeight - TURN_TOP_INSET - TURN_BOTTOM_INSET
+            hop.bend = gapTop + TURN_TOP_INSET + turnSpace * index / (#hops + 1)
         end
     end
     for row, gap in pairs(gaps) do
@@ -990,6 +1015,7 @@ local function _RouteHops(graph)
 
     for _, edge in ipairs(graph.edges) do
         local startY = edge.from.y + (edge.from.id and BOX_HEIGHT or 0)
+        edge.sharedSegments = nil
         edge.points = {{x = edge.exitX, y = startY}}
         for _, hop in ipairs(routes[edge]) do
             if hop.bend then
@@ -1002,6 +1028,26 @@ local function _RouteHops(graph)
     for _, edge in ipairs(graph.edges) do _SimplifyRoute(graph, edge) end
     for _, node in ipairs(graph.nodes) do
         if node.operator then _JoinJunctionInputs(graph, node) end
+    end
+
+    graph.forks = {}
+    for _, node in ipairs(graph.nodes) do
+        if node.id and #node.outgoing > 1 then
+            local groups, byStyle = {}, {}
+            for _, edge in ipairs(node.outgoing) do
+                -- Each prerequisite junction represents a distinct dependency with its own exit.
+                if edge.to.id then
+                    if not byStyle[edge.kind] then
+                        byStyle[edge.kind] = {}
+                        table.insert(groups, byStyle[edge.kind])
+                    end
+                    table.insert(byStyle[edge.kind], edge)
+                end
+            end
+            for _, edges in ipairs(groups) do
+                if #edges > 1 then _JoinBoxOutputs(graph, node, edges) end
+            end
+        end
     end
 end
 
@@ -1154,6 +1200,12 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
             node.y = y
             if node.id then rowHeight = BOX_HEIGHT end
         end
+        if rowHeight > 0 then
+            -- Leave the shared line above nearby boxes so branches can reach it from either side.
+            for _, node in ipairs(row) do
+                if node.operator then node.y = y - TURN_BOTTOM_INSET end
+            end
+        end
         graph.rowHeights[rowIndex] = rowHeight
         y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
     end
@@ -1182,6 +1234,11 @@ local function _DrawGraph(graph, currentId, makeStep, panX, panY)
     wires.used = 0
 
     _Layout(canvas, window.scroll, graph, currentId, makeStep)
+    for _, fork in ipairs(graph.forks) do
+        local color = EDGE_COLORS[fork.kind]
+        _Segment(wires, fork.x, fork.top, fork.x, fork.y, color)
+        _Segment(wires, fork.left, fork.y, fork.right + 2, fork.y, color)
+    end
     for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
     local boxIndex = 0
     for _, node in ipairs(graph.nodes) do
