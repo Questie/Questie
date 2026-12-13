@@ -80,6 +80,7 @@ QuestieJourneyFactions.expansionFactionCandidates = {
         factionIDs.THE_WATCHERS,
         factionIDs.BROTHERHOOD_OF_THE_HORSE,
         factionIDs.POWDERFUSE,
+        factionIDs.RAVASAUR_TRAINERS,
     },
     tbc = {
         factionIDs.SILVERMOON_CITY,
