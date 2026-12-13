@@ -331,7 +331,7 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
             end)
             assert.are_same({
                 ok = true, contract1 = true, contract2 = true, contract3 = true, contract4 = true,
-                future = false, nonNumeric = false,
+                future = true, nonNumeric = false,
             }, seen)
         end)
     end)
