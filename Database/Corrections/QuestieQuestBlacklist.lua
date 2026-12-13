@@ -6814,6 +6814,8 @@ function QuestieQuestBlacklist:Load()
         [29740] = true, -- Evershade the Elder
         [29741] = true, -- Sekhemi the Elder
         [29742] = true, -- Menkhaf the Elder
+        [98977] = true, -- Mossheart the Elder
+        [98983] = true, -- Frostleaf the Elder
 
         [82948] = true, -- Boosted quest
         [82949] = true, -- Boosted quest
