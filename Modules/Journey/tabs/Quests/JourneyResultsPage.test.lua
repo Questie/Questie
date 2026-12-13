@@ -19,6 +19,7 @@ describe("JourneyResultsPage", function()
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
         local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+        dofile("Modules/Journey/QuestieJourney.lua")
         QuestieJourney.continents = {[1] = "Eastern Kingdoms", [2] = "Kalimdor", [9] = "Dungeons"}
         QuestieJourney.zones = {
             [1] = {[STORMWIND_CITY] = "Stormwind City", [ELWYNN_FOREST] = "Elwynn Forest", [WESTFALL] = "Westfall"},
