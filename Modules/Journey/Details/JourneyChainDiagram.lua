@@ -885,7 +885,8 @@ local function _SimplifyRoute(graph, edge)
         end
     end
 
-    if target.id and start.x ~= finish.x then
+    -- Only a junction can run horizontally from its origin. Quest boxes exit downward.
+    if edge.from.operator and target.id and start.x ~= finish.x then
         local shortcut = {start, {x = finish.x, y = start.y}, finish}
         if _IsRouteClear(graph, edge, shortcut) then
             edge.points = shortcut

@@ -928,7 +928,21 @@ describe("JourneyChainDiagram", function()
             AssertTopEntry(into2765)
             assert.are.equal(3, #into2765.points)
             assert.are.equal(into2765.points[1].y, into2765.points[2].y)
-            assert.are.equal(into2765.points[1].y, into2765.points[2].y)
+            AssertNoCrossings(canvas.wires)
+
+            graph, canvas = ShowGraph(2765)
+            local source = graph.byId[2760]
+            local bottom = source.y + canvas.boxes[1]:GetHeight()
+            local turningBranches = 0
+            for _, edge in ipairs(source.outgoing) do
+                local exit, first = edge.points[1], edge.points[2]
+                assert.are.same({x = edge.exitX, y = bottom}, exit)
+                assert.are.equal(exit.x, first.x)
+                assert.is_true(first.y > exit.y)
+                if edge.entryX ~= edge.exitX then turningBranches = turningBranches + 1 end
+                AssertTopEntry(edge)
+            end
+            assert.is_true(turningBranches >= 2)
             AssertNoCrossings(canvas.wires)
         end)
 
