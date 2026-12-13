@@ -280,6 +280,10 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
 
     before_each(function()
         mock = LoadQuestieDBMock()
+        -- Conformance compares against the checked-out provider, which may be one additive
+        -- contract ahead of the mock's default unit-test fixture.
+        mock.contractVersion = provider.contractVersion
+        mock.minSupportedContract = provider.minSupportedContract
         SeedMock(mock, provider, fixtureIds)
         caseNumber = caseNumber + 1
     end)
@@ -331,7 +335,7 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
             end)
             assert.are_same({
                 ok = true, contract1 = true, contract2 = true, contract3 = true, contract4 = true,
-                future = true, nonNumeric = false,
+                future = provider.contractVersion >= 6, nonNumeric = false,
             }, seen)
         end)
     end)
