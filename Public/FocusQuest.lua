@@ -22,8 +22,12 @@ function Questie.API.SetFocusQuest(questId)
         return false
     end
 
-    if type(questId) ~= "number" then
-        error("Questie.API.SetFocusQuest: questId must be a number")
+    if type(questId) ~= "number" or questId <= 0 then
+        error("Questie.API.SetFocusQuest: questId must be a positive number", 2)
+    end
+
+    if Questie.db.char.TrackerFocus == questId then
+        return true
     end
 
     if (not TrackerUtils:FocusQuest(questId)) then
@@ -36,12 +40,14 @@ function Questie.API.SetFocusQuest(questId)
 end
 
 --- Clears the focus quest, the same way as unfocusing it in the tracker. Does nothing when no quest is focused.
+---@return boolean -- True when a focused quest was cleared, false when no quest is focused or Questie is not ready yet.
 function Questie.API.ClearFocusQuest()
     if (not Questie.API.isReady) or (not Questie.db.char.TrackerFocus) then
-        return
+        return false
     end
 
     TrackerUtils:UnFocus()
     MapIconVisibility.ToggleQuestNotes(true)
     _UpdateTracker()
+    return true
 end
