@@ -767,6 +767,23 @@ describe("QuestiePartyObjectives", function()
             assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
         end)
 
+        it("remembers a refusal below the limit until the next full draw", function()
+            local other = QUEST_ID + 1
+            givenPartyQuests({[QUEST_ID] = 300, [other] = 250})
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            assert.is_false(QuestiePartyObjectives.HasSkippedIcons())
+            QuestiePartyObjectives:ScheduleUpdate(other)
+            runPendingThreads()
+            assert.is_true(QuestiePartyObjectives.HasSkippedIcons())
+
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+            QuestiePartyObjectives:ScheduleUpdate()
+            runPendingThreads()
+            assert.is_false(QuestiePartyObjectives.HasSkippedIcons())
+            assert.are.equal(3, #drawnObjectives)
+        end)
+
         it("should retry a quest that the icon budget refused", function()
             local otherQuest = QUEST_ID + 1
             givenPartyQuests({[QUEST_ID] = MAX_PARTY_ICONS, [otherQuest] = 2})

@@ -60,6 +60,19 @@ local spawnListCache = {}
 -- (Questie.db.profile.partyIconLimit): a total ceiling independent of the per-objective icon limit,
 -- so a crowded zone with a full group can't flood the map.
 local drawnIconCount = 0
+local skippedIcons = false
+
+-- A whole objective can exceed the remaining budget even when the count is below the limit.
+local function _WouldExceedLimit(count)
+    if drawnIconCount + count <= Questie.db.profile.partyIconLimit then return false end
+    skippedIcons = true
+    return true
+end
+
+---Whether any party draw was refused since the last full refresh.
+function QuestiePartyObjectives.HasSkippedIcons()
+    return skippedIcons
+end
 
 -- Scheduling state.
 local dirtyQuests = {}
@@ -326,7 +339,7 @@ end
 ---@param drawSpecials boolean
 ---@param signature string
 local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, signature)
-    if drawnIconCount >= Questie.db.profile.partyIconLimit then
+    if _WouldExceedLimit(1) then
         return
     end
 
@@ -377,7 +390,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             -- scheduling loop is already out of date by now and has to be repeated against the
             -- count this objective actually produced.
             local objectiveIconCount = _CountIcons(objective)
-            if drawnIconCount + objectiveIconCount > Questie.db.profile.partyIconLimit then
+            if _WouldExceedLimit(objectiveIconCount) then
                 _UnloadObjective(objective)
                 -- Drawn incompletely, so the next update must not skip it
                 entry.signature = nil
@@ -409,7 +422,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param apiObjectives table?
     local function _DrawObjectives(apiObjectives)
         for objectiveIndex, remoteObjective in pairs(neededIndices) do
-            if drawnIconCount >= Questie.db.profile.partyIconLimit then
+            if _WouldExceedLimit(1) then
                 entry.signature = nil
                 break
             end
@@ -502,7 +515,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     -- Also draw the quest's extra/special objectives (DB-defined, e.g. "use item" custom spawns
     -- and required source items). These come from QuestieDB.GetQuest, independent of comms data.
     for specialIndex, special in pairs(quest.SpecialObjectives or {}) do
-        if drawnIconCount >= Questie.db.profile.partyIconLimit then
+        if _WouldExceedLimit(1) then
             entry.signature = nil
             break
         end
@@ -661,6 +674,7 @@ function QuestiePartyObjectives:Clear()
     end
     drawnByQuest = {}
     drawnIconCount = 0
+    skippedIcons = false
 end
 
 -- Immediate full refresh, used by the options toggle.

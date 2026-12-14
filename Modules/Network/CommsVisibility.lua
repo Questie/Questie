@@ -188,8 +188,27 @@ function CommsVisibility.OnCommReceived(prefix, message, distribution, sender)
 
     -- Commit only after validating the complete payload. QuestieV1 is full-state only;
     -- omission suppresses that player's party pins and never edits remoteQuestLogs.
+    local previous = CommsVisibility.remoteQuestVisibility[sender]
     CommsVisibility.remoteQuestVisibility[sender] = snapshot
-    QuestiePartyObjectives:ScheduleUpdate()
+
+    -- Before the first snapshot even omitted quests were visible. A shared icon limit can also
+    -- make a change to one quest free space for another that previously failed to fit.
+    if not previous or QuestiePartyObjectives.HasSkippedIcons() then
+        QuestiePartyObjectives:ScheduleUpdate()
+        return
+    end
+
+    -- Once a snapshot exists, only membership in the visible set matters.
+    for questId, visible in pairs(previous) do
+        if visible and not snapshot[questId] then
+            QuestiePartyObjectives:ScheduleUpdate(questId)
+        end
+    end
+    for questId, visible in pairs(snapshot) do
+        if visible and not previous[questId] then
+            QuestiePartyObjectives:ScheduleUpdate(questId)
+        end
+    end
 end
 
 ---Returns the remote player's display intent for party objective pin rendering.
