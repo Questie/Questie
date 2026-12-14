@@ -923,6 +923,17 @@ function QuestieTracker:Update(onlyIfChanged)
         return
     end
 
+    -- Focus kept at startup while its quest was loading. It refreshes its own quest, so it also retries while hidden.
+    if focusRestoreDeadline and _RestoreSavedFocus(GetTime() < focusRestoreDeadline) then
+        focusRestoreDeadline = nil
+    end
+
+    -- Nothing of a hidden tracker is visible. Show() runs a forced update once it may be shown again.
+    if (hiddenByInstance or hiddenByCombat) and (not isFirstRun) then
+        layoutRevision = nil
+        return
+    end
+
     if TrackerBaseFrame.isSizing == true or TrackerBaseFrame.isMoving == true or TrackerUtils.FilterProximityTimer == true then
         Questie.Debug(Questie.DEBUG_SPAM, "[QuestieTracker:Update]")
     else
@@ -931,10 +942,6 @@ function QuestieTracker:Update(onlyIfChanged)
 
     -- Refresh once before any layout/visibility reads. Sorting and formatting consume this same snapshot.
     TrackerData.Refresh()
-    -- Focus kept at startup while its quest was loading: retry against this fresh snapshot.
-    if focusRestoreDeadline and _RestoreSavedFocus(GetTime() < focusRestoreDeadline) then
-        focusRestoreDeadline = nil
-    end
 
     -- Challenge Mode and scenario layouts depend on the instance, not quest data. Quest-log checks never skip them,
     -- and they never count as current, so entering or leaving one always lays out.
