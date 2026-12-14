@@ -259,6 +259,8 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             local layer = shared.parent
             local reparent = spy.on(shared, "SetParent")
             local hide = spy.on(shared, "Hide")
+            local clear = spy.on(shared, "ClearAllPoints")
+            local scale = spy.on(shared, "SetScale")
             map.mapId = 2
             QuestieLoader:ImportModule("HBD").GetZoneCoordinatesFromWorldInstance = function(_, x, y)
                 return x / 2, y / 2
@@ -267,6 +269,8 @@ describe("HereBeDragons-Pins world-map icon removal", function()
 
             assert.spy(reparent).was.not_called()
             assert.spy(hide).was.not_called()
+            assert.spy(clear).was.not_called()
+            assert.spy(scale).was.not_called()
             assert.are.equal(150, shared.offsetX)
             assert.are.equal(layer, arriving.parent)
             assert.is_nil(pins.worldmapIconPins[leaving])
@@ -290,6 +294,8 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         it("updates zoom, canvas size and global pin scale, including icons placed after zoom", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.3, 0.5)
+            local clear = spy.on(a, "ClearAllPoints")
+            local scale = spy.on(a, "SetScale")
             map.scale, map.zoom = 2, 0.5
             a.parent:ApplyCurrentScale()
             pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.5)
@@ -299,10 +305,26 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             map.width = 800
             a.parent:OnCanvasSizeChanged()
             assert.near(240, a.offsetX * a.scale, 0.001)
+            assert.spy(scale).was.called(1)
             map.globalScale = 1.5
             a.parent:ApplyCurrentScale()
             assert.near(0.825, b.scale, 0.001)
             assert.near(-300, b.offsetY * b.scale, 0.001)
+            assert.spy(scale).was.called(2)
+            assert.spy(clear).was.not_called()
+        end)
+
+        it("clears other anchors on adoption and removes the map anchor before recycling", function()
+            local icon = CreateMapIcon()
+            local anchors = {TOPLEFT = true}
+            function icon:ClearAllPoints() anchors = {} end
+            function icon:SetPoint(point) anchors[point] = true end
+
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0, 0)
+            assert.are.same({CENTER = true}, anchors)
+
+            pins:RemoveWorldMapIcon(Questie, icon)
+            assert.are.same({}, anchors)
         end)
 
         it("handles login before zoom levels exist and resets scale before minimap reuse", function()

@@ -385,10 +385,8 @@ local individualPins = WOW_PROJECT_CAMELOT and WOW_PROJECT_ID == WOW_PROJECT_CAM
 local layer
 local layoutWidth, layoutHeight, iconScale
 
-local function _PlaceIcon(icon, data)
-    icon:SetScale(iconScale)
-    icon:ClearAllPoints()
-    -- SetPoint offsets are measured in the child's scaled units.
+local function _PositionIcon(icon, data)
+    -- On the layer each button has just one CENTER anchor. SetPoint replaces its offsets in the child's scaled units.
     icon:SetPoint("CENTER", layer, "TOPLEFT", data.layerX * layoutWidth / iconScale, -data.layerY * layoutHeight / iconScale)
 end
 
@@ -399,12 +397,16 @@ local function _LayoutIcons(self)
     local zoom = map.ScrollContainer.zoomLevels and map:GetCanvasZoomPercent() or 0
     -- MapCanvasPinMixin.ApplyCurrentScale with SetScalingLimits(1, 1.0, 1.2) on all six clients.
     local scale = (1 + 0.2 * math.min(1, math.max(0, zoom))) / map:GetCanvasScale() * map:GetGlobalPinScale()
-    if width == layoutWidth and height == layoutHeight and scale == iconScale then
+    local scaleChanged = scale ~= iconScale
+    if not scaleChanged and width == layoutWidth and height == layoutHeight then
         return
     end
     layoutWidth, layoutHeight, iconScale = width, height, scale
     for icon in pairs(worldmapIconPins) do
-        _PlaceIcon(icon, worldmapPins[icon])
+        if scaleChanged then
+            icon:SetScale(scale)
+        end
+        _PositionIcon(icon, worldmapPins[icon])
     end
 end
 
@@ -519,7 +521,7 @@ function worldmapProvider:HandlePin(icon, data, mapId)
     if worldmapIconPins[icon] then
         if data.layerX ~= x or data.layerY ~= y then
             data.layerX, data.layerY = x, y
-            _PlaceIcon(icon, data)
+            _PositionIcon(icon, data)
         end
         return
     end
@@ -530,7 +532,9 @@ function worldmapProvider:HandlePin(icon, data, mapId)
     worldmapIconPins[icon] = layer
     data.layerX, data.layerY = x, y
     icon:SetParent(layer)
-    _PlaceIcon(icon, data)
+    icon:ClearAllPoints() -- A pooled button may still have an anchor other than CENTER.
+    icon:SetScale(iconScale)
+    _PositionIcon(icon, data)
     icon:Show()
 end
 
