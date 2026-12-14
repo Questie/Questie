@@ -159,6 +159,69 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             assert.are.equal(survivor, placed[1])
         end)
 
+        it("projects neighbouring zones without walking the source map's parents", function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            local parentLookup = spy.new(function() return nil end)
+            hbd.mapData[2] = setmetatable({}, {__index = function(_, key) return parentLookup(key) end})
+            local neighbour, currentOnly = CreateMapIcon(), CreateMapIcon()
+
+            pins:AddWorldMapIconMap(Questie, neighbour, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
+            pins:AddWorldMapIconMap(Questie, currentOnly, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+
+            assert.are.equal(300, neighbour.offsetX)
+            assert.is_nil(pins.worldmapIconPins[currentOnly])
+            assert.spy(parentLookup).was.not_called_with("parent")
+        end)
+
+        it("applies the continent flag to world coordinates while keeping mapped spawns in bounds", function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.mapData[1].mapType = Enum.UIMapType.Continent
+            local zoneOnly, continent, mapped = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+
+            pins:AddWorldMapIconWorld(Questie, zoneOnly, 0, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
+            pins:AddWorldMapIconWorld(Questie, continent, 0, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
+            pins:AddWorldMapIconMap(Questie, mapped, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
+
+            assert.is_nil(pins.worldmapIconPins[zoneOnly])
+            assert.are.equal(300, continent.offsetX)
+            assert.are.equal(300, mapped.offsetX)
+        end)
+
+        it("uses direct Azeroth coordinates and only projects other icons with the world flag", function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.GetAzerothWorldMapCoordinatesFromWorld = spy.new(function() return 0.7, 0.4 end)
+            map.mapId = 947
+            local direct, projected, continent = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            direct.UiMapID, direct.x, direct.y = 947, 0, 50
+
+            pins:AddWorldMapIconMap(Questie, direct, 947, 0, 0.5)
+            pins:AddWorldMapIconMap(Questie, projected, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            pins:AddWorldMapIconMap(Questie, continent, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
+
+            assert.are.same({0, -300}, {direct.offsetX, direct.offsetY})
+            assert.are.equal(700, projected.offsetX)
+            assert.is_nil(pins.worldmapIconPins[continent])
+            assert.spy(hbd.GetAzerothWorldMapCoordinatesFromWorld).was.called(1)
+        end)
+
+        it("hides both continent and Azeroth views while leaving the source zone visible", function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.mapData[2].mapType = Enum.UIMapType.Continent
+            local icon = CreateMapIcon()
+            local original = Questie.db.profile.hideIconsOnContinents
+            Questie.db.profile.hideIconsOnContinents = true
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            local placed = {}
+            for _, id in ipairs({1, 2, 947, 1}) do
+                map.mapId = id
+                pins.worldmapProvider:RefreshAllData()
+                placed[#placed + 1] = pins.worldmapIconPins[icon] ~= nil
+            end
+            Questie.db.profile.hideIconsOnContinents = original
+
+            assert.are.same({true, false, false, true}, placed)
+        end)
+
         it("keeps the layer and the other owner's icon through bulk removal and a forced refresh", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             local owner = {}

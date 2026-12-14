@@ -470,72 +470,36 @@ end
 
 local function _ProjectIcon(icon, data, uiMapID)
     if not uiMapID then return end
-
     if uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
-    if Questie.db.profile.hideIconsOnContinents and
-        (uiMapID == WORLD_MAP_ID or (HBD.mapData[uiMapID] and HBD.mapData[uiMapID].mapType == Enum.UIMapType.Continent)) then
-        return
-    end
 
-    local x, y
+    local hideContinents = Questie.db.profile.hideIconsOnContinents
     if uiMapID == WORLD_MAP_ID then
-        -- should this pin show on the world map?
-        if uiMapID ~= data.uiMapID and data.worldMapShowFlag ~= HBD_PINS_WORLDMAP_SHOW_WORLD then return end
+        if hideContinents then return end
+        if data.uiMapID ~= WORLD_MAP_ID and data.worldMapShowFlag ~= HBD_PINS_WORLDMAP_SHOW_WORLD then return end
 
-        -- Questie modification
-        -- Icons which already have world map coordinates are not handled correctly by GetAzerothWorldMapCoordinatesFromWorld, so we use them directly.
+        -- Coordinates supplied directly on Azeroth cannot round-trip through the instance transform.
         if icon.UiMapID == WORLD_MAP_ID then
-            x, y = icon.x / 100, icon.y / 100
-        else
-            -- translate to the world map
-            x, y = HBD:GetAzerothWorldMapCoordinatesFromWorld(data.x, data.y, data.instanceID)
+            return icon.x / 100, icon.y / 100
         end
-    else
-        -- check that there is data
-        if not HBD.mapData[uiMapID] then return end
-
-        if uiMapID ~= data.uiMapID then
-            local mapType = HBD.mapData[uiMapID].mapType
-            if not data.uiMapID then
-                if mapType == Enum.UIMapType.Continent and data.worldMapShowFlag >= HBD_PINS_WORLDMAP_SHOW_CONTINENT then
-                    -- pass
-                elseif mapType ~= Enum.UIMapType.Zone and mapType ~= Enum.UIMapType.Dungeon and mapType ~= Enum.UIMapType.Micro then
-                    -- fail
-                    return
-                end
-            else
-                local show = true -- Questie fix to show icons in neighbour areas
-                local parentMapID = HBD.mapData[data.uiMapID].parent
-                while parentMapID and HBD.mapData[parentMapID] do
-                    if parentMapID == uiMapID then
-                        local parentMapType = HBD.mapData[parentMapID].mapType
-                        -- show on any parent zones if they are normal zones
-                        if data.worldMapShowFlag >= HBD_PINS_WORLDMAP_SHOW_PARENT and
-                            (parentMapType == Enum.UIMapType.Zone or parentMapType == Enum.UIMapType.Dungeon or parentMapType == Enum.UIMapType.Micro) then
-                            show = true
-                        -- show on the continent
-                        elseif data.worldMapShowFlag >= HBD_PINS_WORLDMAP_SHOW_CONTINENT and
-                            parentMapType == Enum.UIMapType.Continent then
-                            show = true
-                        elseif data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then
-                            -- Questie modification
-                            show = false
-                        end
-                        break
-                        -- worldmap is handled above already
-                    else
-                        parentMapID = HBD.mapData[parentMapID].parent
-                    end
-                end
-
-                if not show then return end
-            end
-        end
-
-        -- translate coordinates
-        x, y = HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
+        return HBD:GetAzerothWorldMapCoordinatesFromWorld(data.x, data.y, data.instanceID)
     end
-    return x, y
+
+    local destination = HBD.mapData[uiMapID]
+    if not destination then return end
+    if hideContinents and destination.mapType == Enum.UIMapType.Continent then return end
+
+    -- Only world-coordinate registrations lack a source map. Mapped spawns can also appear in
+    -- neighbouring zones, so projection bounds decide visibility regardless of the parent chain.
+    if not data.uiMapID then
+        local mapType = destination.mapType
+        if mapType == Enum.UIMapType.Continent then
+            if data.worldMapShowFlag < HBD_PINS_WORLDMAP_SHOW_CONTINENT then return end
+        elseif mapType ~= Enum.UIMapType.Zone and mapType ~= Enum.UIMapType.Dungeon and mapType ~= Enum.UIMapType.Micro then
+            return
+        end
+    end
+
+    return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
 end
 
 function worldmapProvider:HandlePin(icon, data, mapId)
