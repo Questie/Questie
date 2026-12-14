@@ -62,6 +62,7 @@ function QuestieFramePool:GetFrame()
     end
 
     _ReinitFrame(frame)
+    frame.poolGeneration = (frame.poolGeneration or 0) + 1
     QuestieFrame.EnsureRightClickPassThrough(frame)
 
     usedFrames[frame.frameId] = frame

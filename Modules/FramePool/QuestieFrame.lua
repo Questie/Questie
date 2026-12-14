@@ -59,6 +59,7 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@return IconFrame
 function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     ---@class IconFrame : Button
+    ---@field poolGeneration number @Changes each time the frame pool hands out this button.
     ---@field isManualIcon boolean
     ---@field data IconData
     ---@field minimapTwin IconFrame? A world map icon's minimap icon; its waypoint paths follow it on the minimap.

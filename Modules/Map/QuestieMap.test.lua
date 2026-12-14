@@ -343,8 +343,8 @@ describe("QuestieMap", function()
 
         it("should clear AlreadySpawned for objective frames on full unload", function()
             local objective = {AlreadySpawned = {[123] = {}}}
-            _G.QuestieFrame1 = {data = {ObjectiveData = objective}}
-            _G.QuestieFrame2 = {data = {ObjectiveData = objective}}
+            _G.QuestieFrame1 = {poolGeneration = 1, data = {Id = 1, ObjectiveData = objective}}
+            _G.QuestieFrame2 = {poolGeneration = 1, data = {Id = 1, ObjectiveData = objective}}
             QuestieMap.questIdFrames[1] = {
                 QuestieFrame1 = "QuestieFrame1",
                 QuestieFrame2 = "QuestieFrame2",
@@ -370,7 +370,7 @@ describe("QuestieMap", function()
             QuestieMap.questIdFrames[1] = {QuestieStale = "QuestieStale"}
             for i = 1, 31 do
                 local name = "QuestieFrame" .. i
-                _G[name] = {name = name, data = {}}
+                _G[name] = {name = name, poolGeneration = 1, data = {Id = 1}}
                 QuestieMap.questIdFrames[1][name] = name
             end
 
@@ -399,12 +399,40 @@ describe("QuestieMap", function()
             end
         end)
 
+        for _, mode in ipairs({"full", "filtered"}) do
+            it("leaves a reused button and its new registration alone during a " .. mode .. " unload", function()
+                local names = {}
+                QuestieMap.questIdFrames[1] = names
+                local data = {Id = 1, Icon = 6}
+                for i = 1, 31 do
+                    local name = "QuestieFrame" .. i
+                    names[name] = name
+                    _G[name] = {poolGeneration = 1, data = data}
+                end
+
+                local thread = coroutine.create(function()
+                    QuestieMap:UnloadQuestFrames(1, mode == "filtered" and 6 or nil)
+                end)
+                assert.is_true(coroutine.resume(thread))
+                assert.are.equal("suspended", coroutine.status(thread))
+                -- A second cleanup released the last button and a new draw reused it for the same spawn.
+                local remaining = next(names)
+                _G[remaining].poolGeneration = 2
+                local ok, err = coroutine.resume(thread)
+                assert.is_true(ok, err)
+                assert.are.equal("dead", coroutine.status(thread))
+                assert.spy(QuestieFramePool.UnloadFrame).was.called(30)
+                assert.are.equal(remaining, QuestieMap.questIdFrames[1][remaining])
+                for i = 1, 31 do _G["QuestieFrame" .. i] = nil end
+            end)
+        end
+
         it("should finish when all registrations were cleared while it yields", function()
             QuestieFramePool.UnloadFrame = function() end
             QuestieMap.questIdFrames[1] = {}
             for i = 1, 31 do
                 local name = "QuestieFrame" .. i
-                _G[name] = {name = name, data = {}}
+                _G[name] = {name = name, poolGeneration = 1, data = {Id = 1}}
                 QuestieMap.questIdFrames[1][name] = name
             end
 

@@ -101,57 +101,47 @@ end
 function QuestieMap:UnloadQuestFrames(questId, iconType)
     assert(coroutine.running(), "UnloadQuestFrames must be called from a coroutine")
 
-    if QuestieMap.questIdFrames[questId] then
-        Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
-        local yieldCount = 0
-        if not iconType then
-            -- Registrations without a frame are stale
-            for key, name in pairs(QuestieMap.questIdFrames[questId]) do
-                if not _G[name] then
-                    QuestieMap.questIdFrames[questId][key] = nil
-                end
+    local names = QuestieMap.questIdFrames[questId]
+    if not names then return end
+
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
+    -- A pooled button can be drawn again under the same name, even for the same quest, while we yield.
+    local pending = {}
+    for key, name in pairs(names) do
+        local frame = _G[name]
+        if not frame or not frame.data or frame.data.Id ~= questId then
+            names[key] = nil
+        elseif not iconType or frame.data.Icon == iconType then
+            pending[name] = frame.poolGeneration
+        end
+    end
+
+    local yieldCount = 0
+    for name, generation in pairs(pending) do
+        if QuestieMap.questIdFrames[questId] ~= names then break end
+        local frame = _G[name]
+        if names[name] and frame and frame.poolGeneration == generation then
+            local objective = frame.data and frame.data.ObjectiveData
+            QuestieFramePool:UnloadFrame(frame)
+            names[name] = nil
+            if not iconType and objective then
+                objective.AlreadySpawned = {}
             end
 
-            for name, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
-                -- Capture this before Unload() because it clears frame.data.
-                local objective = frame.data and frame.data.ObjectiveData
-
-                QuestieFramePool:UnloadFrame(frame)
-                -- Not all at the end: frames drawn again while this yields are registered under their pooled names
-                if QuestieMap.questIdFrames[questId] then
-                    QuestieMap.questIdFrames[questId][name] = nil
-                end
-
-                if objective then
-                    objective.AlreadySpawned = {}
-                end
-
-                yieldCount = yieldCount + 1
-                if yieldCount >= TICKS_PER_YIELD then
-                    yieldCount = 0
-                    coYield()
-                end
-            end
-
-            if QuestieMap.questIdFrames[questId] and not next(QuestieMap.questIdFrames[questId]) then
-                QuestieMap.questIdFrames[questId] = nil
-            end
-            -- The icons of the party's objectives were part of it, and could only be drawn again once it is done
-            QuestiePartyObjectives:ScheduleUpdate(questId)
-        else
-            for name, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
-                if frame and frame.data and frame.data.Icon == iconType then
-                    QuestieFramePool:UnloadFrame(frame)
-                    QuestieMap.questIdFrames[questId][name] = nil
-
-                    yieldCount = yieldCount + 1
-                    if yieldCount >= TICKS_PER_YIELD then
-                        yieldCount = 0
-                        coYield()
-                    end
-                end
+            yieldCount = yieldCount + 1
+            if yieldCount >= TICKS_PER_YIELD then
+                yieldCount = 0
+                coYield()
             end
         end
+    end
+
+    if not iconType then
+        if QuestieMap.questIdFrames[questId] == names and not next(names) then
+            QuestieMap.questIdFrames[questId] = nil
+        end
+        -- Party objectives share this quest's registrations and can redraw after the full unload.
+        QuestiePartyObjectives:ScheduleUpdate(questId)
     end
 end
 
