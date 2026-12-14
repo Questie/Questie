@@ -56,14 +56,14 @@ All coordinates and dimensions must be finite.
 
 After Questie is ready, use the source zone's top-left and bottom-right corners projected onto
 the destination map. The following example uses illustrative coordinates for Westfall on Elwynn.
-The rectangle extends left of the map and the viewport includes that extra space.
+Westfall extends left of Elwynn and below it. The viewport includes both zones in full.
 
 ```lua
 local api = Questie.API
 api.RegisterOnReady(function()
     if not api.SetWorldMapViewport then return end
     api.SetWorldMapZoneTransform(1436, 1429, -0.75, 0.4, 1, 1)
-    api.SetWorldMapViewport(1429, -0.3, -0.2, 1.3, 1.2)
+    api.SetWorldMapViewport(1429, -0.75, -0.2, 1.3, 1.4)
     api.SetWorldMapIconBaseFrameLevel(2100)
 end)
 ```
