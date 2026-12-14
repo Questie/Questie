@@ -29,7 +29,6 @@ pins.worldmapProviderPin  = CreateFromMixins(MapCanvasPinMixin)
 -- Questie modification: every addon's world map pins share WorldMapFrame.pinPools, keyed by template name.
 -- Naming the template after the loading addon keeps pins apart from addons that copied an earlier version of
 -- this file. A copy of this version still registers into Questie's module, so embed upstream HereBeDragons.
--- Use pins.worldmapPinTemplate to enumerate the pins this library placed.
 local addonName = ... or "Questie" -- the test runner loads files without the addon name
 local WORLDMAP_PIN_TEMPLATE = "HereBeDragonsPins-" .. addonName .. "-WorldMapPin"
 pins.worldmapPinTemplate  = WORLDMAP_PIN_TEMPLATE
@@ -376,8 +375,60 @@ worldmapPinsPool.resetterFunc = worldmapPinsPool.resetFunc
 -- register pin pool with the world map
 WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
 
+-- OpenMap hooks HandlePin and moves each icon's parent with SetPosition (OpenMap/Map/Extras.lua).
+-- Its addon can load after Questie. VersionCheck has not set Questie.IsForever yet either.
+local individualPins = WOW_PROJECT_CAMELOT and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
+    and C_AddOns.GetAddOnEnableState("OpenMap") > 0
+
+-- Like Blizzard's MapExplorationDataProvider on Era, TBC, Titan, Cata, Mists and Forever, one pin
+-- spans the canvas. Only its children change size with zoom. The canvas handles panning and clipping.
+local layer
+local layoutWidth, layoutHeight, iconScale
+
+local function _PlaceIcon(icon, data)
+    icon:SetScale(iconScale)
+    icon:ClearAllPoints()
+    -- SetPoint offsets are measured in the child's scaled units.
+    icon:SetPoint("CENTER", layer, "TOPLEFT", data.layerX * layoutWidth / iconScale, -data.layerY * layoutHeight / iconScale)
+end
+
+local function _LayoutIcons(self)
+    local map = self:GetMap()
+    local width, height = map:GetCanvas():GetSize()
+    -- At login HBD can place icons before the first SetMapID creates the canvas zoom levels.
+    local zoom = map.ScrollContainer.zoomLevels and map:GetCanvasZoomPercent() or 0
+    -- MapCanvasPinMixin.ApplyCurrentScale with SetScalingLimits(1, 1.0, 1.2) on all six clients.
+    local scale = (1 + 0.2 * math.min(1, math.max(0, zoom))) / map:GetCanvasScale() * map:GetGlobalPinScale()
+    if width == layoutWidth and height == layoutHeight and scale == iconScale then
+        return
+    end
+    layoutWidth, layoutHeight, iconScale = width, height, scale
+    for icon in pairs(worldmapIconPins) do
+        _PlaceIcon(icon, worldmapPins[icon])
+    end
+end
+
+local function _ReleaseIcon(icon)
+    worldmapIconPins[icon] = nil
+    icon:Hide()
+    icon:ClearAllPoints()
+    icon:SetParent(UIParent)
+    icon:SetScale(1) -- The frame pool can next lend this button to the minimap.
+end
+
 -- provider base API
+---Iterate icons placed on the current map. Each consumer decides whether hidden or faded icons count.
+function pins.EnumerateWorldMapIcons()
+    return pairs(worldmapIconPins)
+end
+
 function worldmapProvider:RemoveAllData()
+    if layer then
+        for icon in pairs(worldmapIconPins) do
+            _ReleaseIcon(icon)
+        end
+        return
+    end
     TaintWatch.Note("HBD RemoveAllPinsByTemplate") -- Questie modification
     self:GetMap():RemoveAllPinsByTemplate(WORLDMAP_PIN_TEMPLATE)
 end
@@ -385,18 +436,17 @@ end
 -- Questie modification: look up the pin directly instead of scanning all pins, which made bulk removal O(n^2)
 function worldmapProvider:RemovePinByIcon(icon)
     local pin = worldmapIconPins[icon]
-    if pin and pin.icon == icon then
+    if pin and pin == layer then
+        _ReleaseIcon(icon)
+    elseif pin and pin.icon == icon then
         TaintWatch.Note("HBD RemovePin") -- Questie modification
         self:GetMap():RemovePin(pin)
     end
 end
 
 function worldmapProvider:RemovePinsByRef(ref)
-    for pin in self:GetMap():EnumeratePinsByTemplate(WORLDMAP_PIN_TEMPLATE) do
-        if pin.icon and worldmapPinRegistry[ref][pin.icon] then
-            TaintWatch.Note("HBD RemovePin") -- Questie modification
-            self:GetMap():RemovePin(pin)
-        end
+    for icon in pairs(worldmapPinRegistry[ref]) do
+        self:RemovePinByIcon(icon)
     end
 end
 
@@ -493,10 +543,22 @@ function worldmapProvider:HandlePin(icon, data)
         -- translate coordinates
         x, y = HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
     end
-    if x and y then
-        TaintWatch.Note("HBD AcquirePin") -- Questie modification
+    if not (x and y) then return end
+    if individualPins then
+        TaintWatch.Note("HBD AcquirePin")
         self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE, icon, x, y, data.frameLevelType)
+        return
     end
+
+    if not layer then
+        TaintWatch.Note("HBD AcquirePin")
+        self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE)
+    end
+    worldmapIconPins[icon] = layer
+    data.layerX, data.layerY = x, y
+    icon:SetParent(layer)
+    _PlaceIcon(icon, data)
+    icon:Show()
 end
 
 --  map pin base API
@@ -506,6 +568,16 @@ function worldmapProviderPin:OnLoad()
 end
 
 function worldmapProviderPin:OnAcquired(icon, x, y, frameLevelType)
+    if not icon then
+        layer = self
+        self:SetAllPoints(self:GetMap():GetCanvas())
+        -- Nudging normally reapplies a single point. The layer stays anchored at both corners.
+        self.ApplyCurrentPosition = function() end
+        self.ApplyCurrentScale = _LayoutIcons
+        self.OnCanvasSizeChanged = _LayoutIcons
+        _LayoutIcons(self)
+        return
+    end
     self:UseFrameLevelType(frameLevelType or "PIN_FRAME_LEVEL_AREA_POI")
     self:SetPosition(x, y)
 
@@ -518,7 +590,11 @@ function worldmapProviderPin:OnAcquired(icon, x, y, frameLevelType)
 end
 
 function worldmapProviderPin:OnReleased()
-    if self.icon then
+    if self == layer then
+        worldmapProvider:RemoveAllData()
+        layer = nil
+        worldmapProvider.forceUpdate = true
+    elseif self.icon then
         if worldmapIconPins[self.icon] == self then -- Questie modification
             worldmapIconPins[self.icon] = nil
         end

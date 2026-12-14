@@ -2,7 +2,8 @@ dofile("setupTests.lua")
 
 describe("HereBeDragons-Pins world-map icon removal", function()
     local globalNames = {"CreateFrame", "CreateFromMixins", "MapCanvasDataProviderMixin", "MapCanvasPinMixin",
-        "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap"}
+        "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap",
+        "WOW_PROJECT_ID", "C_AddOns"}
     local savedGlobals
     local pins
     local map
@@ -31,7 +32,11 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             local pin = setmetatable({
                 UseFrameLevelType = function() end,
                 SetPosition = function() end,
+                SetScalingLimits = function() end,
+                SetAllPoints = function(self, canvas) self.canvas = canvas end,
+                GetMap = function() return map end,
             }, {__index = pins.worldmapProviderPin})
+            pin:OnLoad()
             pin:OnAcquired(icon, x, y, frameLevelType)
             self.activePins[pin] = true
             return pin
@@ -57,6 +62,8 @@ describe("HereBeDragons-Pins world-map icon removal", function()
         end
         _G.MapCanvasDataProviderMixin = {GetMap = function() return map end}
         _G.MapCanvasPinMixin = {}
+        _G.WOW_PROJECT_ID = WOW_PROJECT_CAMELOT
+        _G.C_AddOns = {GetAddOnEnableState = function() return 0 end}
         _G.CreateUnsecuredRegionPoolInstance = nil
         _G.CreateFramePool = function() return {} end
         _G.C_Minimap = nil
@@ -85,6 +92,135 @@ describe("HereBeDragons-Pins world-map icon removal", function()
 
         assert.are.equal("HereBeDragonsPins-OtherAddon-WorldMapPin", pins.worldmapPinTemplate)
         assert.are.equal(pins.worldmapPinsPool, WorldMapFrame.pinPools["HereBeDragonsPins-OtherAddon-WorldMapPin"])
+    end)
+
+    describe("world map placement", function()
+        local function CreateMapIcon()
+            local icon = CreateIcon()
+            function icon:SetParent(parent) self.parent = parent end
+            function icon:SetScale(scale) self.scale = scale end
+            function icon:SetPoint(_, _, _, x, y)
+                self.offsetX, self.offsetY = x, y
+                self.placements = (self.placements or 0) + 1
+            end
+            return icon
+        end
+
+        before_each(function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.mapData = {[1] = {}, [2] = {}}
+            hbd.GetWorldCoordinatesFromZone = function(_, x, y) return x, y, 0 end
+            hbd.GetZoneCoordinatesFromWorldInstance = function(_, x, y) return x, y end
+
+            map.mapId = 1
+            map.ScrollContainer = {zoomLevels = {}}
+            map.width, map.height = 1000, 600
+            map.scale, map.zoom, map.globalScale = 1, 0, 1
+            function map:GetMapID() return self.mapId end
+            function map:GetCanvas() return self end
+            function map:GetSize() return self.width, self.height end
+            function map:GetCanvasScale() return self.scale end
+            function map:GetGlobalPinScale() return self.globalScale end
+            function map:RemoveAllPinsByTemplate()
+                for pin in pairs(self.activePins) do
+                    self:RemovePin(pin)
+                end
+            end
+            function map:GetCanvasZoomPercent()
+                assert(self.ScrollContainer.zoomLevels)
+                return self.zoom
+            end
+        end)
+
+        it("keeps a separate, repositionable pin per icon when OpenMap is enabled at login", function()
+            _G.C_AddOns = {GetAddOnEnableState = function(name) return name == "OpenMap" and 2 or 0 end}
+            dofile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")
+            local a, b = CreateMapIcon(), CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.4)
+            assert.are.equal(a, a.parent.icon)
+            assert.are.equal(b, b.parent.icon)
+            assert.are_not.equal(a.parent, b.parent)
+        end)
+
+        it("enumerates only placed icons, including those hidden by Questie", function()
+            local removed, survivor = CreateMapIcon(), CreateMapIcon()
+            survivor.hidden = true
+            pins:AddWorldMapIconMap(Questie, removed, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, survivor, 1, 0.3, 0.4)
+            pins:RemoveWorldMapIcon(Questie, removed)
+            pins:AddWorldMapIconMap(Questie, CreateMapIcon(), 2, 0.2, 0.3, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+
+            local placed = {}
+            for icon in pins.EnumerateWorldMapIcons() do
+                placed[#placed + 1] = icon
+            end
+            assert.are.equal(1, #placed)
+            assert.are.equal(survivor, placed[1])
+        end)
+
+        it("keeps the layer and the other owner's icon through bulk removal and a forced refresh", function()
+            local a, b = CreateMapIcon(), CreateMapIcon()
+            local owner = {}
+            pins:AddWorldMapIconMap(owner, a, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.4)
+            local layer = b.parent
+
+            pins:RemoveAllWorldMapIcons(owner)
+            pins.worldmapProvider.forceUpdate = true
+            pins.worldmapProvider:RefreshAllData()
+
+            assert.is_nil(pins.worldmapIconPins[a])
+            assert.are.equal(layer, b.parent)
+            assert.are.equal(layer, pins.worldmapIconPins[b])
+            assert.is_true(map.activePins[layer])
+        end)
+
+        it("positions children independently and reuses an unchanged layout on reopen", function()
+            local a, b = CreateMapIcon(), CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, a, 1, 0.3, 0.5)
+            pins:AddWorldMapIconMap(Questie, b, 1, 0, 1)
+            assert.are.equal(a.parent, b.parent)
+            assert.are.equal(map, a.parent.canvas)
+            assert.are.same({300, -300, 0, -600}, {a.offsetX, a.offsetY, b.offsetX, b.offsetY})
+            a.parent:ApplyCurrentScale()
+            assert.are.equal(1, a.placements)
+            assert.are.equal(1, b.placements)
+        end)
+
+        it("updates zoom, canvas size and global pin scale, including icons placed after zoom", function()
+            local a, b = CreateMapIcon(), CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, a, 1, 0.3, 0.5)
+            map.scale, map.zoom = 2, 0.5
+            a.parent:ApplyCurrentScale()
+            pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.5)
+            assert.are.equal(0.55, a.scale)
+            assert.are.equal(a.scale, b.scale)
+            assert.are.equal(a.offsetX, b.offsetX)
+            map.width = 800
+            a.parent:OnCanvasSizeChanged()
+            assert.near(240, a.offsetX * a.scale, 0.001)
+            map.globalScale = 1.5
+            a.parent:ApplyCurrentScale()
+            assert.near(0.825, b.scale, 0.001)
+            assert.near(-300, b.offsetY * b.scale, 0.001)
+        end)
+
+        it("handles login before zoom levels exist and resets scale before minimap reuse", function()
+            local icon = CreateMapIcon()
+            map.ScrollContainer.zoomLevels = nil
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.3, 0.5)
+            local layer = icon.parent
+            map.ScrollContainer.zoomLevels, map.scale = {}, 2
+            layer:ApplyCurrentScale()
+            assert.are.equal(0.5, icon.scale)
+            pins:RemoveWorldMapIcon(Questie, icon)
+            assert.are.equal(1, icon.scale)
+            assert.is_nil(pins.worldmapIconPins[icon])
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.7, 0.5)
+            assert.are.equal(layer, icon.parent)
+            assert.near(700, icon.offsetX * icon.scale, 0.001)
+        end)
     end)
 
     it("should remove only the pin of the given icon without scanning all pins", function()
