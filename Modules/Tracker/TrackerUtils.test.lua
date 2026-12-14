@@ -1063,6 +1063,14 @@ describe("TrackerUtils", function()
                 assert.spy(getItemSpellMock).was.not_called()
             end)
 
+            it("should use a known quest log index instead of looking it up", function()
+                local _, nativeItemId = TrackerUtils.GetQuestItemIds(quest, 0, 5)
+
+                assert.are.equal(90001, nativeItemId)
+                assert.spy(_G.GetQuestLogSpecialItemInfo).was.called_with(5)
+                assert.stub(indexMock).was.not_called()
+            end)
+
             it("falls back to an owned database item when the native item is not in the inventory", function()
                 getItemCountMock.invokes(function(itemId) return itemId == 456 and 1 or 0 end)
                 getItemSpellMock.returns("Use Item")
@@ -1407,6 +1415,18 @@ describe("TrackerUtils", function()
             local text = TrackerUtils:GetCompletionText(quest)
 
             assert.is_equal("Return to that NPC", text)
+        end)
+
+        it("should use a known quest log index instead of looking it up", function()
+            _G.GetQuestLogCompletionText = spy.new(function() return "Return to that NPC" end)
+            local indexMock = stub(QuestieLoader:ImportModule("QuestieCompat"), "GetQuestLogIndexByID")
+
+            local text = TrackerUtils:GetCompletionText({Id = 1}, 4)
+            indexMock:revert()
+
+            assert.is_equal("Return to that NPC", text)
+            assert.spy(_G.GetQuestLogCompletionText).was.called_with(4)
+            assert.stub(indexMock).was.not_called()
         end)
 
         it("should return quest description when GetQuestLogCompletionText API is not available", function()

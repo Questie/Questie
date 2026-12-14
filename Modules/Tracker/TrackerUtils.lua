@@ -282,11 +282,12 @@ function TrackerUtils:IsQuestItemUsable(itemId)
 end
 
 ---@param quest Quest
+---@param questLogIndex number? The quest's log index when the caller already knows it
 ---@return string|nil completionText Quest Completion text string or nil
-function TrackerUtils:GetCompletionText(quest)
+function TrackerUtils:GetCompletionText(quest, questLogIndex)
     local completionText
     if GetQuestLogCompletionText then
-        local questIndex = QuestieCompat.GetQuestLogIndexByID(quest.Id)
+        local questIndex = questLogIndex or QuestieCompat.GetQuestLogIndexByID(quest.Id)
         completionText = GetQuestLogCompletionText(questIndex)
     end
 
@@ -649,9 +650,10 @@ end
 ---Owned, usable items the tracker shows buttons for, in button order. Reads bags, never frames.
 ---@param quest TrackerQuest
 ---@param complete number @0 if the quest is not complete, 1 if the quest is complete, -1 if the quest is failed
+---@param questLogIndex number? The quest's log index when the caller already knows it
 ---@return ItemId[] usableQuestItems
 ---@return ItemId? nativeItemId Blizzard's quest item, even when not owned. Its button skips the database item-class check.
-function TrackerUtils.GetQuestItemIds(quest, complete)
+function TrackerUtils.GetQuestItemIds(quest, complete, questLogIndex)
     local usableQuestItems = {}
     local nativeItemId
     local questComplete = complete == 1 or quest.isComplete == true
@@ -660,7 +662,7 @@ function TrackerUtils.GetQuestItemIds(quest, complete)
     -- It skips only the button's database item-class check. It must still be owned like other candidates:
     -- a primary button that fails to set up stops the rest, so an unowned native item would hide owned database items.
     if GetQuestLogSpecialItemInfo then
-        local index = QuestieCompat.GetQuestLogIndexByID(quest.Id)
+        local index = questLogIndex or QuestieCompat.GetQuestLogIndexByID(quest.Id)
         if index and index > 0 then
             local link, _, _, showWhenComplete = GetQuestLogSpecialItemInfo(index)
             nativeItemId = link and tonumber(link:match("item:(%d+)"))
