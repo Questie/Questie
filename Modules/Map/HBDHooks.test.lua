@@ -14,18 +14,15 @@ describe("HBDHooks", function()
         HBDPins.worldmapProviderPin = {}
         HBDPins.worldmapProvider = {
             OnMapChanged = function() end,
-            GetMap = function()
-                return {
-                    EnumeratePinsByTemplate = function()
-                        local i = 0
-                        return function()
-                            i = i + 1
-                            return activePins[i]
-                        end
-                    end,
-                }
-            end,
         }
+        HBDPins.usesPrivateWorldMapPins = false
+        HBDPins.EnumerateWorldMapPins = function()
+            local i = 0
+            return function()
+                i = i + 1
+                return activePins[i]
+            end
+        end
 
         dofile("Modules/Map/HBDHooks.lua")
         HBDHooks = QuestieLoader:ImportModule("HBDHooks")
@@ -67,6 +64,18 @@ describe("HBDHooks", function()
             assert.is_nil(HBDPins.worldmapProviderPin.GetCenter)
             assert.is_nil(activePins[1].GetCenter)
             assert.is_nil(activePins[2].GetCenter)
+        end)
+
+        it("should give the private pin worker the new scale without enumerating every pin", function()
+            local map = QuestieLoader:ImportModule("QuestieMap")
+            map.GetScaleValue = function() return 2 end
+            map.utils = {RescaleIcon = spy.new(function() end)}
+            HBDPins.usesPrivateWorldMapPins = true
+            HBDHooks:Init()
+            HBDPins.EnumerateWorldMapPins = function() error("unexpected synchronous pin scan") end
+            HBDPins.worldmapProvider:OnMapChanged()
+            assert.are.equal(2, HBDPins.worldmapProvider.questieIconScale)
+            assert.are.equal(map.utils.RescaleIcon, HBDPins.worldmapProvider.rescaleQuestieIcon)
         end)
 
         it("should keep hooking OnMapChanged", function()

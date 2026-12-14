@@ -73,17 +73,15 @@ describe("MapIconTooltip objective wording", function()
         -- Show traverses visible pins; only one pin participates in these renderer tests.
         pins = QuestieLoader:ImportModule("HBDPins")
         pins.activeMinimapPins = nil
-        pins.worldmapProvider = {GetMap = function()
-            return {EnumeratePinsByTemplate = function()
-                local returned = false
-                return function()
-                    if not returned then
-                        returned = true
-                        return {icon = icon}
-                    end
+        pins.EnumerateWorldMapPins = function()
+            local returned = false
+            return function()
+                if not returned then
+                    returned = true
+                    return {icon = icon}
                 end
-            end}
-        end}
+            end
+        end
         dofile("Modules/Tooltips/MapIconTooltip.lua")
         MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
         now = 1
