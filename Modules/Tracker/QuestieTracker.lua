@@ -970,6 +970,26 @@ function QuestieTracker:Update(onlyIfChanged)
     -- This is needed so the Tracker can also decrease its width
     TrackerLayout.ResetLineWidth()
 
+    -- A collapsed tracker hides every line and only shows its header, so sorting and drawing the quests is wasted.
+    -- Without the header, its size still depends on the drawn lines.
+    if showsQuests and allowFormattingUpdate and (not Questie.db.char.isTrackerExpanded) and Questie.db.profile.trackerHeaderEnabled then
+        if Expansions.Current >= Expansions.MoP then
+            ChallengeModeTimer.SetTimerLabel(nil)
+        end
+        -- A running timer keeps a completed quest shown, which TrackerUtils.HasQuest reads. Sorting updates it otherwise.
+        for _, quest in pairs(TrackerData.GetQuests()) do
+            if quest:IsComplete() ~= 0 or quest.isComplete then
+                TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
+            end
+        end
+        QuestieTracker:UpdateFormatting()
+        QuestieTracker:UpdateWidth(0)
+        QuestieTracker:UpdateHeight()
+        TrackerLinePool.RefreshHighlight()
+        layoutRevision = revision
+        return
+    end
+
     local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
 
     if isChallengeMode then

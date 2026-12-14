@@ -2049,6 +2049,7 @@ describe("TrackerUtils", function()
                 DistanceUtils.GetNearestSpawnForQuest = function() return {50, 50}, 1, "Quest location", 10 end
                 Expansions.Current = Expansions.Era
 
+                Questie.db.char.isTrackerExpanded = true
                 Questie.db.profile.trackerZoneSort = "none"
                 Questie.db.profile.trackerQuestSort = "proximity"
                 trackerQuests = {
@@ -2099,6 +2100,29 @@ describe("TrackerUtils", function()
                 TrackerUtils:GetSortedQuestIds()
 
                 assert.are.equal(0, #tickers)
+            end)
+
+            it("should not start while the tracker is collapsed", function()
+                Questie.db.char.isTrackerExpanded = false
+
+                TrackerUtils:GetSortedQuestIds()
+
+                assert.are.equal(0, #tickers)
+            end)
+
+            it("should stop without an update once the tracker is collapsed and start again when expanded", function()
+                TrackerUtils:GetSortedQuestIds()
+                Questie.db.char.isTrackerExpanded = false
+
+                tickers[1].callback()
+
+                assert.spy(tickers[1].Cancel).was.called(1)
+                assert.spy(QuestieTracker.Update).was.not_called()
+
+                Questie.db.char.isTrackerExpanded = true
+                TrackerUtils:GetSortedQuestIds()
+
+                assert.are.equal(2, #tickers)
             end)
 
             it("updates the tracker only on ticks where the player has moved", function()
