@@ -88,10 +88,13 @@ describe("HereBeDragons-Pins world map", function()
     -- Another addon that copied this file kept Questie's template name, so both shared one pool and
     -- Questie's tooltip walked the other addon's pins.
     it("should name its world map pin pool after the addon that loads it", function()
+        local original = WorldMapFrame.pinPools[pins.worldmapPinTemplate]
         loadfile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")("OtherAddon")
 
         assert.are.equal("OtherAddon-WorldMapLayer", pins.worldmapPinTemplate)
-        assert.are.equal(pins.worldmapPinsPool, WorldMapFrame.pinPools["OtherAddon-WorldMapLayer"])
+        local other = WorldMapFrame.pinPools[pins.worldmapPinTemplate]
+        assert.is_not_nil(other)
+        assert.are_not.equal(original, other)
     end)
 
     describe("world map placement", function()
@@ -104,6 +107,13 @@ describe("HereBeDragons-Pins world map", function()
                 self.placements = (self.placements or 0) + 1
             end
             return icon
+        end
+
+        local function IsPlaced(icon)
+            for placed in pins.EnumerateWorldMapIcons() do
+                if placed == icon then return true end
+            end
+            return false
         end
 
         before_each(function()
@@ -144,6 +154,14 @@ describe("HereBeDragons-Pins world map", function()
             assert.is_nil(a.parent.icon)
         end)
 
+        it("keeps world map registrations and the pool off the shared module", function()
+            pins:AddWorldMapIconMap(Questie, CreateMapIcon(), 1, 0.1, 0.2)
+            assert.is_nil(pins.worldmapPins)
+            assert.is_nil(pins.worldmapPinRegistry)
+            assert.is_nil(pins.worldmapIconPins)
+            assert.is_nil(pins.worldmapPinsPool)
+        end)
+
         it("enumerates only placed icons, including those hidden by Questie", function()
             local removed, survivor = CreateMapIcon(), CreateMapIcon()
             survivor.hidden = true
@@ -171,9 +189,9 @@ describe("HereBeDragons-Pins world map", function()
             pins.worldmapProvider.forceUpdate = true
             pins.worldmapProvider:RefreshAllData()
 
-            assert.is_nil(pins.worldmapIconPins[a])
+            assert.is_false(IsPlaced(a))
             assert.are.equal(layer, b.parent)
-            assert.are.equal(layer, pins.worldmapIconPins[b])
+            assert.is_true(IsPlaced(b))
             assert.is_true(map.activePins[layer])
         end)
 
@@ -217,7 +235,7 @@ describe("HereBeDragons-Pins world map", function()
             assert.are.equal(0.5, icon.scale)
             pins:RemoveWorldMapIcon(Questie, icon)
             assert.are.equal(1, icon.scale)
-            assert.is_nil(pins.worldmapIconPins[icon])
+            assert.is_false(IsPlaced(icon))
             pins:AddWorldMapIconMap(Questie, icon, 1, 0.7, 0.5)
             assert.are.equal(layer, icon.parent)
             assert.near(700, icon.offsetX * icon.scale, 0.001)
@@ -231,7 +249,7 @@ describe("HereBeDragons-Pins world map", function()
 
             pins:RemoveWorldMapIcon(Questie, a)
 
-            assert.is_nil(pins.worldmapIconPins[a])
+            assert.is_false(IsPlaced(a))
             assert.are.equal(layer, b.parent)
             assert.is_true(map.activePins[layer])
             assert.are.equal(0, map.enumerateCount)
@@ -245,13 +263,13 @@ describe("HereBeDragons-Pins world map", function()
             pins:RemoveWorldMapIcon(Questie, a)
             pins.worldmapProvider:RefreshAllData()
             map:RemovePin(b.parent)
-            assert.is_nil(pins.worldmapIconPins[b])
+            assert.is_false(IsPlaced(b))
 
             pins.worldmapProvider:RefreshAllData()
 
-            assert.is_nil(pins.worldmapIconPins[a])
+            assert.is_false(IsPlaced(a))
             assert.is_true(map.activePins[b.parent])
-            assert.are.equal(b.parent, pins.worldmapIconPins[b])
+            assert.is_true(IsPlaced(b))
         end)
 
         it("drops the old placement when an icon is registered again for another zone", function()
@@ -260,7 +278,7 @@ describe("HereBeDragons-Pins world map", function()
             local layer = icon.parent
             pins:AddWorldMapIconMap(Questie, icon, 2, 0.3, 0.4, HBD_PINS_WORLDMAP_SHOW_CURRENT)
 
-            assert.is_nil(pins.worldmapIconPins[icon])
+            assert.is_false(IsPlaced(icon))
             assert.is_true(map.activePins[layer])
         end)
     end)
