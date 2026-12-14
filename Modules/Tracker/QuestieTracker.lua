@@ -990,8 +990,6 @@ function QuestieTracker:Update(onlyIfChanged)
         return
     end
 
-    local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
-
     if isChallengeMode then
         -- Challenge Mode is active, so we only show the Challenge Mode objectives
         ScenarioSection.Draw(true)
@@ -1003,6 +1001,9 @@ function QuestieTracker:Update(onlyIfChanged)
         if Expansions.Current >= Expansions.MoP then
             ChallengeModeTimer.SetTimerLabel(nil)
         end
+
+        -- Challenge Mode and scenarios show no quests, so only sort them here
+        local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
 
         -- Populate Achievements first then Quests
         local showAchievements = Expansions.Current >= Expansions.Wotlk

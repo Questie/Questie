@@ -718,6 +718,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(false)
+            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -730,6 +731,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(true)
+            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -838,17 +840,18 @@ describe("QuestieTracker", function()
             end)
 
             -- Zoning in changes no quest data, but the quest layout on screen is no longer the right one.
-            it("lays out a Challenge Mode entered without quest changes", function()
+            it("should lay out a Challenge Mode entered without quest changes", function()
                 expansion.Current = expansion.MoP
                 pool.GetNextLine = function() return nil end
                 infoMock.invokes(function() return "Temple of the Jade Serpent", "party", 8, "Challenge Mode" end)
                 now = 2
                 QuestieTracker:Update(true)
 
-                assert.are.equal(2, layouts)
+                assert.spy(ScenarioSection.Draw).was.called_with(true)
+                assert.are.equal(1, layouts)
             end)
 
-            it("lays out quests again after leaving a Challenge Mode", function()
+            it("should lay out quests again after leaving a Challenge Mode", function()
                 expansion.Current = expansion.MoP
                 pool.GetNextLine = function() return nil end
                 QuestieLoader:ImportModule("ChallengeModeTimer").SetTimerLabel = function() end
@@ -861,7 +864,8 @@ describe("QuestieTracker", function()
                 now = 3
                 QuestieTracker:Update(true)
 
-                assert.are.equal(3, layouts)
+                assert.are.equal(2, layouts)
+                assert.spy(QuestSection.Draw).was.called(2)
             end)
         end)
 
