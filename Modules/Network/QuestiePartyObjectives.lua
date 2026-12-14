@@ -69,9 +69,10 @@ local function _WouldExceedLimit(count)
     return true
 end
 
----Whether any party draw was refused since the last full refresh.
-function QuestiePartyObjectives.HasSkippedIcons()
-    return skippedIcons
+---At capacity an incoming quest can be processed before an outgoing quest releases its icons.
+---A full refresh also retries objectives that could not fit in the remaining space.
+function QuestiePartyObjectives.NeedsFullVisibilityRefresh()
+    return skippedIcons or drawnIconCount >= Questie.db.profile.partyIconLimit
 end
 
 -- Scheduling state.

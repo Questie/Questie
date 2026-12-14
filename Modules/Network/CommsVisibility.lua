@@ -193,7 +193,7 @@ function CommsVisibility.OnCommReceived(prefix, message, distribution, sender)
 
     -- Before the first snapshot even omitted quests were visible. A shared icon limit can also
     -- make a change to one quest free space for another that previously failed to fit.
-    if not previous or QuestiePartyObjectives.HasSkippedIcons() then
+    if not previous or QuestiePartyObjectives.NeedsFullVisibilityRefresh() then
         QuestiePartyObjectives:ScheduleUpdate()
         return
     end

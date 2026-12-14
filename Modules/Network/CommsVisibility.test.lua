@@ -67,7 +67,7 @@ describe("CommsVisibility", function()
 
         QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
         QuestiePartyObjectives.ScheduleUpdate = spy.new(function() end)
-        QuestiePartyObjectives.HasSkippedIcons = function() return false end
+        QuestiePartyObjectives.NeedsFullVisibilityRefresh = function() return false end
 
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
         QuestiePlayer.GetGroupType = function() return "party" end
@@ -305,7 +305,7 @@ describe("CommsVisibility", function()
         end)
 
         it("keeps a full refresh when the icon limit prevented a different quest from being drawn", function()
-            QuestiePartyObjectives.HasSkippedIcons = function() return true end
+            QuestiePartyObjectives.NeedsFullVisibilityRefresh = function() return true end
             CommsVisibility.remoteQuestVisibility.FriendName = {[100] = true, [200] = true}
             CommsEncoding.DecodePayload = function() return {[200] = true} end
 

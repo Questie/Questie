@@ -767,20 +767,29 @@ describe("QuestiePartyObjectives", function()
             assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
         end)
 
+        it("requires a full visibility refresh at capacity even before any draw has been refused", function()
+            Questie.db.profile.partyIconLimit = 2
+            givenPartyQuest(2)
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.is_true(QuestiePartyObjectives.NeedsFullVisibilityRefresh())
+        end)
+
         it("remembers a refusal below the limit until the next full draw", function()
             local other = QUEST_ID + 1
             givenPartyQuests({[QUEST_ID] = 300, [other] = 250})
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
             runPendingThreads()
-            assert.is_false(QuestiePartyObjectives.HasSkippedIcons())
+            assert.is_false(QuestiePartyObjectives.NeedsFullVisibilityRefresh())
             QuestiePartyObjectives:ScheduleUpdate(other)
             runPendingThreads()
-            assert.is_true(QuestiePartyObjectives.HasSkippedIcons())
+            assert.is_true(QuestiePartyObjectives.NeedsFullVisibilityRefresh())
 
             QuestieComms.remoteQuestLogs[QUEST_ID] = nil
             QuestiePartyObjectives:ScheduleUpdate()
             runPendingThreads()
-            assert.is_false(QuestiePartyObjectives.HasSkippedIcons())
+            assert.is_false(QuestiePartyObjectives.NeedsFullVisibilityRefresh())
             assert.are.equal(3, #drawnObjectives)
         end)
 
