@@ -257,6 +257,32 @@ describe("HereBeDragons-Pins world map", function()
             assert.are.same({true, false, false, true}, placed)
         end)
 
+        it("skips projection after single and bulk removals until the map changes or a refresh is forced", function()
+            local owner, removed, survivor, added = {}, CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            local provider = pins.worldmapProvider
+            provider:RefreshAllData()
+            pins:AddWorldMapIconMap(owner, removed, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, survivor, 1, 0.3, 0.4)
+            local project = spy.on(QuestieLoader:ImportModule("HBD"), "GetZoneCoordinatesFromWorldInstance")
+
+            pins:RemoveWorldMapIcon(owner, removed)
+            provider:RefreshAllData()
+            assert.spy(project).was.not_called()
+            pins:AddWorldMapIconMap(owner, added, 1, 0.5, 0.6)
+            pins:RemoveAllWorldMapIcons(owner)
+            provider:RefreshAllData()
+            assert.spy(project).was.called(1)
+            assert.is_false(IsPlaced(removed))
+            assert.is_false(IsPlaced(added))
+            assert.is_true(IsPlaced(survivor))
+
+            map.mapId = 2
+            provider:RefreshAllData()
+            provider.forceUpdate = true
+            provider:RefreshAllData()
+            assert.spy(project).was.called(3)
+        end)
+
         it("keeps the layer and the other owner's icon through bulk removal and a forced refresh", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             local owner = {}
