@@ -1587,6 +1587,29 @@ describe("QuestieQuest", function()
                 QuestieQuest:PopulateObjective({}, 1, {Description = "test"}, false)
             end, "PopulateObjective must be called from a coroutine")
         end)
+
+        it("does not unload a completed objective's frames after they have been reused for party pins", function()
+            local ownData, partyData = {}, {}
+            local ownFrame = {data = ownData}
+            local partyMapFrame, partyMinimapFrame = {data = partyData}, {data = partyData}
+            local objective = {
+                Index = 1, Description = "Finished task", Type = "monster", Completed = true, Update = function() end,
+                hasRegisteredTooltips = true, spawnList = {[1] = {}},
+                AlreadySpawned = {[1] = {data = ownData,
+                    mapRefs = {ownFrame, partyMapFrame}, minimapRefs = {partyMinimapFrame}}},
+            }
+            local pool = QuestieLoader:ImportModule("QuestieFramePool")
+            pool.UnloadFrame = spy.new(function() end)
+            local thread = coroutine.create(function()
+                QuestieQuest:PopulateObjective({Id = 42, ObjectiveData = {}}, 1, objective, false)
+            end)
+
+            local ok, err = coroutine.resume(thread)
+            assert.is_true(ok, err)
+            assert.spy(pool.UnloadFrame).was.called(1)
+            assert.spy(pool.UnloadFrame).was.called_with(pool, ownFrame)
+            assert.are.same({}, objective.AlreadySpawned)
+        end)
     end)
 
     describe("no-map dungeon objectives", function()
