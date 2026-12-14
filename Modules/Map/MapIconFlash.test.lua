@@ -130,6 +130,36 @@ describe("MapIconFlash", function()
         assert.spy(QuestieWaypoints.SetSolo).was.called_with(nil)
     end)
 
+    it("pulses a focus selection without hiding other icons or changing patrol visibility", function()
+        local other = _AddOtherIcon()
+        QuestieMap.manualFrames = {Vendor = {[1] = {"QuestieFlashTestTownsfolk"}}}
+        local vendor = CreateFrame("Button")
+        vendor:Show()
+        _G.QuestieFlashTestTownsfolk = vendor
+
+        MapIconFlash.Pulse({icon})
+        tickers[1].callback()
+
+        assert.are.equal(17, icon:GetWidth())
+        assert.is_true(other:IsVisible())
+        assert.is_true(vendor:IsVisible())
+        _RunToEnd()
+        assert.are.equal(16, icon:GetWidth())
+        assert.spy(QuestieWaypoints.SetSolo).was.not_called()
+    end)
+
+    it("ends an earlier solo flash before pulsing the focus selection", function()
+        local other = _AddOtherIcon()
+        MapIconFlash.Flash({icon})
+        assert.is_false(other:IsVisible())
+
+        MapIconFlash.Pulse({other})
+
+        assert.is_true(other:IsVisible())
+        assert.is_true(icon:IsVisible())
+        assert.spy(QuestieWaypoints.SetSolo).was.called_with(nil)
+    end)
+
     it("should hide townsfolk icons only while the flash runs", function()
         local townsfolkIcon = CreateFrame("Button")
         townsfolkIcon:Show()

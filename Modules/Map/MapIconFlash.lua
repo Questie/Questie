@@ -1,4 +1,4 @@
----Pulses map icons so the player finds them, hiding all other icons while it runs.
+---Pulses map icons for focus or isolates them during map navigation.
 ---@class MapIconFlash
 local MapIconFlash = QuestieLoader:CreateModule("MapIconFlash")
 
@@ -10,6 +10,7 @@ local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 local tinsert = table.insert
 
 local flashTicker
+local soloFlash
 ---@type Ticker? Waits for icons that are queued for drawing, before they are flashed
 local loadTicker
 -- Time between two steps of the map icon flash animation.
@@ -64,6 +65,8 @@ local function _StopFlash()
         end
     end
     flashingIcons = {}
+    if not soloFlash then return end
+    soloFlash = nil
     _ForEachFlashableIcon(function(icon)
         if icon._hidden_by_flash then
             icon._hidden_by_flash = nil
@@ -81,9 +84,7 @@ local function _CancelLoadWait()
     end
 end
 
----Pulses the given frames twice and hides every other world map icon meanwhile. A running flash is stopped first.
----@param frames table[] World map icons, not minimap icons
-function MapIconFlash.Flash(frames)
+local function _Play(frames, solo)
     _CancelLoadWait()
     local isFlashed = {}
     for _, frame in pairs(frames) do
@@ -97,26 +98,30 @@ function MapIconFlash.Flash(frames)
     end
     _StopFlash()
 
-    _ForEachFlashableIcon(function(icon)
-        -- todo: move into frame.session
-        if (not isFlashed[icon]) and icon:IsShown() then
-            icon._hidden_by_flash = true
-            icon:Hide()
-        end
-    end)
+    soloFlash = solo
+    if solo then
+        _ForEachFlashableIcon(function(icon)
+            if (not isFlashed[icon]) and icon:IsShown() then
+                icon._hidden_by_flash = true
+                icon:Hide()
+            end
+        end)
 
-    -- Only the flashed icons' patrol paths show during the flash.
-    local flashedData = {}
+        local flashedData = {}
+        for frame in pairs(isFlashed) do
+            if frame.data then
+                flashedData[frame.data] = true
+            end
+        end
+        QuestieWaypoints.SetSolo(flashedData)
+    end
+
     local toFlash = {}
     for frame in pairs(isFlashed) do
         tinsert(toFlash, frame)
         -- todo: move into frame.session
         frame._size = frame:GetWidth()
-        if frame.data then
-            flashedData[frame.data] = true
-        end
     end
-    QuestieWaypoints.SetSolo(flashedData)
 
     local flashW = 1
     local flashB = true
@@ -164,6 +169,18 @@ function MapIconFlash.Flash(frames)
         end
     end)
     flashTicker = ticker
+end
+
+---Pulses the selection without changing the other icons or patrol paths.
+---@param frames IconFrame[]
+function MapIconFlash.Pulse(frames)
+    _Play(frames, false)
+end
+
+---Hides the other icons and paths while the selection pulses.
+---@param frames IconFrame[]
+function MapIconFlash.Flash(frames)
+    _Play(frames, true)
 end
 
 ---Flashes the world map icons of a quest. Nothing happens without any.

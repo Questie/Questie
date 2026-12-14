@@ -121,6 +121,20 @@ describe("TrackerUtils", function()
             assert.spy(flashMock).was.called_with({icon})
         end)
 
+        it("preserves the visibility already chosen by focus", function()
+            local flash = QuestieLoader:ImportModule("MapIconFlash")
+            flash.Pulse = spy.new(function() end)
+            _G.QuestieFlashTestIcon = {}
+            QuestieMap.questIdFrames = {[54] = {"QuestieFlashTestIcon"}}
+            local originalFocus = Questie.db.char.TrackerFocus
+            Questie.db.char.TrackerFocus = 54
+            TrackerUtils:FlashFinisher({Id = 54})
+            Questie.db.char.TrackerFocus = originalFocus
+
+            assert.spy(flash.Pulse).was.called_with({_G.QuestieFlashTestIcon})
+            assert.spy(flashMock).was.not_called()
+        end)
+
         it("should not flash minimap icons", function()
             local icon = {}
             _G.QuestieFlashTestIcon = icon

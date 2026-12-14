@@ -268,7 +268,12 @@ function TrackerUtils:FlashFinisher(quest)
             tinsert(frames, icon)
         end
     end
-    MapIconFlash.Flash(frames)
+    -- Focus already decided which other icons should fade or disappear.
+    if Questie.db.char.TrackerFocus == quest.Id then
+        MapIconFlash.Pulse(frames)
+    else
+        MapIconFlash.Flash(frames)
+    end
 end
 
 ---@param itemId number
