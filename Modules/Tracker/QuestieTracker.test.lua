@@ -865,8 +865,8 @@ describe("QuestieTracker", function()
             end)
         end)
 
-        describe("hidden tracker", function()
-            local layouts
+        describe("hidden or collapsed tracker", function()
+            local layouts, timerMock
 
             before_each(function()
                 layouts = 0
@@ -885,10 +885,19 @@ describe("QuestieTracker", function()
                 assert.are.equal(1, layouts)
 
                 QuestieTracker.UpdateFormatting = spy.new(function() end)
+                QuestieTracker.UpdateWidth = spy.new(function() end)
+                QuestieTracker.UpdateHeight = spy.new(function() end)
+                Questie.db.profile.trackerHeaderEnabled = true
+                TrackerData.GetQuests = function() return {} end
                 now = 2
             end)
 
             after_each(function()
+                if timerMock then
+                    timerMock:revert()
+                    timerMock = nil
+                end
+                Questie.db.profile.trackerHeaderEnabled = nil
                 Questie.db.profile.hideTrackerInInstances = false
             end)
 
@@ -912,6 +921,50 @@ describe("QuestieTracker", function()
                 instanceMock.invokes(function() return false end)
                 now = 3
                 QuestieTracker.HandleZoneChanged()
+
+                assert.are.equal(2, layouts)
+            end)
+
+            it("should only size the header while the tracker is collapsed", function()
+                Questie.db.char.isTrackerExpanded = false
+
+                QuestieTracker:Update()
+
+                assert.are.equal(1, layouts)
+                assert.spy(QuestSection.Draw).was.called(1)
+                assert.spy(QuestieTracker.UpdateFormatting).was.called(1)
+                assert.spy(QuestieTracker.UpdateWidth).was.called(1)
+                assert.spy(QuestieTracker.UpdateHeight).was.called(1)
+            end)
+
+            it("should keep the timers of completed quests current while the tracker is collapsed", function()
+                local quest = {Id = 11, IsComplete = function() return 1 end}
+                TrackerData.GetQuests = function() return {[11] = quest} end
+                local timers = QuestieLoader:ImportModule("TrackerQuestTimers")
+                timerMock = stub(timers, "UpdateAndGetRemainingTime")
+                Questie.db.char.isTrackerExpanded = false
+
+                QuestieTracker:Update()
+
+                assert.stub(timerMock).was.called_with(timers, quest)
+            end)
+
+            it("should lay out the quests when the collapsed tracker has no header", function()
+                Questie.db.char.isTrackerExpanded = false
+                Questie.db.profile.trackerHeaderEnabled = false
+
+                QuestieTracker:Update()
+
+                assert.are.equal(2, layouts)
+            end)
+
+            it("should lay out the quests when the tracker is expanded again", function()
+                Questie.db.char.isTrackerExpanded = false
+                QuestieTracker:Update()
+
+                Questie.db.char.isTrackerExpanded = true
+                now = 3
+                QuestieTracker:Update()
 
                 assert.are.equal(2, layouts)
             end)

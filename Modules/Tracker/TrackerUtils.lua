@@ -476,14 +476,18 @@ local function _AddShownState(questDetails)
     end
 end
 
+-- Instances have no distances to follow, and a collapsed tracker shows no quests. Expanding or leaving sorts again.
+local function _CanFollowPlayer()
+    return Questie.db.char.isTrackerExpanded and (not IsInInstance())
+end
+
 ---Redraws the tracker every five seconds while the player is moving, so sorts that use the player's position stay current.
 local function _StartMovementTicker()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Started!")
 
     local lastPosition
     movementTicker = C_Timer.NewTicker(5.0, function()
-        -- Instances have no distances to follow. The first sort after leaving starts a new ticker.
-        if IsInInstance() then
+        if (not _CanFollowPlayer()) then
             Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
             movementTicker:Cancel()
             movementTicker = nil
@@ -566,7 +570,7 @@ function TrackerUtils:GetSortedQuestIds()
 
     -- Follow the player only while a sort depends on their position
     if usesPlayerPosition then
-        if (not movementTicker) and (not IsInInstance()) then
+        if (not movementTicker) and _CanFollowPlayer() then
             _StartMovementTicker()
         end
     elseif movementTicker then
