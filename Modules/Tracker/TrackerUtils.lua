@@ -559,7 +559,8 @@ function TrackerUtils:GetSortedQuestIds()
     -- Add what the chosen sorts need beyond the quest itself
     local questSort, zoneSort = Sorter.GetSorts()
     local usesPlayerPosition = (questSort ~= nil and questSort.usesPlayerPosition) or (zoneSort ~= nil and zoneSort.usesPlayerPosition)
-    if usesPlayerPosition then
+    -- Instances have no distances to the quests outside, and measuring them is the most expensive part of a sort
+    if usesPlayerPosition and (not IsInInstance()) then
         _AddProximityDetails(shownQuestDetails)
     end
 
