@@ -20,4 +20,6 @@ Fixes #
 
 ## Screenshots
 
-<!-- If you think ingame screenshots would be helpful to understand your changes, it would be great if you simply paste them below -->
+<!-- Screenshots are MANDATORY for any UI or visual change (e.g. tooltips, map icons, frames, options menu, tracker).
+Please paste ingame screenshots (before/after if applicable) below.
+For changes without any visual impact, you can write "N/A". -->
