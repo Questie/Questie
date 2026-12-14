@@ -494,8 +494,9 @@ describe("QuestieTracker", function()
 
     describe("explicit display refresh", function()
         local now, inCombat, expansion, originalExpansion, originalTimer, originalDurability, originalBindingLabel
-        local timeMock, combatMock, countMock, instanceMock, infoMock, screenMock
+        local timeMock, combatMock, countMock, instanceMock, infoMock, screenMock, screenHeightMock
         local header, pool, revision, RecipeSection, ScenarioSection, AchievementSection, QuestSection, drawnSections
+        local baseFrame, headerFrame, questFrame
 
         before_each(function()
             now, inCombat = 0, false
@@ -504,6 +505,7 @@ describe("QuestieTracker", function()
             instanceMock = stub(_G, "IsInInstance", function() return false end)
             infoMock = stub(_G, "GetInstanceInfo", function() return "Outside", "none" end)
             screenMock = stub(_G, "GetScreenWidth", function() return 1000 end)
+            screenHeightMock = stub(_G, "GetScreenHeight", function() return 800 end)
             countMock = stub(QuestieLoader:ImportModule("QuestieCompat"), "GetNumQuestWatches", function() return 0 end)
             expansion = QuestieLoader:ImportModule("Expansions")
             originalExpansion = expansion.Current
@@ -516,22 +518,27 @@ describe("QuestieTracker", function()
             Questie.db.profile.trackerFontSizeQuest = 10
             Questie.db.profile.trackerFontSizeObjective = 10
             Questie.db.profile.trackerWidthRatio = 0.5
+            Questie.db.profile.trackerShowCompleteQuests = true
 
             TrackerData.Refresh = spy.new(function() return {} end)
             revision = 0
             TrackerData.GetLayoutRevision = function() return revision end
             local base = QuestieLoader:ImportModule("TrackerBaseFrame")
             base.Initialize = function()
-                local baseFrame = CreateFrame("Frame")
-                baseFrame.GetWidth = function() return 200 end
+                baseFrame = CreateFrame("Frame")
+                baseFrame:SetWidth(200)
+                baseFrame.IsShown = baseFrame.IsVisible
                 return baseFrame
             end
             base.Update = function() end
             header = QuestieLoader:ImportModule("TrackerHeaderFrame")
-            header.Initialize = function() return {} end
+            headerFrame = CreateFrame("Frame")
+            header.Initialize = function() return headerFrame end
             header.Update = function() assert.spy(TrackerData.Refresh).was.called(1) end
             local frame = QuestieLoader:ImportModule("TrackerQuestFrame")
-            frame.Initialize = function() return {} end
+            questFrame = CreateFrame("Frame")
+            questFrame.ScrollChildFrame = CreateFrame("Frame")
+            frame.Initialize = function() return questFrame end
             frame.Update = function() end
             pool = QuestieLoader:ImportModule("TrackerLinePool")
             pool.Initialize = function() end
@@ -575,6 +582,7 @@ describe("QuestieTracker", function()
             instanceMock:revert()
             infoMock:revert()
             screenMock:revert()
+            screenHeightMock:revert()
             Questie.db.profile.listAchievementsFirst = nil
             expansion.Current = originalExpansion
             _G.C_Timer, _G.DurabilityFrame = originalTimer, originalDurability
@@ -684,6 +692,67 @@ describe("QuestieTracker", function()
             assert.spy(pool.UpdateQuestLines).was.called_with(91741, quest)
         end)
 
+        local function _FinishStartup()
+            local finishStartup
+            _G.C_Timer.After = function(_, callback) finishStartup = callback end
+            now = 1
+            QuestieTracker:Update()
+
+            Questie.db.profile.trackerHeaderEnabled = true
+            Questie.db.profile.trackerFontSizeHeader = 14
+            Questie.db.profile.trackerHeightRatio = 0.5
+            Questie.db.profile.TrackerHeight = 0
+            headerFrame:SetSize(100, 19)
+            header.Update = function() end
+            TrackerUtils.GetSortedQuestIds = spy.new(function() return {}, {} end)
+            TrackerUtils.HasQuest = function() return true end
+            TrackerUtils.UpdateVoiceOverPlayButtons = function() end
+            QuestieLoader:ImportModule("QuestieCompat").SetResizeBounds = function() end
+            pool.GetLastLine = function() return {} end
+            pool.GetCurrentLine = function() return nil end
+            pool.HideUnusedLines = spy.new(function() end)
+            pool.HideUnusedButtons = spy.new(function() end)
+            now = 2
+            finishStartup()
+        end
+
+        it("sizes the collapsed header and hides unused lines and item buttons after startup", function()
+            Questie.db.char.isTrackerExpanded = false
+            _FinishStartup()
+
+            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
+            assert.spy(pool.HideUnusedLines).was.called(1)
+            assert.spy(pool.HideUnusedButtons).was.called(1)
+            assert.are.equal(124, baseFrame:GetWidth())
+            assert.are.equal(34, baseFrame:GetHeight())
+            assert.are.equal(34, questFrame.ScrollChildFrame:GetHeight())
+            assert.is_true(baseFrame:IsShown())
+        end)
+
+        it("skips hidden updates and only shows the tracker after drawing fresh rows on leaving the instance", function()
+            _FinishStartup()
+            Questie.db.profile.hideTrackerInInstances = true
+            instanceMock.returns(true)
+            QuestieTracker.HandleZoneChanged()
+            now = 3
+            QuestieTracker:Update()
+
+            assert.is_false(baseFrame:IsShown())
+            assert.spy(TrackerData.Refresh).was.called(2)
+            assert.spy(TrackerUtils.GetSortedQuestIds).was.called(1)
+
+            local queued = {}
+            QuestieCombatQueue.Queue = function(_, callback) table.insert(queued, callback) end
+            instanceMock.returns(false)
+            QuestieTracker.HandleZoneChanged()
+            assert.is_false(baseFrame:IsShown())
+
+            queued[1]()
+            assert.spy(TrackerData.Refresh).was.called(3)
+            assert.spy(TrackerUtils.GetSortedQuestIds).was.called(2)
+            assert.is_true(baseFrame:IsShown())
+        end)
+
         describe("quest-log checks", function()
             local layouts
 
@@ -706,6 +775,44 @@ describe("QuestieTracker", function()
                 QuestieTracker:Update(true)
 
                 assert.spy(TrackerData.Refresh).was.called(2)
+                assert.are.equal(1, layouts)
+            end)
+
+            it("skips collapsed sections and rebuilds on expansion even with unchanged quest data", function()
+                Questie.db.char.isTrackerExpanded = false
+                expansion.Current = expansion.Wotlk
+                now = 2
+                QuestieTracker:Update()
+                revision = 1
+                now = 3
+                QuestieTracker:Update(true)
+
+                assert.spy(TrackerData.Refresh).was.called(3)
+                assert.are.equal(1, layouts)
+                assert.spy(QuestSection.Draw).was.called(1)
+                assert.spy(RecipeSection.Draw).was.called(1)
+                assert.spy(AchievementSection.Draw).was.not_called()
+
+                Questie.db.char.isTrackerExpanded = true
+                now = 4
+                QuestieTracker:Update(true)
+
+                assert.are.equal(2, layouts)
+                assert.spy(QuestSection.Draw).was.called(2)
+                assert.spy(AchievementSection.Draw).was.called(1)
+            end)
+
+            it("keeps the collapsed header aware of completed quests with a running timer", function()
+                local quest = {Id = 11, IsComplete = function() return 1 end}
+                local timers = QuestieLoader:ImportModule("TrackerQuestTimers")
+                timers.UpdateAndGetRemainingTime = spy.new(function() end)
+                TrackerData.Refresh = function() return {[11] = quest} end
+                Questie.db.profile.trackerShowCompleteQuests = false
+                Questie.db.char.isTrackerExpanded = false
+                now = 2
+                QuestieTracker:Update(true)
+
+                assert.spy(timers.UpdateAndGetRemainingTime).was.called_with(timers, quest)
                 assert.are.equal(1, layouts)
             end)
 
@@ -772,7 +879,8 @@ describe("QuestieTracker", function()
                 now = 2
                 QuestieTracker:Update(true)
 
-                assert.are.equal(2, layouts)
+                assert.spy(ScenarioSection.Draw).was.called_with(true)
+                assert.are.equal(1, layouts)
             end)
 
             it("lays out quests again after leaving a Challenge Mode", function()
@@ -788,7 +896,9 @@ describe("QuestieTracker", function()
                 now = 3
                 QuestieTracker:Update(true)
 
-                assert.are.equal(3, layouts)
+                assert.spy(ScenarioSection.Draw).was.called_with(true)
+                assert.are.equal(2, layouts)
+                assert.spy(QuestSection.Draw).was.called(2)
             end)
         end)
 

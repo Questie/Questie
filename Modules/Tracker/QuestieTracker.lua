@@ -646,10 +646,7 @@ function QuestieTracker:Show()
     end
 
     if trackerBaseFrame and Questie.db.profile.trackerEnabled then
-        if not trackerBaseFrame:IsShown() then
-            trackerBaseFrame:Show()
-        end
-
+        -- Let UpdateFormatting show the frame after rebuilding any rows that went stale while hidden.
         QuestieCombatQueue:Queue(function()
             QuestieTracker:Update()
         end)
@@ -843,7 +840,7 @@ function QuestieTracker.SetupKeybinding()
 end
 
 -- TrackerData revision shown by the last completed layout. Nil makes the next quest-log check lay out.
-local layoutRevision
+local layoutRevision, layoutExpanded
 
 ---@param onlyIfChanged boolean? Skip the layout when quest data is unchanged since the last one. Only for quest-log events.
 function QuestieTracker:Update(onlyIfChanged)
@@ -907,12 +904,20 @@ function QuestieTracker:Update(onlyIfChanged)
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Update]")
     end
 
-    -- Refresh once before any layout/visibility reads. Sorting and formatting consume this same snapshot.
-    TrackerData.Refresh()
-    -- Focus kept at startup while its quest was loading: retry against this fresh snapshot.
+    -- FocusQuest refreshes its own quest. Keep retrying saved map focus even while the tracker is hidden.
     if focusRestoreDeadline and _RestoreSavedFocus(GetTime() < focusRestoreDeadline) then
         focusRestoreDeadline = nil
     end
+
+    -- Show() requests a fresh layout. Keep the initial pass so it can schedule the end of startup.
+    if (not isFirstRun) and (hiddenByInstance or hiddenByCombat) then
+        layoutRevision = nil
+        QuestieTracker:Hide()
+        return
+    end
+
+    -- Refresh once before any layout/visibility reads. Sorting and formatting consume this same snapshot.
+    local quests = TrackerData.Refresh()
 
     -- Challenge Mode and scenario layouts depend on the instance, not quest data. Quest-log checks never skip them,
     -- and they never count as current, so entering or leaving one always lays out.
@@ -926,11 +931,23 @@ function QuestieTracker:Update(onlyIfChanged)
 
     -- QUEST_LOG_UPDATE fires on every quest log or map open. Laying out unchanged quests is the expensive part.
     local revision = TrackerData.GetLayoutRevision()
-    if onlyIfChanged and showsQuests and revision == layoutRevision then
+    local expanded = Questie.db.char.isTrackerExpanded
+    if onlyIfChanged and showsQuests and revision == layoutRevision and expanded == layoutExpanded then
         return
     end
     -- Not set by skipped checks, so they never throttle the next explicit update.
     lastTrackerUpdate = now
+
+    local drawQuestLines = showsQuests and (expanded or isFirstRun)
+    if (not drawQuestLines) and (not Questie.db.profile.trackerShowCompleteQuests) then
+        -- HasQuest still needs to know whether a timer keeps a completed quest visible.
+        -- Normally the sort updates this flag before the tracker draws the quest lines.
+        for _, quest in pairs(quests) do
+            if quest:IsComplete() == 1 or quest.isComplete then
+                TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
+            end
+        end
+    end
 
     TrackerHeaderFrame:Update()
     TrackerQuestFrame:Update()
@@ -941,21 +958,14 @@ function QuestieTracker:Update(onlyIfChanged)
     -- This is needed so the Tracker can also decrease its width
     TrackerLayout.ResetLineWidth()
 
-    local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
+    if showsQuests and Expansions.Current >= Expansions.MoP then
+        ChallengeModeTimer.SetTimerLabel(nil)
+    end
 
-    if isChallengeMode then
-        -- Challenge Mode is active, so we only show the Challenge Mode objectives
-        ScenarioSection.Draw(true)
-    elseif isScenario then
-        -- Scenario is active, so we only show the Scenario objectives
-        ScenarioSection.Draw(false)
-    else
-        -- Not in an active Challenge Mode run
-        if Expansions.Current >= Expansions.MoP then
-            ChallengeModeTimer.SetTimerLabel(nil)
-        end
-
-        -- Populate Achievements first then Quests
+    if not showsQuests then
+        ScenarioSection.Draw(isChallengeMode)
+    elseif drawQuestLines then
+        local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
         local showAchievements = Expansions.Current >= Expansions.Wotlk
         TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails))
         if Questie.db.profile.listAchievementsFirst and showAchievements then
@@ -977,6 +987,7 @@ function QuestieTracker:Update(onlyIfChanged)
     TrackerLinePool.RefreshHighlight()
     -- Only a completed layout is current. One that errors partway is retried by the next quest-log check.
     layoutRevision = showsQuests and revision or nil
+    layoutExpanded = expanded
 
     -- First run clean up
     if isFirstRun then
@@ -1031,7 +1042,11 @@ function QuestieTracker:UpdateFormatting()
 
     TrackerHeaderFrame:Update()
 
-    if TrackerLinePool.GetCurrentLine() and TrackerLayout.GetLineWidth() > 1 then
+    if not Questie.db.char.isTrackerExpanded then
+        -- No lines to measure. UpdateWidth uses the header width when shown.
+        QuestieTracker:UpdateWidth(trackerBaseFrame:GetWidth())
+        QuestieTracker:UpdateHeight()
+    elseif TrackerLinePool.GetCurrentLine() and TrackerLayout.GetLineWidth() > 1 then
         local trackerVarsCombined = TrackerLayout.GetLineWidth() + trackerMarginRight
         TrackerLinePool.UpdateWrappedLineWidths(TrackerLayout.GetLineWidth())
         local margins = TrackerLayout.GetMargins()
@@ -1091,7 +1106,6 @@ function QuestieTracker:UpdateWidth(trackerVarsCombined)
     local trackerWidthByRatio = GetScreenWidth() * Questie.db.profile.trackerWidthRatio
     local trackerWidthByManual = Questie.db.profile.TrackerWidth
     local trackerHeaderFrameWidth = (trackerHeaderFrame:GetWidth() + Questie.db.profile.trackerFontSizeHeader + 10)
-    local trackerHeaderlessWidth = (TrackerLinePool.GetFirstLine().label:GetUnboundedStringWidth() + 30)
 
     local headerShown = Questie.db.profile.trackerHeaderEnabled or (Questie.db.profile.alwaysShowTracker and (not TrackerUtils.HasQuest()))
     local trackerWidthCheck
@@ -1099,6 +1113,7 @@ function QuestieTracker:UpdateWidth(trackerVarsCombined)
     if (not Questie.db.char.isTrackerExpanded) and headerShown then
         trackerWidthCheck = trackerHeaderFrameWidth
     elseif trackerWidthByManual > 0 then
+        local trackerHeaderlessWidth = TrackerLinePool.GetFirstLine().label:GetUnboundedStringWidth() + 30
         if TrackerBaseFrame.isSizing then
             trackerWidthCheck = trackerWidthByManual
         elseif trackerWidthByManual < trackerHeaderFrameWidth and headerShown then

@@ -476,17 +476,26 @@ local function _AddShownState(questDetails)
     end
 end
 
+-- Instances have no world distances to follow. Expanding or leaving the instance triggers a fresh sort.
+local function _CanTrackProximity()
+    return Questie.db.char.isTrackerExpanded and (not IsInInstance())
+end
+
+local function _StopMovementTicker()
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
+    movementTicker:Cancel()
+    movementTicker = nil
+    TrackerUtils.FilterProximityTimer = nil
+end
+
 ---Redraws the tracker every five seconds while the player is moving, so sorts that use the player's position stay current.
 local function _StartMovementTicker()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Started!")
 
     local lastPosition
     movementTicker = C_Timer.NewTicker(5.0, function()
-        -- Instances have no distances to follow. The first sort after leaving starts a new ticker.
-        if IsInInstance() then
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
-            movementTicker:Cancel()
-            movementTicker = nil
+        if not _CanTrackProximity() then
+            _StopMovementTicker()
             return
         end
 
@@ -556,23 +565,16 @@ function TrackerUtils:GetSortedQuestIds()
         end
     end
 
-    -- Add what the chosen sorts need beyond the quest itself
+    -- Leave distances unset when proximity is unavailable so the sorts use their tie-breaks.
     local questSort, zoneSort = Sorter.GetSorts()
     local usesPlayerPosition = (questSort ~= nil and questSort.usesPlayerPosition) or (zoneSort ~= nil and zoneSort.usesPlayerPosition)
-    if usesPlayerPosition then
+    if usesPlayerPosition and _CanTrackProximity() then
         _AddProximityDetails(shownQuestDetails)
-    end
-
-    -- Follow the player only while a sort depends on their position
-    if usesPlayerPosition then
-        if (not movementTicker) and (not IsInInstance()) then
+        if not movementTicker then
             _StartMovementTicker()
         end
     elseif movementTicker then
-        Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerUtils:GetSortedQuestIds] - Proximity Timer Stopped!")
-        movementTicker:Cancel()
-        movementTicker = nil
-        TrackerUtils.FilterProximityTimer = nil
+        _StopMovementTicker()
     end
 
     -- QuestSection draws a header whenever the group name changes, so it takes the groups as one list.
