@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+local match = require("luassert.match")
 dofile("Modules/Quest/ActiveQuests.lua")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
@@ -235,6 +236,32 @@ describe("TrackerData", function()
             assert.are.equal(quest, refreshed)
             assert.are.equal("Hellfire Peninsula", refreshed.zoneName)
             assert.are.equal("Molten Core", snapshot[7848].zoneName)
+        end)
+    end)
+
+    describe("quest log index", function()
+        local trackerUtils
+
+        before_each(function()
+            trackerUtils = QuestieLoader:ImportModule("TrackerUtils")
+            trackerUtils.GetQuestItemIds = spy.new(function() return {} end)
+            trackerUtils.GetCompletionText = spy.new(function() return nil end)
+        end)
+
+        it("should pass the log index of a visible quest to the item and completion text lookups", function()
+            TrackerData.Refresh()
+
+            assert.spy(trackerUtils.GetQuestItemIds).was.called_with(match._, 0, 2)
+            assert.spy(trackerUtils.GetCompletionText).was.called_with(trackerUtils, match._, 2)
+        end)
+
+        it("should not pass the log index of a quest beyond the visible entries of a legacy log", function()
+            compat.GetNumQuestLogEntries = function() return 1 end
+
+            TrackerData.Refresh()
+
+            assert.spy(trackerUtils.GetQuestItemIds).was.called_with(match._, 0, nil)
+            assert.spy(trackerUtils.GetCompletionText).was.called_with(trackerUtils, match._, nil)
         end)
     end)
 

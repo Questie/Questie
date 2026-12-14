@@ -57,14 +57,15 @@ end
 ---Settings and UI state are not included: changing them calls QuestieTracker:Update() directly.
 ---Quest timers are not included either. Legacy timers carry no quest ID, so TrackerData.Refresh counts them instead.
 ---@param displayQuest TrackerQuest
+---@param questLogIndex number? Saves looking the index up again, see TrackerData.Refresh
 ---@return string
-local function _GetLayoutSignature(displayQuest)
+local function _GetLayoutSignature(displayQuest, questLogIndex)
     -- Tags, completion text and item buttons can change without a quest event. Layout reads them from the same sources.
-    local itemIds = TrackerUtils.GetQuestItemIds(displayQuest, displayQuest:IsComplete())
+    local itemIds = TrackerUtils.GetQuestItemIds(displayQuest, displayQuest:IsComplete(), questLogIndex)
     local parts = {}
     _AppendStrings(parts, displayQuest.name, displayQuest.level, displayQuest.zoneName, displayQuest.zoneOrSort,
         displayQuest.completionState, displayQuest.isComplete, displayQuest.objectivesLoaded, displayQuest.enrichment ~= nil,
-        QuestieLib:GetQuestTypeSuffix(displayQuest.Id), TrackerUtils:GetCompletionText(displayQuest), table.concat(itemIds, ","))
+        QuestieLib:GetQuestTypeSuffix(displayQuest.Id), TrackerUtils:GetCompletionText(displayQuest, questLogIndex), table.concat(itemIds, ","))
     for _, objective in ipairs(displayQuest.Objectives) do
         _AppendStrings(parts, objective.Type, objective.Description, objective.Collected, objective.Needed, objective.Completed)
     end
@@ -80,7 +81,7 @@ local function _ForgetQuest(questId)
 end
 
 -- Both bulk rendering and single-quest progress updates retain record identity so existing rows see new state.
-local function _RefreshQuest(questId, title, level, header, nativeComplete)
+local function _RefreshQuest(questId, title, level, header, nativeComplete, questLogIndex)
     local displayQuest = quests[questId]
     if not displayQuest then
         displayQuest = {
@@ -131,7 +132,7 @@ local function _RefreshQuest(questId, title, level, header, nativeComplete)
     -- This step never replaces the native title, objective wording or live progress with database values.
     TrackerQuestieBehavior.Apply(displayQuest, cached, nativeComplete)
 
-    local signature = _GetLayoutSignature(displayQuest)
+    local signature = _GetLayoutSignature(displayQuest, questLogIndex)
     if signature ~= displayQuest.layoutSignature then
         displayQuest.layoutSignature = signature
         revision = revision + 1
@@ -165,13 +166,16 @@ function TrackerData.Refresh()
             headers[#headers + 1] = title
         elseif questId and questId > 0 then
             local header = headers[#headers]
+            -- Legacy index lookups by quest ID only find visible entries, so pass the index for those alone.
+            local questLogIndex = index
             if not modernLog and index > numEntries then
+                questLogIndex = nil
                 -- GetQuestSortIndex is a header ordinal, not a log index. Hidden quests have no preceding-header fallback.
                 local headerOrdinal = GetQuestSortIndex and GetQuestSortIndex(index)
                 header = headers[headerOrdinal] or (quests[questId] and quests[questId].zoneName)
             end
             present[questId] = true
-            _RefreshQuest(questId, title, level, header, complete)
+            _RefreshQuest(questId, title, level, header, complete, questLogIndex)
         end
         index = index + 1
     end
