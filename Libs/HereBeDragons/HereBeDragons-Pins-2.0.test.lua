@@ -3,7 +3,7 @@ dofile("setupTests.lua")
 describe("HereBeDragons-Pins world map", function()
     local globalNames = {"CreateFrame", "CreateFromMixins", "MapCanvasDataProviderMixin", "MapCanvasPinMixin",
         "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap",
-        "WOW_PROJECT_ID", "C_AddOns"}
+        "WOW_PROJECT_ID", "C_AddOns", "C_Map"}
     local savedGlobals
     local pins
     local map
@@ -218,6 +218,43 @@ describe("HereBeDragons-Pins world map", function()
                 api.SetWorldMapIconBaseFrameLevel(2200)
                 assert.is_true(api.SetWorldMapIconBaseFrameLevel(nil))
                 assert.are.equal(2020, offMap.level)
+            end)
+
+            it("resizes only icons revealed after a continent to zone switch", function()
+                dofile("Modules/Map/QuestieMap.lua")
+                dofile("Modules/Map/QuestieMapUtils.lua")
+                dofile("Modules/Map/HBDHooks.lua")
+                local hbd = QuestieLoader:ImportModule("HBD")
+                hbd.mapData[1].mapType = Enum.UIMapType.Continent
+                hbd.mapData[2].mapType = Enum.UIMapType.Zone
+                _G.C_Map = {GetAreaInfo = function() end, GetMapInfo = function(id) return hbd.mapData[id] end}
+                pins.worldmapProvider.OnMapChanged = function(self) self:RefreshAllData() end
+                QuestieLoader:ImportModule("HBDHooks"):Init()
+
+                local function Register(x)
+                    local icon = CreateMapIcon()
+                    icon.data = {GetIconScale = function() return 1 end}
+                    function icon:SetSize(width) self.width = width end
+                    icon.GlowUpdate = spy.new(function() end)
+                    pins:AddWorldMapIconMap(Questie, icon, 1, x, 0.25, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                    return icon
+                end
+
+                local retained, arriving = Register(0.25), Register(0.75)
+                pins.worldmapProvider:OnMapChanged()
+                local continentWidth = arriving.width
+                api.SetWorldMapViewport(2, 0, 0, 0.5, 1)
+                map.mapId = 2
+                pins.worldmapProvider:OnMapChanged()
+                assert.is_false(IsPlaced(arriving))
+                assert.is_true(retained.width > continentWidth)
+                retained.GlowUpdate:clear()
+
+                api.ClearWorldMapViewport(2)
+                timers[1]()
+                assert.is_true(IsPlaced(arriving))
+                assert.are.equal(retained.width, arriving.width)
+                assert.spy(retained.GlowUpdate).was.not_called()
             end)
 
             it("skips a queued refresh after removal and resumes on the same map", function()

@@ -491,6 +491,7 @@ local function _ProjectIcon(icon, data, uiMapID)
     return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID, true)
 end
 
+---@return boolean? @True when the button just joined the layer.
 local function _UpdateIcon(icon, data, mapId)
     mapId = mapId or worldmapProvider:GetMap():GetMapID()
     local x, y = _ProjectIcon(icon, data, mapId)
@@ -518,6 +519,13 @@ local function _UpdateIcon(icon, data, mapId)
     icon:SetScale(iconScale)
     _PositionIcon(icon, data)
     icon:Show()
+    return true
+end
+
+-- Map changes and queued draws handle their own sizing. A viewport or transform can reveal icons between those events.
+local getMapScale, rescaleIcon
+function pins.InitializeWorldMapIconSizing(getScale, rescale)
+    getMapScale, rescaleIcon = getScale, rescale
 end
 
 -- On all six clients MapCanvasDataProviderMixin:OnRemoved clears the owning map, even with a refresh pending.
@@ -532,9 +540,14 @@ local function _RefreshPlacements()
     local changed = pendingRefresh
     pendingRefresh = nil
     if not _IsCurrentMap(changed.mapId) then return end
+    local mapScale
     for icon, data in pairs(worldmapPins) do
         if changed.all or changed[data.uiMapID] then
-            _UpdateIcon(icon, data, changed.mapId)
+            local added = _UpdateIcon(icon, data, changed.mapId)
+            if added and rescaleIcon then
+                mapScale = mapScale or getMapScale()
+                rescaleIcon(icon, mapScale)
+            end
         end
     end
 end
