@@ -68,8 +68,21 @@ api.RegisterOnReady(function()
 end)
 ```
 
-Update the viewport when the visible area changes. On leaving the custom layout, reset the
-overrides you set. Clearing also removes any later override from another addon in the same scope.
+### Panning and zooming
+
+Each change to the active viewport scans all registered world map icons on the next frame.
+Changes within a frame share a scan, but sending different bounds on every frame of a pan still
+costs one scan per frame.
+
+For a fixed layout, set the viewport once. For a moving view, include a small margin around the
+visible area. For example, if the visible horizontal range is 0.2–0.6, request 0.1–0.7 and keep
+those bounds as the view pans. When a visible edge approaches the margin's outer edge, recenter the
+padded bounds. Apply the same rule vertically. Recalculate for a new destination map or a zoom
+that changes the visible area substantially. Larger margins keep more icons active during zoom.
+
+### Leaving a custom layout
+
+Reset the overrides you set. Clearing also removes any later override from another addon in the same scope.
 
 ```lua
 Questie.API.ClearWorldMapZoneTransform(1436, 1429)
