@@ -1,0 +1,97 @@
+---@type HBDPins
+local HBDPins = QuestieLoader:ImportModule("HBDPins")
+---@type QuestieMap
+local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+
+local function _IsFinite(value)
+    return not (issecretvalue and issecretvalue(value)) and type(value) == "number"
+        and value > -math.huge and value < math.huge
+end
+
+local function _IsMapId(value)
+    return _IsFinite(value) and value > 0 and value % 1 == 0
+end
+
+---Place a zone's icons in a rectangle on one destination map. The latest call for this pair wins until cleared or UI reload.
+---@param sourceMapId number @Original UI map ID of the icons.
+---@param destinationMapId number @UI map ID where the rectangle applies.
+---@param left number @Left edge in normalized destination coordinates.
+---@param top number @Top edge in normalized destination coordinates, increasing downwards.
+---@param width number @Positive fraction of the destination width.
+---@param height number @Positive fraction of the destination height.
+---@return boolean @True if accepted. Existing icons update together on the next frame.
+function Questie.API.SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)
+    if not Questie.API.isReady then return false end
+    if not _IsMapId(sourceMapId) or not _IsMapId(destinationMapId) then
+        error("Questie.API.SetWorldMapZoneTransform: map IDs must be positive integers", 2)
+    end
+    if not _IsFinite(left) or not _IsFinite(top) then
+        error("Questie.API.SetWorldMapZoneTransform: left and top must be finite numbers", 2)
+    end
+    if not _IsFinite(width) or not _IsFinite(height) or width <= 0 or height <= 0 then
+        error("Questie.API.SetWorldMapZoneTransform: width and height must be positive finite numbers", 2)
+    end
+    return HBDPins.SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)
+end
+
+---Restore Questie's normal projection for this pair, regardless of which addon set the rectangle.
+---@param sourceMapId number
+---@param destinationMapId number
+---@return boolean @True if a transform was removed.
+function Questie.API.ClearWorldMapZoneTransform(sourceMapId, destinationMapId)
+    if not Questie.API.isReady then return false end
+    if not _IsMapId(sourceMapId) or not _IsMapId(destinationMapId) then
+        error("Questie.API.ClearWorldMapZoneTransform: map IDs must be positive integers", 2)
+    end
+    return HBDPins.SetWorldMapZoneTransform(sourceMapId, destinationMapId)
+end
+
+---Select which projected icon centers to draw on this map. The bounds are inclusive and can extend beyond the map art.
+---@param mapId number @Destination UI map ID.
+---@param minX number @Left edge in normalized map coordinates.
+---@param minY number @Top edge.
+---@param maxX number @Right edge.
+---@param maxY number @Bottom edge.
+---@return boolean @True if accepted.
+function Questie.API.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
+    if not Questie.API.isReady then return false end
+    if not _IsMapId(mapId) then
+        error("Questie.API.SetWorldMapViewport: map ID must be a positive integer", 2)
+    end
+    if not (_IsFinite(minX) and _IsFinite(minY) and _IsFinite(maxX) and _IsFinite(maxY)) then
+        error("Questie.API.SetWorldMapViewport: bounds must be finite numbers", 2)
+    end
+    if minX >= maxX or minY >= maxY then
+        error("Questie.API.SetWorldMapViewport: minX and minY must be less than maxX and maxY respectively", 2)
+    end
+    return HBDPins.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
+end
+
+---Restore the default 0–1 bounds on this map.
+---@param mapId number
+---@return boolean @True if a viewport was removed.
+function Questie.API.ClearWorldMapViewport(mapId)
+    if not Questie.API.isReady then return false end
+    if not _IsMapId(mapId) then
+        error("Questie.API.ClearWorldMapViewport: map ID must be a positive integer", 2)
+    end
+    return HBDPins.SetWorldMapViewport(mapId)
+end
+
+---Change the base draw level of all world map icons while preserving their relative order.
+---@param level number? @Nil restores the default of 2016.
+---@return boolean @True if the level was accepted or an override was cleared.
+function Questie.API.SetWorldMapIconBaseFrameLevel(level)
+    if not Questie.API.isReady then return false end
+    local maxLevel = QuestieMap.utils.MAX_ICON_BASE_FRAME_LEVEL
+    if level ~= nil and (not _IsFinite(level) or level % 1 ~= 0 or level < 0 or level > maxLevel) then
+        error("Questie.API.SetWorldMapIconBaseFrameLevel: level must be an integer from 0 to " .. maxLevel, 2)
+    end
+    return QuestieMap.SetWorldMapIconBaseFrameLevel(level)
+end
+
+---Restore the default world map icon draw order.
+---@return boolean @True if an override was removed.
+function Questie.API.ClearWorldMapIconBaseFrameLevel()
+    return Questie.API.SetWorldMapIconBaseFrameLevel(nil)
+end

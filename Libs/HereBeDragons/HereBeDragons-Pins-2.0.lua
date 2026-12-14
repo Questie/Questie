@@ -439,7 +439,10 @@ function worldmapProvider:RemovePinsByRef(ref)
 end
 
 local transformsByMap = {}
+local viewportsByMap = {}
+local DEFAULT_VIEWPORT = {minX = 0, minY = 0, maxX = 1, maxY = 1}
 
+-- Project first, then clip every coordinate source against the same destination viewport.
 local function _ProjectIcon(icon, data, uiMapID)
     if not uiMapID then return end
     if uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
@@ -456,10 +459,7 @@ local function _ProjectIcon(icon, data, uiMapID)
     local zones = transformsByMap[uiMapID]
     local rect = zones and zones[data.uiMapID]
     if rect then
-        local x = rect.left + data.mapX * rect.width
-        local y = rect.top + data.mapY * rect.height
-        if x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
-        return
+        return rect.left + data.mapX * rect.width, rect.top + data.mapY * rect.height
     end
 
     if uiMapID == WORLD_MAP_ID then
@@ -467,7 +467,7 @@ local function _ProjectIcon(icon, data, uiMapID)
         if icon.UiMapID == WORLD_MAP_ID then
             return icon.x / 100, icon.y / 100
         end
-        return HBD:GetAzerothWorldMapCoordinatesFromWorld(data.x, data.y, data.instanceID)
+        return HBD:GetAzerothWorldMapCoordinatesFromWorld(data.x, data.y, data.instanceID, true)
     end
 
     -- Only world-coordinate registrations lack a source map. Mapped spawns can also appear in
@@ -481,12 +481,14 @@ local function _ProjectIcon(icon, data, uiMapID)
         end
     end
 
-    return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
+    return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID, true)
 end
 
 local function _UpdateIcon(icon, data, mapId)
-    local x, y = _ProjectIcon(icon, data, mapId or worldmapProvider:GetMap():GetMapID())
-    if not (x and y) then
+    mapId = mapId or worldmapProvider:GetMap():GetMapID()
+    local x, y = _ProjectIcon(icon, data, mapId)
+    local bounds = viewportsByMap[mapId] or DEFAULT_VIEWPORT
+    if not (x and y and x >= bounds.minX and x <= bounds.maxX and y >= bounds.minY and y <= bounds.maxY) then
         worldmapProvider:RemovePinByIcon(icon)
         return
     end
@@ -511,16 +513,31 @@ local function _UpdateIcon(icon, data, mapId)
     icon:Show()
 end
 
--- Several zones can change together. Scan registrations once and only reproject affected zones.
-local pendingZones
-local function _RefreshZones()
-    local changed = pendingZones
-    pendingZones = nil
+-- Viewport changes can bring any registered icon into view. A transform only affects its source zone.
+local pendingRefresh
+local function _RefreshPlacements()
+    local changed = pendingRefresh
+    pendingRefresh = nil
     if worldmapProvider:GetMap():GetMapID() ~= changed.mapId then return end
     for icon, data in pairs(worldmapPins) do
-        if changed[data.uiMapID] then
+        if changed.all or changed[data.uiMapID] then
             _UpdateIcon(icon, data, changed.mapId)
         end
+    end
+end
+
+local function _QueueRefresh(destination, source)
+    if worldmapProvider:GetMap():GetMapID() ~= destination then return end
+    if not pendingRefresh then
+        C_Timer.After(0, _RefreshPlacements)
+    end
+    if not pendingRefresh or pendingRefresh.mapId ~= destination then
+        pendingRefresh = {mapId = destination}
+    end
+    if source then
+        pendingRefresh[source] = true
+    else
+        pendingRefresh.all = true
     end
 end
 
@@ -541,14 +558,21 @@ function pins.SetWorldMapZoneTransform(source, destination, left, top, width, he
         zones[source] = {left = left, top = top, width = width, height = height}
     end
 
-    if worldmapProvider:GetMap():GetMapID() == destination then
-        if not pendingZones then
-            pendingZones = {}
-            C_Timer.After(0, _RefreshZones)
-        end
-        pendingZones.mapId = destination
-        pendingZones[source] = true
+    _QueueRefresh(destination, source)
+    return true
+end
+
+function pins.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
+    if mapId ~= WORLD_MAP_ID and not HBD.mapData[mapId] then return false end
+    local old = viewportsByMap[mapId]
+    if minX == nil then
+        if not old then return false end
+        viewportsByMap[mapId] = nil
+    else
+        if old and old.minX == minX and old.minY == minY and old.maxX == maxX and old.maxY == maxY then return true end
+        viewportsByMap[mapId] = {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
     end
+    _QueueRefresh(mapId)
     return true
 end
 

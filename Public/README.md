@@ -23,32 +23,56 @@ All functions in `Questie.API` follow the same rules:
 
 `Questie.API.RegisterOnReady` and `Questie.API.RegisterForQuestUpdates` are exempt from the "not ready" rule. They can be called at any time.
 
-## World map zone transforms
+## World map icons
 
-A map addon can place all Questie icons from one zone in a rectangle on a particular destination map.
-Use UI map IDs. Coordinates start at the top left and increase rightwards and downwards.
-A width or height of 1 spans the full destination on that axis.
+Map addons can change where Questie places icons, which icon centers it draws and how high the
+icons sit above the artwork. Questie keeps ownership of the buttons. The minimap is unaffected.
+
+Use UI map IDs and normalized destination coordinates. X increases to the right and Y increases
+downwards from the top left. The latest call from any addon wins within each scope, including a
+clear. Overrides last until cleared or the UI reloads. Changing maps alone leaves them in place.
+
+| Call on `Questie.API` | Scope | Effect |
+|---|---|---|
+| `SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)` | One source and destination pair | Project the source zone into a rectangle with positive width and height. |
+| `SetWorldMapViewport(mapId, minX, minY, maxX, maxY)` | One destination | Include icon centers within these bounds, including the edges. Each minimum must be below its maximum. |
+| `SetWorldMapIconBaseFrameLevel(level)` | All world maps | Use an integer base from 0 to 8992. Questie adds up to eight levels for icon priority. Passing `nil` restores 2016. |
+
+A transform preserves the original coordinates. For example, a rectangle of `0.5, 0, 0.5, 0.5`
+maps a source position of (20%, 60%) to (60%, 30%). Icons registered only by world coordinates
+keep their native projection. All projections use the same viewport, which defaults to 0–1 on both
+axes. The viewport can include parts of neighbouring zones on a stitched map. It doesn't resize
+Blizzard's canvas, change scroll limits or override the player's visibility settings.
+
+New icons use the current settings immediately. Questie batches changes to the viewport and
+transforms for existing icons into one scan on the next frame. An unchanged request skips the scan.
+Changing the base level updates all registered world map icons immediately, including off-map icons.
+
+Setters return true on success and false before Questie is ready or for unknown maps. Clear calls
+return true only when they remove an override. Invalid arguments raise an error after initialization.
+All coordinates and dimensions must be finite.
+
+### Stitched map example
+
+After Questie is ready, use the source zone's top-left and bottom-right corners projected onto
+the destination map. The following example uses illustrative coordinates for Westfall on Elwynn.
+The rectangle extends left of the map and the viewport includes that extra space.
 
 ```lua
--- Example layout only. Place Westfall in the upper-right quarter of Eastern Kingdoms.
-Questie.API.RegisterOnReady(function()
-    if Questie.API.SetWorldMapZoneTransform then
-        Questie.API.SetWorldMapZoneTransform(1436, 1415, 0.5, 0, 0.5, 0.5)
-    end
+local api = Questie.API
+api.RegisterOnReady(function()
+    if not api.SetWorldMapViewport then return end
+    api.SetWorldMapZoneTransform(1436, 1429, -0.75, 0.4, 1, 1)
+    api.SetWorldMapViewport(1429, -0.3, -0.2, 1.3, 1.2)
+    api.SetWorldMapIconBaseFrameLevel(2100)
 end)
 ```
 
-With this rectangle, a Westfall icon at (20%, 60%) appears at (60%, 30%) on Eastern Kingdoms.
-The source coordinates stay unchanged. Questie still applies its visibility rules and skips icon
-centers outside the destination's 0–1 range. Minimap icons and world-coordinate registrations are unaffected.
+Update the viewport when the visible area changes. On leaving the custom layout, reset the
+overrides you set. Clearing also removes any later override from another addon in the same scope.
 
-- `SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)` returns true
-  when accepted. All four rectangle values must be finite and both dimensions must be positive.
-- `ClearWorldMapZoneTransform(sourceMapId, destinationMapId)` restores normal placement and returns
-  true if there was a transform to remove. For the example, call `Questie.API.ClearWorldMapZoneTransform(1436, 1415)`
-  when leaving the custom layout.
-
-The last call from any addon wins for that pair, including a clear. Other pairs are independent.
-Changes apply to new icons immediately. Questie batches updates to existing icons on the next frame.
-Transforms survive map changes until cleared or the UI reloads. Both calls return false before
-Questie is ready or when Questie does not know the requested maps.
+```lua
+Questie.API.ClearWorldMapZoneTransform(1436, 1429)
+Questie.API.ClearWorldMapViewport(1429)
+Questie.API.ClearWorldMapIconBaseFrameLevel()
+```

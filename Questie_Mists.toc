@@ -368,7 +368,7 @@ Public\FocusQuest.lua
 Public\GetQuestObjectiveIconForUnit.lua
 Public\RegisterForQuestUpdates.lua
 Public\RegisterOnReady.lua
-Public\WorldMapZoneTransform.lua
+Public\WorldMapIcons.lua
 
 # Main - Always load Questie.lua last
 Questie.lua
