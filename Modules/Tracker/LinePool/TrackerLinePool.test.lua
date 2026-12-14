@@ -93,6 +93,53 @@ describe("TrackerLinePool", function()
         end)
     end)
 
+    local function _InitializePool()
+        local co = coroutine.create(TrackerLinePool.Initialize)
+        while coroutine.status(co) ~= "dead" do
+            assert(coroutine.resume(co, {}))
+        end
+    end
+
+    describe("quest item buttons", function()
+        local TrackerLine, TrackerItemButton
+        local originalLineNew, originalButtonNew, originalQuestLog, originalInCombatLockdown, originalTrackerEnabled
+
+        before_each(function()
+            TrackerLine = QuestieLoader:ImportModule("TrackerLine")
+            TrackerItemButton = QuestieLoader:ImportModule("TrackerItemButton")
+            originalLineNew, originalButtonNew = TrackerLine.New, TrackerItemButton.New
+            originalQuestLog, originalInCombatLockdown = _G.C_QuestLog, _G.InCombatLockdown
+            originalTrackerEnabled = Questie.db.profile.trackerEnabled
+            Questie.db.profile.trackerEnabled = true
+            TrackerLine.New = function() return {HookScript = function() end} end
+            TrackerItemButton.New = spy.new(function() return {Hide = function() end} end)
+            _G.C_QuestLog = {GetMaxNumQuestsCanAccept = function() return 2 end}
+        end)
+
+        after_each(function()
+            TrackerLine.New, TrackerItemButton.New = originalLineNew, originalButtonNew
+            _G.C_QuestLog, _G.InCombatLockdown = originalQuestLog, originalInCombatLockdown
+            Questie.db.profile.trackerEnabled = originalTrackerEnabled
+        end)
+
+        it("defers secure buttons until the first layout after combat and reuses them", function()
+            local inCombat = true
+            _G.InCombatLockdown = function() return inCombat end
+            _InitializePool()
+            TrackerLinePool.ResetButtonsForChange()
+            assert.spy(TrackerItemButton.New).was.not_called()
+
+            inCombat = false
+            TrackerLinePool.ResetButtonsForChange()
+            local first = TrackerLinePool.GetNextItemButton()
+            assert.is_not_nil(first)
+            assert.is_not_nil(TrackerLinePool.GetNextItemButton())
+            TrackerLinePool.ResetButtonsForChange()
+            assert.are.equal(first, TrackerLinePool.GetNextItemButton())
+            assert.spy(TrackerItemButton.New).was.called(2)
+        end)
+    end)
+
     describe("RefreshHighlight", function()
         local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog
 
@@ -141,10 +188,11 @@ describe("TrackerLinePool", function()
             dofile("Modules/Tracker/LinePool/TrackerQuestLogButton.lua")
             dofile("Modules/Tracker/LinePool/TrackerLinePool.lua")
             TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
-            local co = coroutine.create(TrackerLinePool.Initialize)
-            while coroutine.status(co) ~= "dead" do
-                assert(coroutine.resume(co, {}))
-            end
+            _InitializePool()
+            local enabled = Questie.db.profile.trackerEnabled
+            Questie.db.profile.trackerEnabled = true
+            TrackerLinePool.ResetButtonsForChange()
+            Questie.db.profile.trackerEnabled = enabled
             for _ = 1, 3 do
                 TrackerLinePool.GetNextLine()
             end
