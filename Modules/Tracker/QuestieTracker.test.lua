@@ -303,7 +303,7 @@ describe("QuestieTracker", function()
 
     describe("SyncNativeUntrackedQuests", function()
         local originalForever, originalQuestLog, QuestieCompat, CommsVisibility
-        local numEntriesMock, titleMock, threadMock
+        local numEntriesMock, titleMock, threadMock, keepsTurnInMock, removeQuestMock, QuestieTooltips
         -- Quest log: a header, Riverpaw Gnoll Bounty (unchecked in the game's quest log), Collecting Kelp (checked)
         local questLog = {
             {"Elwynn Forest", true, 0},
@@ -335,6 +335,11 @@ describe("QuestieTracker", function()
             threadMock = stub(QuestieLoader:ImportModule("ThreadLib"), "ThreadInstant", function(threadFunction)
                 coroutine.wrap(function() threadFunction() end)()
             end)
+            keepsTurnInMock = stub(QuestieLoader:ImportModule("QuestieQuest"), "KeepsUntrackedTurnIn", function(questId)
+                return questId == 83
+            end)
+            QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
+            removeQuestMock = stub(QuestieTooltips, "RemoveQuest")
         end)
 
         after_each(function()
@@ -343,6 +348,8 @@ describe("QuestieTracker", function()
             numEntriesMock:revert()
             titleMock:revert()
             threadMock:revert()
+            keepsTurnInMock:revert()
+            removeQuestMock:revert()
         end)
 
         it("should untrack quests that are unchecked in the game's quest log on the first start", function()
@@ -367,6 +374,45 @@ describe("QuestieTracker", function()
 
             assert.spy(MapIconVisibility.HideQuestIcons).was.called()
             assert.is_true(ranInCoroutine)
+        end)
+
+        it("should remove the tooltips of the untracked quests but keep turn-in tooltips", function()
+            Questie.db.profile.hideUntrackedQuestsMapIcons = true
+            questLog[#questLog + 1] = {"Red Linen Goods", false, 83}
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            questLog[#questLog] = nil
+            assert.is_true(Questie.db.char.AutoUntrackedQuests[83])
+            assert.stub(removeQuestMock).was.called(1)
+            assert.stub(removeQuestMock).was.called_with(QuestieTooltips, RIVERPAW_GNOLL_BOUNTY_ID)
+        end)
+
+        it("should retry on the next start when the quest log is not loaded yet", function()
+            questLog[#questLog + 1] = {nil, false, nil}
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            questLog[#questLog] = nil
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+            assert.is_falsy(Questie.db.char.nativeQuestWatchesSynced)
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.not_called()
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            assert.is_true(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+            assert.is_true(Questie.db.char.nativeQuestWatchesSynced)
+        end)
+
+        it("should not sync a character with Journey entries from an earlier Questie version", function()
+            Questie.db.char.journey = {{Event = "Quest", SubType = "Accept", Quest = COLLECTING_KELP_ID}}
+
+            QuestieTracker.SyncNativeUntrackedQuests()
+
+            Questie.db.char.journey = nil
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[RIVERPAW_GNOLL_BOUNTY_ID])
+            assert.is_true(Questie.db.char.nativeQuestWatchesSynced)
+            assert.spy(numEntriesMock).was.not_called()
         end)
 
         it("should only sync once per character", function()
