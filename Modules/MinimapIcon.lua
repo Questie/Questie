@@ -139,7 +139,7 @@ function MinimapIcon:Init()
     minimapButton = _LibDBIcon:GetMinimapButton("Questie")
 
     _MinimapIcon.RepositionIcon()
-    JourneyHints.Register("minimap", function() return Questie.started and minimapButton or nil end)
+    JourneyHints.Register("entry", function() return Questie.started and minimapButton or nil end, "minimap")
     if not minimapButton then
         return false
     end
@@ -151,15 +151,6 @@ function MinimapIcon:Init()
     statusBadge:SetPoint("TOPRIGHT", minimapButton, "TOPRIGHT", -1, -1)
     statusBadge:Hide()
     return QuestieStatus.SetOnChange(_UpdateStatusBadge)
-end
-
----Points at the button for the rebuilt Journey. Without a visible button the hint is skipped, so the next ones aren't held back.
-function MinimapIcon.ShowJourneyHint()
-    if (not minimapButton) or Questie.db.profile.minimap.hide then
-        JourneyHints.Acknowledge("minimap")
-        return
-    end
-    JourneyHints.Update()
 end
 
 function _MinimapIcon:CreateDataBrokerObject()
@@ -236,8 +227,6 @@ function _MinimapIcon.OnClick(clickedFrame, button)
             QuestieQuest:SmoothReset()
             return
         end
-
-        JourneyHints.Acknowledge("minimap")
 
         -- The settings stay open when the Journey doesn't, like in combat
         if QuestieJourney:ToggleJourneyWindow() and QuestieOptionsEngine:IsShown() then

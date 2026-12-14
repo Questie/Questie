@@ -1147,4 +1147,39 @@ describe("The Quests tab", function()
             assert.are_same({"Category factions", "Westfall", "The Deadmines"}, Details())
         end)
     end)
+
+    describe("the hints", function()
+        local acknowledged
+
+        before_each(function()
+            acknowledged = {}
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            local acknowledge = JourneyHints.Acknowledge
+            JourneyHints.Acknowledge = function(key)
+                table.insert(acknowledged, key)
+                acknowledge(key)
+            end
+            Open()
+            acknowledged = {}
+        end)
+
+        it("should be done for the search when the search box is clicked into", function()
+            SearchBox():SetFocus()
+
+            assert.are_same({"search"}, acknowledged)
+        end)
+
+        it("should be done for the plus when it is clicked", function()
+            Bar().findTab.Plus:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"plus"}, acknowledged)
+        end)
+
+        it("should be done for the current zone when its tab is clicked", function()
+            ClickTab(TabNames()[1])
+
+            assert.are_same({"zone"}, acknowledged)
+        end)
+    end)
 end)

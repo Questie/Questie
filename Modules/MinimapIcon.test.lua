@@ -349,49 +349,18 @@ describe("MinimapIcon", function()
         assert.spy(QuestieJourney.ToggleJourneyWindow).was.called()
     end)
 
-    it("should acknowledge the Journey hint on a plain left click", function()
-        MinimapIcon.private.OnClick(newMinimapFrame(), "LeftButton")
-
-        assert.spy(JourneyHints.Acknowledge).was.called_with("minimap")
-    end)
-
-    it("should not acknowledge the Journey hint on a left click with Shift key down", function()
-        _G.IsShiftKeyDown = function() return true end
-
-        MinimapIcon.private.OnClick(newMinimapFrame(), "LeftButton")
-
-        assert.spy(JourneyHints.Acknowledge).was.not_called()
-    end)
-
     describe("Journey hint", function()
-        it("should only point at the button once Questie started", function()
+        it("should point at the button, once Questie started", function()
             MinimapIcon:Init()
-            local getAnchor = JourneyHints.Register.calls[1].vals[2]
+            local call = JourneyHints.Register.calls[1].vals
+            assert.are.equal("entry", call[1])
+            assert.are.equal("minimap", call[3])
 
             Questie.started = false
-            assert.is_falsy(getAnchor())
+            assert.is_falsy(call[2]())
 
             Questie.started = true
-            assert.are.equal(minimapButtonMock, getAnchor())
-        end)
-
-        it("should show the hint when the minimap icon is shown", function()
-            MinimapIcon:Init()
-
-            MinimapIcon.ShowJourneyHint()
-
-            assert.spy(JourneyHints.Update).was.called(1)
-            assert.spy(JourneyHints.Acknowledge).was.not_called()
-        end)
-
-        it("should skip the hint when the minimap icon is hidden", function()
-            Questie.db.profile.minimap.hide = true
-            MinimapIcon:Init()
-
-            MinimapIcon.ShowJourneyHint()
-
-            assert.spy(JourneyHints.Acknowledge).was.called_with("minimap")
-            assert.spy(JourneyHints.Update).was.not_called()
+            assert.are.equal(minimapButtonMock, call[2]())
         end)
     end)
 

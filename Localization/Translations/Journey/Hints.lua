@@ -38,6 +38,30 @@ local hintsLocales = {
         ["zhCN"] = "点击 + 新建标签页，浏览所有任务分类。", -- AI 🤖
         ["zhTW"] = "點擊 + 開啟新分頁，瀏覽所有任務分類。", -- AI 🤖
     },
+    ["The Journey has been rebuilt! Click this button to take a look."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Die Reise wurde komplett neu gebaut! Klicke auf diesen Button, um sie dir anzusehen.", -- AI 🤖
+        ["esES"] = "¡El Viaje se ha reconstruido! Haz clic en este botón para echarle un vistazo.", -- AI 🤖
+        ["esMX"] = "¡El Viaje se ha reconstruido! Haz clic en este botón para echarle un vistazo.", -- AI 🤖
+        ["frFR"] = "Le Voyage a été entièrement refait ! Clique sur ce bouton pour y jeter un œil.", -- AI 🤖
+        ["koKR"] = "여정이 새롭게 바뀌었습니다! 이 버튼을 클릭해 확인해 보세요.", -- AI 🤖
+        ["ptBR"] = "A Viagem foi reconstruída! Clique neste botão para dar uma olhada.", -- AI 🤖
+        ["ruRU"] = "Путешествие полностью переработано! Нажмите на эту кнопку, чтобы посмотреть.", -- AI 🤖
+        ["zhCN"] = "旅程已全面重做！点击此按钮来看看吧。", -- AI 🤖
+        ["zhTW"] = "冒險日記已全面重製！點擊此按鈕來看看吧。", -- AI 🤖
+    },
+    ["Search quests, NPCs, objects and items by name or ID."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Suche Quests, NPCs, Objekte und Gegenstände nach Name oder ID.", -- AI 🤖
+        ["esES"] = "Busca misiones, PNJ, objetos y artículos por nombre o ID.", -- AI 🤖
+        ["esMX"] = "Busca misiones, PNJ, objetos y artículos por nombre o ID.", -- AI 🤖
+        ["frFR"] = "Recherche des quêtes, PNJ, objets et articles par nom ou ID.", -- AI 🤖
+        ["koKR"] = "이름이나 ID로 퀘스트, NPC, 오브젝트, 아이템을 검색하세요.", -- AI 🤖
+        ["ptBR"] = "Procure missões, NPCs, objetos e itens por nome ou ID.", -- AI 🤖
+        ["ruRU"] = "Ищите задания, NPC, объекты и предметы по названию или ID.", -- AI 🤖
+        ["zhCN"] = "按名称或 ID 搜索任务、NPC、物体和物品。", -- AI 🤖
+        ["zhTW"] = "依名稱或 ID 搜尋任務、NPC、物件和物品。", -- AI 🤖
+    },
     ["Your History moved here."] = {
         ["enUS"] = true,
         ["deDE"] = "Dein Verlauf ist hierher umgezogen.", -- AI 🤖

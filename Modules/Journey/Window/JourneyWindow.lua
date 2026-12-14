@@ -232,6 +232,8 @@ end
 ---Opens the window if it isn't open yet, and shows a tab.
 ---@param tabKey string? The tab that was shown last when nil
 function JourneyWindow.Show(tabKey)
+    -- However it was opened, the player found the Journey
+    JourneyHints.Acknowledge("entry")
     if not window then
         _CreateWindow()
     end

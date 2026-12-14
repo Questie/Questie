@@ -4,6 +4,8 @@ describe("WorldMapButton", function()
     ---@type WorldMapButton
     local WorldMapButton
 
+    ---@type JourneyHints
+    local JourneyHints
     ---@type MapIconVisibility
     local MapIconVisibility
     ---@type QuestieMenu
@@ -31,6 +33,7 @@ describe("WorldMapButton", function()
         journeyButton = {
             Show = spy.new(function() end),
             Hide = spy.new(function() end),
+            HookScript = spy.new(function() end),
         }
         KButtonsMock = {
             Add = spy.new(function(_, template) return template == "QuestieJourneyMapButtonTemplate" and journeyButton or mapButton end),
@@ -46,6 +49,10 @@ describe("WorldMapButton", function()
 
             return AceConfigDialogMock
         end
+
+        JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+        JourneyHints.Register = spy.new(function() end)
+        JourneyHints.Update = function() end
 
         MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
         MapIconVisibility.ToggleWorldMap = spy.new(function() end)
@@ -89,6 +96,24 @@ describe("WorldMapButton", function()
         assert.spy(KButtonsMock.Add).was.called_with(KButtonsMock, "QuestieWorldMapButtonTemplate", "BUTTON")
         assert.spy(mapButton.Show).was.called_with(mapButton)
         assert.are_equal(mapButton, Questie.WorldMap.Button)
+    end)
+
+    describe("Journey hint", function()
+        it("should point at the Journey button, once Questie started", function()
+            local call = JourneyHints.Register.calls[1].vals
+            assert.are.equal("entry", call[1])
+            assert.are.equal("worldmap", call[3])
+
+            Questie.started = false
+            assert.is_falsy(call[2]())
+
+            Questie.started = true
+            assert.are.equal(journeyButton, call[2]())
+        end)
+
+        it("should check the hint again when the button is shown", function()
+            assert.spy(journeyButton.HookScript).was.called_with(journeyButton, "OnShow", JourneyHints.Update)
+        end)
     end)
 
     it("should toggle the world map icons on left click", function()

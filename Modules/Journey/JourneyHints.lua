@@ -6,26 +6,40 @@ local JourneyHints = QuestieLoader:CreateModule("JourneyHints")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
----@class JourneyHints.Step
----@field key string
+---@class JourneyHints.Look
 ---@field text string
 ---@field point string Where the hint is placed at the frame it points at, a key of HelpTip.Point
 ---@field useParentStrata boolean? For the frames of the Journey, which are above the strata hints are shown in
+
+---@class JourneyHints.Step : JourneyHints.Look
+---@field key string
 ---@field delay number? Seconds to wait after the step before it, before it is shown
+---@field order string[]? The variants of a step that can point at different frames, the first one that is visible wins
+---@field variants table<string, JourneyHints.Look>? What a variant looks like, instead of the step
 
 ---@type JourneyHints.Step[]
 local STEPS = {
-    -- At the left of the button, as the tracker can be below it
-    {key = "minimap", text = "The Journey has been rebuilt! Click the Questie icon to take a look.", point = "LeftEdgeCenter"},
+    {
+        key = "entry",
+        order = {"minimap", "worldmap"},
+        variants = {
+            -- At the left of the button, as the tracker can be below it
+            minimap = {text = "The Journey has been rebuilt! Click the Questie icon to take a look.", point = "LeftEdgeCenter"},
+            worldmap = {text = "The Journey has been rebuilt! Click this button to take a look.", point = "BottomEdgeCenter", useParentStrata = true},
+        },
+    },
     {key = "zone", text = "Here you find the quests of your current zone.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "plus", text = "Click + to start a new tab and browse all quest categories.", point = "BottomEdgeCenter", useParentStrata = true},
+    {key = "search", text = "Search quests, NPCs, objects and items by name or ID.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true, delay = 2},
 }
 
 local currentIndex = 1
 local isWaiting = false
 
----@type table<string, fun(): Frame?>
+local DEFAULT_ORDER = {"default"}
+
+---@type table<string, table<string, fun(): Frame?>> By key of the step, then by variant
 local anchorGetters = {}
 
 ---@type {anchor: Frame, text: string}?
@@ -40,30 +54,47 @@ end
 
 ---@param key string
 ---@param getAnchor fun(): Frame? The frame the hint of the step points at. Nil or hidden while it can't be shown.
-function JourneyHints.Register(key, getAnchor)
-    anchorGetters[key] = getAnchor
+---@param variant string? Of a step that can point at different frames
+function JourneyHints.Register(key, getAnchor, variant)
+    anchorGetters[key] = anchorGetters[key] or {}
+    anchorGetters[key][variant or "default"] = getAnchor
+end
+
+---@param step JourneyHints.Step
+---@return Frame? anchor
+---@return JourneyHints.Look? look
+local function _FindAnchor(step)
+    for _, variant in ipairs(step.order or DEFAULT_ORDER) do
+        local getAnchor = anchorGetters[step.key] and anchorGetters[step.key][variant]
+        local anchor = getAnchor and getAnchor()
+        if anchor and anchor:IsVisible() then
+            return anchor, step.variants and step.variants[variant] or step
+        end
+    end
 end
 
 ---Shows the hint of the step that is up, if what it points at is visible.
 function JourneyHints.Update()
     local step = STEPS[currentIndex]
-    local getAnchor = step and anchorGetters[step.key]
-    local anchor = getAnchor and getAnchor()
-    if isWaiting or (not anchor) or (not anchor:IsVisible()) then
+    if isWaiting or (not step) then
+        return
+    end
+    local anchor, look = _FindAnchor(step)
+    if (not anchor) then
         return
     end
     if shown and shown.anchor ~= anchor then
         _HideShown()
     end
 
-    local text = l10n(step.text)
+    local text = l10n(look.text)
     HelpTip:Show(anchor, {
         text = text,
         buttonStyle = HelpTip.ButtonStyle.GotIt,
-        targetPoint = HelpTip.Point[step.point],
+        targetPoint = HelpTip.Point[look.point],
         autoEdgeFlipping = true,
         autoHorizontalSlide = true,
-        useParentStrata = step.useParentStrata,
+        useParentStrata = look.useParentStrata,
         onAcknowledgeCallback = function()
             JourneyHints.Acknowledge(step.key)
         end,

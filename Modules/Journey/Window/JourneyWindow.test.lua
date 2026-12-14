@@ -524,7 +524,7 @@ describe("JourneyWindow", function()
             _G.C_Timer = {After = function(_, callback) delayed = callback end}
             _G.HelpTip.Show = function(_, anchor, info) table.insert(hintsShown, {anchor = anchor, text = info.text}) end
             local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
-            for _, key in ipairs({"minimap", "zone", "plus"}) do
+            for _, key in ipairs({"entry", "zone", "plus", "search"}) do
                 JourneyHints.Register(key, function() end)
                 JourneyHints.Acknowledge(key)
             end
@@ -549,6 +549,22 @@ describe("JourneyWindow", function()
             ClickTab("quests")
 
             assert.are.equal(1, #hintsShown)
+        end)
+    end)
+
+    describe("the hint for the entry", function()
+        it("should be done when the Journey is opened, however it was", function()
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            local acknowledged = {}
+            local acknowledge = JourneyHints.Acknowledge
+            JourneyHints.Acknowledge = function(key)
+                table.insert(acknowledged, key)
+                acknowledge(key)
+            end
+
+            JourneyWindow.Show()
+
+            assert.are_same("entry", acknowledged[1])
         end)
     end)
 end)
