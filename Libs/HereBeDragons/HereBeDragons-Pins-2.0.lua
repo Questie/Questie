@@ -513,12 +513,18 @@ local function _UpdateIcon(icon, data, mapId)
     icon:Show()
 end
 
+-- On all six clients MapCanvasDataProviderMixin:OnRemoved clears the owning map, even with a refresh pending.
+local function _IsCurrentMap(mapId)
+    local map = worldmapProvider:GetMap()
+    return map and map:GetMapID() == mapId
+end
+
 -- Viewport changes can bring any registered icon into view. A transform only affects its source zone.
 local pendingRefresh
 local function _RefreshPlacements()
     local changed = pendingRefresh
     pendingRefresh = nil
-    if worldmapProvider:GetMap():GetMapID() ~= changed.mapId then return end
+    if not _IsCurrentMap(changed.mapId) then return end
     for icon, data in pairs(worldmapPins) do
         if changed.all or changed[data.uiMapID] then
             _UpdateIcon(icon, data, changed.mapId)
@@ -527,7 +533,7 @@ local function _RefreshPlacements()
 end
 
 local function _QueueRefresh(destination, source)
-    if worldmapProvider:GetMap():GetMapID() ~= destination then return end
+    if not _IsCurrentMap(destination) then return end
     if not pendingRefresh then
         C_Timer.After(0, _RefreshPlacements)
     end

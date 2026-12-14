@@ -176,6 +176,29 @@ describe("HereBeDragons-Pins world map", function()
                 _G.C_Timer = oldTimer
             end)
 
+            it("skips a queued refresh after removal and resumes on the same map", function()
+                local icon = CreateMapIcon()
+                local provider = pins.worldmapProvider
+                local owningMap = map
+                provider.GetMap = function() return owningMap end
+                pins:AddWorldMapIconMap(Questie, icon, 2, 0.25, 0.5)
+                api.SetWorldMapViewport(1, 0.5, 0, 1, 1)
+
+                provider:RemoveAllData()
+                owningMap = nil
+                timers[1]()
+                api.SetWorldMapZoneTransform(2, 1, 0.5, 0, 1, 1)
+                assert.are.equal(1, #timers)
+                assert.are.equal(UIParent, icon.parent)
+
+                owningMap = map
+                provider:RefreshAllData()
+                assert.are.equal(750, icon.offsetX)
+                api.ClearWorldMapZoneTransform(2, 1)
+                timers[2]()
+                assert.are.equal(UIParent, icon.parent)
+            end)
+
             it("batches viewport and transform changes, then restores the normal bounds", function()
                 local neighbour, edge, current = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
                 pins:AddWorldMapIconMap(Questie, neighbour, 2, 0.25, 0.5)
