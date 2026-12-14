@@ -18,10 +18,10 @@ pins.minimapPins          = {}
 pins.activeMinimapPins    = {}
 pins.minimapPinRegistry   = {}
 
--- and worldmap pins
-pins.worldmapPins         = {}
-pins.worldmapPinRegistry  = {}
-pins.worldmapIconPins     = {} -- Questie modification: icon -> acquired pin
+-- QuestieLoader exposes module fields to other addons. Only this file maintains these three indexes.
+local worldmapPins = {}        -- icon -> registration, including icons outside the current map
+local worldmapPinRegistry = {} -- owner -> set of registered icons
+local worldmapIconPins = {}    -- placed icon -> shared layer
 
 pins.worldmapProvider     = CreateFromMixins(MapCanvasDataProviderMixin)
 pins.worldmapProviderPin  = CreateFromMixins(MapCanvasPinMixin)
@@ -34,10 +34,11 @@ local WORLDMAP_PIN_TEMPLATE = addonName .. "-WorldMapLayer"
 pins.worldmapPinTemplate  = WORLDMAP_PIN_TEMPLATE
 
 -- new frame pools in WoW 11.x
+local worldmapPinsPool
 if CreateUnsecuredRegionPoolInstance then
-    pins.worldmapPinsPool = CreateUnsecuredRegionPoolInstance(WORLDMAP_PIN_TEMPLATE)
+    worldmapPinsPool = CreateUnsecuredRegionPoolInstance(WORLDMAP_PIN_TEMPLATE)
 else
-    pins.worldmapPinsPool = CreateFramePool("FRAME")
+    worldmapPinsPool = CreateFramePool("FRAME")
 end
 
 -- store a reference to the active minimap object
@@ -58,10 +59,6 @@ local minimapPins         = pins.minimapPins
 local activeMinimapPins   = pins.activeMinimapPins
 local minimapPinRegistry  = pins.minimapPinRegistry
 
-local worldmapPins        = pins.worldmapPins
-local worldmapPinRegistry = pins.worldmapPinRegistry
-local worldmapIconPins    = pins.worldmapIconPins
-local worldmapPinsPool    = pins.worldmapPinsPool
 local worldmapProvider    = pins.worldmapProvider
 local worldmapProviderPin = pins.worldmapProviderPin
 
@@ -417,6 +414,16 @@ end
 ---Iterate icons placed on the current map. Each consumer decides whether hidden or faded icons count.
 function pins.EnumerateWorldMapIcons()
     return pairs(worldmapIconPins)
+end
+
+local function _NextRegisteredIcon(_, previous)
+    local icon = next(worldmapPins, previous)
+    return icon
+end
+
+---Iterate all registered world map buttons, including ones outside the current viewport.
+function pins.EnumerateRegisteredWorldMapIcons()
+    return _NextRegisteredIcon
 end
 
 function worldmapProvider:RemoveAllData()

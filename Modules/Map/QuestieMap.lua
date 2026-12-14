@@ -224,11 +224,11 @@ local worldMapIconBaseFrameLevel
 ---@return boolean
 function QuestieMap.SetWorldMapIconBaseFrameLevel(level)
     if worldMapIconBaseFrameLevel == level then return level ~= nil end
-    worldMapIconBaseFrameLevel = level
     -- Include off-map buttons. A later projection can show them without another queue draw.
-    for frame in pairs(HBDPins.worldmapPins) do
+    for frame in HBDPins.EnumerateRegisteredWorldMapIcons() do
         QuestieMap.utils.SetDrawOrder(frame, level)
     end
+    worldMapIconBaseFrameLevel = level
     return true
 end
 

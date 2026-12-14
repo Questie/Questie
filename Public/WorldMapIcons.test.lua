@@ -8,7 +8,7 @@ describe("World map icons", function()
         api.isReady = true
         setTransform = spy.new(function() return true end)
         QuestieLoader:ImportModule("HBDPins").SetWorldMapZoneTransform = setTransform
-        dofile("Modules/Map/QuestieMapUtils.lua")
+        QuestieLoader:ImportModule("QuestieMap").utils = {MAX_ICON_BASE_FRAME_LEVEL = 8992}
         dofile("Public/WorldMapIcons.lua")
     end)
 

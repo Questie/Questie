@@ -520,36 +520,21 @@ describe("QuestieMap", function()
             _G.IsInInstance = originalIsInInstance
         end)
 
-        it("applies the latest base to registered and queued world icons and leaves minimap draws alone", function()
-            dofile("Modules/Map/QuestieMapUtils.lua")
-            dofile("Public/WorldMapIcons.lua")
-            local api = Questie.API
-            api.isReady = true
-            local function Icon()
-                return {
-                    data = {Icon = 1}, SetSize = function() end, GlowUpdate = function() end,
-                    SetFixedFrameLevel = function() end,
-                    SetFrameLevel = function(self, level) self.level = level end,
-                }
-            end
-            local existing, arriving, mini = Icon(), Icon(), Icon()
-            HBDPins.worldmapPins = {[existing] = {}}
-            HBDPins.AddWorldMapIconMap = function(_, _, frame) HBDPins.worldmapPins[frame] = {} end
+        it("uses the latest base when drawing queued world icons and leaves minimap draws alone", function()
+            local arriving = {data = {IconScale = 1}, SetSize = function() end, GlowUpdate = function() end}
+            local mini = {}
+            HBDPins.EnumerateRegisteredWorldMapIcons = function() return pairs({}) end
             HBDPins.AddMinimapIconMap = function() end
+            QuestieMap.utils.SetDrawOrder = spy.new(function() end)
             QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, arriving, 1, 0.5, 0.5, 1)
             QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, mini, 1, 0.5, 0.5, 1)
 
-            assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100))
-            assert.are.equal(2104, existing.level)
-            assert.is_true(api.SetWorldMapIconBaseFrameLevel(2200))
+            QuestieMap.SetWorldMapIconBaseFrameLevel(2100)
+            QuestieMap.SetWorldMapIconBaseFrameLevel(2200)
             RunDrawCycle()
-            assert.are.same({2204, 2204, 2020}, {existing.level, arriving.level, mini.level})
-            assert.is_true(api.ClearWorldMapIconBaseFrameLevel())
-            assert.are.same({2020, 2020, 2020}, {existing.level, arriving.level, mini.level})
-            assert.is_false(api.ClearWorldMapIconBaseFrameLevel())
-            api.SetWorldMapIconBaseFrameLevel(2300)
-            assert.is_true(api.SetWorldMapIconBaseFrameLevel(nil))
-            assert.are.equal(2020, arriving.level)
+
+            assert.spy(QuestieMap.utils.SetDrawOrder).was.called_with(match.is_ref(arriving), 2200)
+            assert.spy(QuestieMap.utils.SetDrawOrder).was.called_with(match.is_ref(mini))
         end)
 
         it("should rebuild the glow after applying a queued icon's final size", function()
