@@ -70,14 +70,6 @@ function TrackerLinePool.Initialize(questFrame)
     end
 
     TrackerQuestLogButton.Initialize()
-
-    -- create buttonPool for quest items
-    for i = 1, C_QuestLog.GetMaxNumQuestsCanAccept() do
-        local btn = TrackerItemButton.New("Questie_ItemButton" .. i, TrackerLinePool.OnHighlightEnter, TrackerLinePool.OnHighlightLeave)
-
-        buttonPool[i] = btn
-        buttonPool[i]:Hide()
-    end
 end
 
 function TrackerLinePool.ResetLinesForChange()
@@ -135,6 +127,15 @@ function TrackerLinePool.ResetButtonsForChange()
 
     if InCombatLockdown() or not Questie.db.profile.trackerEnabled then
         return
+    end
+
+    -- SecureActionButtonTemplate inherits SecureFrameTemplate on all supported clients.
+    -- Login or /reload can happen in combat, so build the pool on the first out-of-combat layout.
+    if not buttonPool[1] then
+        for i = 1, C_QuestLog.GetMaxNumQuestsCanAccept() do
+            buttonPool[i] = TrackerItemButton.New("Questie_ItemButton" .. i,
+                TrackerLinePool.OnHighlightEnter, TrackerLinePool.OnHighlightLeave)
+        end
     end
 
     buttonIndex = 0
