@@ -1,6 +1,6 @@
 dofile("setupTests.lua")
 
-describe("HereBeDragons-Pins world-map icon removal", function()
+describe("HereBeDragons-Pins world map", function()
     local globalNames = {"CreateFrame", "CreateFromMixins", "MapCanvasDataProviderMixin", "MapCanvasPinMixin",
         "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap",
         "WOW_PROJECT_ID", "C_AddOns"}
@@ -28,16 +28,16 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             activePins = {},
             enumerateCount = 0,
         }
-        function map:AcquirePin(_, icon, x, y, frameLevelType)
+        function map:AcquirePin(template)
+            assert.are.equal(pins.worldmapPinTemplate, template)
             local pin = setmetatable({
                 UseFrameLevelType = function() end,
-                SetPosition = function() end,
                 SetScalingLimits = function() end,
                 SetAllPoints = function(self, canvas) self.canvas = canvas end,
                 GetMap = function() return map end,
             }, {__index = pins.worldmapProviderPin})
             pin:OnLoad()
-            pin:OnAcquired(icon, x, y, frameLevelType)
+            pin:OnAcquired()
             self.activePins[pin] = true
             return pin
         end
@@ -90,8 +90,8 @@ describe("HereBeDragons-Pins world-map icon removal", function()
     it("should name its world map pin pool after the addon that loads it", function()
         loadfile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")("OtherAddon")
 
-        assert.are.equal("HereBeDragonsPins-OtherAddon-WorldMapPin", pins.worldmapPinTemplate)
-        assert.are.equal(pins.worldmapPinsPool, WorldMapFrame.pinPools["HereBeDragonsPins-OtherAddon-WorldMapPin"])
+        assert.are.equal("OtherAddon-WorldMapLayer", pins.worldmapPinTemplate)
+        assert.are.equal(pins.worldmapPinsPool, WorldMapFrame.pinPools["OtherAddon-WorldMapLayer"])
     end)
 
     describe("world map placement", function()
@@ -132,15 +132,16 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             end
         end)
 
-        it("keeps a separate, repositionable pin per icon when OpenMap is enabled at login", function()
-            _G.C_AddOns = {GetAddOnEnableState = function(name) return name == "OpenMap" and 2 or 0 end}
+        it("uses one layer even when another map addon is enabled", function()
+            _G.C_AddOns = {GetAddOnEnableState = function() return 2 end}
             dofile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
             pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.4)
-            assert.are.equal(a, a.parent.icon)
-            assert.are.equal(b, b.parent.icon)
-            assert.are_not.equal(a.parent, b.parent)
+
+            assert.are.equal(a.parent, b.parent)
+            assert.is_true(map.activePins[a.parent])
+            assert.is_nil(a.parent.icon)
         end)
 
         it("enumerates only placed icons, including those hidden by Questie", function()
@@ -221,48 +222,46 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             assert.are.equal(layer, icon.parent)
             assert.near(700, icon.offsetX * icon.scale, 0.001)
         end)
-    end)
 
-    it("should remove only the pin of the given icon without scanning all pins", function()
-        local ref = {}
-        local removedIcon = CreateIcon()
-        local keptIcon = CreateIcon()
-        pins.worldmapPinRegistry[ref] = {[removedIcon] = true, [keptIcon] = true}
-        local removedPin = map:AcquirePin(pins.worldmapPinTemplate, removedIcon, 0.1, 0.1)
-        local keptPin = map:AcquirePin(pins.worldmapPinTemplate, keptIcon, 0.2, 0.2)
+        it("releases only the removed icon without scanning the map", function()
+            local a, b = CreateMapIcon(), CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.4)
+            local layer = a.parent
 
-        pins:RemoveWorldMapIcon(ref, removedIcon)
+            pins:RemoveWorldMapIcon(Questie, a)
 
-        assert.is_nil(map.activePins[removedPin])
-        assert.is_true(map.activePins[keptPin])
-        assert.are.equal(keptIcon, keptPin.icon)
-        assert.are.equal(0, map.enumerateCount)
-    end)
+            assert.is_nil(pins.worldmapIconPins[a])
+            assert.are.equal(layer, b.parent)
+            assert.is_true(map.activePins[layer])
+            assert.are.equal(0, map.enumerateCount)
+        end)
 
-    it("should not remove a reused pin when its former icon is removed", function()
-        local ref = {}
-        local oldIcon = CreateIcon()
-        local newIcon = CreateIcon()
-        pins.worldmapPinRegistry[ref] = {[oldIcon] = true, [newIcon] = true}
-        local pin = map:AcquirePin(pins.worldmapPinTemplate, oldIcon, 0.1, 0.1)
-        map:RemovePin(pin)
-        map.activePins[pin] = true
-        pin:OnAcquired(newIcon, 0.2, 0.2)
+        it("rebuilds released placements on the same map without restoring removed icons", function()
+            local a, b = CreateMapIcon(), CreateMapIcon()
+            pins.worldmapProvider:RefreshAllData()
+            pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.4)
+            pins:RemoveWorldMapIcon(Questie, a)
+            pins.worldmapProvider:RefreshAllData()
+            map:RemovePin(b.parent)
+            assert.is_nil(pins.worldmapIconPins[b])
 
-        pins:RemoveWorldMapIcon(ref, oldIcon)
+            pins.worldmapProvider:RefreshAllData()
 
-        assert.is_true(map.activePins[pin])
-        assert.are.equal(newIcon, pin.icon)
-    end)
+            assert.is_nil(pins.worldmapIconPins[a])
+            assert.is_true(map.activePins[b.parent])
+            assert.are.equal(b.parent, pins.worldmapIconPins[b])
+        end)
 
-    it("should release the previous pin when an icon is handled again", function()
-        local icon = CreateIcon()
-        local oldPin = map:AcquirePin(pins.worldmapPinTemplate, icon, 0.1, 0.1)
-        map.GetMapID = function() return nil end
-        pins.worldmapProvider.GetMap = function() return map end
+        it("drops the old placement when an icon is registered again for another zone", function()
+            local icon = CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.1, 0.2)
+            local layer = icon.parent
+            pins:AddWorldMapIconMap(Questie, icon, 2, 0.3, 0.4, HBD_PINS_WORLDMAP_SHOW_CURRENT)
 
-        pins.worldmapProvider:HandlePin(icon, {})
-
-        assert.is_nil(map.activePins[oldPin])
+            assert.is_nil(pins.worldmapIconPins[icon])
+            assert.is_true(map.activePins[layer])
+        end)
     end)
 end)
