@@ -416,14 +416,9 @@ function pins.EnumerateWorldMapIcons()
     return pairs(worldmapIconPins)
 end
 
-local function _NextRegisteredIcon(_, previous)
-    local icon = next(worldmapPins, previous)
-    return icon
-end
-
----Iterate all registered world map buttons, including ones outside the current viewport.
+---Iterate world map buttons and their registration data, including buttons outside the current viewport.
 function pins.EnumerateRegisteredWorldMapIcons()
-    return _NextRegisteredIcon
+    return pairs(worldmapPins)
 end
 
 function worldmapProvider:RemoveAllData()
