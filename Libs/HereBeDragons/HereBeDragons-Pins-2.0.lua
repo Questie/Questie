@@ -438,25 +438,37 @@ function worldmapProvider:RemovePinsByRef(ref)
     end
 end
 
+local transformsByMap = {}
+
 local function _ProjectIcon(icon, data, uiMapID)
     if not uiMapID then return end
     if uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
 
     local hideContinents = Questie.db.profile.hideIconsOnContinents
+    local destination = HBD.mapData[uiMapID]
     if uiMapID == WORLD_MAP_ID then
         if hideContinents then return end
         if data.uiMapID ~= WORLD_MAP_ID and data.worldMapShowFlag ~= HBD_PINS_WORLDMAP_SHOW_WORLD then return end
+    elseif not destination or (hideContinents and destination.mapType == Enum.UIMapType.Continent) then
+        return
+    end
 
+    local zones = transformsByMap[uiMapID]
+    local rect = zones and zones[data.uiMapID]
+    if rect then
+        local x = rect.left + data.mapX * rect.width
+        local y = rect.top + data.mapY * rect.height
+        if x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
+        return
+    end
+
+    if uiMapID == WORLD_MAP_ID then
         -- Coordinates supplied directly on Azeroth cannot round-trip through the instance transform.
         if icon.UiMapID == WORLD_MAP_ID then
             return icon.x / 100, icon.y / 100
         end
         return HBD:GetAzerothWorldMapCoordinatesFromWorld(data.x, data.y, data.instanceID)
     end
-
-    local destination = HBD.mapData[uiMapID]
-    if not destination then return end
-    if hideContinents and destination.mapType == Enum.UIMapType.Continent then return end
 
     -- Only world-coordinate registrations lack a source map. Mapped spawns can also appear in
     -- neighbouring zones, so projection bounds decide visibility regardless of the parent chain.
@@ -497,6 +509,47 @@ local function _UpdateIcon(icon, data, mapId)
     icon:SetScale(iconScale)
     _PositionIcon(icon, data)
     icon:Show()
+end
+
+-- Several zones can change together. Scan registrations once and only reproject affected zones.
+local pendingZones
+local function _RefreshZones()
+    local changed = pendingZones
+    pendingZones = nil
+    if worldmapProvider:GetMap():GetMapID() ~= changed.mapId then return end
+    for icon, data in pairs(worldmapPins) do
+        if changed[data.uiMapID] then
+            _UpdateIcon(icon, data, changed.mapId)
+        end
+    end
+end
+
+function pins.SetWorldMapZoneTransform(source, destination, left, top, width, height)
+    if not HBD.mapData[source] or (destination ~= WORLD_MAP_ID and not HBD.mapData[destination]) then return false end
+    local zones = transformsByMap[destination]
+    local old = zones and zones[source]
+    if left == nil then
+        if not old then return false end
+        zones[source] = nil
+        if not next(zones) then transformsByMap[destination] = nil end
+    else
+        if old and old.left == left and old.top == top and old.width == width and old.height == height then return true end
+        if not zones then
+            zones = {}
+            transformsByMap[destination] = zones
+        end
+        zones[source] = {left = left, top = top, width = width, height = height}
+    end
+
+    if worldmapProvider:GetMap():GetMapID() == destination then
+        if not pendingZones then
+            pendingZones = {}
+            C_Timer.After(0, _RefreshZones)
+        end
+        pendingZones.mapId = destination
+        pendingZones[source] = true
+    end
+    return true
 end
 
 local lastUiMapId = -1
@@ -814,6 +867,7 @@ function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag)
     t.x = xCoord
     t.y = yCoord
     t.uiMapID = uiMapID
+    t.mapX, t.mapY = x, y
     t.worldMapShowFlag = showFlag or 0
 
     worldmapPins[icon] = t
