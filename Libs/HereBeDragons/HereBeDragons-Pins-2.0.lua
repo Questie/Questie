@@ -30,7 +30,7 @@ pins.worldmapProviderPin  = CreateFromMixins(MapCanvasPinMixin)
 -- Naming the template after the loading addon keeps pins apart from addons that copied an earlier version of
 -- this file. A copy of this version still registers into Questie's module, so embed upstream HereBeDragons.
 local addonName = ... or "Questie" -- the test runner loads files without the addon name
-local WORLDMAP_PIN_TEMPLATE = "HereBeDragonsPins-" .. addonName .. "-WorldMapPin"
+local WORLDMAP_PIN_TEMPLATE = addonName .. "-WorldMapLayer"
 pins.worldmapPinTemplate  = WORLDMAP_PIN_TEMPLATE
 
 -- new frame pools in WoW 11.x
@@ -375,11 +375,6 @@ worldmapPinsPool.resetterFunc = worldmapPinsPool.resetFunc
 -- register pin pool with the world map
 WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
 
--- OpenMap hooks HandlePin and moves each icon's parent with SetPosition (OpenMap/Map/Extras.lua).
--- Its addon can load after Questie. VersionCheck has not set Questie.IsForever yet either.
-local individualPins = WOW_PROJECT_CAMELOT and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
-    and C_AddOns.GetAddOnEnableState("OpenMap") > 0
-
 -- Like Blizzard's MapExplorationDataProvider on Era, TBC, Titan, Cata, Mists and Forever, one pin
 -- spans the canvas. Only its children change size with zoom. The canvas handles panning and clipping.
 local layer
@@ -425,24 +420,15 @@ function pins.EnumerateWorldMapIcons()
 end
 
 function worldmapProvider:RemoveAllData()
-    if layer then
-        for icon in pairs(worldmapIconPins) do
-            _ReleaseIcon(icon)
-        end
-        return
+    for icon in pairs(worldmapIconPins) do
+        _ReleaseIcon(icon)
     end
-    TaintWatch.Note("HBD RemoveAllPinsByTemplate") -- Questie modification
-    self:GetMap():RemoveAllPinsByTemplate(WORLDMAP_PIN_TEMPLATE)
+    self.forceUpdate = true
 end
 
--- Questie modification: look up the pin directly instead of scanning all pins, which made bulk removal O(n^2)
 function worldmapProvider:RemovePinByIcon(icon)
-    local pin = worldmapIconPins[icon]
-    if pin and pin == layer then
+    if worldmapIconPins[icon] then
         _ReleaseIcon(icon)
-    elseif pin and pin.icon == icon then
-        TaintWatch.Note("HBD RemovePin") -- Questie modification
-        self:GetMap():RemovePin(pin)
     end
 end
 
@@ -450,24 +436,6 @@ function worldmapProvider:RemovePinsByRef(ref)
     for icon in pairs(worldmapPinRegistry[ref]) do
         self:RemovePinByIcon(icon)
     end
-end
-
--- Questie modification
-local lastUiMapId = -1
-worldmapProvider.forceUpdate = false
-function worldmapProvider:RefreshAllData()
-    local mapId = self:GetMap():GetMapID()
-    if lastUiMapId == mapId and not self.forceUpdate then return end
-
-    -- Only the shared layer owns every placement. OpenMap can acquire native pins directly through our template.
-    if not layer then
-        self:RemoveAllData()
-    end
-    for icon, data in pairs(worldmapPins) do
-        self:HandlePin(icon, data, mapId)
-    end
-    lastUiMapId = mapId
-    self.forceUpdate = false
 end
 
 local function _ProjectIcon(icon, data, uiMapID)
@@ -504,19 +472,12 @@ local function _ProjectIcon(icon, data, uiMapID)
     return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
 end
 
-function worldmapProvider:HandlePin(icon, data, mapId)
-    local x, y = _ProjectIcon(icon, data, mapId or self:GetMap():GetMapID())
+local function _UpdateIcon(icon, data, mapId)
+    local x, y = _ProjectIcon(icon, data, mapId or worldmapProvider:GetMap():GetMapID())
     if not (x and y) then
-        self:RemovePinByIcon(icon)
+        worldmapProvider:RemovePinByIcon(icon)
         return
     end
-    if individualPins then
-        self:RemovePinByIcon(icon)
-        TaintWatch.Note("HBD AcquirePin")
-        self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE, icon, x, y, data.frameLevelType)
-        return
-    end
-
     -- A shared spawn can stay visible from zone to continent to world. Avoid hiding and reparenting it.
     if worldmapIconPins[icon] then
         if data.layerX ~= x or data.layerY ~= y then
@@ -527,7 +488,7 @@ function worldmapProvider:HandlePin(icon, data, mapId)
     end
     if not layer then
         TaintWatch.Note("HBD AcquirePin")
-        self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE)
+        worldmapProvider:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE)
     end
     worldmapIconPins[icon] = layer
     data.layerX, data.layerY = x, y
@@ -538,48 +499,39 @@ function worldmapProvider:HandlePin(icon, data, mapId)
     icon:Show()
 end
 
---  map pin base API
+local lastUiMapId = -1
+worldmapProvider.forceUpdate = false
+function worldmapProvider:RefreshAllData()
+    local mapId = self:GetMap():GetMapID()
+    if lastUiMapId == mapId and not self.forceUpdate then return end
+
+    for icon, data in pairs(worldmapPins) do
+        _UpdateIcon(icon, data, mapId)
+    end
+    lastUiMapId = mapId
+    self.forceUpdate = false
+end
+
+-- Map pin base API
 function worldmapProviderPin:OnLoad()
     self:UseFrameLevelType("PIN_FRAME_LEVEL_AREA_POI")
     self:SetScalingLimits(1, 1.0, 1.2)
 end
 
-function worldmapProviderPin:OnAcquired(icon, x, y, frameLevelType)
-    if not icon then
-        layer = self
-        self:SetAllPoints(self:GetMap():GetCanvas())
-        -- Nudging normally reapplies a single point. The layer stays anchored at both corners.
-        self.ApplyCurrentPosition = function() end
-        self.ApplyCurrentScale = _LayoutIcons
-        self.OnCanvasSizeChanged = _LayoutIcons
-        _LayoutIcons(self)
-        return
-    end
-    self:UseFrameLevelType(frameLevelType or "PIN_FRAME_LEVEL_AREA_POI")
-    self:SetPosition(x, y)
+-- Nudging normally reapplies a single point. The layer stays anchored at both corners.
+function worldmapProviderPin:ApplyCurrentPosition() end
+worldmapProviderPin.ApplyCurrentScale = _LayoutIcons
+worldmapProviderPin.OnCanvasSizeChanged = _LayoutIcons
 
-    self.icon = icon
-    worldmapIconPins[icon] = self -- Questie modification
-    icon:SetParent(self)
-    icon:ClearAllPoints()
-    icon:SetPoint("CENTER", self, "CENTER")
-    icon:Show()
+function worldmapProviderPin:OnAcquired()
+    layer = self
+    self:SetAllPoints(self:GetMap():GetCanvas())
+    _LayoutIcons(self)
 end
 
 function worldmapProviderPin:OnReleased()
-    if self == layer then
-        worldmapProvider:RemoveAllData()
-        layer = nil
-        worldmapProvider.forceUpdate = true
-    elseif self.icon then
-        if worldmapIconPins[self.icon] == self then -- Questie modification
-            worldmapIconPins[self.icon] = nil
-        end
-        self.icon:Hide()
-        self.icon:SetParent(UIParent)
-        self.icon:ClearAllPoints()
-        self.icon = nil
-    end
+    worldmapProvider:RemoveAllData()
+    layer = nil
 end
 
 -- hack to avoid in-combat error on 10.1.5
@@ -794,8 +746,7 @@ HBD_PINS_WORLDMAP_SHOW_WORLD     = 3
 -- @param x X position in world coordinates
 -- @param y Y position in world coordinates
 -- @param showFlag Flag to control on which maps this pin will be shown
--- @param frameLevel Optional Frame Level type registered with the WorldMapFrame, defaults to PIN_FRAME_LEVEL_AREA_POI
-function pins:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag, frameLevel)
+function pins:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag)
     if not ref then
         error("HBDPins: AddWorldMapIconWorld: 'ref' must not be nil", 2)
     end
@@ -821,11 +772,10 @@ function pins:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag, frameL
     t.y = y
     t.uiMapID = nil
     t.worldMapShowFlag = showFlag or 0
-    t.frameLevelType = frameLevel
 
     worldmapPins[icon] = t
 
-    worldmapProvider:HandlePin(icon, t)
+    _UpdateIcon(icon, t)
 end
 
 --- Add a icon to the world map (uiMapID zone coordinate version)
@@ -835,8 +785,7 @@ end
 -- @param x X position in local/point coordinates (0-1), relative to the zone
 -- @param y Y position in local/point coordinates (0-1), relative to the zone
 -- @param showFlag Flag to control on which maps this pin will be shown
--- @param frameLevel Optional Frame Level type registered with the WorldMapFrame, defaults to PIN_FRAME_LEVEL_AREA_POI
-function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag, frameLevel)
+function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag)
     if not ref then
         error("HBDPins: AddWorldMapIconMap: 'ref' must not be nil", 2)
     end
@@ -866,11 +815,10 @@ function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag, frameLevel)
     t.y = yCoord
     t.uiMapID = uiMapID
     t.worldMapShowFlag = showFlag or 0
-    t.frameLevelType = frameLevel
 
     worldmapPins[icon] = t
 
-    worldmapProvider:HandlePin(icon, t)
+    _UpdateIcon(icon, t)
 end
 
 --- Remove a worldmap icon
