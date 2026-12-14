@@ -11,6 +11,7 @@ function QuestieNPCBlacklist:Load()
         [3032] = Expansions.Current >= Expansions.Cata, -- Beram Skychaser
         [7666] = Expansions.Current >= Expansions.Cata, -- Archmage Allistarj
         [8001] = true,
+        [9046] = Questie.IsForever, -- Scarshield Quartermaster
         [12397] = Questie.IsSoD, -- Lord Kazzak
         [13151] = Expansions.Current == Expansions.Era, -- Syndicate Master Ryson
         [13153] = Expansions.Current == Expansions.Era, -- Commander Mulfort
