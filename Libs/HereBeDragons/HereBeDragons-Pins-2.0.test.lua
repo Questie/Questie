@@ -176,6 +176,42 @@ describe("HereBeDragons-Pins world-map icon removal", function()
             assert.is_true(map.activePins[layer])
         end)
 
+        it("clears native pins acquired directly through the template when there is no shared layer", function()
+            local icon = CreateMapIcon()
+            local native = map:AcquirePin(pins.worldmapPinTemplate, icon, 0.1, 0.2)
+
+            map.mapId = 2
+            pins.worldmapProvider:RefreshAllData()
+
+            assert.is_nil(map.activePins[native])
+            assert.is_nil(pins.worldmapIconPins[icon])
+        end)
+
+        it("keeps shared icons attached, drops departures and projects arrivals on a map switch", function()
+            local shared, leaving, arriving = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            pins.worldmapProvider:RefreshAllData()
+            pins:AddWorldMapIconMap(Questie, shared, 1, 0.3, 0.5)
+            pins:AddWorldMapIconMap(Questie, leaving, 1, 0.2, 0.4, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+            pins:AddWorldMapIconMap(Questie, arriving, 2, 0.1, 0.3, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+            local layer = shared.parent
+            local reparent = spy.on(shared, "SetParent")
+            local hide = spy.on(shared, "Hide")
+            map.mapId = 2
+            QuestieLoader:ImportModule("HBD").GetZoneCoordinatesFromWorldInstance = function(_, x, y)
+                return x / 2, y / 2
+            end
+            pins.worldmapProvider:RefreshAllData()
+
+            assert.spy(reparent).was.not_called()
+            assert.spy(hide).was.not_called()
+            assert.are.equal(150, shared.offsetX)
+            assert.are.equal(layer, arriving.parent)
+            assert.is_nil(pins.worldmapIconPins[leaving])
+            pins.worldmapProvider.forceUpdate = true
+            pins.worldmapProvider:RefreshAllData()
+            assert.are.equal(2, shared.placements)
+        end)
+
         it("positions children independently and reuses an unchanged layout on reopen", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.3, 0.5)

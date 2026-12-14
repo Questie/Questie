@@ -451,38 +451,30 @@ function worldmapProvider:RemovePinsByRef(ref)
 end
 
 -- Questie modification
-local lastUiMapId = -1;
-worldmapProvider.forceUpdate = false -- Put into worldmapProvider to allow addons to force update from outside of HBD.
-function worldmapProvider:RefreshAllData(fromOnShow)
+local lastUiMapId = -1
+worldmapProvider.forceUpdate = false
+function worldmapProvider:RefreshAllData()
     local mapId = self:GetMap():GetMapID()
-    if(lastUiMapId ~= mapId or worldmapProvider.forceUpdate) then
+    if lastUiMapId == mapId and not self.forceUpdate then return end
+
+    -- Only the shared layer owns every placement. OpenMap can acquire native pins directly through our template.
+    if not layer then
         self:RemoveAllData()
-        local cacheMap = self:GetMap()
-        local uiMapID = cacheMap:GetMapID()
-        for icon, data in pairs(worldmapPins) do
-            self:HandlePin(icon, data, uiMapID, cacheMap)
-        end
-        --DEFAULT_CHAT_FRAME:AddMessage(mapId .. " - " .. lastUiMapId .. " : " .. tostring(worldmapProvider.forceUpdate));
-        lastUiMapId = mapId;
-        worldmapProvider.forceUpdate = false;
     end
+    for icon, data in pairs(worldmapPins) do
+        self:HandlePin(icon, data, mapId)
+    end
+    lastUiMapId = mapId
+    self.forceUpdate = false
 end
 
-function worldmapProvider:HandlePin(icon, data)
-    -- Questie modification: an icon owns at most one pin, so re-adding must not leave the old one behind
-    self:RemovePinByIcon(icon)
-
-    local uiMapID = self:GetMap():GetMapID()
-
-    -- check for a valid map
+local function _ProjectIcon(icon, data, uiMapID)
     if not uiMapID then return end
 
-    -- Questie modification
-    if (Questie.db.profile.hideIconsOnContinents == true) and (HBD.mapData[uiMapID].mapType == Enum.UIMapType.Continent or uiMapID == 947) or (uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT) then
-        icon:Hide();
-        return;
-    elseif(uiMapID == data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT) then
-        icon:Show();
+    if uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
+    if Questie.db.profile.hideIconsOnContinents and
+        (uiMapID == WORLD_MAP_ID or (HBD.mapData[uiMapID] and HBD.mapData[uiMapID].mapType == Enum.UIMapType.Continent)) then
+        return
     end
 
     local x, y
@@ -543,13 +535,30 @@ function worldmapProvider:HandlePin(icon, data)
         -- translate coordinates
         x, y = HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
     end
-    if not (x and y) then return end
+    return x, y
+end
+
+function worldmapProvider:HandlePin(icon, data, mapId)
+    local x, y = _ProjectIcon(icon, data, mapId or self:GetMap():GetMapID())
+    if not (x and y) then
+        self:RemovePinByIcon(icon)
+        return
+    end
     if individualPins then
+        self:RemovePinByIcon(icon)
         TaintWatch.Note("HBD AcquirePin")
         self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE, icon, x, y, data.frameLevelType)
         return
     end
 
+    -- A shared spawn can stay visible from zone to continent to world. Avoid hiding and reparenting it.
+    if worldmapIconPins[icon] then
+        if data.layerX ~= x or data.layerY ~= y then
+            data.layerX, data.layerY = x, y
+            _PlaceIcon(icon, data)
+        end
+        return
+    end
     if not layer then
         TaintWatch.Note("HBD AcquirePin")
         self:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE)
