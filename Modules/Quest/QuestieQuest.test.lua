@@ -791,6 +791,7 @@ describe("QuestieQuest", function()
             replace(ZoneDB, "GetDungeonLocation", function() end)
             replace(QuestieMap, "DrawWorldIcon", function(_, data) draws[data.Id] = true end)
             replace(QuestieMap, "UnloadLocalQuestFrames", function() end)
+            replace(QuestieLoader:ImportModule("QuestiePartyObjectives"), "ScheduleUpdate", function() end)
             replace(QuestieLoader:ImportModule("QuestFinisher"), "AddFinisher", function(quest) finishers[quest.Id] = true end)
             replace(QuestieLoader:ImportModule("QuestieTooltips"), "RegisterObjectiveTooltip", function(_, questId, key)
                 tooltips[questId] = key
