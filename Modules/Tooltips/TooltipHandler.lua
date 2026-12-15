@@ -153,9 +153,10 @@ end
 ---Resolves a hovered name through the provider, then adds local and party quest lines for matching Objects.
 ---The caller owns showing/resizing the tooltip after its native render pass.
 ---@param name string
----@param playerZone AreaId
+---@param playerZone AreaId?
+---@param continent AreaId?
 ---@return nil
-function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone)
+function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone, continent)
     if (not Questie.db.profile.enableTooltips) or (not name) then
         return
     end
@@ -184,7 +185,7 @@ function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone)
             break
         end
 
-        local tooltipData = QuestieTooltips.GetTooltip("o_" .. gameObjectId, zoneFilter)
+        local tooltipData = QuestieTooltips.GetTooltip("o_" .. gameObjectId, zoneFilter, continent)
         if tooltipData and next(tooltipData) then
             candidates[#candidates + 1] = {id = gameObjectId, lines = tooltipData}
         end

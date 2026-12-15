@@ -45,7 +45,7 @@ describe("TooltipHandler", function()
         _G.LibQuestieDB = nil
     end)
 
-    describe("Comms registration through object hover", function()
+    describe("Quest and Comms registration through object hover", function()
         local QuestieComms, QuestieDB, mock, objectKeys
         local originalIsInGroup, originalUnitName, originalCTimer, originalGetQuestObjectives
         local REMOTE_QUEST_ID = 42
@@ -155,8 +155,75 @@ describe("TooltipHandler", function()
             QuestieLoader:ImportModule("ZoneDB").GetParentZoneId = function(_, areaId)
                 if areaId == 999 then return PLAYER_ZONE end
             end
-            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, 999)
+            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, 999, 10073)
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, PARTY_LINE)
+        end)
+
+        describe("Rift Away consoles", function()
+            local HBD, ZoneDB
+
+            before_each(function()
+                _G.IsInGroup = function() return false end
+                QuestieDB.GetItemDroprate = function() end
+                QuestieLoader:ImportModule("ActiveQuests").Add(84213, {})
+                mock.SetBaseRow("Object", 461155, {
+                    [objectKeys.name] = "Console",
+                    [objectKeys.spawns] = {[10073] = {{59.145, 99.66}}},
+                })
+                mock.SetBaseRow("Object", 456918, {
+                    [objectKeys.name] = "Console",
+                    [objectKeys.spawns] = {[40] = {{53.45, 40.01}}, [85] = {{53.56, 57.21}}},
+                })
+                QuestieTooltips:RegisterObjectiveTooltip(84213, "o_461155", {Index = 65, Description = "Teleport"})
+                QuestieTooltips:RegisterObjectiveTooltip(84213, "o_456918", {Index = 66, Description = "Summon"})
+
+                ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+                ZoneDB.GetParentZoneId = function(_, area) if area == 2317 then return 440 end end
+                ZoneDB.GetUiMapIdByAreaId = function(_, area) if area == 10073 then return 1414 end end
+                HBD = QuestieLoader:ImportModule("HBD")
+                HBD.GetPlayerWorldPosition = function() return 0, 0, 1 end
+                HBD.GetWorldCoordinatesFromZone = function(_, x, y, map)
+                    assert.are.equal(1414, map)
+                    assert.near(0.59145, x, 0.00001)
+                    assert.near(0.9966, y, 0.00001)
+                    return 60, 80, 1 -- 100 yards from the player
+                end
+            end)
+
+            it("shows only the teleport at the nearby Kalimdor spawn outside Tanaris", function()
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
+
+                assert.spy(GameTooltip.AddLine).was.called(2)
+                assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   goldTeleport")
+            end)
+
+            it("rejects a distant continent spawn even if the zone name is unknown", function()
+                HBD.GetPlayerWorldPosition = function() return 0, -1, 1 end
+
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 10073, 10073)
+
+                assert.spy(GameTooltip.AddLine).was.not_called()
+            end)
+
+            it("requires a known position on the same continent", function()
+                HBD.GetPlayerWorldPosition = function() return nil, nil, 1 end
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
+                HBD.GetPlayerWorldPosition = function() return 60, 80, 0 end
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
+
+                assert.spy(GameTooltip.AddLine).was.not_called()
+            end)
+
+            it("shows only the summon in both Westfall and Tirisfal Glades", function()
+                for _, area in ipairs({40, 85}) do
+                    _MockGameTooltip()
+                    _QuestieTooltips.AddObjectDataToTooltip("Console", area)
+
+                    assert.spy(GameTooltip.AddLine).was.called(2)
+                    assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   goldSummon")
+                end
+            end)
         end)
 
         it("moves local objective lines to a corrected name without re-registering the objective", function()
@@ -450,7 +517,7 @@ describe("TooltipHandler", function()
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "0/1 Test Objective")
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "0/1 Other Objective")
                 assert.spy(GameTooltip.Show).was.not_called()
-                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", 0)
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", 0, nil)
             end)
 
             it("should deduplicate lines across Objects sharing the hovered name", function()
@@ -469,8 +536,8 @@ describe("TooltipHandler", function()
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name")
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name 2")
                 assert.spy(GameTooltip.Show).was.not_called()
-                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1", PLAYER_ZONE)
-                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_2", PLAYER_ZONE)
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1", PLAYER_ZONE, nil)
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_2", PLAYER_ZONE, nil)
             end)
 
             it("should stop after ten Objects with tooltip data", function()
@@ -503,7 +570,7 @@ describe("TooltipHandler", function()
 
                 _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, PLAYER_ZONE)
 
-                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_11", PLAYER_ZONE)
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_11", PLAYER_ZONE, nil)
                 assert.spy(GameTooltip.AddLine).was.called(1)
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "Quest Name")
             end)
@@ -599,8 +666,8 @@ describe("TooltipHandler", function()
                 assert.spy(LibQuestieDB.Object.IdsByName).was.called(1)
                 assert.spy(LibQuestieDB.Object.IdsByName).was.called_with(OBJECT_NAME)
                 assert.spy(QuestieTooltips.GetTooltip).was.called(2)
-                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", PLAYER_ZONE)
-                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_2002", PLAYER_ZONE)
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", PLAYER_ZONE, nil)
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_2002", PLAYER_ZONE, nil)
                 assert.spy(GameTooltip.AddLine).was.not_called()
             end)
         end

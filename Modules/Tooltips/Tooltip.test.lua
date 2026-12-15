@@ -361,6 +361,16 @@ describe("Tooltip", function()
                 assert.spy(GameTooltip.Show).was.called(1)
             end)
 
+            it("passes the continent through Classic polling for ambiguous objects", function()
+                QuestiePlayer.GetCurrentZoneId = function() return 440, 10073 end
+                LibQuestieDB.Object.IdsByName = function() return {1001, 1002} end
+                QuestieTooltips.GetTooltip = spy.new(function() end)
+
+                gameScripts.OnUpdate(GameTooltip)
+
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", 440, 10073)
+            end)
+
             it("does not inspect or change the native tooltip while augmentation is disabled", function()
                 Questie.db.profile.enableTooltips = false
 
@@ -414,6 +424,15 @@ describe("Tooltip", function()
                 assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Battered Chest", 440)
                 assert.spy(GameTooltip.Show).was.not_called()
                 assert.is_nil(gameScripts.OnUpdate)
+            end)
+
+            it("passes both the named area and the continent to object resolution", function()
+                QuestiePlayer.GetCurrentZoneId = function() return 2317, 10073 end
+                primaryData.lines[1].leftText = "Console"
+
+                callbacks[4](GameTooltip, primaryData)
+
+                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Console", 2317, 10073)
             end)
 
             it("adds once per clear, including a rebuild that reuses the same payload and instance ID", function()
