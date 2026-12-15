@@ -1080,12 +1080,13 @@ _RegisterObjectiveTooltips = function(objective, questId, blockItemTooltips)
     end
 end
 
+---Release only buttons still carrying the spawn's own IconData. Map and minimap buttons can be recycled independently.
+---@param objective QuestObjective
 _UnloadAlreadySpawnedIcons = function(objective)
     if objective.spawnList and next(objective.spawnList) then
         for id, _ in pairs(objective.spawnList) do
             local spawn = objective.AlreadySpawned[id]
             if spawn then
-                -- The pool may have lent either button to another spawn.
                 for _, mapIcon in pairs(spawn.mapRefs) do
                     if mapIcon.data == spawn.data then
                         QuestieFramePool:UnloadFrame(mapIcon)

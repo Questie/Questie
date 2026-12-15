@@ -47,6 +47,7 @@ Popup.Dialogs["QUESTIE_CONFIRMHIDE"] = {
 }
 
 -- Global Functions --
+---Borrow a button until UnloadFrame releases it. Save its generation before yielding if the work must target this checkout.
 ---@return IconFrame
 function QuestieFramePool:GetFrame()
     ---@type IconFrame
