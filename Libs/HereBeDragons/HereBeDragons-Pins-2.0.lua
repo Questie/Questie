@@ -416,6 +416,11 @@ function pins.EnumerateWorldMapIcons()
     return pairs(worldmapIconPins)
 end
 
+---Iterate world map buttons and their registration data, including buttons outside the current viewport.
+function pins.EnumerateRegisteredWorldMapIcons()
+    return pairs(worldmapPins)
+end
+
 function worldmapProvider:RemoveAllData()
     for icon in pairs(worldmapIconPins) do
         _ReleaseIcon(icon)
