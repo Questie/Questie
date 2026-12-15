@@ -11,6 +11,8 @@ describe("HBDHooks", function()
     before_each(function()
         activePins = {{}, {}}
         HBDPins = QuestieLoader:ImportModule("HBDPins")
+        HBDPins.InitializeWorldMapIconSizing = spy.new(function() end)
+        QuestieLoader:ImportModule("QuestieMap").utils = {}
         HBDPins.worldmapProviderPin = {}
         HBDPins.worldmapProvider = {
             OnMapChanged = function() end,
@@ -86,6 +88,7 @@ describe("HBDHooks", function()
             map.GetScaleValue = function() return 0.9 end
             map.utils = {RescaleIcon = spy.new(function() end)}
             HBDHooks:Init()
+            assert.spy(HBDPins.InitializeWorldMapIconSizing).was.called_with(map.GetScaleValue, map.utils.RescaleIcon)
 
             HBDPins.worldmapProvider:OnMapChanged()
 

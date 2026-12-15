@@ -14,6 +14,7 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 function HBDHooks:Init()
     _HBDHooks.ORG_OnMapChanged = HBDPins.worldmapProvider.OnMapChanged;
     HBDPins.worldmapProvider.OnMapChanged = _HBDHooks.OnMapChanged
+    HBDPins.InitializeWorldMapIconSizing(QuestieMap.GetScaleValue, QuestieMap.utils.RescaleIcon)
 
     if Questie.IsForever then
         HBDHooks.HideWorldMapPinsFromGamepadCursor()
