@@ -1112,6 +1112,7 @@ _UnloadAlreadySpawnedIcons = function(objective)
         for id, _ in pairs(objective.spawnList) do
             local spawn = objective.AlreadySpawned[id]
             if spawn then
+                -- The pool may have lent either button to another spawn.
                 for _, mapIcon in pairs(spawn.mapRefs) do
                     if mapIcon.data == spawn.data then
                         QuestieFramePool:UnloadFrame(mapIcon)
