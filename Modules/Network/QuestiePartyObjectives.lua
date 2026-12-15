@@ -60,9 +60,12 @@ local spawnListCache = {}
 -- (Questie.db.profile.partyIconLimit): a total ceiling independent of the per-objective icon limit,
 -- so a crowded zone with a full group can't flood the map.
 local drawnIconCount = 0
+-- Remember a rejection until Clear rebuilds the group. The next visibility packet may free enough space.
 local skippedIcons = false
 
 -- A whole objective can exceed the remaining budget even when the count is below the limit.
+---@param count number @One to test whether drawing can start, then the actual map icon count after drawing.
+---@return boolean @True also records a rejection for the next visibility refresh.
 local function _WouldExceedLimit(count)
     if drawnIconCount + count <= Questie.db.profile.partyIconLimit then return false end
     skippedIcons = true
@@ -71,6 +74,7 @@ end
 
 ---At capacity an incoming quest can be processed before an outgoing quest releases its icons.
 ---A full refresh also retries objectives that could not fit in the remaining space.
+---@return boolean @True when changing just the visible quest IDs could leave another quest without icons.
 function QuestiePartyObjectives.NeedsFullVisibilityRefresh()
     return skippedIcons or drawnIconCount >= Questie.db.profile.partyIconLimit
 end
@@ -666,7 +670,7 @@ _ScheduleProcessing = function()
     end)
 end
 
--- Unload all party objective icons and forget them.
+---Forget the current party draws and budget immediately. Their buttons unload in batches.
 function QuestiePartyObjectives:Clear()
     for _, entry in pairs(drawnByQuest) do
         for _, objective in pairs(entry.objectives) do
@@ -684,9 +688,8 @@ function QuestiePartyObjectives:Update()
     _ProcessScheduled()
 end
 
--- Schedule a debounced redraw. Pass a questId to redraw only that quest (incremental); pass
--- nothing to request a full refresh (e.g. a player left the group).
----@param questId number?
+---Coalesce packets for 1.5 seconds while party objectives are enabled. A full refresh supersedes individual requests.
+---@param questId? QuestId @Omit to rebuild the group, for example when a player leaves.
 function QuestiePartyObjectives:ScheduleUpdate(questId)
     if not Questie.db.profile.showPartyQuestObjectives then
         return

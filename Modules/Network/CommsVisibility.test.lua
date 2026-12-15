@@ -260,6 +260,7 @@ describe("CommsVisibility", function()
     end)
 
     describe("OnCommReceived", function()
+        ---@param snapshot QuestieCommsVisibilitySnapshot
         local function receiveSnapshot(snapshot)
             CommsEncoding.DecodePayload = function() return snapshot end
             CommsVisibility.OnCommReceived("QuestieV1", "msg", "PARTY", "FriendName")
