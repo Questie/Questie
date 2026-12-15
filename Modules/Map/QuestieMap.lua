@@ -39,7 +39,7 @@ QuestieMap.ICON_MINIMAP_TYPE = "MINIMAP";
 -- https://www.townlong-yak.com/framexml/27101/Blizzard_MapCanvas/MapCanvas_PinFrameLevelsManager.lua
 
 -- List of frames sorted by quest ID (automatic notes)
--- E.g. {[questId] = {[frameName] = frame, ...}, ...}
+---@type table<QuestId, table<string, string>> @Both map and minimap buttons are stored by name, as [name] = name.
 -- For details about frame.data see calls to QuestieMap.DrawWorldIcon
 QuestieMap.questIdFrames = {}
 -- List of frames sorted by NPC/object ID (manual notes)
@@ -105,7 +105,8 @@ function QuestieMap:UnloadQuestFrames(questId, iconType)
     if not names then return end
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
-    -- A pooled button can be drawn again under the same name, even for the same quest, while we yield.
+
+    -- Snapshot each checkout. A button can be reused for the same quest while this unload yields.
     local pending = {}
     for key, name in pairs(names) do
         local frame = _G[name]
