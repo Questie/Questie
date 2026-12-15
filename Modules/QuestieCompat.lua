@@ -962,6 +962,9 @@ end
 ---Collapses the headers ExpandAllSkillHeaders expanded.
 ---@param collapsedHeaders table<string, boolean>
 function QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
+    if next(collapsedHeaders) == nil then
+        return
+    end
     if C_SkillInfo and C_SkillInfo.CollapseSkillHeader then
         -- Back to front: collapsing a header removes lines after it and would shift the indices still to check.
         for index = C_SkillInfo.GetNumSkillLines(), 1, -1 do
@@ -970,7 +973,7 @@ function QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
                 C_SkillInfo.CollapseSkillHeader(index)
             end
         end
-    elseif (not C_SkillInfo) and CollapseSkillHeader then
+    elseif CollapseSkillHeader then
         for index = GetNumSkillLines(), 1, -1 do
             local name, isHeader = GetSkillLineInfo(index)
             if isHeader and collapsedHeaders[name] then
