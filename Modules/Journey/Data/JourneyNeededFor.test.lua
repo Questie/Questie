@@ -14,6 +14,7 @@ describe("JourneyNeededFor", function()
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QuestPointers = quests
         QuestieDB.QueryQuestSingle = function(questId, field) return quests[questId][field] end
+        QuestieDB.GetNextQuestInChain = function(questId) return quests[questId].nextQuestInChain end
         QuestieDB.QueryItemSingle = function(itemId, field) return items[itemId] and items[itemId][field] end
         QuestieLoader:ImportModule("QuestieCorrections").questItemBlacklist = {}
 

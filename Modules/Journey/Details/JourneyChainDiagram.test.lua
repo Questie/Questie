@@ -8,6 +8,7 @@ describe("JourneyChainDiagram", function()
 
     before_each(function()
         dofile("Modules/Libs/QuestieLoader.lua")
+        dofile("Database/Constants.lua")
         fields, hidden = {}, {}
         Questie.db.char.complete = {}
         db = QuestieLoader:ImportModule("QuestieDB")
@@ -123,15 +124,23 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
-    it("finds forward-only chain and breadcrumb links for a hidden quest", function()
+    it("follows one-sided chain and breadcrumb links from either end for hidden quests", function()
         fields[1], fields[2] = {nextQuestInChain = 2}, {breadcrumbForQuestId = 3}
-        fields[3], fields[4] = {}, {}
-        hidden[1], hidden[2], hidden[3], hidden[4] = true, true, true, true
+        fields[3], fields[4], fields[5] = {}, {}, {breadcrumbs = {3}}
+        for id in pairs(fields) do hidden[id] = true end
+        neededFor.Build(function() end)
 
-        assert.is_true(diagram.HasRelatedQuest(1))
-        assert.is_true(diagram.HasRelatedQuest(2))
         assert.is_false(diagram.HasRelatedQuest(4))
-        assert.are.equal(2, #diagram.Build(1, {}, {}).edges)
+        for _, id in ipairs({1, 2, 3, 5}) do
+            local graph = diagram.Build(id, {}, {})
+            assert.are.equal(4, #graph.nodes)
+            assert.are.equal(3, #graph.edges)
+            assert.are.equal("next", graph.byId[2].incoming[1].kind)
+            assert.are.equal("breadcrumb", graph.byId[3].incoming[1].kind)
+            assert.are.equal("breadcrumb", graph.byId[5].incoming[1].kind)
+        end
+        assert.is_true(diagram.HasRelatedQuest(1))
+        assert.is_true(diagram.HasRelatedQuest(3))
     end)
 
     it("draws AND and OR branches and keeps optional breadcrumbs separate", function()
@@ -234,7 +243,7 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
-    it("draws parent-to-child arrows from either end and follows children from their parent", function()
+    it("draws all parent-to-child arrows when opened from the parent or any child", function()
         fields[1799] = {childQuests = {4962, 4963, 5000}, nextQuestInChain = 4962}
         fields[4962] = {}
         fields[4963] = {}
@@ -244,7 +253,7 @@ describe("JourneyChainDiagram", function()
 
         assert.is_true(diagram.HasRelatedQuest(1799))
         assert.is_true(diagram.HasRelatedQuest(4962))
-        for _, id in ipairs({1799, 4962}) do
+        for _, id in ipairs({1799, 4962, 4963}) do
             local graph = diagram.Build(id, {}, {})
             local parent, child = graph.byId[1799], graph.byId[4962]
             assert.are.equal(1, #child.incoming)
@@ -252,11 +261,8 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("parent", child.incoming[1].kind)
             assert.is_true(parent.row < child.row)
             assert.is_nil(graph.byId[5000])
-            if id == 1799 then
-                assert.are.equal("parent", graph.byId[4963].incoming[1].kind)
-            else
-                assert.is_nil(graph.byId[4963])
-            end
+            assert.are.equal(parent, graph.byId[4963].incoming[1].from)
+            assert.are.equal("parent", graph.byId[4963].incoming[1].kind)
         end
     end)
 
@@ -280,6 +286,7 @@ describe("JourneyChainDiagram", function()
         fields[96628] = {preQuestSingle = {282}, nextQuestInChain = 96608, breadcrumbForQuestId = 96608}
         fields[96608] = {breadcrumbs = {96628}}
         fields[97921] = {preQuestSingle = {96608}}
+        for _, id in ipairs({96628, 96608, 97921}) do fields[id].zoneOrSort = db.sortKeys.CAMPING end
         neededFor.Build(function() end)
 
         local graph = diagram.Build(420, {182, 218, 282}, {})
@@ -289,9 +296,34 @@ describe("JourneyChainDiagram", function()
         assert.is_nil(graph.byId[96628])
         assert.is_nil(graph.byId[97921])
 
-        local camping = diagram.Build(96628, {182, 218, 282}, {96608})
-        assert.is_not_nil(camping.byId[97921])
-        assert.is_nil(camping.byId[420])
+        for _, id in ipairs({96628, 96608, 97921}) do
+            local camping = diagram.Build(id, {}, {})
+            assert.is_not_nil(camping.byId[282])
+            assert.is_not_nil(camping.byId[97921])
+            assert.is_nil(camping.byId[420])
+        end
+    end)
+
+    it("shows all Leonid's Letter branches from every quest in the chain", function()
+        fields[96895] = {}
+        fields[96897] = {preQuestSingle = {96895}}
+        fields[96898] = {preQuestSingle = {96895}}
+        fields[96899] = {preQuestGroup = {96897, 96898}, nextQuestInChain = 96896}
+        fields[96896] = {preQuestSingle = {96899}, nextQuestInChain = 98545}
+        for _, id in ipairs({98545, 99152, 99153}) do fields[id] = {preQuestSingle = {96896}} end
+        for _, quest in pairs(fields) do quest.requiredRaces = HORDE end
+        player.faction = "Horde"
+        neededFor.Build(function() end)
+
+        for id in pairs(fields) do
+            local graph = diagram.Build(id, {}, {})
+            assert.are.equal(9, #graph.nodes)
+            assert.are.equal(9, #graph.edges)
+            for _, leaf in ipairs({98545, 99152, 99153}) do
+                assert.are.equal(graph.byId[96896], graph.byId[leaf].incoming[1].from)
+                assert.are.equal(graph.byId[98545].row, graph.byId[leaf].row)
+            end
+        end
     end)
 
     it("avoids cycles and excludes unavailable prerequisites", function()

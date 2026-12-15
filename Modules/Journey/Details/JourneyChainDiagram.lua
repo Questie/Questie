@@ -99,6 +99,10 @@ local function _CanIncludeQuest(id, includeHidden, selectedClassMask)
         and _MatchesClass(id, selectedClassMask)
 end
 
+local function _IsCampingQuest(id)
+    return QuestieDB.QueryQuestSingle(id, "zoneOrSort") == QuestieDB.sortKeys.CAMPING
+end
+
 local function _GetForwardLinks(id)
     local nextId = QuestieDB.GetNextQuestInChain(id)
     local breadcrumbId = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
@@ -150,6 +154,11 @@ local function _GetHierarchyQuests(id, relation)
     return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
 end
 
+local function _GetBreadcrumbFollowUps(id)
+    local candidates = JourneyNeededFor.GetBreadcrumbFollowUpIds(id)
+    return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
+end
+
 local function _NeedsQuest(dependent, prerequisite)
     return _Contains(JourneyPrerequisites.GetAllOf(dependent), prerequisite)
         or _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite)
@@ -160,19 +169,30 @@ end
 function JourneyChainDiagram.HasRelatedQuest(id)
     local selectedClassMask = _GetSelectedClassMask(id)
     local includeHidden = _IncludeHiddenQuests(id)
+    local isCamping = _IsCampingQuest(id)
     local function CanShowRelated(related)
         return related ~= id and _CanIncludeQuest(related, includeHidden, selectedClassMask)
     end
+    local function CanShowFollowUp(related)
+        return CanShowRelated(related) and _IsCampingQuest(related) == isCamping
+    end
 
     local nextId, breadcrumbId = _GetForwardLinks(id)
-    if CanShowRelated(nextId) or CanShowRelated(breadcrumbId) then return true end
-    for _, relation in ipairs({"parent", "child"}) do
-        for _, related in ipairs(_GetHierarchyQuests(id, relation)) do
-            if CanShowRelated(related) then return true end
-        end
+    if CanShowFollowUp(nextId) or CanShowFollowUp(breadcrumbId) then return true end
+    for _, parent in ipairs(_GetHierarchyQuests(id, "parent")) do
+        if CanShowRelated(parent) then return true end
+    end
+    for _, child in ipairs(_GetHierarchyQuests(id, "child")) do
+        if CanShowFollowUp(child) then return true end
+    end
+    for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
+        if CanShowRelated(predecessor) then return true end
+    end
+    for _, followUp in ipairs(_GetBreadcrumbFollowUps(id)) do
+        if CanShowFollowUp(followUp) then return true end
     end
     for _, dependent in ipairs(_GetDependentQuests(id)) do
-        if CanShowRelated(dependent) and _NeedsQuest(dependent, id) then return true end
+        if CanShowFollowUp(dependent) and _NeedsQuest(dependent, id) then return true end
     end
     return false
 end
@@ -203,7 +223,7 @@ local function _GetRow(node)
     return row
 end
 
----Show quests leading to the selected quest and its follow-ups.
+---Show the selected quest's chain, including branches from its prerequisites.
 ---@param currentId QuestId
 ---@param previous QuestId[]
 ---@param following QuestId[]
@@ -213,6 +233,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local quests, explicit = {}, {}
     local selectedClassMask = _GetSelectedClassMask(currentId)
     local includeHidden = _IncludeHiddenQuests(currentId)
+    local isCamping = _IsCampingQuest(currentId)
 
     local function AddQuest(id)
         if graph.byId[id] then return graph.byId[id] end
@@ -233,21 +254,30 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         return node
     end
 
-    -- Find follow-ups before adding prerequisites. A quest that shares an earlier
-    -- prerequisite with this chain can lead into a separate storyline.
+    local function CanFollowUp(id)
+        return _CanIncludeQuest(id, includeHidden, selectedClassMask) and _IsCampingQuest(id) == isCamping
+    end
+
+    local function AddFollowUps(quest)
+        -- The camping storyline can use ordinary quests as unlocks. Keep those
+        -- prerequisites visible without expanding into their separate follow-ups.
+        if _IsCampingQuest(quest.id) ~= isCamping then return end
+        if CanFollowUp(quest.nextId) then AddQuest(quest.nextId) end
+        if CanFollowUp(quest.breadcrumbId) then AddQuest(quest.breadcrumbId) end
+        for _, dependent in ipairs(_GetDependentQuests(quest.id)) do
+            if CanFollowUp(dependent) and _NeedsQuest(dependent, quest.id) then AddQuest(dependent) end
+        end
+        for _, child in ipairs(_GetHierarchyQuests(quest.id, "child")) do
+            if CanFollowUp(child) then AddQuest(child) end
+        end
+        for _, followUp in ipairs(_GetBreadcrumbFollowUps(quest.id)) do
+            if CanFollowUp(followUp) then AddQuest(followUp) end
+        end
+    end
+
     AddQuest(currentId)
     for _, id in ipairs(following) do
-        if not AddQuest(id) then break end
-    end
-    for _, quest in ipairs(quests) do
-        if quest.nextId then AddQuest(quest.nextId) end
-        if quest.breadcrumbId then AddQuest(quest.breadcrumbId) end
-        for _, dependent in ipairs(_GetDependentQuests(quest.id)) do
-            if _CanIncludeQuest(dependent, includeHidden, selectedClassMask) and _NeedsQuest(dependent, quest.id) then
-                AddQuest(dependent)
-            end
-        end
-        for _, child in ipairs(_GetHierarchyQuests(quest.id, "child")) do AddQuest(child) end
+        if not CanFollowUp(id) or not AddQuest(id) then break end
     end
     -- Stop a precomputed route at a filtered step so it cannot leave stray quests.
     for index = #previous, 1, -1 do
@@ -280,8 +310,10 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         return destination
     end
 
-    -- Appending to quests also visits the prerequisites that were just discovered.
+    -- Every newly discovered quest is visited in both directions, including
+    -- prerequisites whose other follow-ups are sibling branches.
     for _, target in ipairs(quests) do
+        AddFollowUps(target)
         local id = target.id
         local seen = {}
         explicit[id] = seen
@@ -312,6 +344,9 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             AddRequirements(breadcrumbIds, target, _GetOperator(breadcrumbIds, "OR"), {}, "breadcrumb")
         end
         for _, parent in ipairs(_GetHierarchyQuests(id, "parent")) do AddQuest(parent) end
+        for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
+            AddQuest(predecessor)
+        end
     end
 
     for _, from in ipairs(quests) do

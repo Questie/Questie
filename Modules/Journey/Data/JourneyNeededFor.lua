@@ -1,5 +1,5 @@
 ---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
----items quests need that an NPC drops or an object contains. Also indexes prerequisite and parent/child relationships.
+---items quests need that an NPC drops or an object contains. Also indexes relationships for the chain diagram.
 ---QuestieDB only tells it of each quest, so Build goes through all
 ---of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
 ---it: about half a second on Era, in a small share of each frame. Until then it knows of nothing, and the pages are shown
@@ -24,6 +24,7 @@ local questIdsByKind = {item = {}, npc = {}, object = {}}
 local questItemIdsByKind = {npc = {}, object = {}}
 local dependentQuestIds = {}
 local questHierarchy = {parent = {}, child = {}}
+local chainPredecessors, breadcrumbFollowUps = {}, {}
 local waitingForBuild = {}
 local isBuilt = false
 ---Whether it was started building already
@@ -80,8 +81,18 @@ function JourneyNeededFor.Build(yieldIfNeeded)
     local byKind = {item = {}, npc = {}, object = {}}
     local dependents = {}
     local hierarchy = {parent = {}, child = {}}
+    local predecessors, breadcrumbs = {}, {}
     for questId in pairs(QuestieDB.QuestPointers) do
         -- Some relationships are recorded at only one end in QuestieDB.
+        local nextId = QuestieDB.GetNextQuestInChain(questId)
+        if nextId and nextId > 0 then _Add(predecessors, nextId, questId) end
+        local breadcrumbTarget = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId")
+        if breadcrumbTarget and breadcrumbTarget > 0 and breadcrumbTarget ~= nextId then
+            _Add(predecessors, breadcrumbTarget, questId)
+        end
+        for _, breadcrumbId in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
+            _Add(breadcrumbs, breadcrumbId, questId)
+        end
         local parent = QuestieDB.QueryQuestSingle(questId, "parentQuest")
         if parent and parent > 0 then
             _Add(hierarchy.parent, questId, parent)
@@ -139,6 +150,7 @@ function JourneyNeededFor.Build(yieldIfNeeded)
     questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
     dependentQuestIds = dependents
     questHierarchy = hierarchy
+    chainPredecessors, breadcrumbFollowUps = predecessors, breadcrumbs
     isBuilt = true
 end
 
@@ -176,6 +188,18 @@ end
 ---@return QuestId[]
 function JourneyNeededFor.GetDependentQuestIds(questId)
     return _SortedUnique(dependentQuestIds[questId])
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetChainPredecessorIds(questId)
+    return _SortedUnique(chainPredecessors[questId])
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetBreadcrumbFollowUpIds(questId)
+    return _SortedUnique(breadcrumbFollowUps[questId])
 end
 
 ---@param questId QuestId
