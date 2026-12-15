@@ -100,7 +100,7 @@ end
 
 ---@param questId QuestId
 ---@param iconType number?
----@param keepParty boolean
+---@param keepParty boolean @Completion removes only local frames and schedules its own party update after cleanup.
 local function _UnloadQuestFrames(questId, iconType, keepParty)
     assert(coroutine.running(), "UnloadQuestFrames must be called from a coroutine")
 
@@ -152,6 +152,7 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
         if QuestieMap.questIdFrames[questId] == names and not next(names) then
             QuestieMap.questIdFrames[questId] = nil
         end
+        -- Party objectives share the registry. Let them recheck ownership once the full unload has finished.
         if not keepParty then
             QuestiePartyObjectives:ScheduleUpdate(questId)
         end
@@ -166,7 +167,8 @@ function QuestieMap:UnloadQuestFrames(questId, iconType)
     _UnloadQuestFrames(questId, iconType, false)
 end
 
----Party objectives share the quest ID. Completion leaves them in place and schedules its own update.
+---Unload local map and minimap icons in a coroutine. Party objectives share this quest ID and stay visible.
+---The completion callback schedules the party update, even if there were no local frames to remove.
 ---@param questId QuestId
 function QuestieMap.UnloadLocalQuestFrames(questId)
     _UnloadQuestFrames(questId, nil, true)

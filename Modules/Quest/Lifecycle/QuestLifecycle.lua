@@ -184,7 +184,8 @@ function QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
     end)
 end
 
----Reset lost progress or a missing source item. Finished objectives can still justify a turn-in while the game reports 0.
+---Update a logged quest. If the game reports 0 after completion, keep the finisher while the objective rows still justify it.
+---Lost progress or a missing source item requires a fresh acceptance and redraw, even if a previous unload is pending.
 ---@param questId QuestId
 function QuestLifecycle:UpdateQuest(questId)
     local quest = QuestieDB.GetQuest(questId)
@@ -208,7 +209,8 @@ function QuestLifecycle:UpdateQuest(questId)
     QuestieQuest:UpdateQuest(questId)
 end
 
----@param questId number
+---Retire this acceptance and clear its cached progress before turn-in cleanup. Repeatable quests can reuse the same quest object.
+---@param questId QuestId
 function QuestLifecycle:CompleteQuest(questId)
     local acceptance = ActiveQuests.Remove(questId)
     -- Quests which are turn in only were never added to the quest log

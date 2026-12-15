@@ -6,7 +6,7 @@ local pairs = pairs
 ---One acceptance of a quest in the player's quest log. Deferred work captures it and runs only while it is current, so
 ---work started for a quest that was turned in, abandoned or accepted again in the meantime is dropped.
 ---@class Acceptance
----@field removingObjectives boolean?
+---@field removingObjectives boolean? @True while completion is unloading local frames. A log rebuild keeps this flag with the acceptance.
 ---@field questId QuestId
 ---@field quest Quest? @nil when Questie's database lacks the quest
 
@@ -61,7 +61,7 @@ function ActiveQuests.Restore(questId, quest)
     return acceptance
 end
 
----Removes the quest from the log. Its acceptance is no longer current.
+---Retire the acceptance even if Reset temporarily moved it aside. A later Restore must not revive its pending work.
 ---@param questId QuestId
 ---@return Acceptance? @The removed acceptance, nil when the quest was not logged
 function ActiveQuests.Remove(questId)

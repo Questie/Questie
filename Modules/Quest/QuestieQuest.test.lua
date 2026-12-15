@@ -147,7 +147,11 @@ describe("QuestieQuest", function()
             finisher.AddFinisher = spy.new(function() end)
             AvailableQuests.RemoveQuest = spy.new(function(_, callback) if callback then callback() end end)
             originalThread = QuestieLoader:ImportModule("ThreadLib").Thread
-            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
+            ---@param work fun()
+            ---@param _delay number
+            ---@param _message string?
+            ---@param callback fun()
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _delay, _message, callback)
                 work()
                 callback()
             end
@@ -259,7 +263,11 @@ describe("QuestieQuest", function()
             QuestieQuest.RegisterObjectiveTooltips = function() end
             quest.IsComplete = function() return 1 end
             local unloaded
-            QuestieLoader:ImportModule("ThreadLib").Thread = function(_, _, _, callback) unloaded = callback end
+            ---@param _work fun()
+            ---@param _delay number
+            ---@param _message string?
+            ---@param callback fun()
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_work, _delay, _message, callback) unloaded = callback end
 
             QuestieQuest:UpdateQuest(93927)
             -- AbandonQuest and AcceptQuest reset the progress of the same quest object
@@ -274,7 +282,11 @@ describe("QuestieQuest", function()
             compat.IsQuestSequenced = function() return false end
             QuestieQuest.PopulateQuestLogInfo = function() end
             local unloaded
-            QuestieLoader:ImportModule("ThreadLib").Thread = function(_, _, _, callback) unloaded = callback end
+            ---@param _work fun()
+            ---@param _delay number
+            ---@param _message string?
+            ---@param callback fun()
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_work, _delay, _message, callback) unloaded = callback end
 
             QuestieQuest:UpdateQuest(93927)
             quest.WasComplete = nil
@@ -433,6 +445,7 @@ describe("QuestieQuest", function()
         end
 
         describe("pending completion cleanup", function()
+            ---@type {work: fun(), finish: fun(), fail: fun()}[] @Run completion and its callbacks separately to simulate a log change.
             local jobs
 
             before_each(function()
@@ -440,7 +453,12 @@ describe("QuestieQuest", function()
                 quest.IsComplete = function() return 1 end
                 QuestieQuest.PopulateQuestLogInfo = function() end
                 QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
-                QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, finish, fail)
+                ---@param work fun()
+                ---@param _delay number
+                ---@param _message string?
+                ---@param finish fun()
+                ---@param fail fun()
+                QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _delay, _message, finish, fail)
                     jobs[#jobs + 1] = {work = work, finish = finish, fail = fail}
                 end
             end)
@@ -733,7 +751,12 @@ describe("QuestieQuest", function()
             end
             local pending, draws, finishers, tooltips = {}, {}, {}, {}
             local threadLib = QuestieLoader:ImportModule("ThreadLib")
-            replace(threadLib, "Thread", function(work, _, _, callback) work() callback() end)
+            replace(threadLib, "Thread",
+                ---@param work fun()
+                ---@param _delay number
+                ---@param _message string?
+                ---@param callback fun()
+                function(work, _delay, _message, callback) work() callback() end)
             threadLib.ThreadCallbackInstant = function(work, callback) work() callback() end
             threadLib.ThreadInstant = function(work) table.insert(pending, work) end
             QuestieDB.GetQuest = function(questId) return quests[questId] end
