@@ -522,20 +522,23 @@ describe("QuestieMap", function()
 
         it("uses the latest base when drawing queued world icons and leaves minimap draws alone", function()
             local arriving = {data = {IconScale = 1}, SetSize = function() end, GlowUpdate = function() end}
+            local manual = {isManualIcon = true, data = {IconScale = 1}, SetSize = function() end, GlowUpdate = function() end}
             local mini = {}
             local registered = stub(HBDPins, "EnumerateRegisteredWorldMapIcons", function() return pairs({}) end)
             local addMini = stub(HBDPins, "AddMinimapIconMap")
             QuestieMap.utils.SetDrawOrder = spy.new(function() end)
             QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, arriving, 1, 0.5, 0.5, 1)
+            QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, manual, 1, 0.5, 0.5, 1)
             QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, mini, 1, 0.5, 0.5, 1)
 
             QuestieMap.SetWorldMapIconBaseFrameLevel(2100)
-            QuestieMap.SetWorldMapIconBaseFrameLevel(2200)
+            QuestieMap.SetWorldMapIconBaseFrameLevel(2200, 2050)
             RunDrawCycle()
             registered:revert()
             addMini:revert()
 
-            assert.spy(QuestieMap.utils.SetDrawOrder).was.called_with(match.is_ref(arriving), 2200)
+            assert.spy(QuestieMap.utils.SetDrawOrder).was.called_with(match.is_ref(arriving), 2200, 2050)
+            assert.spy(QuestieMap.utils.SetDrawOrder).was.called_with(match.is_ref(manual), 2200, 2050)
             assert.spy(QuestieMap.utils.SetDrawOrder).was.called_with(match.is_ref(mini))
         end)
 

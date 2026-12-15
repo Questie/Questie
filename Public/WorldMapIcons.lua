@@ -85,19 +85,26 @@ function Questie.API.ClearWorldMapViewport(mapId)
     return HBDPins.SetWorldMapViewport(mapId)
 end
 
----Change the base draw level of all world map icons while preserving their relative order.
----@param level number? @Integer from 0 to 8992, leaving eight levels for icon priority. Nil restores the default of 2016.
----@return boolean @True if the level was accepted or an override was cleared.
-function Questie.API.SetWorldMapIconBaseFrameLevel(level)
+---Set the draw order of existing and future world map icons. Each call replaces both bases immediately.
+---Invalid levels raise an error once Questie is ready. The minimap is unaffected.
+---@param level number? @Integer from 0 to 8992, reserving eight priority levels. Nil resets both bases to 2016.
+---@param manualLevel? number @Integer from 0 to level for townsfolk and other manual icons. Defaults to level.
+---@return boolean @False before Questie is ready or when clearing an absent override.
+function Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel)
     if not Questie.API.isReady then return false end
     local maxLevel = QuestieMap.utils.MAX_ICON_BASE_FRAME_LEVEL
     if level ~= nil and (not _IsFinite(level) or level % 1 ~= 0 or level < 0 or level > maxLevel) then
         error("Questie.API.SetWorldMapIconBaseFrameLevel: level must be an integer from 0 to " .. maxLevel, 2)
     end
-    return QuestieMap.SetWorldMapIconBaseFrameLevel(level)
+    -- Questie adds priority offsets to both bases. Keep the highest manual icon below the lowest quest icon.
+    if manualLevel ~= nil and (level == nil or not _IsFinite(manualLevel) or manualLevel % 1 ~= 0
+        or manualLevel < 0 or manualLevel > level) then
+        error("Questie.API.SetWorldMapIconBaseFrameLevel: manualLevel requires level and must be an integer from 0 to level", 2)
+    end
+    return QuestieMap.SetWorldMapIconBaseFrameLevel(level, manualLevel)
 end
 
----Restore the default world map icon draw order.
+---Restore the default world map draw order for both quests and manual icons.
 ---@return boolean @True if an override was removed.
 function Questie.API.ClearWorldMapIconBaseFrameLevel()
     return Questie.API.SetWorldMapIconBaseFrameLevel(nil)

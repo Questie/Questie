@@ -40,7 +40,19 @@ describe("World map icons", function()
         end
         assert.spy(map.SetWorldMapIconBaseFrameLevel).was.not_called()
         assert.is_true(api.SetWorldMapIconBaseFrameLevel(8992))
-        assert.spy(map.SetWorldMapIconBaseFrameLevel).was.called_with(8992)
+        assert.spy(map.SetWorldMapIconBaseFrameLevel).was.called_with(8992, nil)
+    end)
+
+    it("validates the manual base before changing either icon range", function()
+        local map = QuestieLoader:ImportModule("QuestieMap")
+        map.SetWorldMapIconBaseFrameLevel = spy.new(function() return true end)
+        for _, invalid in ipairs({-1, 0.1, "2050", math.huge, 0 / 0, 2101}) do
+            assert.has_error(function() api.SetWorldMapIconBaseFrameLevel(2100, invalid) end)
+        end
+        assert.has_error(function() api.SetWorldMapIconBaseFrameLevel(nil, 2050) end)
+        assert.spy(map.SetWorldMapIconBaseFrameLevel).was.not_called()
+        assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100, 0))
+        assert.spy(map.SetWorldMapIconBaseFrameLevel).was.called_with(2100, 0)
     end)
 
     it("passes the source and destination in the same order when setting and clearing", function()

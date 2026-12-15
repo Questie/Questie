@@ -36,7 +36,7 @@ clear. Overrides last until cleared or the UI reloads. Changing maps alone leave
 |---|---|---|
 | `SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)` | One source and destination pair | Project the source zone into a rectangle with positive width and height. |
 | `SetWorldMapViewport(mapId, minX, minY, maxX, maxY)` | One destination | Include icon centers within these bounds, including the edges. Each minimum must be below its maximum. |
-| `SetWorldMapIconBaseFrameLevel(level)` | All world maps | Use an integer base from 0 to 8992. Questie adds up to eight levels for icon priority. Passing `nil` restores 2016. |
+| `SetWorldMapIconBaseFrameLevel(level, manualLevel)` | All world maps | Use an integer base from 0 to 8992. The optional manual base defaults to `level` and accepts integers from 0 to `level`. Passing `nil` alone restores both to 2016. |
 
 A transform preserves the original coordinates. For example, a rectangle of `0.5, 0, 0.5, 0.5`
 maps a source position of (20%, 60%) to (60%, 30%). Icons registered only by world coordinates
@@ -46,7 +46,12 @@ Blizzard's canvas, change scroll limits or override the player's visibility sett
 
 New icons use the current settings immediately. Questie batches changes to the viewport and
 transforms for existing icons into one scan on the next frame. An unchanged request skips the scan.
-Changing the base level updates all registered world map icons immediately, including off-map icons.
+Changing either base updates all registered world map icons immediately, including off-map icons.
+
+To draw your own icons above Questie's townsfolk and below its quests, call
+`Questie.API.SetWorldMapIconBaseFrameLevel(2100, 2050)`. Manual icons use levels 2050–2053,
+quests use 2104–2107 and finishers use 2108. Your icons can use 2054–2103 in the same frame stratum.
+A later call with just `2100` moves the manual range back to 2100–2103.
 
 Setters return true on success and false before Questie is ready or for unknown maps. Clear calls
 return true only when they remove an override. Invalid arguments raise an error after initialization.

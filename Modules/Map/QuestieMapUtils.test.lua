@@ -46,6 +46,16 @@ describe("QuestieMapUtils", function()
             assert.are.same({2100, 2105, 2108}, levels)
         end)
 
+        it("preserves type priority when a map addon lowers the manual range", function()
+            local manual = CreateMockFrameWithData(6, false)
+            manual.isManualIcon = true
+            local level = spy.on(manual, "SetFrameLevel")
+
+            QuestieMap.utils.SetDrawOrder(manual, 2100, 2050)
+
+            assert.spy(level).was.called_with(manual, 2051)
+        end)
+
         it("should set frame level for quest completion icons at highest level", function()
             local frame = CreateMockFrameWithData(8, true) -- ICON_TYPE_COMPLETE
             local SetFrameLevelSpy = spy.on(frame, "SetFrameLevel")
