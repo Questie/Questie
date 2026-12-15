@@ -100,7 +100,7 @@ function QuestiePlayer.HasRequiredClass(requiredClasses)
 end
 
 ---@return AreaId? zone
----@return AreaId? continent @Only when the player's best map is itself a continent
+---@return UiMapId? continentMapId @Only when the player's best map is itself a continent
 function QuestiePlayer:GetCurrentZoneId()
     local uiMapId = C_Map.GetBestMapForUnit("player")
     if uiMapId then
@@ -108,14 +108,13 @@ function QuestiePlayer:GetCurrentZoneId()
         if mapInfo and mapInfo.mapType <= Enum.UIMapType.Continent then
             -- Pre-Cata caves and dungeon entrance areas have no map of their own, so the client
             -- reports the continent (or world) map. The zone text still names the real zone, so use that.
-            local zone = ZoneDB:GetAreaIdByName(GetRealZoneText())
+            local zone = ZoneDB:GetAreaIdByName(GetRealZoneText()) or ZoneDB:GetAreaIdByUiMapId(uiMapId)
             -- Blizzard's MapUtil.lua distinguishes continent and world maps on all six clients.
-            -- Keep the continent for spawns beyond the named zone's map, such as the Rift Away Console.
+            -- Pass the map through unchanged. Looking up an unmapped continent by name scans every area.
             if mapInfo.mapType == Enum.UIMapType.Continent then
-                local continent = ZoneDB:GetAreaIdByUiMapId(uiMapId)
-                return zone or continent, continent
+                return zone, uiMapId
             end
-            return zone or ZoneDB:GetAreaIdByUiMapId(uiMapId)
+            return zone
         end
         return ZoneDB:GetAreaIdByUiMapId(uiMapId)
     end

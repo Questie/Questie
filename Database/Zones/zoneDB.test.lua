@@ -263,6 +263,22 @@ describe("ZoneDB", function()
         end)
     end)
 
+    describe("GetMappedAreaId", function()
+        it("uses the effective map including overrides and suppressed continents", function()
+            assert.is_equal(10073, ZoneDB.GetMappedAreaId(1414))
+            assert.is_equal(0, ZoneDB.GetMappedAreaId(113))
+        end)
+
+        it("skips the area name scan for an unmapped continent", function()
+            C_Map.GetAreaInfo = spy.new(function() return "Outland" end)
+            C_Map.GetMapInfo = spy.new(function() return {name = "Outland"} end)
+
+            assert.is_nil(ZoneDB.GetMappedAreaId(101))
+            assert.spy(C_Map.GetAreaInfo).was.not_called()
+            assert.spy(C_Map.GetMapInfo).was.not_called()
+        end)
+    end)
+
     describe("GetAreaIdByUiMapId", function()
         it("should correctly handle map ID for Kalimdor and EK", function()
             local areaId = ZoneDB:GetAreaIdByUiMapId(1414)

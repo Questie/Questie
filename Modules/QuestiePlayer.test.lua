@@ -125,34 +125,36 @@ describe("QuestiePlayer", function()
         it("should return the zone of the players map", function()
             _G.C_Map = {GetBestMapForUnit = function() return 1426 end, GetMapInfo = function() return {mapType = Enum.UIMapType.Zone} end}
 
-            local zone, continent = QuestiePlayer:GetCurrentZoneId()
+            local zone, continentMapId = QuestiePlayer:GetCurrentZoneId()
             assert.is_equal(1, zone)
-            assert.is_nil(continent)
+            assert.is_nil(continentMapId)
         end)
 
-        it("keeps the continent alongside the zone named by the zone text", function()
+        it("returns the continent map without looking up its area when the zone text resolves", function()
             _G.C_Map = {GetBestMapForUnit = function() return 1415 end, GetMapInfo = function() return {mapType = Enum.UIMapType.Continent} end}
+            ZoneDB.GetAreaIdByUiMapId = spy.new(ZoneDB.GetAreaIdByUiMapId)
 
-            local zone, continent = QuestiePlayer:GetCurrentZoneId()
+            local zone, continentMapId = QuestiePlayer:GetCurrentZoneId()
             assert.is_equal(1, zone)
-            assert.is_equal(10074, continent)
+            assert.spy(ZoneDB.GetAreaIdByUiMapId).was.not_called()
+            assert.is_equal(1415, continentMapId)
         end)
 
         it("does not treat a world map as a continent", function()
             _G.C_Map = {GetBestMapForUnit = function() return 947 end, GetMapInfo = function() return {mapType = Enum.UIMapType.World} end}
 
-            local zone, continent = QuestiePlayer:GetCurrentZoneId()
+            local zone, continentMapId = QuestiePlayer:GetCurrentZoneId()
             assert.is_equal(1, zone)
-            assert.is_nil(continent)
+            assert.is_nil(continentMapId)
         end)
 
         it("should keep the continent AreaId when the zone text is unknown", function()
             _G.C_Map = {GetBestMapForUnit = function() return 1415 end, GetMapInfo = function() return {mapType = Enum.UIMapType.Continent} end}
             _G.GetRealZoneText = function() return "Unknown" end
 
-            local zone, continent = QuestiePlayer:GetCurrentZoneId()
+            local zone, continentMapId = QuestiePlayer:GetCurrentZoneId()
             assert.is_equal(10074, zone)
-            assert.is_equal(10074, continent)
+            assert.is_equal(1415, continentMapId)
         end)
     end)
 

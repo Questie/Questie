@@ -362,13 +362,13 @@ describe("Tooltip", function()
             end)
 
             it("passes the continent through Classic polling for ambiguous objects", function()
-                QuestiePlayer.GetCurrentZoneId = function() return 440, 10073 end
+                QuestiePlayer.GetCurrentZoneId = function() return 440, 1414 end
                 LibQuestieDB.Object.IdsByName = function() return {1001, 1002} end
                 QuestieTooltips.GetTooltip = spy.new(function() end)
 
                 gameScripts.OnUpdate(GameTooltip)
 
-                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", 440, 10073)
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", 440, 1414)
             end)
 
             it("does not inspect or change the native tooltip while augmentation is disabled", function()
@@ -427,12 +427,12 @@ describe("Tooltip", function()
             end)
 
             it("passes both the named area and the continent to object resolution", function()
-                QuestiePlayer.GetCurrentZoneId = function() return 2317, 10073 end
+                QuestiePlayer.GetCurrentZoneId = function() return 2317, 1414 end
                 primaryData.lines[1].leftText = "Console"
 
                 callbacks[4](GameTooltip, primaryData)
 
-                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Console", 2317, 10073)
+                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Console", 2317, 1414)
             end)
 
             it("adds once per clear, including a rebuild that reuses the same payload and instance ID", function()
@@ -1707,27 +1707,6 @@ describe("Tooltip", function()
 
             assert.is_nil(tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.called_with(123, "spawns")
-        end)
-
-        it("skips the continent distance check when the zone or its parent already matches", function()
-            ---@type HBD
-            local HBD = QuestieLoader:ImportModule("HBD")
-            local originalPosition = HBD.GetPlayerWorldPosition
-            HBD.GetPlayerWorldPosition = spy.new(function() end)
-            ---@type ZoneDB
-            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
-            ZoneDB.GetParentZoneId = function(_, areaId) if areaId == 2317 then return 440 end end
-            QuestieDB.QueryObjectSingle = function()
-                return {[440] = {{10, 10}}, [10073] = {{59.145, 99.66}}}
-            end
-            ActiveQuests.Add(1, {})
-            QuestieTooltips:RegisterObjectiveTooltip(1, "o_123", {Index = 1, Description = "Open chest"})
-
-            for _, areaId in ipairs({440, 2317}) do
-                assert.are_same({"Quest Name", "   goldOpen chest"}, QuestieTooltips.GetTooltip("o_123", areaId, 10073))
-            end
-            assert.spy(HBD.GetPlayerWorldPosition).was.not_called()
-            HBD.GetPlayerWorldPosition = originalPosition
         end)
 
         it("should return tooltip for objects in the parent zone of the players zone", function()

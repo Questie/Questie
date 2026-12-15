@@ -47,6 +47,9 @@ describe("TooltipHandler", function()
 
     describe("Quest and Comms registration through object hover", function()
         local QuestieComms, QuestieDB, mock, objectKeys
+        ---@type ZoneDB
+        local ZoneDB
+        local originalParentZone, originalMappedArea
         local originalIsInGroup, originalUnitName, originalCTimer, originalGetQuestObjectives
         local REMOTE_QUEST_ID = 42
         local PARTY_LINE = "   goldOpen the chest: 1/3 (|cFFFFFFFFBob|rgold)|r"
@@ -91,7 +94,10 @@ describe("TooltipHandler", function()
             QuestiePlayer.GetPartyMemberByName = function(_, name)
                 if name == "Bob" then return {colorHex = "FFFFFFFF"} end
             end
-            QuestieLoader:ImportModule("ZoneDB").GetParentZoneId = function() return nil end
+            ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            originalParentZone, originalMappedArea = ZoneDB.GetParentZoneId, ZoneDB.GetMappedAreaId
+            ZoneDB.GetParentZoneId = function() return nil end
+            ZoneDB.GetMappedAreaId = function(mapId) if mapId == 1414 then return 10073 end end
             QuestieComms = QuestieLoader:ImportModule("QuestieComms")
             QuestieComms.data = {}
             QuestieComms.remotePlayerEnabled = {}
@@ -111,6 +117,7 @@ describe("TooltipHandler", function()
         end)
 
         after_each(function()
+            ZoneDB.GetParentZoneId, ZoneDB.GetMappedAreaId = originalParentZone, originalMappedArea
             _G.IsInGroup, _G.UnitName = originalIsInGroup, originalUnitName
             _G.C_Timer, C_QuestLog.GetQuestObjectives = originalCTimer, originalGetQuestObjectives
         end)
@@ -152,17 +159,21 @@ describe("TooltipHandler", function()
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, PARTY_LINE)
 
             _MockGameTooltip()
-            QuestieLoader:ImportModule("ZoneDB").GetParentZoneId = function(_, areaId)
+            ZoneDB.GetParentZoneId = function(_, areaId)
                 if areaId == 999 then return PLAYER_ZONE end
             end
-            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, 999, 10073)
+            _QuestieTooltips.AddObjectDataToTooltip(OBJECT_NAME, 999, 1414)
             assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, PARTY_LINE)
         end)
 
         describe("Rift Away consoles", function()
-            local HBD, ZoneDB
+            ---@type HBD
+            local HBD
+            local originalPosition, originalCoordinates
 
             before_each(function()
+                HBD = QuestieLoader:ImportModule("HBD")
+                originalPosition, originalCoordinates = HBD.GetPlayerWorldPosition, HBD.GetWorldCoordinatesFromZone
                 _G.IsInGroup = function() return false end
                 QuestieDB.GetItemDroprate = function() end
                 QuestieLoader:ImportModule("ActiveQuests").Add(84213, {})
@@ -177,41 +188,76 @@ describe("TooltipHandler", function()
                 QuestieTooltips:RegisterObjectiveTooltip(84213, "o_461155", {Index = 65, Description = "Teleport"})
                 QuestieTooltips:RegisterObjectiveTooltip(84213, "o_456918", {Index = 66, Description = "Summon"})
 
-                ZoneDB = QuestieLoader:ImportModule("ZoneDB")
                 ZoneDB.GetParentZoneId = function(_, area) if area == 2317 then return 440 end end
-                ZoneDB.GetUiMapIdByAreaId = function(_, area) if area == 10073 then return 1414 end end
-                HBD = QuestieLoader:ImportModule("HBD")
                 HBD.GetPlayerWorldPosition = function() return 0, 0, 1 end
                 HBD.GetWorldCoordinatesFromZone = function(_, x, y, map)
                     assert.are.equal(1414, map)
                     assert.near(0.59145, x, 0.00001)
                     assert.near(0.9966, y, 0.00001)
-                    return 60, 80, 1 -- 100 yards from the player
+                    return 6, 8, 1 -- 10 yards from the player
                 end
             end)
 
+            after_each(function()
+                HBD.GetPlayerWorldPosition, HBD.GetWorldCoordinatesFromZone = originalPosition, originalCoordinates
+            end)
+
             it("shows only the teleport at the nearby Kalimdor spawn outside Tanaris", function()
-                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
 
                 assert.spy(GameTooltip.AddLine).was.called(2)
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   goldTeleport")
             end)
 
-            it("rejects a distant continent spawn even if the zone name is unknown", function()
-                HBD.GetPlayerWorldPosition = function() return 0, -1, 1 end
+            it("includes a spawn exactly 100 yards away and excludes one just beyond it", function()
+                HBD.GetPlayerWorldPosition = function() return 106, 8, 1 end
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
+                assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   goldTeleport")
 
-                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
-                _QuestieTooltips.AddObjectDataToTooltip("Console", 10073, 10073)
+                _MockGameTooltip()
+                HBD.GetPlayerWorldPosition = function() return 107, 8, 1 end
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
+                assert.spy(GameTooltip.AddLine).was.not_called()
+            end)
+
+            it("rejects a distant continent spawn even if the zone name is unknown", function()
+                HBD.GetPlayerWorldPosition = function() return 1006, 8, 1 end
+
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 10073, 1414)
 
                 assert.spy(GameTooltip.AddLine).was.not_called()
             end)
 
             it("requires a known position on the same continent", function()
                 HBD.GetPlayerWorldPosition = function() return nil, nil, 1 end
-                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
-                HBD.GetPlayerWorldPosition = function() return 60, 80, 0 end
-                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 10073)
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
+                HBD.GetPlayerWorldPosition = function() return 6, 8, 0 end
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
 
+                assert.spy(GameTooltip.AddLine).was.not_called()
+            end)
+
+            it("skips the continent distance check when the zone or its parent already matches", function()
+                mock.SetBaseRow("Object", 461155, {
+                    [objectKeys.name] = "Console",
+                    [objectKeys.spawns] = {[440] = {{10, 10}}, [10073] = {{59.145, 99.66}}},
+                })
+                HBD.GetPlayerWorldPosition = spy.new(function() end)
+
+                for _, areaId in ipairs({440, 2317}) do
+                    _MockGameTooltip()
+                    _QuestieTooltips.AddObjectDataToTooltip("Console", areaId, 1414)
+                    assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   goldTeleport")
+                end
+                assert.spy(HBD.GetPlayerWorldPosition).was.not_called()
+            end)
+
+            it("skips the position lookup on an unmapped continent", function()
+                HBD.GetPlayerWorldPosition = spy.new(function() end)
+                _QuestieTooltips.AddObjectDataToTooltip("Console", 3483, 101)
+
+                assert.spy(HBD.GetPlayerWorldPosition).was.not_called()
                 assert.spy(GameTooltip.AddLine).was.not_called()
             end)
 

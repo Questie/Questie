@@ -154,9 +154,8 @@ end
 ---The caller owns showing/resizing the tooltip after its native render pass.
 ---@param name string
 ---@param playerZone AreaId?
----@param continent AreaId?
----@return nil
-function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone, continent)
+---@param continentMapId UiMapId?
+function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone, continentMapId)
     if (not Questie.db.profile.enableTooltips) or (not name) then
         return
     end
@@ -185,7 +184,7 @@ function _QuestieTooltips.AddObjectDataToTooltip(name, playerZone, continent)
             break
         end
 
-        local tooltipData = QuestieTooltips.GetTooltip("o_" .. gameObjectId, zoneFilter, continent)
+        local tooltipData = QuestieTooltips.GetTooltip("o_" .. gameObjectId, zoneFilter, continentMapId)
         if tooltipData and next(tooltipData) then
             candidates[#candidates + 1] = {id = gameObjectId, lines = tooltipData}
         end
