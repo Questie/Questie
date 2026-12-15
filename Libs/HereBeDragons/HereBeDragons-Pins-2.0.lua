@@ -377,10 +377,8 @@ WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
 local layer
 local layoutWidth, layoutHeight, iconScale
 
-local function _PlaceIcon(icon, data)
-    icon:SetScale(iconScale)
-    icon:ClearAllPoints()
-    -- SetPoint offsets are measured in the child's scaled units.
+local function _PositionIcon(icon, data)
+    -- On the layer each button has just one CENTER anchor. SetPoint replaces its offsets in the child's scaled units.
     icon:SetPoint("CENTER", layer, "TOPLEFT", data.layerX * layoutWidth / iconScale, -data.layerY * layoutHeight / iconScale)
 end
 
@@ -391,12 +389,16 @@ local function _LayoutIcons(self)
     local zoom = map.ScrollContainer.zoomLevels and map:GetCanvasZoomPercent() or 0
     -- MapCanvasPinMixin.ApplyCurrentScale with SetScalingLimits(1, 1.0, 1.2) on all six clients.
     local scale = (1 + 0.2 * math.min(1, math.max(0, zoom))) / map:GetCanvasScale() * map:GetGlobalPinScale()
-    if width == layoutWidth and height == layoutHeight and scale == iconScale then
+    local scaleChanged = scale ~= iconScale
+    if not scaleChanged and width == layoutWidth and height == layoutHeight then
         return
     end
     layoutWidth, layoutHeight, iconScale = width, height, scale
     for icon in pairs(worldmapIconPins) do
-        _PlaceIcon(icon, worldmapPins[icon])
+        if scaleChanged then
+            icon:SetScale(scale)
+        end
+        _PositionIcon(icon, worldmapPins[icon])
     end
 end
 
@@ -438,82 +440,54 @@ function worldmapProvider:RemovePinsByRef(ref)
     end
 end
 
-local function _UpdateIcon(icon, data)
-    -- Questie modification: an icon owns at most one pin, so re-adding must not leave the old one behind
-    worldmapProvider:RemovePinByIcon(icon)
-
-    local uiMapID = worldmapProvider:GetMap():GetMapID()
-
-    -- check for a valid map
+local function _ProjectIcon(icon, data, uiMapID)
     if not uiMapID then return end
+    if uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
 
-    -- Questie modification
-    if (Questie.db.profile.hideIconsOnContinents == true) and (HBD.mapData[uiMapID].mapType == Enum.UIMapType.Continent or uiMapID == 947) or (uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT) then
-        icon:Hide();
-        return;
-    elseif(uiMapID == data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT) then
-        icon:Show();
-    end
-
-    local x, y
+    local hideContinents = Questie.db.profile.hideIconsOnContinents
     if uiMapID == WORLD_MAP_ID then
-        -- should this pin show on the world map?
-        if uiMapID ~= data.uiMapID and data.worldMapShowFlag ~= HBD_PINS_WORLDMAP_SHOW_WORLD then return end
+        if hideContinents then return end
+        if data.uiMapID ~= WORLD_MAP_ID and data.worldMapShowFlag ~= HBD_PINS_WORLDMAP_SHOW_WORLD then return end
 
-        -- Questie modification
-        -- Icons which already have world map coordinates are not handled correctly by GetAzerothWorldMapCoordinatesFromWorld, so we use them directly.
+        -- Coordinates supplied directly on Azeroth cannot round-trip through the instance transform.
         if icon.UiMapID == WORLD_MAP_ID then
-            x, y = icon.x / 100, icon.y / 100
-        else
-            -- translate to the world map
-            x, y = HBD:GetAzerothWorldMapCoordinatesFromWorld(data.x, data.y, data.instanceID)
+            return icon.x / 100, icon.y / 100
         end
-    else
-        -- check that there is data
-        if not HBD.mapData[uiMapID] then return end
-
-        if uiMapID ~= data.uiMapID then
-            local mapType = HBD.mapData[uiMapID].mapType
-            if not data.uiMapID then
-                if mapType == Enum.UIMapType.Continent and data.worldMapShowFlag >= HBD_PINS_WORLDMAP_SHOW_CONTINENT then
-                    -- pass
-                elseif mapType ~= Enum.UIMapType.Zone and mapType ~= Enum.UIMapType.Dungeon and mapType ~= Enum.UIMapType.Micro then
-                    -- fail
-                    return
-                end
-            else
-                local show = true -- Questie fix to show icons in neighbour areas
-                local parentMapID = HBD.mapData[data.uiMapID].parent
-                while parentMapID and HBD.mapData[parentMapID] do
-                    if parentMapID == uiMapID then
-                        local parentMapType = HBD.mapData[parentMapID].mapType
-                        -- show on any parent zones if they are normal zones
-                        if data.worldMapShowFlag >= HBD_PINS_WORLDMAP_SHOW_PARENT and
-                            (parentMapType == Enum.UIMapType.Zone or parentMapType == Enum.UIMapType.Dungeon or parentMapType == Enum.UIMapType.Micro) then
-                            show = true
-                        -- show on the continent
-                        elseif data.worldMapShowFlag >= HBD_PINS_WORLDMAP_SHOW_CONTINENT and
-                            parentMapType == Enum.UIMapType.Continent then
-                            show = true
-                        elseif data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then
-                            -- Questie modification
-                            show = false
-                        end
-                        break
-                        -- worldmap is handled above already
-                    else
-                        parentMapID = HBD.mapData[parentMapID].parent
-                    end
-                end
-
-                if not show then return end
-            end
-        end
-
-        -- translate coordinates
-        x, y = HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
+        return HBD:GetAzerothWorldMapCoordinatesFromWorld(data.x, data.y, data.instanceID)
     end
-    if not (x and y) then return end
+
+    local destination = HBD.mapData[uiMapID]
+    if not destination then return end
+    if hideContinents and destination.mapType == Enum.UIMapType.Continent then return end
+
+    -- Only world-coordinate registrations lack a source map. Mapped spawns can also appear in
+    -- neighbouring zones, so projection bounds decide visibility regardless of the parent chain.
+    if not data.uiMapID then
+        local mapType = destination.mapType
+        if mapType == Enum.UIMapType.Continent then
+            if data.worldMapShowFlag < HBD_PINS_WORLDMAP_SHOW_CONTINENT then return end
+        elseif mapType ~= Enum.UIMapType.Zone and mapType ~= Enum.UIMapType.Dungeon and mapType ~= Enum.UIMapType.Micro then
+            return
+        end
+    end
+
+    return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
+end
+
+local function _UpdateIcon(icon, data, mapId)
+    local x, y = _ProjectIcon(icon, data, mapId or worldmapProvider:GetMap():GetMapID())
+    if not (x and y) then
+        worldmapProvider:RemovePinByIcon(icon)
+        return
+    end
+    -- A shared spawn can stay visible from zone to continent to world. Avoid hiding and reparenting it.
+    if worldmapIconPins[icon] then
+        if data.layerX ~= x or data.layerY ~= y then
+            data.layerX, data.layerY = x, y
+            _PositionIcon(icon, data)
+        end
+        return
+    end
     if not layer then
         TaintWatch.Note("HBD AcquirePin")
         worldmapProvider:GetMap():AcquirePin(WORLDMAP_PIN_TEMPLATE)
@@ -521,7 +495,9 @@ local function _UpdateIcon(icon, data)
     worldmapIconPins[icon] = layer
     data.layerX, data.layerY = x, y
     icon:SetParent(layer)
-    _PlaceIcon(icon, data)
+    icon:ClearAllPoints() -- A pooled button may still have an anchor other than CENTER.
+    icon:SetScale(iconScale)
+    _PositionIcon(icon, data)
     icon:Show()
 end
 
@@ -531,9 +507,8 @@ function worldmapProvider:RefreshAllData()
     local mapId = self:GetMap():GetMapID()
     if lastUiMapId == mapId and not self.forceUpdate then return end
 
-    self:RemoveAllData()
     for icon, data in pairs(worldmapPins) do
-        _UpdateIcon(icon, data)
+        _UpdateIcon(icon, data, mapId)
     end
     lastUiMapId = mapId
     self.forceUpdate = false

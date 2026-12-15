@@ -180,6 +180,66 @@ describe("HereBeDragons-Pins world map", function()
             assert.is_nil(sources[removed])
         end)
 
+        it("projects a neighbouring zone even when its source map has no metadata", function()
+            QuestieLoader:ImportModule("HBD").mapData[2] = nil
+            local neighbour, currentOnly = CreateMapIcon(), CreateMapIcon()
+
+            pins:AddWorldMapIconMap(Questie, neighbour, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
+            pins:AddWorldMapIconMap(Questie, currentOnly, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+
+            assert.are.equal(300, neighbour.offsetX)
+            assert.is_false(IsPlaced(currentOnly))
+        end)
+
+        it("applies the continent flag to world coordinates while keeping mapped spawns in bounds", function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.mapData[1].mapType = Enum.UIMapType.Continent
+            local zoneOnly, continent, mapped = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+
+            pins:AddWorldMapIconWorld(Questie, zoneOnly, 0, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
+            pins:AddWorldMapIconWorld(Questie, continent, 0, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
+            pins:AddWorldMapIconMap(Questie, mapped, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
+
+            assert.is_false(IsPlaced(zoneOnly))
+            assert.are.equal(300, continent.offsetX)
+            assert.are.equal(300, mapped.offsetX)
+        end)
+
+        it("uses direct Azeroth coordinates and only projects other icons with the world flag", function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.GetAzerothWorldMapCoordinatesFromWorld = spy.new(function() return 0.7, 0.4 end)
+            map.mapId = 947
+            local direct, projected, continent = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            direct.UiMapID, direct.x, direct.y = 947, 0, 50
+
+            pins:AddWorldMapIconMap(Questie, direct, 947, 0, 0.5)
+            pins:AddWorldMapIconMap(Questie, projected, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            pins:AddWorldMapIconMap(Questie, continent, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
+
+            assert.are.same({0, -300}, {direct.offsetX, direct.offsetY})
+            assert.are.equal(700, projected.offsetX)
+            assert.is_false(IsPlaced(continent))
+            assert.spy(hbd.GetAzerothWorldMapCoordinatesFromWorld).was.called(1)
+        end)
+
+        it("hides both continent and Azeroth views while leaving the source zone visible", function()
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.mapData[2].mapType = Enum.UIMapType.Continent
+            local icon = CreateMapIcon()
+            local original = Questie.db.profile.hideIconsOnContinents
+            Questie.db.profile.hideIconsOnContinents = true
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            local placed = {}
+            for _, id in ipairs({1, 2, 947, 1}) do
+                map.mapId = id
+                pins.worldmapProvider:RefreshAllData()
+                placed[#placed + 1] = IsPlaced(icon)
+            end
+            Questie.db.profile.hideIconsOnContinents = original
+
+            assert.are.same({true, false, false, true}, placed)
+        end)
+
         it("keeps the layer and the other owner's icon through bulk removal and a forced refresh", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             local owner = {}
@@ -197,6 +257,35 @@ describe("HereBeDragons-Pins world map", function()
             assert.is_true(map.activePins[layer])
         end)
 
+        it("keeps shared icons attached, drops departures and projects arrivals on a map switch", function()
+            local shared, leaving, arriving = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            pins.worldmapProvider:RefreshAllData()
+            pins:AddWorldMapIconMap(Questie, shared, 1, 0.3, 0.5)
+            pins:AddWorldMapIconMap(Questie, leaving, 1, 0.2, 0.4, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+            pins:AddWorldMapIconMap(Questie, arriving, 2, 0.1, 0.3, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+            local layer = shared.parent
+            local reparent = spy.on(shared, "SetParent")
+            local hide = spy.on(shared, "Hide")
+            local clear = spy.on(shared, "ClearAllPoints")
+            local scale = spy.on(shared, "SetScale")
+            map.mapId = 2
+            QuestieLoader:ImportModule("HBD").GetZoneCoordinatesFromWorldInstance = function(_, x, y)
+                return x / 2, y / 2
+            end
+            pins.worldmapProvider:RefreshAllData()
+
+            assert.spy(reparent).was.not_called()
+            assert.spy(hide).was.not_called()
+            assert.spy(clear).was.not_called()
+            assert.spy(scale).was.not_called()
+            assert.are.equal(150, shared.offsetX)
+            assert.are.equal(layer, arriving.parent)
+            assert.is_false(IsPlaced(leaving))
+            pins.worldmapProvider.forceUpdate = true
+            pins.worldmapProvider:RefreshAllData()
+            assert.are.equal(2, shared.placements)
+        end)
+
         it("positions children independently and reuses an unchanged layout on reopen", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.3, 0.5)
@@ -212,6 +301,8 @@ describe("HereBeDragons-Pins world map", function()
         it("updates zoom, canvas size and global pin scale, including icons placed after zoom", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.3, 0.5)
+            local clear = spy.on(a, "ClearAllPoints")
+            local scale = spy.on(a, "SetScale")
             map.scale, map.zoom = 2, 0.5
             a.parent:ApplyCurrentScale()
             pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.5)
@@ -221,10 +312,26 @@ describe("HereBeDragons-Pins world map", function()
             map.width = 800
             a.parent:OnCanvasSizeChanged()
             assert.near(240, a.offsetX * a.scale, 0.001)
+            assert.spy(scale).was.called(1)
             map.globalScale = 1.5
             a.parent:ApplyCurrentScale()
             assert.near(0.825, b.scale, 0.001)
             assert.near(-300, b.offsetY * b.scale, 0.001)
+            assert.spy(scale).was.called(2)
+            assert.spy(clear).was.not_called()
+        end)
+
+        it("clears other anchors on adoption and removes the map anchor before recycling", function()
+            local icon = CreateMapIcon()
+            local anchors = {TOPLEFT = true}
+            function icon:ClearAllPoints() anchors = {} end
+            function icon:SetPoint(point) anchors[point] = true end
+
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0, 0)
+            assert.are.same({CENTER = true}, anchors)
+
+            pins:RemoveWorldMapIcon(Questie, icon)
+            assert.are.same({}, anchors)
         end)
 
         it("handles login before zoom levels exist and resets scale before minimap reuse", function()
