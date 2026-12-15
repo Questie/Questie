@@ -78,7 +78,8 @@ describe("QuestieProfessions", function()
                 _G.C_SkillInfo = {
                     GetNumSkillLines = function() return #skillLines end,
                     GetSkillLineInfo = function(index) return skillLines[index] end,
-                    ExpandSkillHeader = function() end,
+                    ExpandSkillHeader = function(index) skillLines[index].isCollapsed = false end,
+                    CollapseSkillHeader = function(index) skillLines[index].isCollapsed = true end,
                 }
                 dofile("Modules/QuestieProfessions.lua")
                 QuestieProfessions:Init()
@@ -90,6 +91,61 @@ describe("QuestieProfessions", function()
                 assert.is_true(updated)
                 assert.is_true(learned)
                 assert.are.same({[185] = {"Kochkunst", 50}, [762] = {"Reiten", 75}}, QuestieProfessions:GetPlayerProfessions())
+            end)
+
+            it("should leave a collapsed header collapsed after reading the professions", function()
+                skillLines[1].isCollapsed = true
+
+                QuestieProfessions:Update()
+
+                assert.is_true(skillLines[1].isCollapsed)
+                assert.is_not_nil(QuestieProfessions:GetPlayerProfessions()[762])
+            end)
+
+            describe("skill lines changed by collapsing the headers again", function()
+                local originalGetTime
+
+                before_each(function()
+                    originalGetTime = _G.GetTime
+                    _G.GetTime = function() return 100 end
+                end)
+
+                after_each(function()
+                    _G.GetTime = originalGetTime
+                end)
+
+                it("should be reported within the bucket window of an Update that collapsed headers", function()
+                    skillLines[1].isCollapsed = true
+
+                    QuestieProfessions:Update()
+                    _G.GetTime = function() return 102.4 end
+
+                    assert.is_true(QuestieProfessions:IsSkillLinesChangedFromUpdate())
+                end)
+
+                it("should not be reported after the bucket window", function()
+                    skillLines[1].isCollapsed = true
+
+                    QuestieProfessions:Update()
+                    _G.GetTime = function() return 102.6 end
+
+                    assert.is_false(QuestieProfessions:IsSkillLinesChangedFromUpdate())
+                end)
+
+                it("should not be reported when no header was collapsed", function()
+                    QuestieProfessions:Update()
+
+                    assert.is_false(QuestieProfessions:IsSkillLinesChangedFromUpdate())
+                end)
+
+                it("should not be reported when the client cannot collapse headers", function()
+                    skillLines[1].isCollapsed = true
+                    C_SkillInfo.CollapseSkillHeader = nil
+
+                    QuestieProfessions:Update()
+
+                    assert.is_false(QuestieProfessions:IsSkillLinesChangedFromUpdate())
+                end)
             end)
 
             it("should report an unlearned profession and reset skill-gated quest availability", function()

@@ -66,9 +66,11 @@ describe("EventHandler event dispatch", function()
         AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
         savedSkillCallbacks = {
             Update = QuestieProfessions.Update,
+            IsSkillLinesChangedFromUpdate = QuestieProfessions.IsSkillLinesChangedFromUpdate,
             CalculateAndDrawAll = AvailableQuests.CalculateAndDrawAll,
         }
         QuestieProfessions.Update = spy.new(function() return false, false end)
+        QuestieProfessions.IsSkillLinesChangedFromUpdate = function() return false end
         AvailableQuests.CalculateAndDrawAll = spy.new(function() end)
         local TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
         TrackerSuperTrack.OnQuestAccepted = function() end
@@ -95,6 +97,7 @@ describe("EventHandler event dispatch", function()
         QuestEventHandler.QuestAccepted = originalQuestAccepted
         Expansions.Current = originalExpansion
         QuestieProfessions.Update = savedSkillCallbacks.Update
+        QuestieProfessions.IsSkillLinesChangedFromUpdate = savedSkillCallbacks.IsSkillLinesChangedFromUpdate
         AvailableQuests.CalculateAndDrawAll = savedSkillCallbacks.CalculateAndDrawAll
         ProfessionStations.HideUnlearned = originalHideUnlearned
     end)
@@ -310,6 +313,23 @@ describe("EventHandler event dispatch", function()
 
         assert.spy(QuestieProfessions.Update).was.called_with(QuestieProfessions)
         assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
+    end)
+
+    it("should not refresh professions for the skill lines change caused by Questie toggling the skill headers", function()
+        QuestieProfessions.IsSkillLinesChangedFromUpdate = function() return true end
+
+        bucketEvents.SKILL_LINES_CHANGED.callback()
+
+        assert.spy(QuestieProfessions.Update).was.not_called()
+    end)
+
+    it("should refresh professions for skill chat even while Questie's own skill header toggle is pending", function()
+        QuestieProfessions.IsSkillLinesChangedFromUpdate = function() return true end
+
+        callbacks.CHAT_MSG_SKILL("CHAT_MSG_SKILL")
+        scheduledTimers[1].callback()
+
+        assert.spy(QuestieProfessions.Update).was.called(1)
     end)
 
     describe("vendors that depend on the player's level and pet", function()

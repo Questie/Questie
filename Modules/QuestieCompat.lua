@@ -930,25 +930,58 @@ function QuestieCompat.GetSkillLineInfo(index)
 end
 
 ---Expands all skill line headers, so their skill lines are listed.
+---@return table<string, boolean> collapsedHeaders The names of the headers that were collapsed, to pass to CollapseSkillHeaders.
 function QuestieCompat.ExpandAllSkillHeaders()
+    local collapsedHeaders = {}
     if C_SkillInfo and C_SkillInfo.ExpandSkillHeader then
         -- Back to front: expanding a header adds lines after it and would shift the indices still to check.
         for index = C_SkillInfo.GetNumSkillLines(), 1, -1 do
             local skillLine = C_SkillInfo.GetSkillLineInfo(index)
             if skillLine and skillLine.isHeader and skillLine.isCollapsed then
+                collapsedHeaders[skillLine.name] = true
                 C_SkillInfo.ExpandSkillHeader(index)
             end
         end
-        return
+        return collapsedHeaders
     end
     -- Expanding fires SKILL_LINES_CHANGED, which updates the professions again, so only expand when needed.
+    local needsExpanding = false
     for index = 1, GetNumSkillLines() do
-        local _, isHeader, isExpanded = GetSkillLineInfo(index)
+        local name, isHeader, isExpanded = GetSkillLineInfo(index)
         if isHeader and (not isExpanded) then
-            ExpandSkillHeader(0)
-            return
+            collapsedHeaders[name] = true
+            needsExpanding = true
         end
     end
+    if needsExpanding then
+        ExpandSkillHeader(0)
+    end
+    return collapsedHeaders
+end
+
+---Collapses the headers ExpandAllSkillHeaders expanded.
+---@param collapsedHeaders table<string, boolean>
+---@return boolean collapsed False when the client cannot collapse headers.
+function QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
+    if C_SkillInfo and C_SkillInfo.CollapseSkillHeader then
+        -- Back to front: collapsing a header removes lines after it and would shift the indices still to check.
+        for index = C_SkillInfo.GetNumSkillLines(), 1, -1 do
+            local skillLine = C_SkillInfo.GetSkillLineInfo(index)
+            if skillLine and skillLine.isHeader and collapsedHeaders[skillLine.name] then
+                C_SkillInfo.CollapseSkillHeader(index)
+            end
+        end
+        return true
+    elseif (not C_SkillInfo) and CollapseSkillHeader then
+        for index = GetNumSkillLines(), 1, -1 do
+            local name, isHeader = GetSkillLineInfo(index)
+            if isHeader and collapsedHeaders[name] then
+                CollapseSkillHeader(index)
+            end
+        end
+        return true
+    end
+    return false
 end
 
 ---[Documentation](https://warcraft.wiki.gg/wiki/API_GetQuestUiMapID)
