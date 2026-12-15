@@ -167,6 +167,8 @@ local function _ValidateSnapshot(payload)
 end
 
 ---Validates a complete V1 snapshot before atomically replacing the sender's prior state.
+---Ignore malformed messages and non-group senders. A valid snapshot updates visibility now and queues affected draws.
+---Only a change into or out of the visible set matters after the sender's first snapshot.
 ---@param prefix string
 ---@param message string
 ---@param distribution string
@@ -197,12 +199,13 @@ function CommsVisibility.OnCommReceived(prefix, message, distribution, sender)
         return
     end
 
-    -- Once a snapshot exists, only membership in the visible set matters.
+    -- A quest can disappear by omission or an explicit false. Both stop this sender's contribution.
     for questId, visible in pairs(previous) do
         if visible and not snapshot[questId] then
             QuestiePartyObjectives:ScheduleUpdate(questId)
         end
     end
+    -- The reverse difference adds new and newly tracked quests without scheduling any quest twice.
     for questId, visible in pairs(snapshot) do
         if visible and not previous[questId] then
             QuestiePartyObjectives:ScheduleUpdate(questId)

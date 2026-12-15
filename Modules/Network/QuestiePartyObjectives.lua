@@ -688,7 +688,7 @@ _ScheduleProcessing = function()
     end)
 end
 
--- Unload all party objective icons and forget them.
+---Forget the current party draws and budget immediately. Their buttons unload in batches.
 function QuestiePartyObjectives:Clear()
     for _, entry in pairs(drawnByQuest) do
         for _, objective in pairs(entry.objectives) do
