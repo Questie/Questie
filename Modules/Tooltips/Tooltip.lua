@@ -292,7 +292,7 @@ end
 
 -- This estimated radius allows for hover distance and imprecise spawn coordinates
 -- while keeping distant objects with the same name out of the tooltip.
-local CONTINENT_SPAWN_RADIUS_YARDS = 100
+local CONTINENT_SPAWN_RADIUS_YARDS = 200
 
 ---@param continentMapId UiMapId
 ---@param coords CoordPair[] @Spawn coordinates in percent on the continent map

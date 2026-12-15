@@ -209,13 +209,13 @@ describe("TooltipHandler", function()
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   goldTeleport")
             end)
 
-            it("includes a spawn exactly 100 yards away and excludes one just beyond it", function()
-                HBD.GetPlayerWorldPosition = function() return 106, 8, 1 end
+            it("includes a spawn exactly 200 yards away and excludes one just beyond it", function()
+                HBD.GetPlayerWorldPosition = function() return 6 + 200, 8, 1 end
                 _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
                 assert.spy(GameTooltip.AddLine).was.called_with(GameTooltip, "   goldTeleport")
 
                 _MockGameTooltip()
-                HBD.GetPlayerWorldPosition = function() return 107, 8, 1 end
+                HBD.GetPlayerWorldPosition = function() return 6 + 201, 8, 1 end
                 _QuestieTooltips.AddObjectDataToTooltip("Console", 2317, 1414)
                 assert.spy(GameTooltip.AddLine).was.not_called()
             end)
