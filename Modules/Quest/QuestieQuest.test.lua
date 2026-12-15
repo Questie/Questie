@@ -416,133 +416,93 @@ describe("QuestieQuest", function()
             assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
         end)
 
-        it("does not unload existing quest or party pins on repeated complete updates", function()
-            QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieQuest.RegisterObjectiveTooltips = function() end
-            QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
-            quest.IsComplete = function() return 1 end
+        for _, completion in ipairs({"native", "inferred"}) do
+            it("keeps the existing pins on repeated " .. completion .. " completion", function()
+                QuestieQuest.PopulateQuestLogInfo = function() end
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+                compat.IsQuestSequenced = function() return false end
+                quest.IsComplete = function() return completion == "native" and 1 or 0 end
 
-            QuestieQuest:UpdateQuest(93927)
-            QuestieQuest:UpdateQuest(93927)
+                QuestieQuest:UpdateQuest(quest.Id)
+                QuestieQuest:UpdateQuest(quest.Id)
 
-            assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called(1)
-            assert.spy(Questie.SendMessage).was.called(2)
-            assert.spy(finisher.AddFinisher).was.called(2)
-        end)
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called(1)
+                assert.spy(Questie.SendMessage).was.called(2)
+                assert.spy(finisher.AddFinisher).was.called(2)
+            end)
+        end
 
-        it("does not unload existing pins again on repeated inferred completion", function()
-            compat.IsQuestSequenced = function() return false end
-            QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+        describe("pending completion cleanup", function()
+            local jobs
 
-            QuestieQuest:UpdateQuest(93927)
-            QuestieQuest:UpdateQuest(93927)
-
-            assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called(1)
-            assert.spy(finisher.AddFinisher).was.called(2)
-        end)
-
-        it("waits for a pending completion unload instead of drawing a finisher over it", function()
-            QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieQuest.RegisterObjectiveTooltips = function() end
-            quest.IsComplete = function() return 1 end
-            local queued = {}
-            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
-                queued[#queued + 1] = function()
-                    work()
-                    callback()
+            before_each(function()
+                jobs = {}
+                quest.IsComplete = function() return 1 end
+                QuestieQuest.PopulateQuestLogInfo = function() end
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+                QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, finish, fail)
+                    jobs[#jobs + 1] = {work = work, finish = finish, fail = fail}
                 end
-            end
-
-            QuestieQuest:UpdateQuest(93927)
-            QuestieQuest:UpdateQuest(93927)
-
-            assert.are.equal(1, #queued)
-            assert.spy(finisher.AddFinisher).was.not_called()
-            queued[1]()
-            assert.spy(finisher.AddFinisher).was.called(1)
-            assert.is_nil(ActiveQuests.Get(93927).removingObjectives)
-        end)
-
-        it("requests the party handoff after completion even when the unload has no frames to notify about", function()
-            QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieQuest.RegisterObjectiveTooltips = function() end
-            quest.IsComplete = function() return 1 end
-            local finish
-            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
-                work()
-                finish = callback
-            end
-            partyObjectives.ScheduleUpdate = spy.new(function()
-                assert.is_nil(ActiveQuests.Get(93927).removingObjectives)
             end)
 
-            QuestieQuest:UpdateQuest(93927)
-            assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
-            finish()
+            it("waits for the first unload before drawing the finisher", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.are.equal(1, #jobs)
+                assert.spy(finisher.AddFinisher).was.not_called()
 
-            assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, 93927)
-            QuestieQuest:UpdateQuest(93927)
-            assert.spy(partyObjectives.ScheduleUpdate).was.called(1)
-        end)
-
-        it("allows a later update to retry a failed completion unload", function()
-            QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieQuest.RegisterObjectiveTooltips = function() end
-            quest.IsComplete = function() return 1 end
-            local failure
-            QuestieLoader:ImportModule("ThreadLib").Thread = spy.new(function(_, _, _, _, onError) failure = onError end)
-            partyObjectives.ScheduleUpdate = spy.new(function()
-                assert.is_nil(ActiveQuests.Get(93927).removingObjectives)
+                jobs[1].work()
+                jobs[1].finish()
+                assert.spy(finisher.AddFinisher).was.called(1)
             end)
 
-            QuestieQuest:UpdateQuest(93927)
-            failure()
-            assert.is_nil(ActiveQuests.Get(93927).removingObjectives)
-            assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, 93927)
-            QuestieQuest:UpdateQuest(93927)
+            it("requests one party update after cleanup even when there were no frames", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].work()
+                assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
 
-            assert.spy(QuestieLoader:ImportModule("ThreadLib").Thread).was.called(2)
-        end)
+                jobs[1].finish()
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, quest.Id)
+                assert.spy(partyObjectives.ScheduleUpdate).was.called(1)
+                assert.spy(finisher.AddFinisher).was.called(2)
+            end)
 
-        it("does not wake party reconciliation from a superseded completion failure", function()
-            QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieQuest.RegisterObjectiveTooltips = function() end
-            quest.IsComplete = function() return 1 end
-            local failure
-            QuestieLoader:ImportModule("ThreadLib").Thread = function(_, _, _, _, onError) failure = onError end
-            partyObjectives.ScheduleUpdate = spy.new(function() end)
-            QuestieQuest:UpdateQuest(93927)
-            local pending = ActiveQuests.Add(93927, quest)
-            pending.removingObjectives = true
+            it("retries after a failed unload and wakes the party renderer", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].fail()
+                assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, quest.Id)
 
-            failure()
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.are.equal(2, #jobs)
+                assert.spy(finisher.AddFinisher).was.not_called()
+            end)
 
-            assert.is_true(pending.removingObjectives)
-            assert.is_true(quest.WasComplete)
-            assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
-        end)
+            it("ignores an older failure during the next acceptance's cleanup", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                ActiveQuests.Add(quest.Id, quest)
+                quest.WasComplete = nil
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].fail()
 
-        it("does not unload a reaccepted quest's pins from an older queued completion", function()
-            QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieQuest.RegisterObjectiveTooltips = function() end
-            QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
-            quest.IsComplete = function() return 1 end
-            local run
-            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _, _, callback)
-                run = function()
-                    work()
-                    callback()
-                end
-            end
-            QuestieQuest:UpdateQuest(93927)
-            ActiveQuests.Remove(93927)
-            ActiveQuests.Add(93927, quest)
+                assert.is_true(quest.WasComplete)
+                assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.are.equal(2, #jobs)
+                assert.spy(finisher.AddFinisher).was.not_called()
+            end)
 
-            run()
+            it("does not unload or redraw a reaccepted quest from an older job", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                ActiveQuests.Remove(quest.Id)
+                ActiveQuests.Add(quest.Id, quest)
 
-            assert.spy(QuestieMap.UnloadLocalQuestFrames).was.not_called()
-            assert.spy(finisher.AddFinisher).was.not_called()
+                jobs[1].work()
+                jobs[1].finish()
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.not_called()
+                assert.spy(finisher.AddFinisher).was.not_called()
+                assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+            end)
         end)
     end)
 

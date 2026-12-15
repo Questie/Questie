@@ -101,12 +101,11 @@ end
 ---@param questId QuestId
 ---@param iconType number?
 ---@param keepParty boolean
----@return boolean @Whether this quest had registered frames
 local function _UnloadQuestFrames(questId, iconType, keepParty)
     assert(coroutine.running(), "UnloadQuestFrames must be called from a coroutine")
 
     local names = QuestieMap.questIdFrames[questId]
-    if not names then return false end
+    if not names then return end
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
 
@@ -144,18 +143,18 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
         end
     end
 
-    if not iconType and QuestieMap.questIdFrames[questId] == names and not next(names) then
-        QuestieMap.questIdFrames[questId] = nil
+    if not iconType then
+        if QuestieMap.questIdFrames[questId] == names and not next(names) then
+            QuestieMap.questIdFrames[questId] = nil
+        end
+        if not keepParty then
+            QuestiePartyObjectives:ScheduleUpdate(questId)
+        end
     end
-    return true
 end
 
----Full removal also clears party frames, so the party renderer must check this quest again.
 function QuestieMap:UnloadQuestFrames(questId, iconType)
-    local unloaded = _UnloadQuestFrames(questId, iconType, false)
-    if unloaded and not iconType then
-        QuestiePartyObjectives:ScheduleUpdate(questId)
-    end
+    _UnloadQuestFrames(questId, iconType, false)
 end
 
 ---Party objectives share the quest ID. Completion leaves them in place and schedules its own update.

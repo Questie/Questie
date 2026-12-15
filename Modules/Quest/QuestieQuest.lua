@@ -495,7 +495,7 @@ end
 ---completion. Sequenced quests can finish a visible stage before the next objectives appear. Only mapped objectives
 ---are counted, so a client row the database does not map must be finished too.
 ---@param quest Quest
----@param questLogEntry table?
+---@param questLogEntry? QuestLogCacheData
 ---@return boolean allFinished
 ---@return number numCompleteObjectives
 local function _AreAllObjectivesFinished(quest, questLogEntry)
@@ -510,12 +510,13 @@ local function _AreAllObjectivesFinished(quest, questLogEntry)
         end
     end
 
+    questLogEntry = questLogEntry or QuestLogCache.TryGetQuest(quest.Id)
     local allFinished = numCompleteObjectives == #quest.Objectives and not QuestieCompat.IsQuestSequenced(quest.Id)
         and not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives)
     return allFinished, numCompleteObjectives
 end
 
--- Only fresh native rows can confirm a previous inference. Missing rows must allow the normal reset.
+---Keeping a turn-in across a log update requires at least one native objective row.
 ---@param quest Quest
 ---@return boolean
 function QuestieQuest.CanStillInferCompletion(quest)
@@ -537,7 +538,7 @@ local function _ShowFinisher(quest, wasComplete)
         return
     end
 
-    acceptance.removingObjectives = true
+    -- The quest can be accepted again before either the unload or its callback runs.
     local function _Finish(failed)
         acceptance.removingObjectives = nil
         if not ActiveQuests.IsCurrent(acceptance) then return end
@@ -548,11 +549,15 @@ local function _ShowFinisher(quest, wasComplete)
             QuestFinisher.AddFinisher(quest)
         end
     end
-    ThreadLib.Thread(function()
+
+    local function _UnloadLocalObjectives()
         if ActiveQuests.IsCurrent(acceptance) then
             QuestieMap.UnloadLocalQuestFrames(questId)
         end
-    end, 0, nil, _Finish, function() _Finish(true) end)
+    end
+
+    acceptance.removingObjectives = true
+    ThreadLib.Thread(_UnloadLocalObjectives, 0, nil, _Finish, function() _Finish(true) end)
 end
 
 ---Draws a logged quest for its current state: its finisher once complete, as available again once failed, else its
@@ -600,7 +605,7 @@ function QuestieQuest:UpdateQuest(questId)
             -- quests I've found that does this are quests involving an item(s). Checks all objective(s) and if they
             -- are all complete, simulate a "Complete Quest" so the quest finisher appears on the map.
             if quest.Objectives and #quest.Objectives > 0 then
-                local allObjectivesFinished, numCompleteObjectives = _AreAllObjectivesFinished(quest, QuestLogCache.TryGetQuest(quest.Id))
+                local allObjectivesFinished, numCompleteObjectives = _AreAllObjectivesFinished(quest)
 
                 if allObjectivesFinished then
                     Questie.Debug(Questie.DEBUG_DEVELOP,
@@ -681,7 +686,7 @@ function QuestieQuest:AddToQuestLog(quest)
 
     -- At login the game can still flag a quest 0 after all its objectives finish. Derive its completion as
     -- UpdateQuest does, so the selectors below treat it as ready to turn in.
-    if complete == 0 and _AreAllObjectivesFinished(quest, QuestLogCache.TryGetQuest(quest.Id)) then
+    if complete == 0 and _AreAllObjectivesFinished(quest) then
         quest.isComplete = true
     end
 
@@ -998,7 +1003,7 @@ end
 ---@param objectiveIndex ObjectiveIndex
 ---@param objective QuestObjective
 ---@param blockItemTooltips any
----@param acceptance Acceptance? @Stops drawing after a yield once this acceptance ended
+---@param acceptance Acceptance? @Local draws stop after a yield if the quest completed or left the log.
 function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockItemTooltips, acceptance)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:PopulateObjective]", objective.Description)
 

@@ -184,8 +184,7 @@ function QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
     end)
 end
 
----Updates a logged quest after its quest log entry changed. A quest that fell back to incomplete after it was complete,
----or lost the item it starts with, is reset and drawn again; any other quest is drawn for its current state.
+---Reset lost progress or a missing source item. Finished objectives can still justify a turn-in while the game reports 0.
 ---@param questId QuestId
 function QuestLifecycle:UpdateQuest(questId)
     local quest = QuestieDB.GetQuest(questId)
