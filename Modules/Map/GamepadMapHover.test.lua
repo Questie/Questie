@@ -135,8 +135,9 @@ describe("GamepadMapHover", function()
     end)
 
     it("compares icon centers in the cursor's coordinate system at non-default zoom", function()
-        local scaled = CreatePin(200, 200, 1, false, 0.5)
-        pins = {CreatePin(100, 100, 1, false, 1.5), scaled}
+        SoftCursor.GetEffectiveScale = function() return 2 end
+        local scaled = CreatePin(200, 200, 1, false, 1)
+        pins = {CreatePin(100, 100, 1, false, 3), scaled}
 
         _GamepadMapHover.Update()
 
