@@ -856,6 +856,34 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(canvas.wires)
         end)
 
+        it("keeps the long Nefarius connector in one lane alongside the Scepter branches", function()
+            fields[8555] = {}
+            local chains = {
+                {8555, 8730},
+                {8555, 8575, 8576, 8577, 8578},
+                {8576, 8584, 8585, 8586, 8587},
+                {8576, 8597, 8598, 8606, 8620},
+                {8555, 8733, 8734, 8735, 8736, 8741},
+                {8728, 8729},
+                {8742, 8743},
+            }
+            for _, chain in ipairs(chains) do
+                for i = 2, #chain do fields[chain[i]] = {preQuestSingle = {chain[i - 1]}} end
+            end
+            fields[8728] = {preQuestGroup = {8578, 8587, 8620}}
+            fields[8742] = {preQuestGroup = {8729, 8730, 8741}}
+            neededFor.Build(function() end)
+
+            local graph, canvas = ShowGraph(8743)
+            local edge = graph.byId[8730].outgoing[1]
+            assert.are.equal("AND", edge.to.operator)
+            assert.are.equal(5, #edge.points)
+            assert.are.equal(edge.points[3].x, edge.points[4].x)
+            assert.is_true(edge.points[3].y < graph.byId[8577].y)
+            assert.are.equal(edge.to.y, edge.points[4].y)
+            AssertNoCrossings(canvas.wires)
+        end)
+
         it("keeps 224 on the right and routes 267 without crossings from every entry point", function()
             fields[224], fields[267] = {}, {}
             fields[237], fields[263] = {preQuestSingle = {224}}, {preQuestSingle = {237}}

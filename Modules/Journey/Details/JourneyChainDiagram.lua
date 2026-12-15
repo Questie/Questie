@@ -915,6 +915,21 @@ local function _IsRouteClear(graph, edge, points, siblings)
     return true
 end
 
+local function _ShortcutBetween(graph, edge, first, last)
+    local points = edge.points
+    local from, to = points[first], points[last]
+    -- Both ends are vertical segments. Try the existing turn heights from the
+    -- bottom up, so the route can stay straight for as long as space permits.
+    for index = last - 1, first + 1, -2 do
+        local bend = points[index].y
+        local shortcut = {{x = from.x, y = from.y}}
+        _AddPoint(shortcut, from.x, bend)
+        _AddPoint(shortcut, to.x, bend)
+        _AddPoint(shortcut, to.x, to.y)
+        if _IsRouteClear(graph, edge, shortcut) then return shortcut end
+    end
+end
+
 local function _SimplifyRoute(graph, edge)
     local points = edge.points
     if #points <= 2 then return end
@@ -931,14 +946,23 @@ local function _SimplifyRoute(graph, edge)
         end
     end
 
-    if #points > 4 then
-        -- Drop directly to the last bend when there is room above the target.
-        local bend = points[#points - 1].y
-        local shortcut = {{x = start.x, y = start.y}}
-        _AddPoint(shortcut, start.x, bend)
-        _AddPoint(shortcut, finish.x, bend)
-        _AddPoint(shortcut, finish.x, finish.y)
-        if _IsRouteClear(graph, edge, shortcut) then edge.points = shortcut end
+    -- Row waypoints reserve space for a connector during layout. Once the
+    -- positions are known, a connector can bypass waypoints along a clear lane.
+    local first = 1
+    while first + 5 <= #points do
+        local shortened = false
+        if points[first].y < points[first + 1].y then
+            for last = #points, first + 5, -1 do
+                local shortcut = points[last - 1].y < points[last].y and _ShortcutBetween(graph, edge, first, last)
+                if shortcut then
+                    for i = last - 1, first + 1, -1 do table.remove(points, i) end
+                    for i = #shortcut - 1, 2, -1 do table.insert(points, first + 1, shortcut[i]) end
+                    shortened = true
+                    break
+                end
+            end
+        end
+        if not shortened then first = first + 1 end
     end
 end
 
