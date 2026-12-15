@@ -178,6 +178,22 @@ describe("HereBeDragons-Pins world map", function()
             assert.are.equal(survivor, placed[1])
         end)
 
+        it("enumerates each registered icon with its source map, including off-map icons", function()
+            local placed, offMap, removed = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, placed, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, offMap, 2, 0.3, 0.4, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+            pins:AddWorldMapIconMap(Questie, removed, 1, 0.5, 0.6)
+            pins:RemoveWorldMapIcon(Questie, removed)
+
+            local sources = {}
+            for icon, data in pins.EnumerateRegisteredWorldMapIcons() do
+                sources[icon] = data.uiMapID
+            end
+            assert.are.equal(1, sources[placed])
+            assert.are.equal(2, sources[offMap])
+            assert.is_nil(sources[removed])
+        end)
+
         it("keeps the layer and the other owner's icon through bulk removal and a forced refresh", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             local owner = {}
