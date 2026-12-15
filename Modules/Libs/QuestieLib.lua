@@ -507,7 +507,8 @@ function QuestieLib.GetLoadedQuestObjectives(questId)
 end
 
 ---Polls up to 20 times. Even cache hits are delivered asynchronously on a ticker resume.
----Calls onSuccess once when all non-empty rows are ready, or onFailure on timeout. Cancellation calls neither.
+---The ticker retains the callbacks until it stops. Cancelling before delivery calls neither success nor failure.
+---Deliver loaded rows once, or call onFailure on timeout. An exception in polling or either callback goes to onError.
 ---Empty-text rows are skipped by GetLoadedQuestObjectives, so they cannot force a timeout.
 ---Use GetLoadedQuestObjectives when the caller needs a synchronous result.
 ---@param questId QuestId
@@ -515,7 +516,7 @@ end
 ---Do not use ipairs or # on the callback's objective table; original indices can have holes.
 ---@param onFailure? fun() @Optional callback when load times out
 ---@param tickSpeed? number @Optional, defaults to 0.2 seconds
----@param onError? fun(err: any) @Thread error while polling or delivering the result, distinct from a timeout
+---@param onError? fun(err: any) @Receives the coroutine error after ThreadLib logs it and cancels the ticker.
 ---@return Ticker timer @Call timer:Cancel() to stop loading
 ---@return thread thread
 function QuestieLib.ContinueOnQuestObjectivesLoad(questId, onSuccess, onFailure, tickSpeed, onError)

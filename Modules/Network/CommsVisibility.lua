@@ -193,7 +193,8 @@ function CommsVisibility.OnCommReceived(prefix, message, distribution, sender)
     local previous = CommsVisibility.remoteQuestVisibility[sender]
     CommsVisibility.remoteQuestVisibility[sender] = snapshot
 
-    -- Before the first snapshot even omitted quests were visible.
+    -- Before the first snapshot even omitted quests were visible. Later changes can be targeted because the
+    -- party renderer retries blocked quests when another quest releases its slots, regardless of processing order.
     if not previous then
         QuestiePartyObjectives:ScheduleUpdate()
         return

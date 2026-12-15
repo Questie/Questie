@@ -22,6 +22,8 @@ local NorthrendPoints = {}--Maintains Northrend Kingdoms objective list
 local PandariaPoints = {}--Maintains Pandaria objective list
 local AddedHudIds = {}--Tracking table of all active hud markers
 local AddedHudEdges = {}
+-- Questie's integration can remain enabled while HudMap itself is hidden. Drawing code reads this flag
+-- before sampling the minimap tint. EnableHUD and ClearAll own the subscription lifetime.
 _QuestieDBMIntegration.hudEnabled = false
 local HudRadius, HudShowAlert
 
@@ -172,13 +174,16 @@ do
         end
     end
 
+    ---@param _ string? @Unused HudMap event name.
+    ---@param enabled boolean
     local function OnHudEnabledChanged(_, enabled)
         if enabled and _QuestieDBMIntegration.hudEnabled then
             DelayedMapCheck()
         end
     end
 
-    --Called when Hud Option in questie options is toggled to on
+    ---Enable marker registration once HudMap is available. Recheck the continent after loading settles.
+    ---ClearAll(true) releases the event subscriptions and cancels the delayed check.
     function QuestieDBMIntegration:EnableHUD()
         if DBM and DBM.HudMap and not _QuestieDBMIntegration.hudEnabled then
             _QuestieDBMIntegration.hudEnabled = true
@@ -202,6 +207,7 @@ do
         end
     end
 
+    ---Apply changed filters or marker appearance while retaining stored points for other continents.
     function QuestieDBMIntegration:SoftReset()
         -- Filter changes only remove affected markers; size/alert changes need new markers.
         if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled then
@@ -227,9 +233,9 @@ do
         end
     end
 
+    ---Remove markers and stored points. SmoothReset keeps the integration active so redrawn icons can register again.
+    ---@param disable? boolean @Pass true when turning the integration off to stop subscriptions and delayed map checks.
     function QuestieDBMIntegration:ClearAll(disable)
-        --Needed for QuestieQuest:SmoothReset(), which should call QuestieDBMIntegration:ClearAll() to also wipe hud markers. Do not call disable arg
-        --Hud Markers will be regenerated when questie regenerates it's own icons
         if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled then
             Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieDBMIntegration] Clearing HUD for reset/disable", disable)
             for tableString, points in pairs(AddedHudIds) do
@@ -283,14 +289,23 @@ end
 --------------------------
 --   Global Functions   --
 --------------------------
----HudMap expects the original zone percentages and the minimap icon's tint.
----@param mapIcon IconFrame
----@param minimapIcon IconFrame
+---Register an accepted pair while the integration is enabled. Party draws call this only after checking ownership and capacity.
+---@param mapIcon IconFrame @Provides the marker key and the original zone percentages, independent of world map projection.
+---@param minimapIcon IconFrame @Provides the tint for this same spawn.
 function QuestieDBMIntegration.RegisterMapIcon(mapIcon, minimapIcon)
     local r, g, b = minimapIcon.texture:GetVertexColor()
     QuestieDBMIntegration:RegisterHudQuestIcon(tostring(mapIcon), mapIcon.data.Icon, mapIcon.UiMapID, mapIcon.x, mapIcon.y, r, g, b)
 end
 
+---Remember a point for its continent and try to show it now on the current one. An unsupported continent drops the old marker.
+---@param tableString string @Identity of the world map button until it unloads.
+---@param icon number @Questie icon type used for filtering and texture selection.
+---@param AreaID UiMapId @Despite its name, this is the source UI map ID.
+---@param x number @Horizontal zone percentage.
+---@param y number @Vertical zone percentage.
+---@param r number @Red tint from 0 to 1.
+---@param g number @Green tint from 0 to 1.
+---@param b number @Blue tint from 0 to 1.
 function QuestieDBMIntegration:RegisterHudQuestIcon(tableString, icon, AreaID, x, y, r, g, b)
     if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled and tableString then
         local _, _, instanceID = HBD:GetWorldCoordinatesFromZone(x / 100, y / 100, AreaID)
@@ -324,8 +339,8 @@ function QuestieDBMIntegration:RegisterHudQuestIcon(tableString, icon, AreaID, x
     end
 end
 
---Called in QuestieFramePool in Unload right after HBDPins:RemoveWorldMapIcon. Add the below line
---QuestieDBMIntegration:UnregisterHudQuestIcon(tostring(self))
+---Forget the stored point and remove its active marker and edge before the frame pool can reuse the button.
+---@param tableString string @The same tostring(frame) used at registration.
 function QuestieDBMIntegration:UnregisterHudQuestIcon(tableString)
     if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled and tableString then
         if KalimdorPoints[tableString] then KalimdorPoints[tableString] = nil end
@@ -339,12 +354,16 @@ function QuestieDBMIntegration:UnregisterHudQuestIcon(tableString)
     end
 end
 
+---Apply the fixed zoom while Questie's HUD integration is active.
+---@param zoom number @Zoom setting passed to HudMap.
 function QuestieDBMIntegration:ChangeZoomLevel(zoom)
     if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled then
         DBM.HudMap:SetFixedZoom(zoom)
     end
 end
 
+---Change the update interval on enabled HudMap versions with rate control.
+---@param rate number @Seconds between updates, clamped to at least 0.01.
 function QuestieDBMIntegration:ChangeRefreshRate(rate)
     if DBM and DBM.HudMap and _QuestieDBMIntegration.hudEnabled and DBM.HudMap.Version then
         if rate < 0.01 then rate = 0.01 end--just to protect against a user who might try to hack their config file
@@ -352,7 +371,8 @@ function QuestieDBMIntegration:ChangeRefreshRate(rate)
     end
 end
 
---Creates a line between player and a specific point
+---Connect the player to a live HUD marker if it has no edge yet.
+---@param tableString string @Registered world map button key.
 function QuestieDBMIntegration:EdgeTo(tableString)
     if not _QuestieDBMIntegration.hudEnabled or not DBM or not DBM.HudMap or not tableString then return end
     if not AddedHudEdges[tableString] then
@@ -372,7 +392,8 @@ function QuestieDBMIntegration:EdgeTo(tableString)
     end
 end
 
---Creates a line between player and a specific point
+---Release the player end of the edge while leaving the objective marker in place.
+---@param tableString string @Registered world map button key.
 function QuestieDBMIntegration:ClearHudEdge(tableString)
     if DBM and DBM.HudMap and tableString then
         if AddedHudEdges[tableString] then

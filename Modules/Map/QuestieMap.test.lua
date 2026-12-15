@@ -60,6 +60,7 @@ describe("QuestieMap", function()
             assert.spy(Questie.Warning).was.called_with("No UiMapID or fitting parentAreaId for areaId : 123 - Missing location")
         end)
 
+        ---@param hiddenQuestId? QuestId
         local function mockWorldIcons(hiddenQuestId)
             getUiMapId.returns(1429)
             local getColor = spy.new(function() return 0.1, 0.2, 0.3 end)
@@ -69,7 +70,9 @@ describe("QuestieMap", function()
                     texture = {GetVertexColor = getColor},
                     UpdateTexture = function() end,
                     GetName = tostring,
+                    ---@param self IconFrame
                     ShouldBeHidden = function(self) return self.data.Id == hiddenQuestId end,
+                    ---@param self IconFrame
                     FakeHide = function(self) self.hidden = true end,
                 }
             end

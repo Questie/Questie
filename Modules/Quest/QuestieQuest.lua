@@ -260,6 +260,7 @@ local function _UpdateSpecials(questId)
     end
 end
 
+---Rebuild notes and coalesce repeated reset requests. Rebuild party draws after the final pass drains the map draw queue.
 function QuestieQuest:SmoothReset()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:SmoothReset]")
     if QuestieQuest._isResetting then
@@ -366,7 +367,7 @@ function QuestieQuest:SmoothReset()
                 QuestieQuest._resetAgain = nil
                 QuestieQuest:SmoothReset()
             else
-                -- Settings can change the size of an objective that previously had no room to draw.
+                -- The reset unloaded party icons too. Changed settings may now let a previously blocked objective fit.
                 QuestiePartyObjectives:Update()
             end
             return true

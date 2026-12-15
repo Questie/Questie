@@ -53,6 +53,7 @@ describe("QuestiePartyObjectives", function()
     end
 
     -- Run one batch. Work it schedules stays queued for the next runPendingThreads call.
+    ---@param questId? QuestId @Omit for a roster refresh.
     local function runUpdate(questId)
         QuestiePartyObjectives:ScheduleUpdate(questId)
         runPendingThreads()
@@ -351,12 +352,16 @@ describe("QuestiePartyObjectives", function()
         end)
 
         -- Pause after the frame pairs exist but before the party renderer accepts them.
+        ---@return fun()[] @Resume once to spawn each pair and again to test adoption.
         local function pauseAfterSpawning()
+            ---@type fun()[]
             local draws = {}
+            ---@param body fun()
             ThreadLib.Thread = function(body)
                 draws[#draws + 1] = coroutine.wrap(body)
             end
             local populate = QuestieQuest.PopulateObjective
+            ---@param ... any @Forward the method receiver and objective arguments unchanged.
             QuestieQuest.PopulateObjective = function(...)
                 populate(...)
                 coroutine.yield()
@@ -594,6 +599,8 @@ describe("QuestiePartyObjectives", function()
             runUpdate(11)
             runUpdate(12)
             local resume
+            ---@param id QuestId
+            ---@param ready fun(rows: table<ObjectiveIndex, QuestObjectiveInfo>)
             QuestieLib.ContinueOnQuestObjectivesLoad = function(id, ready)
                 if id == 11 then resume = ready else ready({}) end
             end
@@ -886,6 +893,7 @@ describe("QuestiePartyObjectives", function()
 
             -- Run the real loader inside the queued ThreadLib mock. Only the replacement fails.
             dofile("Modules/Libs/QuestieLib.lua")
+            ---@param id QuestId
             QuestieLib.GetLoadedQuestObjectives = function(id)
                 if id == 11 then error("broken read") end
                 return {}
@@ -996,6 +1004,7 @@ describe("QuestiePartyObjectives", function()
             assert.is_equal(2, #drawnObjectives)
         end)
 
+        ---@return table<QuestId, number> @Mutable draw sizes. The first quest owns both slots and quest 43 is waiting.
         local function givenBlockedQuest()
             local sizes = {[QUEST_ID] = 2, [43] = 1}
             givenPartyQuests(sizes)
@@ -1055,6 +1064,9 @@ describe("QuestiePartyObjectives", function()
             givenBlockedQuest()
             local load = QuestieLib.ContinueOnQuestObjectivesLoad
             local onLoaded
+            ---@param questId QuestId
+            ---@param onSuccess fun(rows: table<ObjectiveIndex, QuestObjectiveInfo>)
+            ---@param onFailure fun()
             QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, onSuccess, onFailure)
                 if questId == QUEST_ID then
                     onLoaded = onSuccess
@@ -1091,6 +1103,8 @@ describe("QuestiePartyObjectives", function()
         it("should process a budget retry even when the refunding quest's redraw raises an error", function()
             givenBlockedQuest()
             local load = QuestieLib.ContinueOnQuestObjectivesLoad
+            ---@param questId QuestId
+            ---@param ... any @Remaining load callbacks and polling interval.
             QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, ...)
                 if questId == QUEST_ID then
                     error("broken load")
@@ -1378,7 +1392,10 @@ describe("QuestiePartyObjectives", function()
             givenPartyQuests({[11] = 10, [12] = 10})
             Questie.db.profile.partyIconLimit = 10
             local visible = 11
-            CommsVisibility.ShouldShowPartyObjective = function(_, _, id) return id == visible end
+            ---@param _self CommsVisibility
+            ---@param _player string
+            ---@param id QuestId
+            CommsVisibility.ShouldShowPartyObjective = function(_self, _player, id) return id == visible end
             QuestiePartyObjectives:ScheduleUpdate(11)
 
             deferTimers()

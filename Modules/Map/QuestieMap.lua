@@ -656,11 +656,17 @@ function QuestieMap:DrawManualIcon(data, areaID, x, y, typ)
     return icon, iconMinimap;
 end
 
---A layer to keep the area convertion away from the other parts of the code
---coordinates need to be 0-1 instead of 0-100
---showFlag isn't required but may want to be Modified -- TODO: Can this be removed?
----@param data IconData
----@return IconFrame, IconFrame
+---Queue both buttons for drawing. Keep zone percentages on the frames and convert to 0–1 only for HBD.
+---Register ordinary HUD markers here. Party draws must first confirm that the whole objective fits.
+---Invalid data or an unmappable parent raises an error. A hidden phase or missing map and parent returns two nils.
+---@param data IconData @Shared by the map and minimap buttons for this spawn.
+---@param areaID AreaId @Source area resolved through ZoneDB.
+---@param x number @Horizontal zone percentage from the left.
+---@param y number @Vertical zone percentage from the top.
+---@param phase? number @Spawn phase checked before borrowing either button.
+---@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag @Defaults to showing on continent and world maps.
+---@return IconFrame? mapIcon @World map button when the spawn can be drawn.
+---@return IconFrame? minimapIcon @Minimap twin returned with mapIcon.
 function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
     if type(data) ~= "table" then
         error("Questie" .. ": AddWorldMapIconMap: must have some data")
@@ -733,7 +739,7 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
 
     QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, uiMapId, x / 100, y / 100, true, floatOnEdge)
     QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, iconMap, uiMapId, x / 100, y / 100, showFlag)
-    -- The party renderer registers the entire objective only after it fits the shared icon limit.
+    -- Check the HUD setting before reading the tint. A rejected party draw must never create a transient marker.
     if QuestieDBMIntegration.private.hudEnabled and not (data.ObjectiveData and data.ObjectiveData.IsPartyObjective) then
         QuestieDBMIntegration.RegisterMapIcon(iconMap, iconMinimap)
     end

@@ -26,12 +26,18 @@ describe("QuestieDBMIntegration", function()
                 Version = 3,
                 SetFixedZoom = function() end,
                 SetFixedUpdateRate = function() end,
-                RegisterCallback = function(_, _, callback) enabledChanged = callback end,
+                ---@param _owner QuestieDBMIntegration
+                ---@param _event string
+                ---@param callback fun(event: string?, enabled: boolean)
+                RegisterCallback = function(_owner, _event, callback) enabledChanged = callback end,
                 UnregisterCallback = function() end,
                 RegisterPositionMarker = spy.new(function() return marker end),
                 FreeEncounterMarkerByTarget = spy.new(function() end),
             },
-            Schedule = function(_, _, callback) delayed = callback end,
+            ---@param _self table
+            ---@param _delay number
+            ---@param callback fun()
+            Schedule = function(_self, _delay, callback) delayed = callback end,
             Unschedule = spy.new(function() end),
             AddMsg = function() end,
         }
