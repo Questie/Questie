@@ -90,15 +90,16 @@ function _GamepadMapHover.FindIconUnderCursor()
         return nil
     end
     local cursorX, cursorY = WorldMapFrame.ScrollContainer:GetGamepadCursorPosition()
+    -- Forever's scroll controller reads SoftCursor:GetRect(). GetCenter uses the icon's own scaled units.
+    local cursorScale = SoftCursor:GetEffectiveScale()
 
     local closestIcon, closestDistance
-    for pin in WorldMapFrame:EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
-        local icon = pin.icon
+    for icon in HBDPins.EnumerateWorldMapIcons() do
         if _IsIconVisible(icon) then
-            -- pin.GetCenter is overridden by HBDHooks
-            local pinX, pinY = getmetatable(pin).__index.GetCenter(pin)
-            if pinX then
-                local dx, dy = pinX - cursorX, pinY - cursorY
+            local x, y = icon:GetCenter()
+            if x then
+                local scale = icon:GetEffectiveScale() / cursorScale
+                local dx, dy = x * scale - cursorX, y * scale - cursorY
                 local distance = dx * dx + dy * dy
                 if distance <= MAX_DISTANCE_SQUARED and ((not closestDistance) or distance < closestDistance) then
                     closestIcon, closestDistance = icon, distance

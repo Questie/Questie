@@ -226,6 +226,22 @@ function QuestieMap:RescaleTownsfolkIcons()
     end
 end
 
+---@type number?
+local worldMapIconBaseFrameLevel
+
+---Apply the base to registered buttons now and keep it for future world map draws. Minimap draws use the default.
+---@param level number? @Nil restores the default draw order.
+---@return boolean @False only when asked to clear an override that was already absent.
+function QuestieMap.SetWorldMapIconBaseFrameLevel(level)
+    if worldMapIconBaseFrameLevel == level then return level ~= nil end
+    -- Include off-map buttons. A later projection can show them without another queue draw.
+    for frame in HBDPins.EnumerateRegisteredWorldMapIcons() do
+        QuestieMap.utils.SetDrawOrder(frame, level)
+    end
+    worldMapIconBaseFrameLevel = level
+    return true
+end
+
 -- What drawing one queued icon means. Handed to MapDrawQueue rather than written inside it: the queue's
 -- business is ordering and budget, while this is HereBeDragons, icon scale and frame lifecycle, which is
 -- QuestieMap's. Named to pair with QueueDraw above - queued on the way in, drawn on the way out. File-scope
@@ -244,7 +260,7 @@ local function DrawQueuedWorldIcon(drawCall, scaleValue)
     frame:SetSize(size, size)
     frame:GlowUpdate()
 
-    QuestieMap.utils.SetDrawOrder(frame);
+    QuestieMap.utils.SetDrawOrder(frame, worldMapIconBaseFrameLevel)
 
     frame._loaded = true
     if frame._needsUnload then
