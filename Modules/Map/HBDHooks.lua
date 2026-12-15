@@ -10,10 +10,6 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 
 
 function HBDHooks:Init()
-    --Override OnMapChanged from MapCanvasDataProviderMixin
-    -- (https://www.townlong-yak.com/framexml/27101/Blizzard_MapCanvas/MapCanvas_DataProviderBase.lua#74)
-    --This could in theory be skipped by instead using our own MapCanvasDataProviderMixin
-    --The reason i don't is because i want the scaling to happen AFTER HBD has processed all the icons.
     _HBDHooks.ORG_OnMapChanged = HBDPins.worldmapProvider.OnMapChanged;
     HBDPins.worldmapProvider.OnMapChanged = _HBDHooks.OnMapChanged
     HBDPins.InitializeWorldMapIconSizing(QuestieMap.GetScaleValue, QuestieMap.utils.RescaleIcon)
@@ -39,7 +35,7 @@ function HBDHooks.HideWorldMapPinsFromGamepadCursor()
 end
 
 function _HBDHooks:OnMapChanged()
-    --Call original one : https://www.townlong-yak.com/framexml/27101/Blizzard_MapCanvas/MapCanvas_DataProviderBase.lua#74
+    -- HBD must place the icons for the new map before Questie scales them.
     _HBDHooks.ORG_OnMapChanged(HBDPins.worldmapProvider)
 
     local mapScale = QuestieMap.GetScaleValue()

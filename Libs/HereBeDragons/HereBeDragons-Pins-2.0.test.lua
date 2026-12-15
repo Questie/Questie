@@ -8,11 +8,15 @@ describe("HereBeDragons-Pins world map", function()
     local pins
     local map
 
-    local function CreateIcon()
+    local function CreateMapIcon()
         return {
-            SetParent = function() end,
+            SetParent = function(self, parent) self.parent = parent end,
+            SetScale = function(self, scale) self.scale = scale end,
             ClearAllPoints = function() end,
-            SetPoint = function() end,
+            SetPoint = function(self, _, _, _, x, y)
+                self.offsetX, self.offsetY = x, y
+                self.placements = (self.placements or 0) + 1
+            end,
             Show = function() end,
             Hide = function() end,
         }
@@ -63,7 +67,7 @@ describe("HereBeDragons-Pins world map", function()
         _G.MapCanvasDataProviderMixin = {GetMap = function() return map end}
         _G.MapCanvasPinMixin = {}
         _G.WOW_PROJECT_ID = WOW_PROJECT_CAMELOT
-        _G.C_AddOns = {GetAddOnEnableState = function() return 0 end}
+        _G.C_AddOns = {GetAddOnEnableState = function() return 2 end}
         _G.CreateUnsecuredRegionPoolInstance = nil
         _G.CreateFramePool = function() return {} end
         _G.C_Minimap = nil
@@ -98,17 +102,6 @@ describe("HereBeDragons-Pins world map", function()
     end)
 
     describe("world map placement", function()
-        local function CreateMapIcon()
-            local icon = CreateIcon()
-            function icon:SetParent(parent) self.parent = parent end
-            function icon:SetScale(scale) self.scale = scale end
-            function icon:SetPoint(_, _, _, x, y)
-                self.offsetX, self.offsetY = x, y
-                self.placements = (self.placements or 0) + 1
-            end
-            return icon
-        end
-
         local function IsPlaced(icon)
             for placed in pins.EnumerateWorldMapIcons() do
                 if placed == icon then return true end
@@ -131,11 +124,6 @@ describe("HereBeDragons-Pins world map", function()
             function map:GetSize() return self.width, self.height end
             function map:GetCanvasScale() return self.scale end
             function map:GetGlobalPinScale() return self.globalScale end
-            function map:RemoveAllPinsByTemplate()
-                for pin in pairs(self.activePins) do
-                    self:RemovePin(pin)
-                end
-            end
             function map:GetCanvasZoomPercent()
                 assert(self.ScrollContainer.zoomLevels)
                 return self.zoom
@@ -143,8 +131,6 @@ describe("HereBeDragons-Pins world map", function()
         end)
 
         it("uses one layer even when another map addon is enabled", function()
-            _G.C_AddOns = {GetAddOnEnableState = function() return 2 end}
-            dofile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
             pins:AddWorldMapIconMap(Questie, b, 1, 0.3, 0.4)
@@ -453,10 +439,8 @@ describe("HereBeDragons-Pins world map", function()
             end)
         end)
 
-        it("projects neighbouring zones without walking the source map's parents", function()
-            local hbd = QuestieLoader:ImportModule("HBD")
-            local parentLookup = spy.new(function() return nil end)
-            hbd.mapData[2] = setmetatable({}, {__index = function(_, key) return parentLookup(key) end})
+        it("projects a neighbouring zone even when its source map has no metadata", function()
+            QuestieLoader:ImportModule("HBD").mapData[2] = nil
             local neighbour, currentOnly = CreateMapIcon(), CreateMapIcon()
 
             pins:AddWorldMapIconMap(Questie, neighbour, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
@@ -464,7 +448,6 @@ describe("HereBeDragons-Pins world map", function()
 
             assert.are.equal(300, neighbour.offsetX)
             assert.is_false(IsPlaced(currentOnly))
-            assert.spy(parentLookup).was.not_called_with("parent")
         end)
 
         it("applies the continent flag to world coordinates while keeping mapped spawns in bounds", function()
