@@ -47,12 +47,11 @@ end
 -- Add +1 here to make code that uses the value more efficient.
 MAX_DRAW_ORDER_BY_ICON_TYPE = MAX_DRAW_ORDER_BY_ICON_TYPE + 1
 
--- Framelevel that is infront of all aboves
+-- Finishers sit above both the manual and quest icon ranges.
 local DRAW_ORDER_QUEST_COMPLETE = 2 * MAX_DRAW_ORDER_BY_ICON_TYPE
 -- MapCanvas_PinFrameLevelsManager uses 0–9000 on Era, TBC, Titan, Cata, Mists and Forever.
 QuestieMap.utils.MAX_ICON_BASE_FRAME_LEVEL = 9000 - DRAW_ORDER_QUEST_COMPLETE
 
---- Set frame's frameLevel.
 ---@param frame IconFrame
 ---@param baseFrameLevel number? @Defaults to one level above Questie's waypoint lines.
 function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel)

@@ -13,13 +13,13 @@ local function _IsMapId(value)
 end
 
 ---Place a zone's icons in a rectangle on one destination map. The latest call for this pair wins until cleared or UI reload.
----@param sourceMapId number @Original UI map ID of the icons.
+---@param sourceMapId number @UI map ID used when registering the icons.
 ---@param destinationMapId number @UI map ID where the rectangle applies.
 ---@param left number @Left edge in normalized destination coordinates.
 ---@param top number @Top edge in normalized destination coordinates, increasing downwards.
 ---@param width number @Positive fraction of the destination width.
 ---@param height number @Positive fraction of the destination height.
----@return boolean @True if accepted. Existing icons update together on the next frame.
+---@return boolean @True if accepted. Existing icons on the active destination update next frame.
 function Questie.API.SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)
     if not Questie.API.isReady then return false end
     if not _IsMapId(sourceMapId) or not _IsMapId(destinationMapId) then
@@ -52,7 +52,7 @@ end
 ---@param minY number @Top edge.
 ---@param maxX number @Right edge.
 ---@param maxY number @Bottom edge.
----@return boolean @True if accepted.
+---@return boolean @False before Questie is ready or when the destination map is unknown.
 function Questie.API.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
     if not Questie.API.isReady then return false end
     if not _IsMapId(mapId) then
