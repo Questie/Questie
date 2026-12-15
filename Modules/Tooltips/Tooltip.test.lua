@@ -421,7 +421,7 @@ describe("Tooltip", function()
                 -- None of the legacy getters or FontStrings exist on this frame.
                 callbacks[4](GameTooltip, primaryData)
 
-                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Battered Chest", 440)
+                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Battered Chest", 440, nil)
                 assert.spy(GameTooltip.Show).was.not_called()
                 assert.is_nil(gameScripts.OnUpdate)
             end)
@@ -456,7 +456,7 @@ describe("Tooltip", function()
                 callbacks[4](GameTooltip, primaryData)
 
                 assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called(2)
-                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Wanted Poster", 440)
+                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Wanted Poster", 440, nil)
             end)
 
             it("ignores scanning frames, ItemRefTooltip and appended Object blocks", function()
@@ -689,7 +689,7 @@ describe("Tooltip", function()
             postCalls[4](GameTooltip, primaryData)
 
             assert.spy(GameTooltip.AddLine).was.not_called()
-            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440)
+            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440, nil)
         end)
 
         it("uses normal Questie replacement for readable NPC data even in combat", function()
@@ -725,7 +725,7 @@ describe("Tooltip", function()
             assert.is_true(preCalls[17](GameTooltip, {leftText = "Quest", id = 42}))
             postCalls[4](GameTooltip, primaryData)
             assert.spy(GameTooltip.AddLine).was.not_called()
-            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440)
+            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440, nil)
 
             clearTooltip()
             markObjectCaptionSecret()
@@ -1707,6 +1707,27 @@ describe("Tooltip", function()
 
             assert.is_nil(tooltip)
             assert.spy(QuestieDB.QueryObjectSingle).was.called_with(123, "spawns")
+        end)
+
+        it("skips the continent distance check when the zone or its parent already matches", function()
+            ---@type HBD
+            local HBD = QuestieLoader:ImportModule("HBD")
+            local originalPosition = HBD.GetPlayerWorldPosition
+            HBD.GetPlayerWorldPosition = spy.new(function() end)
+            ---@type ZoneDB
+            local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+            ZoneDB.GetParentZoneId = function(_, areaId) if areaId == 2317 then return 440 end end
+            QuestieDB.QueryObjectSingle = function()
+                return {[440] = {{10, 10}}, [10073] = {{59.145, 99.66}}}
+            end
+            ActiveQuests.Add(1, {})
+            QuestieTooltips:RegisterObjectiveTooltip(1, "o_123", {Index = 1, Description = "Open chest"})
+
+            for _, areaId in ipairs({440, 2317}) do
+                assert.are_same({"Quest Name", "   goldOpen chest"}, QuestieTooltips.GetTooltip("o_123", areaId, 10073))
+            end
+            assert.spy(HBD.GetPlayerWorldPosition).was.not_called()
+            HBD.GetPlayerWorldPosition = originalPosition
         end)
 
         it("should return tooltip for objects in the parent zone of the players zone", function()

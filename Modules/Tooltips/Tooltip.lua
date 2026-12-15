@@ -43,7 +43,6 @@ QuestieTooltips.lookupKeysByQuestId = {
 }
 
 local MAX_GROUP_MEMBER_COUNT = 6
-local CONTINENT_SPAWN_RADIUS_YARDS = 100
 
 -- Reset on every native rebuild, even when the tooltip reuses its dataInstanceID.
 local nativeQuestFallback = false
@@ -291,30 +290,19 @@ local function _WithNativePartyProgress(progress, augment, ...)
     end
 end
 
----@param objectId ObjectId
----@param playerZone AreaId
----@param continent AreaId?
----@return boolean
-local function _ObjectMatchesZone(objectId, playerZone, continent)
-    local spawns = QuestieDB.QueryObjectSingle(objectId, "spawns")
-    if not spawns or not next(spawns) then return true end
+-- This estimated radius allows for hover distance and imprecise spawn coordinates
+-- while keeping distant objects with the same name out of the tooltip.
+local CONTINENT_SPAWN_RADIUS_YARDS = 100
 
-    -- Dungeon floors and subareas can use their parent's spawns. When zone text is unknown,
-    -- playerZone can be the continent itself, which still needs a proximity check.
-    if playerZone ~= continent and (spawns[playerZone] or spawns[ZoneDB:GetParentZoneId(playerZone)]) then
-        return true
-    end
-
-    -- Only consider coordinates on the reported continent. A dungeon entrance or an unknown
-    -- position cannot establish proximity, even when this is the only object with quest lines.
-    local coords = continent and spawns[continent]
-    if not coords then return false end
-
+---@param continent AreaId
+---@param coords CoordPair[] Spawn coordinates in percent on the continent map
+local function _IsNearContinentSpawn(continent, coords)
     local playerX, playerY, instance = HBD:GetPlayerWorldPosition()
     if not playerX or not playerY or not instance then return false end
 
     local mapId = ZoneDB:GetUiMapIdByAreaId(continent)
     for _, spawn in pairs(coords) do
+        -- Dungeon markers only locate the entrance.
         if spawn[1] ~= -1 and spawn[2] ~= -1 then
             local x, y, spawnInstance = HBD:GetWorldCoordinatesFromZone(spawn[1] / 100, spawn[2] / 100, mapId)
             if x and y and spawnInstance == instance and QuestieLib.Euclid(playerX, playerY, x, y) <= CONTINENT_SPAWN_RADIUS_YARDS then
@@ -326,7 +314,7 @@ local function _ObjectMatchesZone(objectId, playerZone, continent)
 end
 
 ---@param key string
----@param playerZone AreaId|nil @Only needed for object tooltips, otherwise it can be nil. 0 disables the zone filter
+---@param playerZone AreaId? @Only used for objects. 0 disables the zone filter for a unique name.
 ---@param continent AreaId? @Continent reported instead of a zone map during a world object hover
 ---@return table<number, string>|nil tooltipLines
 function QuestieTooltips.GetTooltip(key, playerZone, continent)
@@ -353,10 +341,19 @@ function QuestieTooltips.GetTooltip(key, playerZone, continent)
 
     -- Keep namesakes such as Wanted! posters and Midsummer Bonfires from showing unrelated quests.
     if key:sub(1, 2) == "o_" and playerZone ~= 0 then
+        local spawns = playerZone and QuestieDB.QueryObjectSingle(tonumber(key:sub(3)), "spawns")
         if not playerZone then
             Questie.Debug(Questie.DEBUG_CRITICAL, "[QuestieTooltips.GetTooltip] was called without a playerZone for objects")
-        elseif not _ObjectMatchesZone(tonumber(key:sub(3)), playerZone, continent) then
-            return nil
+        elseif spawns and next(spawns) then
+            -- Dungeon floors and subareas can use their parent's spawns.
+            -- If the zone name is unknown, playerZone is the continent and still needs a distance check.
+            local inZone = playerZone ~= continent and (spawns[playerZone] or spawns[ZoneDB:GetParentZoneId(playerZone)])
+            if not inZone then
+                local coords = continent and spawns[continent]
+                if not coords or not _IsNearContinentSpawn(continent, coords) then
+                    return nil
+                end
+            end
         end
     end
 
@@ -617,9 +614,10 @@ local function _RegisterObjectTooltipCallback()
 
             -- Object payloads also include location captions and do not reliably supply an ID.
             -- Keep provider name/zone resolution; unmatched captions simply add no quest lines.
+            local playerZone, continent = QuestiePlayer:GetCurrentZoneId()
             objectAugmented = true
             _WithNativePartyProgress(Forever.GetNativePartyProgress(data.lines), _QuestieTooltips.AddObjectDataToTooltip,
-                name, QuestiePlayer:GetCurrentZoneId())
+                name, playerZone, continent)
             -- Blizzard calls Show after post-calls. Calling it here would run OnShow in the middle of its rebuild.
         end)
 end
@@ -780,7 +778,8 @@ function QuestieTooltips:Initialize()
                         _QuestieTooltips:CountTooltip() < QuestieTooltips.lastGametooltipCount
                         or QuestieTooltips.lastGametooltipType ~= "object"
                     ) and (not self.ShownAsMapIcon) then -- We are hovering over a Questie map icon which adds its own tooltip
-                    _QuestieTooltips.AddObjectDataToTooltip(objectName, QuestiePlayer:GetCurrentZoneId())
+                    local playerZone, continent = QuestiePlayer:GetCurrentZoneId()
+                    _QuestieTooltips.AddObjectDataToTooltip(objectName, playerZone, continent)
                     GameTooltip:Show() -- Classic must resize after appending lines outside the native render pass.
                     QuestieTooltips.lastGametooltipCount = _QuestieTooltips:CountTooltip()
                 end
