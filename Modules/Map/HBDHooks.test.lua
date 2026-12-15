@@ -76,5 +76,20 @@ describe("HBDHooks", function()
 
             assert.are_not.equal(originalOnMapChanged, HBDPins.worldmapProvider.OnMapChanged)
         end)
+
+        it("rescales the icons placed by the new map's refresh", function()
+            local icon = {}
+            local icons = {}
+            HBDPins.worldmapProvider.OnMapChanged = function() icons[icon] = true end
+            HBDPins.EnumerateWorldMapIcons = function() return pairs(icons) end
+            local map = QuestieLoader:ImportModule("QuestieMap")
+            map.GetScaleValue = function() return 0.9 end
+            map.utils = {RescaleIcon = spy.new(function() end)}
+            HBDHooks:Init()
+
+            HBDPins.worldmapProvider:OnMapChanged()
+
+            assert.spy(map.utils.RescaleIcon).was.called_with(icon, 0.9)
+        end)
     end)
 end)
