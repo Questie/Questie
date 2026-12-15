@@ -120,6 +120,7 @@ describe("GamepadMapHover", function()
 
     it("should stop and clear a hovered pin immediately on map closure and resume on reopening", function()
         local frame = _GamepadMapHover.updateFrame
+        assert.are.equal(WorldMapFrame, frame.parent)
         pins = {CreatePin(100, 100)}
         frame.scripts.OnUpdate(frame, 0.05)
 
