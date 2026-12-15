@@ -198,12 +198,15 @@ describe("TrackerUtils", function()
             trackerQuests[100] = quest
             nearestSpawnMock = stub(QuestieLoader:ImportModule("DistanceUtils"), "GetNearestSpawnForQuest", function() return {50, 60}, 40 end)
 
+            local icons = {QuestieFlashTestIcon = _G.QuestieFlashTestIcon}
+            local getFrames = stub(map, "GetFramesForQuest", function(_, id) return id == 100 and icons or {} end)
             assert.is_true(TrackerUtils.ShowQuestOnMap(100, original))
+            getFrames:revert()
 
             assert.stub(nearestSpawnMock).was.called_with(quest)
             assert.stub(uiMapIdMock).was.called_with(match.is_ref(QuestieLoader:ImportModule("ZoneDB")), 40)
             assert.stub(openMock).was.called_with(1429)
-            assert.spy(flash.Pulse).was.called_with({_G.QuestieFlashTestIcon})
+            assert.spy(flash.Pulse).was.called_with(icons)
             assert.spy(flash.Flash).was.not_called()
         end)
 

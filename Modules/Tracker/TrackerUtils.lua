@@ -172,20 +172,7 @@ function TrackerUtils.SetQuestTomTomTarget(questId, expectedQuest)
     return true
 end
 
----@param questId QuestId
----@return IconFrame[]
-local function _GetQuestMapIcons(questId)
-    local frames = {}
-    for _, frameName in pairs(QuestieMap.questIdFrames[questId] or {}) do
-        local icon = _G[frameName]
-        if icon and (not icon.miniMapIcon) then
-            tinsert(frames, icon)
-        end
-    end
-    return frames
-end
-
----The focus button already chose which other icons should fade or disappear.
+---Open the nearest zone and pulse the focused quest without hiding other icons.
 ---@param questId QuestId
 ---@param expectedQuest Quest? Original quest captured by the initiating row.
 ---@return boolean
@@ -201,7 +188,7 @@ function TrackerUtils.ShowQuestOnMap(questId, expectedQuest)
     if (not QuestieCompat.OpenWorldMap(ZoneDB:GetUiMapIdByAreaId(zone))) then
         return false
     end
-    MapIconFlash.Pulse(_GetQuestMapIcons(questId))
+    MapIconFlash.Pulse(QuestieMap:GetFramesForQuest(questId))
     return true
 end
 
@@ -272,7 +259,14 @@ end
 
 ---@param quest table The table provided by QuestieDB.GetQuest(questId)
 function TrackerUtils:FlashFinisher(quest)
-    MapIconFlash.Flash(_GetQuestMapIcons(quest.Id))
+    local frames = {}
+    for _, frameName in pairs(QuestieMap.questIdFrames[quest.Id] or {}) do
+        local icon = _G[frameName]
+        if icon and (not icon.miniMapIcon) then
+            tinsert(frames, icon)
+        end
+    end
+    MapIconFlash.Flash(frames)
 end
 
 ---@param itemId number

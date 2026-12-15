@@ -17,8 +17,8 @@ local loadTicker
 local FLASH_STEP_SECONDS = 0.065
 -- Time between two checks whether the icons to flash are drawn.
 local LOAD_CHECK_SECONDS = 0.05
----@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
-local flashingIcons = {}
+---@type table<IconFrame, boolean>?
+local flashingIcons
 
 ---Whether flashing the frame can be seen: a world map icon that isn't hidden, like by hiding its quest.
 ---@param frame table?
@@ -51,7 +51,7 @@ local function _ForEachFlashableIcon(callback)
 end
 
 local function _RestoreSizes(frames)
-    for _, frame in pairs(frames) do
+    for frame in pairs(frames) do
         if frame._size then
             frame:SetWidth(frame._size)
             frame:SetHeight(frame._size)
@@ -68,7 +68,7 @@ local function _StopFlash()
     flashTicker:Cancel()
     flashTicker = nil
     _RestoreSizes(flashingIcons)
-    flashingIcons = {}
+    flashingIcons = nil
     if not soloFlash then return end
     soloFlash = nil
     _ForEachFlashableIcon(function(icon)
@@ -110,30 +110,26 @@ local function _Play(frames, solo)
                 icon:Hide()
             end
         end)
-
-        local flashedData = {}
-        for frame in pairs(isFlashed) do
-            if frame.data then
-                flashedData[frame.data] = true
-            end
-        end
-        QuestieWaypoints.SetSolo(flashedData)
     end
 
-    local toFlash = {}
+    local flashedData = solo and {} or nil
     for frame in pairs(isFlashed) do
-        tinsert(toFlash, frame)
-        -- todo: move into frame.session
         frame._size = frame:GetWidth()
+        if flashedData and frame.data then
+            flashedData[frame.data] = true
+        end
+    end
+    if flashedData then
+        QuestieWaypoints.SetSolo(flashedData)
     end
 
     local flashW = 1
     local flashB = true
     local flashDone = 0
-    flashingIcons = toFlash
+    flashingIcons = isFlashed
     local ticker
     ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-        for _, frame in pairs(toFlash) do
+        for frame in pairs(isFlashed) do
             -- Unloading a pooled button clears its saved size.
             if frame._size then
                 frame:SetWidth(frame._size + flashW)
@@ -158,7 +154,7 @@ local function _Play(frames, solo)
                                 return
                             end
                             ticker:Cancel()
-                            _RestoreSizes(toFlash)
+                            _RestoreSizes(isFlashed)
                         end)
                         C_Timer.After(0.5, function()
                             if flashTicker == ticker then
@@ -175,7 +171,7 @@ local function _Play(frames, solo)
 end
 
 ---Pulses the selection without changing the other icons or patrol paths.
----@param frames IconFrame[]
+---@param frames table<string|number, IconFrame>
 function MapIconFlash.Pulse(frames)
     _Play(frames, false)
 end

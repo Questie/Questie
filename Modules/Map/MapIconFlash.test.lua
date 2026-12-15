@@ -156,7 +156,8 @@ describe("MapIconFlash", function()
         vendor:Show()
         _G.QuestieFlashTestTownsfolk = vendor
 
-        MapIconFlash.Pulse({icon})
+        local mini = {miniMapIcon = true}
+        MapIconFlash.Pulse({WorldButton = icon, MinimapButton = mini})
         tickers[1].callback()
 
         assert.are.equal(17, icon:GetWidth())
