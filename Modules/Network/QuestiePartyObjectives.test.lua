@@ -638,6 +638,24 @@ describe("QuestiePartyObjectives", function()
             assert.are.equal(11, drawnObjectives[2].questId)
         end)
 
+        it("forgets a rejected objective's old size on a settings rebuild", function()
+            local sizes = {[11] = 11}
+            givenPartyQuests(sizes)
+            Questie.db.profile.partyIconLimit = 10
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            runPendingThreads()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(22)
+
+            -- A per-type icon limit changes the draw size without changing the party's quest data.
+            sizes[11] = 2
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(2, #drawnObjectives[2].AlreadySpawned[1].mapRefs)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(22)
+        end)
+
         it("checks the old and current roster without rebuilding unchanged quests", function()
             givenPartyQuests({[11] = 2, [12] = 2})
             QuestiePartyObjectives:ScheduleUpdate()

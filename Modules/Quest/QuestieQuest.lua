@@ -366,8 +366,8 @@ function QuestieQuest:SmoothReset()
                 QuestieQuest._resetAgain = nil
                 QuestieQuest:SmoothReset()
             else
-                -- The reset unloaded the icons of the party members' objectives too
-                QuestiePartyObjectives:ScheduleUpdate()
+                -- Settings can change the size of an objective that previously had no room to draw.
+                QuestiePartyObjectives:Update()
             end
             return true
         end
