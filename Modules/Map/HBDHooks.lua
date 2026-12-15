@@ -9,6 +9,8 @@ local QuestieMap = QuestieLoader:ImportModule("QuestieMap");
 local HBDPins = QuestieLoader:ImportModule("HBDPins")
 
 
+---Wrap HBD's MapCanvasDataProviderMixin.OnMapChanged instead of registering a second provider.
+---The original handler must finish placing icons before Questie can size them for the destination map.
 function HBDHooks:Init()
     _HBDHooks.ORG_OnMapChanged = HBDPins.worldmapProvider.OnMapChanged;
     HBDPins.worldmapProvider.OnMapChanged = _HBDHooks.OnMapChanged
@@ -35,7 +37,7 @@ function HBDHooks.HideWorldMapPinsFromGamepadCursor()
 end
 
 function _HBDHooks:OnMapChanged()
-    -- HBD must place the icons for the new map before Questie scales them.
+    -- Call the original with HBD's provider as self so GetMap() resolves the owning canvas.
     _HBDHooks.ORG_OnMapChanged(HBDPins.worldmapProvider)
 
     local mapScale = QuestieMap.GetScaleValue()

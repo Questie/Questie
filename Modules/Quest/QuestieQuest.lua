@@ -349,7 +349,7 @@ function QuestieQuest:SmoothReset()
                 else
                     QuestieCombatQueue:Queue(function()
                         C_Timer.After(2.0, function()
-                            QuestieTracker:Update()
+                            QuestieTracker.QueueUpdate()
                         end)
                     end)
                     break
@@ -716,9 +716,7 @@ function QuestieQuest:GetAllQuestIds()
         end
     end
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 -- This checks and manually adds quest item tooltips for sourceItems
@@ -875,9 +873,7 @@ function QuestieQuest:UpdateObjectiveNotes(quest)
             end
             QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, false, acceptance)
         end, function()
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
     end
 
@@ -889,9 +885,7 @@ function QuestieQuest:UpdateObjectiveNotes(quest)
                 end
                 QuestieQuest:PopulateObjective(quest, 0, objective, true, acceptance)
             end, function()
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
             end)
         end
     end

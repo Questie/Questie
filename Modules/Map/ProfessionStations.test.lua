@@ -49,7 +49,7 @@ describe("ProfessionStations", function()
 
     local function getExpectedIds(category)
         local ids = {}
-        for _, id in ipairs(ProfessionStations.stations[category].objectIds) do
+        for _, id in ipairs(ProfessionStations.stations[category].objectIds[Expansions.Era]) do
             ids[#ids + 1] = id
         end
         table.sort(ids)
@@ -63,7 +63,9 @@ describe("ProfessionStations", function()
         _G["Questie"].Colorize = function(_, text) return text end
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
-        QuestieDB.GetObject = function(_, id) return {id = id, name = "Object name " .. id, spawns = {[1] = {{50, 50}}}} end
+        QuestieDB.GetObject = spy.new(function(_, id)
+            return {id = id, name = "Object name " .. id, spawns = {[1] = {{50, 50}}}}
+        end)
 
         QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
         dofile("Modules/QuestieProfessions.lua")
@@ -72,12 +74,19 @@ describe("ProfessionStations", function()
         end
 
         Expansions = QuestieLoader:ImportModule("Expansions")
-        Expansions.Era = 1
-        Expansions.Tbc = 2
+        _G.Questie.IsForever = false
         Expansions.Current = Expansions.Era
 
         dofile("Modules/Map/ProfessionStations.lua")
         ProfessionStations = QuestieLoader:ImportModule("ProfessionStations")
+        QuestieDB.ObjectPointers = {}
+        for _, station in pairs(ProfessionStations.stations) do
+            for _, objectIds in pairs(station.objectIds) do
+                for _, id in ipairs(objectIds) do
+                    QuestieDB.ObjectPointers[id] = true
+                end
+            end
+        end
     end)
 
     for _, category in ipairs(categories) do
@@ -118,6 +127,71 @@ describe("ProfessionStations", function()
             end)
         end)
     end
+
+    describe("station content by client", function()
+        local examples = {
+            ["Moonwell"] = {Era = {400010}, Tbc = {410021}, Cata = {177276}},
+            ["Anvil"] = {Era = {1744}, Tbc = {182055, 182315}, Wotlk = {192582}, Cata = {194778}, MoP = {210939}, forever = {617856}},
+            ["Forge"] = {Era = {1685}, Tbc = {183121}, Wotlk = {192583}, Cata = {194777}, MoP = {210940}, forever = {617854}},
+            ["Alchemy Lab"] = {Era = {177387}, Tbc = {183848, 187115}, Wotlk = {191540}},
+        }
+
+        local clients = {
+            {"Era", "Era"},
+            {"Tbc", "Era", "Tbc"},
+            {"Wotlk", "Era", "Tbc", "Wotlk"},
+            {"Cata", "Era", "Tbc", "Wotlk", "Cata"},
+            {"MoP", "Era", "Tbc", "Wotlk", "Cata", "MoP"},
+            {"forever", "Era", "forever"},
+        }
+
+        for _, client in ipairs(clients) do
+            it("should only query and show eligible station IDs on " .. client[1], function()
+                _G.Questie.IsForever = client[1] == "forever"
+                Expansions.Current = _G.Questie.IsForever and Expansions.Era or Expansions[client[1]]
+
+                local allIds, expectedIds = {}, {}
+                for category, byContent in pairs(examples) do
+                    -- Every example exists in the mocked DB, so only the expansion filter can exclude it.
+                    for _, ids in pairs(byContent) do
+                        for _, id in ipairs(ids) do
+                            allIds[id] = true
+                        end
+                    end
+                    for index = 2, #client do
+                        for _, id in ipairs(byContent[client[index]] or {}) do
+                            expectedIds[#expectedIds + 1] = id
+                        end
+                    end
+                    QuestieDB.ObjectPointers = allIds
+                    ProfessionStations.ShowAll(category)
+                end
+                table.sort(expectedIds)
+                assert.are_same(expectedIds, collectShown(QuestieDB.GetObject))
+                assert.are_same(expectedIds, collectShown(QuestieMap.ShowObject))
+            end)
+        end
+
+        it("should skip IDs missing from the active database before calling GetObject", function()
+            QuestieDB.ObjectPointers = {[1744] = true}
+
+            ProfessionStations.ShowAll("Anvil")
+
+            assert.are_same({1744}, collectShown(QuestieDB.GetObject))
+            assert.are_same({1744}, collectShown(QuestieMap.ShowObject))
+        end)
+
+        it("should skip name-only rows and still unload eligible pins", function()
+            QuestieDB.ObjectPointers = {[1744] = true}
+            QuestieDB.GetObject = function() return {name = "Anvil"} end
+
+            ProfessionStations.ShowAll("Anvil")
+            ProfessionStations.HideAll("Anvil")
+
+            assert.spy(QuestieMap.ShowObject).was.not_called()
+            assert.are_same(getExpectedIds("Anvil"), collectShown(QuestieMap.UnloadManualFrames))
+        end)
+    end)
 
     describe("ShowAll title fallback", function()
         it("should use the translated title when the object has no name", function()
