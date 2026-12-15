@@ -13,7 +13,6 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 ---@class JourneyHints.Step : JourneyHints.Look
 ---@field key string
----@field delay number? Seconds to wait after the step before it, before it is shown
 ---@field order string[]? The variants of a step that can point at different frames, the first one that is visible wins
 ---@field variants table<string, JourneyHints.Look>? What a variant looks like, instead of the step
 
@@ -31,11 +30,10 @@ local STEPS = {
     {key = "zone", text = "Here you find the quests of your current zone.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "plus", text = "Click + to start a new tab and browse all quest categories.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "search", text = "Search quests, NPCs, objects and items by name or ID.", point = "BottomEdgeCenter", useParentStrata = true},
-    {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true, delay = 2},
+    {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true},
 }
 
 local currentIndex = 1
-local isWaiting = false
 
 local DEFAULT_ORDER = {"default"}
 
@@ -76,7 +74,7 @@ end
 ---Shows the hint of the step that is up, if what it points at is visible.
 function JourneyHints.Update()
     local step = STEPS[currentIndex]
-    if isWaiting or (not step) then
+    if (not step) then
         return
     end
     local anchor, look = _FindAnchor(step)
@@ -112,16 +110,6 @@ function JourneyHints.Acknowledge(key)
     end
     _HideShown()
     currentIndex = currentIndex + 1
-
-    local nextStep = STEPS[currentIndex]
-    if nextStep and nextStep.delay then
-        isWaiting = true
-        C_Timer.After(nextStep.delay, function()
-            isWaiting = false
-            JourneyHints.Update()
-        end)
-        return
-    end
     JourneyHints.Update()
 end
 

@@ -515,24 +515,16 @@ describe("JourneyWindow", function()
     end)
 
     describe("the hint for the history", function()
-        local hintsShown, originalTimer
+        local hintsShown
 
         before_each(function()
             hintsShown = {}
-            originalTimer = _G.C_Timer
-            local delayed
-            _G.C_Timer = {After = function(_, callback) delayed = callback end}
             _G.HelpTip.Show = function(_, anchor, info) table.insert(hintsShown, {anchor = anchor, text = info.text}) end
             local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
             for _, key in ipairs({"entry", "zone", "plus", "search"}) do
                 JourneyHints.Register(key, function() end)
                 JourneyHints.Acknowledge(key)
             end
-            delayed()
-        end)
-
-        after_each(function()
-            _G.C_Timer = originalTimer
         end)
 
         it("should point at the tab of the history when the window opens", function()
