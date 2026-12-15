@@ -501,16 +501,19 @@ local function _UpdateIcon(icon, data, mapId)
     icon:Show()
 end
 
-local lastUiMapId = -1
+local lastUiMapId, lastHideContinents
 worldmapProvider.forceUpdate = false
 function worldmapProvider:RefreshAllData()
     local mapId = self:GetMap():GetMapID()
-    if lastUiMapId == mapId and not self.forceUpdate then return end
+    -- Retained manual notes survive a settings reset. The provider can also refresh before Questie loads.
+    local profile = Questie and Questie.db and Questie.db.profile
+    local hideContinents = profile and profile.hideIconsOnContinents
+    if lastUiMapId == mapId and lastHideContinents == hideContinents and not self.forceUpdate then return end
 
     for icon, data in pairs(worldmapPins) do
         _UpdateIcon(icon, data, mapId)
     end
-    lastUiMapId = mapId
+    lastUiMapId, lastHideContinents = mapId, hideContinents
     self.forceUpdate = false
 end
 

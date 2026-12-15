@@ -257,6 +257,33 @@ describe("HereBeDragons-Pins world map", function()
             assert.are.same({true, false, false, true}, placed)
         end)
 
+        it("rechecks retained icons when the continent setting changes on the same map", function()
+            QuestieLoader:ImportModule("HBD").mapData[2].mapType = Enum.UIMapType.Continent
+            map.mapId = 2
+            local original = Questie.db.profile.hideIconsOnContinents
+            local icon = CreateMapIcon()
+            Questie.db.profile.hideIconsOnContinents = false
+            pins.worldmapProvider:RefreshAllData()
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            local visible = {IsPlaced(icon)}
+            for _, hide in ipairs({true, false}) do
+                Questie.db.profile.hideIconsOnContinents = hide
+                pins.worldmapProvider:RefreshAllData()
+                visible[#visible + 1] = IsPlaced(icon)
+            end
+            Questie.db.profile.hideIconsOnContinents = original
+
+            assert.are.same({true, false, true}, visible)
+        end)
+
+        it("can refresh the empty provider before Questie initializes its database", function()
+            local db = Questie.db
+            Questie.db = nil
+            local ok, err = pcall(pins.worldmapProvider.RefreshAllData, pins.worldmapProvider)
+            Questie.db = db
+            assert.is_true(ok, err)
+        end)
+
         it("skips projection after single and bulk removals until the map changes or a refresh is forced", function()
             local owner, removed, survivor, added = {}, CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
             local provider = pins.worldmapProvider
