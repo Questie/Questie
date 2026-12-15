@@ -453,9 +453,10 @@ function QuestieLib.IsObjectiveDataLoaded(objective)
     if text == "" then
         return false
     end
-    -- Missing names leave a leading ASCII space in Classic (" : 0/1") or trailing spaces in Forever ("0/1  ").
-    -- Do not trim whitespace: it is evidence of an incomplete client cache, even inside an optional wrapper.
-    if string.byte(text, 1) == 32 then
+    -- Missing names can leave " : 0/1" or "0/1  ". Fully loaded log instructions can also start
+    -- or end with a space (Forever quest 6030 in frFR and 1692 in enUS). Keep the original wording.
+    local checkEdgeSpaces = objective.type ~= "log"
+    if checkEdgeSpaces and string.byte(text, 1) == 32 then
         return false
     end
     -- Counters and a suffix can load before the name, leaving text such as "0/15   slain" with no edge spaces.
@@ -465,7 +466,7 @@ function QuestieLib.IsObjectiveDataLoaded(objective)
     end
     -- Diagnose only heuristic rejections with a non-empty parsed name. Quote the original row so edge spaces
     -- and optional labels remain visible when tracing possible false positives in client wording.
-    if string.byte(text, -1) == 32 then
+    if checkEdgeSpaces and string.byte(text, -1) == 32 then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieLib.IsObjectiveDataLoaded] Rejected trailing ASCII space:",
             string.format("%q", objective.text))
         return false
@@ -759,7 +760,7 @@ end
 ---A row such as "0/3   slain" can have valid counters but no loaded name. IsObjectiveDataLoaded
 ---uses this parser to detect that case; displays must retain the accepted native text instead.
 --- 'FooBar slain: 0/3' --> 'FooBar'; 'EpicItem : 0/1' --> 'EpicItem'.
----@param text string @requires nil check and first character ~= " " check before call
+---@param text string @Native instruction without its optional label
 ---@param objectiveType string
 function QuestieLib.TrimObjectiveText(text, objectiveType)
     local originalText = text
