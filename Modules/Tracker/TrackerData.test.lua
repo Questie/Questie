@@ -427,6 +427,7 @@ describe("TrackerData", function()
 
         after_each(function()
             compat.GetItemCount, Questie.Colorize, Questie.icons.chest = getItemCount, colorize, chest
+            TrackerData.bankItemCountProvider = nil
         end)
 
         it("only colors the bank quantity and drops it when the bank is empty", function()
@@ -450,6 +451,16 @@ describe("TrackerData", function()
             objective.Type, objective.Id = "item", nil
             assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
             assert.spy(compat.GetItemCount).was.not_called()
+        end)
+
+        it("uses a provider instead of adding it to the native bank count", function()
+            TrackerData.bankItemCountProvider = function(id) return id == 7974 and 2 or nil end
+            assert.are.equal(plain .. " |Tchest:0|tgray2", TrackerData.GetObjectiveText(objective))
+            assert.spy(compat.GetItemCount).was.called(1)
+            TrackerData.bankItemCountProvider = function() return 0 end
+            assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
+            TrackerData.bankItemCountProvider = function() return nil end
+            assert.are.equal(plain .. " |Tchest:0|tgreen5", TrackerData.GetObjectiveText(objective))
         end)
     end)
 
