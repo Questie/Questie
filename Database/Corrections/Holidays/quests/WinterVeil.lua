@@ -39,17 +39,17 @@ tinsert(eventQuests, {"Winter Veil", 8860, "31/12", "1/1"}) -- New Year Celebrat
 tinsert(eventQuests, {"Winter Veil", 8861, "31/12", "1/1"}) -- New Year Celebrations!
 
 -- SoD quests
-tinsert(eventQuests, {"Winter Veil", 79482}) -- Stolen Winter Veil Treats
-tinsert(eventQuests, {"Winter Veil", 79483}) -- Stolen Winter Veil Treats
-tinsert(eventQuests, {"Winter Veil", 79484}) -- You're a Mean One...
-tinsert(eventQuests, {"Winter Veil", 79485}) -- You're a Mean One...
-tinsert(eventQuests, {"Winter Veil", 79486}) -- A Smokywood Pastures' Thank You!
-tinsert(eventQuests, {"Winter Veil", 79487}) -- A Smokywood Pastures' Thank You!
-tinsert(eventQuests, {"Winter Veil", 79492}) -- Metzen the Reindeer
-tinsert(eventQuests, {"Winter Veil", 79495}) -- Metzen the Reindeer
-tinsert(eventQuests, {"Winter Veil", 79501}) -- The Hero of the Day
-tinsert(eventQuests, {"Winter Veil", 79502}) -- The Hero of the Day
-tinsert(eventQuests, {"Winter Veil", 79637, "25/12", "2/1"}) -- A Ticking Present
+tinsert(eventQuests, {"Winter Veil", 79482, nil, nil, nil, nil, not Questie.IsSoD}) -- Stolen Winter Veil Treats
+tinsert(eventQuests, {"Winter Veil", 79483, nil, nil, nil, nil, not Questie.IsSoD}) -- Stolen Winter Veil Treats
+tinsert(eventQuests, {"Winter Veil", 79484, nil, nil, nil, nil, not Questie.IsSoD}) -- You're a Mean One...
+tinsert(eventQuests, {"Winter Veil", 79485, nil, nil, nil, nil, not Questie.IsSoD}) -- You're a Mean One...
+tinsert(eventQuests, {"Winter Veil", 79486, nil, nil, nil, nil, not Questie.IsSoD}) -- A Smokywood Pastures' Thank You!
+tinsert(eventQuests, {"Winter Veil", 79487, nil, nil, nil, nil, not Questie.IsSoD}) -- A Smokywood Pastures' Thank You!
+tinsert(eventQuests, {"Winter Veil", 79492, nil, nil, nil, nil, not Questie.IsSoD}) -- Metzen the Reindeer
+tinsert(eventQuests, {"Winter Veil", 79495, nil, nil, nil, nil, not Questie.IsSoD}) -- Metzen the Reindeer
+tinsert(eventQuests, {"Winter Veil", 79501, nil, nil, nil, nil, not Questie.IsSoD}) -- The Hero of the Day
+tinsert(eventQuests, {"Winter Veil", 79502, nil, nil, nil, nil, not Questie.IsSoD}) -- The Hero of the Day
+tinsert(eventQuests, {"Winter Veil", 79637, "25/12", "2/1", nil, nil, not Questie.IsSoD}) -- A Ticking Present
 
 -- TBC quests
 tinsert(eventQuests, {"Winter Veil", 11528, "25/12", "2/1", nil, nil, Expansions.Current >= Expansions.Cata}) -- A Winter Veil Gift
