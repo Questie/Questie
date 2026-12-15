@@ -717,8 +717,10 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
 
     QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, uiMapId, x / 100, y / 100, true, floatOnEdge)
     QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, iconMap, uiMapId, x / 100, y / 100, showFlag)
-    local r, g, b = iconMinimap.texture:GetVertexColor()
-    QuestieDBMIntegration:RegisterHudQuestIcon(tostring(iconMap), data.Icon, uiMapId, x, y, r, g, b)
+    -- The party renderer registers the entire objective only after it fits the shared icon limit.
+    if QuestieDBMIntegration.private.hudEnabled and not (data.ObjectiveData and data.ObjectiveData.IsPartyObjective) then
+        QuestieDBMIntegration.RegisterMapIcon(iconMap, iconMinimap)
+    end
 
     if (not QuestieMap.questIdFrames[data.Id]) then
         QuestieMap.questIdFrames[data.Id] = {}

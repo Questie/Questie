@@ -11,6 +11,8 @@ local QuestieComms = QuestieLoader:ImportModule("QuestieComms")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieDBMIntegration
+local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestiePlayer
@@ -138,12 +140,19 @@ local function _IsPlayerOnline(name)
     return UnitIsConnected(name)
 end
 
+-- PopulateObjective records map and minimap pairs together. A local unload can recycle either while drawing yields.
 ---@param objective table
----@return number @the number of map-icons this objective drew
-local function _CountIcons(objective)
+---@return number? @Number of map icons, or nil if any pair has lost ownership
+local function _CountOwnedIcons(objective)
     local count = 0
     for _, spawn in pairs(objective.AlreadySpawned) do
-        count = count + #spawn.mapRefs
+        for index, icon in pairs(spawn.mapRefs) do
+            local twin = spawn.minimapRefs[index]
+            if icon.data ~= spawn.data or not twin or twin.data ~= spawn.data then
+                return nil
+            end
+            count = count + 1
+        end
     end
     return count
 end
@@ -152,9 +161,9 @@ end
 -- we drew it with: party icons are keyed by questId in QuestieMap.questIdFrames, the same key
 -- the local player's own quest uses, so an icon may have already been unloaded and recycled.
 -- _Qframe.Unload sets `data = nil` on unload, so unloaded/reused frames are skipped.
----@param objective table
-local function _UnloadObjective(objective)
-    for _, spawn in pairs(objective.AlreadySpawned) do
+---@param spawns table
+local function _UnloadSpawns(spawns)
+    for _, spawn in pairs(spawns) do
         for _, mapIcon in pairs(spawn.mapRefs) do
             if mapIcon.data == spawn.data then
                 QuestieFramePool:UnloadFrame(mapIcon)
@@ -223,27 +232,15 @@ local function _UnloadObjectiveLater(objective)
     end
 end
 
--- Whether every icon the entry adopted is still shown for it. The local player's own quest unloads all icons
--- of its quest id (QuestieMap:UnloadQuestFrames), party icons included, and empties their AlreadySpawned.
--- So the icons still shown are counted against the adopted count, like _CountIcons counted them.
----@param entry table
+-- A quest-wide unload may also have emptied AlreadySpawned. Compare against what was originally adopted.
+---@param entry PartyQuestDraw
 ---@return boolean
 local function _HasAllIcons(entry)
     local shownCount = 0
     for _, objective in pairs(entry.objectives) do
-        for _, spawn in pairs(objective.AlreadySpawned) do
-            for _, mapIcon in pairs(spawn.mapRefs) do
-                if mapIcon.data ~= spawn.data then
-                    return false
-                end
-                shownCount = shownCount + 1
-            end
-            for _, minimapIcon in pairs(spawn.minimapRefs) do
-                if minimapIcon.data ~= spawn.data then
-                    return false
-                end
-            end
-        end
+        local count = _CountOwnedIcons(objective)
+        if not count then return false end
+        shownCount = shownCount + count
     end
     return shownCount == entry.iconCount
 end
@@ -406,6 +403,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param cacheSpawnListAt number? @Objective index to cache the built spawn list under; nil skips caching
     local function _ScheduleObjectiveDraw(objective, objectiveIndex, cacheSpawnListAt)
         entry.pending = entry.pending + 1
+        local spawned = objective.AlreadySpawned
         local function _DrawAndAdopt()
             -- Nothing has been drawn yet, so an already-cleared quest can bail without cleanup.
             if _IsStale() then
@@ -416,18 +414,26 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
 
             QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, true)
 
-            -- PopulateObjective yields, so re-check before adopting the icons it drew.
-            if _IsStale() then
+            -- Validate the complete draw before publishing any marker to HudMap.
+            local objectiveIconCount = _CountOwnedIcons(objective)
+            if _IsStale() or objective.AlreadySpawned ~= spawned or not objectiveIconCount then
                 entry.signature = nil
-                _UnloadObjective(objective)
+                _UnloadSpawns(spawned)
                 return
             end
 
             -- Another draw may have consumed the remaining slots while PopulateObjective yielded.
-            local objectiveIconCount = _CountIcons(objective)
             if _WouldExceedLimit(questId, objectiveIconCount) then
-                _UnloadObjective(objective)
+                _UnloadSpawns(spawned)
                 return
+            end
+
+            if QuestieDBMIntegration.private.hudEnabled then
+                for _, spawn in pairs(spawned) do
+                    for index, icon in pairs(spawn.mapRefs) do
+                        QuestieDBMIntegration.RegisterMapIcon(icon, spawn.minimapRefs[index])
+                    end
+                end
             end
 
             -- Only standard objectives build a spawn list worth caching (see spawnListCache).
@@ -453,7 +459,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             _Done()
             -- Left incomplete, so a later update must draw the quest again, however releasing what it drew so far goes
             entry.signature = nil
-            _UnloadObjective(objective)
+            _UnloadSpawns(spawned)
         end)
     end
 

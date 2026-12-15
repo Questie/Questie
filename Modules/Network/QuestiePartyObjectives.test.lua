@@ -7,6 +7,8 @@ describe("QuestiePartyObjectives", function()
     local QuestieComms
     ---@type QuestieQuest
     local QuestieQuest
+    ---@type QuestieDBMIntegration
+    local QuestieDBMIntegration
     ---@type QuestieDB
     local QuestieDB
     ---@type QuestieLib
@@ -138,6 +140,9 @@ describe("QuestiePartyObjectives", function()
 
         QuestieComms = QuestieLoader:ImportModule("QuestieComms")
         QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+        QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
+        QuestieDBMIntegration.private.hudEnabled = false
+        QuestieDBMIntegration.RegisterMapIcon = spy.new(function() end)
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         dofile("Modules/Libs/QuestieLib.lua")
         QuestieLib = QuestieLoader:ImportModule("QuestieLib")
@@ -184,6 +189,24 @@ describe("QuestiePartyObjectives", function()
     end)
 
     describe("Update", function()
+        it("only registers accepted party icons while HUD integration is active", function()
+            givenPartyQuest(2)
+            QuestieDBMIntegration.private.hudEnabled = false
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+
+            QuestieDBMIntegration.private.hudEnabled = true
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+
+            QuestieDBMIntegration.private.hudEnabled = false
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+        end)
+
         it("should record what it drew so Clear can unload it", function()
             givenPartyQuest(3)
 
@@ -265,6 +288,7 @@ describe("QuestiePartyObjectives", function()
         end)
 
         it("should reject an objective that on its own exceeds the icon budget", function()
+            QuestieDBMIntegration.private.hudEnabled = true
             -- The scheduling loop can only check the budget against what is already adopted; an
             -- objective's own icon count is unknown until PopulateObjective has run.
             givenPartyQuest(MAX_PARTY_ICONS + 1)
@@ -274,6 +298,7 @@ describe("QuestiePartyObjectives", function()
 
             -- Every frame it drew is released: map + minimap.
             assert.spy(QuestieFramePool.UnloadFrame).was.called((MAX_PARTY_ICONS + 1) * 2)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
 
             -- And none of it was adopted, so there is nothing left for Clear to find.
             QuestieFramePool.UnloadFrame = spy.new(function() end)
@@ -296,6 +321,140 @@ describe("QuestiePartyObjectives", function()
             runPendingThreads()
 
             assert.is_equal(1, #drawnObjectives)
+        end)
+
+        it("publishes a refused objective once when another quest releases enough slots", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuests({[11] = 2, [12] = 2})
+            Questie.db.profile.partyIconLimit = 3
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(12)
+            runPendingThreads()
+            QuestieComms.remoteQuestLogs[12].Partymember[1].fulfilled = 1
+            QuestiePartyObjectives:ScheduleUpdate(12)
+            runPendingThreads()
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+
+            QuestieComms.remoteQuestLogs[11].Partymember[1].finished = true
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            runPendingThreads()
+
+            assert.are.equal(3, #drawnObjectives)
+            local spawn = drawnObjectives[3].AlreadySpawned[1]
+            assert.are.equal(12, drawnObjectives[3].questId)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(4)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called_with(spawn.mapRefs[2], spawn.minimapRefs[2])
+        end)
+
+        it("rejects an interleaved objective that no longer fits, without registering its HUD markers", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 2})
+            Questie.db.profile.partyIconLimit = 3
+            local threads = {}
+            ThreadLib.Thread = function(body)
+                threads[#threads + 1] = coroutine.create(body)
+            end
+            QuestieQuest.PopulateObjective = function(_, _, _, objective)
+                local spawn = {data = objective, mapRefs = {}, minimapRefs = {}}
+                objective.AlreadySpawned[1] = spawn
+                drawnObjectives[#drawnObjectives + 1] = objective
+                for i = 1, 2 do
+                    spawn.minimapRefs[i] = {data = objective}
+                    spawn.mapRefs[i] = {data = objective, minimapTwin = spawn.minimapRefs[i]}
+                end
+                coroutine.yield()
+            end
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            assert.is_true(coroutine.resume(threads[1]))
+            assert.is_true(coroutine.resume(threads[2]))
+            assert.is_true(coroutine.resume(threads[1]))
+
+            assert.are.equal(2, #drawnObjectives[1].AlreadySpawned[1].mapRefs)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+            assert.is_true(coroutine.resume(threads[2]))
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+            QuestiePartyObjectives:Clear()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(8)
+        end)
+
+        it("does not register an in-flight draw cleared while yielding", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuest(2)
+            local thread
+            ThreadLib.Thread = function(body) thread = coroutine.create(body) end
+            QuestieQuest.PopulateObjective = function(_, _, _, objective)
+                local spawn = {data = objective, mapRefs = {}, minimapRefs = {}}
+                objective.AlreadySpawned[1] = spawn
+                drawnObjectives[#drawnObjectives + 1] = objective
+                spawn.minimapRefs[1] = {data = objective}
+                spawn.mapRefs[1] = {data = objective, minimapTwin = spawn.minimapRefs[1]}
+                coroutine.yield()
+            end
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            assert.is_true(coroutine.resume(thread))
+            QuestiePartyObjectives:Clear()
+            assert.is_true(coroutine.resume(thread))
+            assert.are.equal(1, #drawnObjectives[1].AlreadySpawned[1].mapRefs)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(2)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+        end)
+
+        it("does not register a frame recycled while its objective was drawing", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuest(1)
+            local populate = QuestieQuest.PopulateObjective
+            QuestieQuest.PopulateObjective = function(...)
+                populate(...)
+                drawnObjectives[1].AlreadySpawned[1].mapRefs[1].data = {}
+            end
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(1)
+        end)
+
+        it("rejects the whole batch when a minimap frame was recycled during the draw", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuest(2)
+            local populate = QuestieQuest.PopulateObjective
+            QuestieQuest.PopulateObjective = function(...)
+                populate(...)
+                drawnObjectives[1].AlreadySpawned[1].minimapRefs[2].data = {}
+            end
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(3)
+        end)
+
+        it("retries when a local quest clears the in-flight objective's frame list", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuest(1)
+            local populate = QuestieQuest.PopulateObjective
+            local clearDuringDraw = true
+            QuestieQuest.PopulateObjective = function(_, quest, index, objective, block)
+                populate(QuestieQuest, quest, index, objective, block)
+                if clearDuringDraw then
+                    objective.AlreadySpawned = {}
+                end
+            end
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(2)
+            clearDuringDraw = false
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(1)
         end)
 
         it("should not draw a quest the local player also has", function()
