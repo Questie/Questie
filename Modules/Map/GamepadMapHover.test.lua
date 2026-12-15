@@ -19,14 +19,11 @@ describe("GamepadMapHover", function()
     local cursorX, cursorY
     local gamepadUIEnabled, tooltipsDisabled, mapShown, softCursorShown
 
-    local function CreatePin(x, y, alpha, hidden)
-        local frameMethods = {
-            GetCenter = function() return x, y end,
-        }
-        local pin = setmetatable({
-            GetCenter = function() return nil end, -- overridden like HBDHooks does
-        }, {__index = frameMethods})
+    local function CreatePin(x, y, alpha, hidden, scale)
+        local pin = {}
         pin.icon = {
+            GetCenter = function() return x, y end,
+            GetEffectiveScale = function() return scale or 1 end,
             hidden = hidden,
             data = {},
             texture = {GetVertexColor = function() return 1, 1, 1, alpha or 1 end},
@@ -60,15 +57,15 @@ describe("GamepadMapHover", function()
         _G.WorldMapFrame = {
             IsShown = function() return mapShown end,
             ScrollContainer = {GetGamepadCursorPosition = function() return cursorX, cursorY end},
-            EnumeratePinsByTemplate = function()
-                local i = 0
-                return function()
-                    i = i + 1
-                    return pins[i]
-                end
-            end,
         }
-        _G.SoftCursor = {IsShown = function() return softCursorShown end}
+        QuestieLoader:ImportModule("HBDPins").EnumerateWorldMapIcons = function()
+            local i = 0
+            return function()
+                i = i + 1
+                return pins[i] and pins[i].icon
+            end
+        end
+        _G.SoftCursor = {IsShown = function() return softCursorShown end, GetEffectiveScale = function() return 1 end}
         _G.InputUtil = {IsGamepadUIEnabled = function() return gamepadUIEnabled end}
         originalGetCVarBool = _G.GetCVarBool
         _G.GetCVarBool = function() return tooltipsDisabled end
@@ -135,6 +132,16 @@ describe("GamepadMapHover", function()
         _GamepadMapHover.Update()
 
         assert.spy(tooltip.SetAnchorType).was.not_called()
+    end)
+
+    it("compares icon centers in the cursor's coordinate system at non-default zoom", function()
+        SoftCursor.GetEffectiveScale = function() return 2 end
+        local scaled = CreatePin(200, 200, 1, false, 1)
+        pins = {CreatePin(100, 100, 1, false, 3), scaled}
+
+        _GamepadMapHover.Update()
+
+        assert.are.equal(scaled.icon, GamepadMapHover.GetHoveredIcon())
     end)
 
     it("should pick the closest icon", function()
