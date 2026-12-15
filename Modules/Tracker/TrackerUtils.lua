@@ -61,6 +61,7 @@ local IsAddOnLoaded = QuestieCompat.IsAddOnLoaded
 local GetItemCount = QuestieCompat.GetItemCount
 local GetItemSpell = QuestieCompat.GetItemSpell
 local IsEquippableItem = QuestieCompat.IsEquippableItem
+local IsItemLootable = QuestieCompat.IsItemLootable
 
 local tinsert = table.insert
 
@@ -274,7 +275,7 @@ end
 ---@param itemId number
 ---@return boolean
 function TrackerUtils:IsQuestItemUsable(itemId)
-    if itemId and (GetItemSpell(itemId) or IsEquippableItem(itemId)) then
+    if itemId and (GetItemSpell(itemId) or IsEquippableItem(itemId) or IsItemLootable(itemId)) then
         return true
     end
 

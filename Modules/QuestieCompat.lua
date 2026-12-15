@@ -269,6 +269,32 @@ function QuestieCompat.GetContainerItemInfo(bagID, slot)
     error(errorMsg, 2)
 end
 
+---@type table<ItemId, boolean>
+local lootableItemCache = {}
+
+---Whether the item can be opened with a right click ("Right Click to Open"). Needs the item to be in the bags.
+---The result is a fixed item property, so it is cached once the item was found.
+---@param itemId ItemId
+---@return boolean isLootable
+function QuestieCompat.IsItemLootable(itemId)
+    if lootableItemCache[itemId] ~= nil then
+        return lootableItemCache[itemId]
+    end
+
+    local lastBag = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+    for bagId = 0, lastBag do
+        for slot = 1, QuestieCompat.GetContainerNumSlots(bagId) do
+            local _, _, _, _, _, lootable, _, _, _, slotItemId = QuestieCompat.GetContainerItemInfo(bagId, slot)
+            if slotItemId == itemId then
+                lootableItemCache[itemId] = lootable == true
+                return lootableItemCache[itemId]
+            end
+        end
+    end
+
+    return false
+end
+
 ---[Documentation](https://warcraft.wiki.gg/wiki/API_GetItemCooldown)
 ---Returns an item's cooldown start time, duration, and enabled flag.
 ---@param itemID number The item ID.

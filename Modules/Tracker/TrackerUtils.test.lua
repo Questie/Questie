@@ -29,7 +29,7 @@ describe("TrackerUtils", function()
     local match = require("luassert.match")
     local _ = match._ -- any match
 
-    local getItemSpellMock, isEquippableItemMock, isAddOnLoadedMock
+    local getItemSpellMock, isEquippableItemMock, isItemLootableMock, isAddOnLoadedMock
     local getItemCountMock
 
     before_each(function()
@@ -50,6 +50,7 @@ describe("TrackerUtils", function()
         local compat = QuestieLoader:ImportModule("QuestieCompat")
         getItemSpellMock = stub(compat, "GetItemSpell")
         isEquippableItemMock = stub(compat, "IsEquippableItem", function() return false end)
+        isItemLootableMock = stub(compat, "IsItemLootable", function() return false end)
         isAddOnLoadedMock = stub(compat, "IsAddOnLoaded", function() return false end)
         getItemCountMock = stub(QuestieLoader:ImportModule("QuestieCompat"), "GetItemCount", function() return 0 end)
 
@@ -93,6 +94,7 @@ describe("TrackerUtils", function()
         getItemCountMock:revert()
         getItemSpellMock:revert()
         isEquippableItemMock:revert()
+        isItemLootableMock:revert()
         isAddOnLoadedMock:revert()
     end)
 
@@ -500,6 +502,13 @@ describe("TrackerUtils", function()
             assert.is_true(TrackerUtils:IsQuestItemUsable(123))
             assert.spy(getItemSpellMock).was.called_with(123)
             assert.spy(isEquippableItemMock).was.called_with(123)
+        end)
+
+        it("should accept lootable quest items without a spell or equipment slot", function()
+            isItemLootableMock.returns(true)
+
+            assert.is_true(TrackerUtils:IsQuestItemUsable(11617))
+            assert.spy(isItemLootableMock).was.called_with(11617)
         end)
 
         it("rejects items without either a spell or an equipment slot", function()
