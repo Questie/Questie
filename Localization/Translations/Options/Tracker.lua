@@ -176,6 +176,31 @@ local trackerOptionsLocales = {
         ["zhTW"] = "啟用時，已完成的任務目標將自動從 Questie 追蹤器中移除",
     },
     ---------------------------------------------------------
+    ["Show Bank Counts"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Bankbestand anzeigen",
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = false,
+        ["zhTW"] = false,
+    },
+    ["The chest shows how many items are in your bank. Green means you have enough in your bags and bank."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Die Truhe zeigt deinen Bankbestand. Grün bedeutet, dass du in Taschen und Bank zusammen genug hast.",
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = false,
+        ["zhTW"] = false,
+    },
+    ---------------------------------------------------------
     ["Hide Blizzard Completion Text"] = {
         ["enUS"] = true,
         ["deDE"] = "Blizzards Quest-Abgeschlossen-Text ausblenden",

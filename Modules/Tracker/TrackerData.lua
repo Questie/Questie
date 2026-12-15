@@ -68,6 +68,9 @@ local function _GetLayoutSignature(displayQuest, questLogIndex)
         QuestieLib:GetQuestTypeSuffix(displayQuest.Id), TrackerUtils:GetCompletionText(displayQuest, questLogIndex), table.concat(itemIds, ","))
     for _, objective in ipairs(displayQuest.Objectives) do
         _AppendStrings(parts, objective.Type, objective.Description, objective.Collected, objective.Needed, objective.Completed)
+        if objective.Type == "item" and Questie.db.profile.trackerShowBankCounts then
+            parts[#parts + 1] = tostring(objective.Id)
+        end
     end
     return table.concat(parts, "\031")
 end
@@ -302,5 +305,17 @@ function TrackerData.GetObjectiveText(objective)
         and type(objective.Collected) == "number" and objective.Collected < objective.Needed
     local colorObjective = not objective.Completed and hasPartialProgress and objective
         or {Collected = objective.Completed and 1 or 0, Needed = 1}
-    return QuestieLib:GetRGBForObjective(colorObjective) .. objective.Description
+    local text = QuestieLib:GetRGBForObjective(colorObjective) .. objective.Description
+    local itemId = objective.Id
+    if objective.Type == "item" and hasPartialProgress and not objective.Completed and Questie.db.profile.trackerShowBankCounts
+        and type(itemId) == "number" and itemId > 0 then
+        local carried = QuestieCompat.GetItemCount(itemId)
+        -- ItemDocumentation.lua on all six clients: includeBank is personal, includeAccountBank defaults to false.
+        local bank = QuestieCompat.GetItemCount(itemId, true) - carried
+        if bank > 0 then
+            local color = carried + bank >= objective.Needed and "green" or "gray"
+            return text .. " |T" .. Questie.icons.chest .. ":0|t" .. Questie:Colorize(tostring(bank), color)
+        end
+    end
+    return text
 end
