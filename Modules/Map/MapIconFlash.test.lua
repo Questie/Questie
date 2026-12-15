@@ -116,6 +116,25 @@ describe("MapIconFlash", function()
         assert.is_nil(icon._size)
     end)
 
+    it("leaves a recycled button alone for the rest of the animation and its delayed restore", function()
+        local other = _AddOtherIcon()
+        other:SetWidth(20)
+        MapIconFlash.Pulse({icon, other})
+        tickers[1].callback()
+
+        -- Unload discards the flash size before the pool reuses this button.
+        icon._size = nil
+        icon:SetWidth(32)
+        icon:SetHeight(32)
+        tickers[1].callback()
+        assert.are.equal(32, icon:GetWidth())
+        _RunToEnd()
+
+        assert.are.equal(32, icon:GetWidth())
+        assert.are.equal(32, icon:GetHeight())
+        assert.are.equal(20, other:GetWidth())
+    end)
+
     it("should hide other icons only while the flash runs", function()
         local other = _AddOtherIcon()
 

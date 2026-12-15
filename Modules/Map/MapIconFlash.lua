@@ -50,6 +50,16 @@ local function _ForEachFlashableIcon(callback)
     end
 end
 
+local function _RestoreSizes(frames)
+    for _, frame in pairs(frames) do
+        if frame._size then
+            frame:SetWidth(frame._size)
+            frame:SetHeight(frame._size)
+            frame._size = nil
+        end
+    end
+end
+
 ---Ends a running flash right away, so a new flash starts from the icons' real sizes and visibility.
 local function _StopFlash()
     if (not flashTicker) then
@@ -57,13 +67,7 @@ local function _StopFlash()
     end
     flashTicker:Cancel()
     flashTicker = nil
-    for _, frame in pairs(flashingIcons) do
-        if frame._size then
-            frame:SetWidth(frame._size)
-            frame:SetHeight(frame._size)
-            frame._size = nil
-        end
-    end
+    _RestoreSizes(flashingIcons)
     flashingIcons = {}
     if not soloFlash then return end
     soloFlash = nil
@@ -130,8 +134,11 @@ local function _Play(frames, solo)
     local ticker
     ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
         for _, frame in pairs(toFlash) do
-            frame:SetWidth(frame._size + flashW)
-            frame:SetHeight(frame._size + flashW)
+            -- Unloading a pooled button clears its saved size.
+            if frame._size then
+                frame:SetWidth(frame._size + flashW)
+                frame:SetHeight(frame._size + flashW)
+            end
         end
         if flashB then
             if flashW < 10 then
@@ -151,11 +158,7 @@ local function _Play(frames, solo)
                                 return
                             end
                             ticker:Cancel()
-                            for _, frame in pairs(toFlash) do
-                                frame:SetWidth(frame._size)
-                                frame:SetHeight(frame._size)
-                                frame._size = nil
-                            end
+                            _RestoreSizes(toFlash)
                         end)
                         C_Timer.After(0.5, function()
                             if flashTicker == ticker then

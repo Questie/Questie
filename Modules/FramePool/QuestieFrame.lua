@@ -524,6 +524,7 @@ function _QuestieFrame.Unload(self)
     self.shouldBeShowing = nil
     self.faded = nil
     self._hidden_by_flash = nil
+    self._size = nil -- Stop any running flash from resizing this button after reuse.
     if self.questLogHovered then
         self.questLogHovered = nil
         _RestoreIconTextures(self)
