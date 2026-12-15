@@ -133,6 +133,7 @@ function QuestieOptionsDefaults:Load()
             trackerbindOpenQuestLog = "left",
             trackerbindUntrack = "disabled",
             trackerbindShareQuest = "shiftleft",
+            trackerbindShowChainDiagram = "altleft",
             trackerSetpoint = "TOPLEFT",
             trackerFontSizeHeader = 12,
             trackerFontHeader = "Friz Quadrata TT",

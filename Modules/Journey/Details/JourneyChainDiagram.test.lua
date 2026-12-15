@@ -401,6 +401,42 @@ describe("JourneyChainDiagram", function()
 
         after_each(function() ui.Restore() end)
 
+        it("refocuses the same popup when a quest box is clicked", function()
+            fields[1] = {nextQuestInChain = 2}
+            fields[2] = {preQuestSingle = {1}}
+            local openJourney = spy.new(function() end)
+            local function Step(id)
+                return {text = tostring(id), onClick = openJourney}
+            end
+            local function Select(id)
+                diagram.Show(id, id == 2 and {1} or {}, id == 1 and {2} or {}, Step, Select)
+            end
+            Select(1)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local onHide = spy.new(function() end)
+            popup:HookScript("OnHide", onHide)
+            local function ClickQuest(id)
+                for _, box in ipairs(popup.canvas.boxes) do
+                    if box:IsShown() and box.label.text == tostring(id) then
+                        box:Click()
+                        return
+                    end
+                end
+                error("No box for quest " .. id)
+            end
+
+            ClickQuest(2)
+            assert.is_true(popup:IsShown())
+            assert.are.equal("Chain  /  2", popup.title)
+
+            ClickQuest(2)
+            assert.are.equal("Chain  /  2", popup.title)
+            ClickQuest(1)
+            assert.are.equal("Chain  /  1", popup.title)
+            assert.spy(openJourney).was.not_called()
+            assert.spy(onHide).was.not_called()
+        end)
+
         it("marks only diagrams that exceed the quest limit as incomplete", function()
             local ids = {}
             fields[1] = {preQuestGroup = ids}

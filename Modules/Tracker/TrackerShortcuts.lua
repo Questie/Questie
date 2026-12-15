@@ -1,17 +1,79 @@
 ---@class TrackerShortcuts
 local TrackerShortcuts = QuestieLoader:CreateModule("TrackerShortcuts")
 
+---@type l10n
+local l10n = QuestieLoader:ImportModule("l10n")
+
 -- A shortcut is a click on a tracker line with at most one modifier key held. It is stored as the
 -- modifier followed by the button, e.g. "left", "shiftleft" or "ctrlright". Every click is exactly one
 -- shortcut, so a Left Click never runs a Ctrl + Left Click shortcut, and Ctrl + Left Click never runs
 -- a Left Click shortcut. Together with Set, which keeps a click bound to one action, a click runs at most one action.
 -- The one exception is linking to chat, which no shortcut does: Shift + Left Click links while the chat input is open.
 
----@alias TrackerShortcutSetting "trackerbindOpenQuestLog"|"trackerbindUntrack"|"trackerbindShareQuest"|"trackerbindSetTomTom"
+---@alias TrackerShortcutSetting "trackerbindOpenQuestLog"|"trackerbindUntrack"|"trackerbindShareQuest"|"trackerbindSetTomTom"|"trackerbindShowChainDiagram"
 
 ---Every profile setting that binds a shortcut to a tracker action.
 ---@type TrackerShortcutSetting[]
-local SHORTCUT_SETTINGS = {"trackerbindOpenQuestLog", "trackerbindUntrack", "trackerbindShareQuest", "trackerbindSetTomTom"}
+local SHORTCUT_SETTINGS = {
+    "trackerbindOpenQuestLog", "trackerbindUntrack", "trackerbindShareQuest", "trackerbindSetTomTom", "trackerbindShowChainDiagram",
+}
+
+local SHORTCUT_LABELS = {
+    left = "Left Click", right = "Right Click",
+    shiftleft = "Shift + Left Click", shiftright = {"Shift", "Right Click"},
+    ctrlleft = "Ctrl + Left Click", ctrlright = "Ctrl + Right Click",
+    altleft = {"Alt", "Left Click"}, altright = {"Alt", "Right Click"},
+    disabled = "Disabled",
+}
+
+local function _GetLabel(shortcut)
+    local label = SHORTCUT_LABELS[shortcut] or "Disabled"
+    if type(label) == "table" then
+        return l10n(label[1]) .. " + " .. l10n(label[2])
+    end
+    return l10n(label)
+end
+
+function TrackerShortcuts.GetOptions()
+    local options = {}
+    for key in pairs(SHORTCUT_LABELS) do
+        options[key] = _GetLabel(key)
+    end
+    return options
+end
+
+---Preserve shortcuts from profiles that already used the diagram's default click.
+function TrackerShortcuts.GetChainDiagramBinding()
+    local profile = Questie.db.profile
+    local shortcut = profile.trackerbindShowChainDiagram
+    for _, setting in ipairs(SHORTCUT_SETTINGS) do
+        if setting ~= "trackerbindShowChainDiagram" and profile[setting] == shortcut then
+            return "disabled"
+        end
+    end
+    return shortcut or "disabled"
+end
+
+local QUEST_ACTIONS = {
+    {"trackerbindOpenQuestLog", "Show in Quest Log"},
+    {"trackerbindUntrack", "Untrack Quest"},
+    {"trackerbindShareQuest", "Share Quest"},
+}
+
+---@param tooltip GameTooltip
+function TrackerShortcuts.AddQuestTooltipLines(tooltip)
+    local function AddShortcut(shortcut, action)
+        tooltip:AddDoubleLine(Questie:Colorize(_GetLabel(shortcut), "lightBlue"), Questie:Colorize(l10n(action), "white"))
+    end
+
+    tooltip:AddLine(" ")
+    tooltip:AddLine(Questie:Colorize(l10n("Quests"), "gold"))
+    AddShortcut("shiftleft", "Link Quest to chat")
+    for _, entry in ipairs(QUEST_ACTIONS) do
+        AddShortcut(Questie.db.profile[entry[1]], entry[2])
+    end
+    AddShortcut(TrackerShortcuts.GetChainDiagramBinding(), "Show chain diagram")
+end
 
 ---The shortcut name of each mouse button a shortcut can use.
 local SHORTCUT_BUTTONS = {LeftButton = "left", RightButton = "right"}
@@ -48,6 +110,9 @@ end
 ---@return boolean
 function TrackerShortcuts.Matches(setting, button)
     local shortcut = _GetClickShortcut(button)
+    if setting == "trackerbindShowChainDiagram" then
+        return shortcut ~= nil and shortcut == TrackerShortcuts.GetChainDiagramBinding()
+    end
     return shortcut ~= nil and Questie.db.profile[setting] == shortcut
 end
 

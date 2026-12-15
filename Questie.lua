@@ -16,6 +16,10 @@ local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
+---@type TrackerLine
+local TrackerLine = QuestieLoader:ImportModule("TrackerLine")
+---@type JourneyQuestDetails
+local JourneyQuestDetails = QuestieLoader:ImportModule("JourneyQuestDetails")
 ---@type QuestieValidateGameCache
 local QuestieValidateGameCache = QuestieLoader:ImportModule("QuestieValidateGameCache")
 ---@type QuestieInit
@@ -41,6 +45,7 @@ function Questie:OnInitialize()
 
     EventHandler:RegisterEarlyEvents()
 
+    TrackerLine.Initialize(JourneyQuestDetails.OpenChainDiagram)
     QuestieInit.OnAddonLoaded()
 end
 

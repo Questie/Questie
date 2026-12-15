@@ -679,6 +679,29 @@ describe("JourneyQuestDetails", function()
     end)
 
     describe("related quests", function()
+        it("opens and refocuses diagrams with the selected quest's previous and following steps", function()
+            questFields[93036].preQuestSingle = {92517}
+            questFields[94568] = {preQuestSingle = {93036}}
+            QuestieDB.GetNextQuestInChain = function(id) return id == 93036 and 94568 or nil end
+            QuestieDB.QuestPointers[94568] = true
+
+            JourneyQuestDetails.OpenChainDiagram(93036)
+
+            local selectQuest = JourneyQuestDetails.OpenChainDiagram
+            assert.spy(diagram.Show).was.called_with(93036, {92517}, {94568}, match.is_function(), selectQuest)
+
+            diagram.Show.calls[1].vals[5](94568)
+
+            assert.spy(diagram.Show).was.called_with(94568, {92517, 93036}, {}, match.is_function(), selectQuest)
+            assert.are_same({}, opened)
+        end)
+
+        it("skips a direct request for a quest unavailable to the diagram", function()
+            diagram.CanShow = function() return false end
+            JourneyQuestDetails.OpenChainDiagram(404404)
+            assert.spy(diagram.Show).was.not_called()
+        end)
+
         it("keeps the chain text without an action when the diagram cannot open", function()
             questFields[93036].preQuestSingle = {92517}
             diagram.CanShow = function() return false end
@@ -694,7 +717,7 @@ describe("JourneyQuestDetails", function()
             for _, row in ipairs(rows) do
                 if row.onShowChain then row.onShowChain() end
             end
-            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function())
+            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function(), JourneyQuestDetails.OpenChainDiagram)
         end)
 
         it("gives the current quest a details tooltip without making it clickable", function()

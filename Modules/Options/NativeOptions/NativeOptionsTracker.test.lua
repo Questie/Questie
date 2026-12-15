@@ -286,12 +286,28 @@ describe("native tracker options", function()
         assert.are_same("altleft", Questie.db.profile.trackerbindShareQuest)
     end)
 
+    it("offers a chain diagram shortcut without taking a saved click", function()
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        local diagram = LoadTab().group_quests.items.group_shortcuts.items.showChainDiagram
+        assert.are_same("altleft", diagram.get())
+        Questie.db.profile.trackerbindOpenQuestLog = "altleft"
+        assert.are_same("disabled", diagram.get())
+
+        diagram.set("altright")
+        assert.are_same("Show chain diagram", diagram.title)
+        assert.are_same("altright", diagram.get())
+        assert.are_same("ctrlleft", Questie.db.profile.trackerbindSetTomTom)
+        assert.are_same("altleft", Questie.db.profile.trackerbindOpenQuestLog)
+    end)
+
     it("disables the other action when a shortcut dropdown takes its click", function()
         local shortcutDropdowns = {
             openQuestLog = "trackerbindOpenQuestLog",
             untrackQuest = "trackerbindUntrack",
             shareQuest = "trackerbindShareQuest",
             setTomTom = "trackerbindSetTomTom",
+            showChainDiagram = "trackerbindShowChainDiagram",
         }
         local items = LoadTab().group_quests.items.group_shortcuts.items
 

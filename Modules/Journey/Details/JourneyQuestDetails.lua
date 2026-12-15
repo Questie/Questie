@@ -231,9 +231,9 @@ local function _GetRequiredProfessions(quest)
     return professions
 end
 
----@param quest Quest
+---@param questId QuestId
 ---@return QuestId[]
-local function _GetNextInChain(quest)
+local function _GetNextInChain(questId)
     local questIds, visited = {}, {}
 
     local function GetNext(questId)
@@ -244,7 +244,7 @@ local function _GetNextInChain(quest)
         return nextId
     end
 
-    local nextId = GetNext(quest.Id)
+    local nextId = GetNext(questId)
     -- Ends before a quest that isn't in the database, which couldn't be shown or opened
     while nextId and nextId > 0 and not visited[nextId] and not QuestieCorrections.hiddenQuests[nextId]
         and QuestieDB.QuestPointers[nextId] do
@@ -255,11 +255,10 @@ local function _GetNextInChain(quest)
     return questIds
 end
 
----@param quest Quest
+---@param questId QuestId
 ---@return QuestId[] questIds Those before the quest that lead to it, first one first
-local function _GetPreviousInChain(quest)
-    local questIds, visited = {}, {[quest.Id] = true}
-    local questId = quest.Id
+local function _GetPreviousInChain(questId)
+    local questIds, visited = {}, {[questId] = true}
     while #questIds < 30 do
         local previousId = JourneyQuestCategories.ChoosePrerequisite(JourneyPrerequisites.GetOneOf(questId))
         if not previousId or visited[previousId] then
@@ -289,6 +288,18 @@ local function _GetStep(questId, isCurrent)
         return row
     end
     return JourneyLinks.Link(row, "quest", questId)
+end
+
+---@param questId QuestId
+---@param previous QuestId[]?
+---@param following QuestId[]?
+function JourneyQuestDetails.OpenChainDiagram(questId, previous, following)
+    if JourneyChainDiagram.CanShow(questId) then
+        JourneyChainDiagram.Show(
+            questId, previous or _GetPreviousInChain(questId), following or _GetNextInChain(questId),
+            _GetStep, JourneyQuestDetails.OpenChainDiagram
+        )
+    end
 end
 
 ---@class JourneyPerson
@@ -808,7 +819,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
     JourneyDetails.AddSection(rows, l10n("Breadcrumb Quests"), breadcrumbs)
 
-    local previous, following = _GetPreviousInChain(quest), _GetNextInChain(quest)
+    local previous, following = _GetPreviousInChain(quest.Id), _GetNextInChain(quest.Id)
     if #previous + #following + #breadcrumbs > 0 or hasQuestPrerequisites or JourneyChainDiagram.HasRelatedQuest(quest.Id) then
         local chain = {}
         for _, id in ipairs(previous) do table.insert(chain, _GetStep(id)) end
@@ -816,7 +827,7 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
         for _, id in ipairs(following) do table.insert(chain, _GetStep(id)) end
         local onShowChain
         if JourneyChainDiagram.CanShow(quest.Id) then
-            onShowChain = function() JourneyChainDiagram.Show(quest.Id, previous, following, _GetStep) end
+            onShowChain = function() JourneyQuestDetails.OpenChainDiagram(quest.Id, previous, following) end
         end
         table.insert(rows, {
             type = "caption",

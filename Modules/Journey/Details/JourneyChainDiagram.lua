@@ -462,7 +462,7 @@ local function _DrawJunction(canvas, node)
     _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[output.kind], LINE_PATTERNS[node.operator])
 end
 
-local function _DrawNode(canvas, index, node, currentId)
+local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     local box = canvas.boxes[index]
     if not box then
         box = CreateFrame("Button", nil, canvas)
@@ -482,9 +482,8 @@ local function _DrawNode(canvas, index, node, currentId)
         box.label:SetWordWrap(true)
         box:SetScript("OnClick", function(self)
             GameTooltip:Hide()
-            if self.step and self.step.onClick then
-                window:Hide()
-                self.step.onClick()
+            if self.selectQuest then
+                self.selectQuest(self.questId)
             end
         end)
         box:SetScript("OnEnter", function(self)
@@ -503,6 +502,8 @@ local function _DrawNode(canvas, index, node, currentId)
     box:SetPoint("TOPLEFT", canvas, "TOPLEFT", node.x, -node.y)
     box:SetSize(node.width, BOX_HEIGHT)
     box.step = node.step
+    box.questId = node.id
+    box.selectQuest = not isCurrent and onSelectQuest or nil
     box.breadcrumb = node.breadcrumb
     local factionIcon = node.factionIcon
     box.icon:SetShown(node.breadcrumb == true)
@@ -1276,7 +1277,7 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
     _RouteHops(graph)
 end
 
-local function _DrawGraph(graph, currentId, makeStep, panX, panY)
+local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panX, panY)
     window.legend:Show()
 
     local canvas = window.canvas
@@ -1303,7 +1304,7 @@ local function _DrawGraph(graph, currentId, makeStep, panX, panY)
     for _, node in ipairs(graph.nodes) do
         if node.id then
             boxIndex = boxIndex + 1
-            _DrawNode(canvas, boxIndex, node, currentId)
+            _DrawNode(canvas, boxIndex, node, currentId, onSelectQuest)
         else
             _DrawJunction(wires, node)
         end
@@ -1327,7 +1328,8 @@ end
 ---@param previous QuestId[]
 ---@param following QuestId[]
 ---@param makeStep fun(questId: QuestId, isCurrent: boolean): JourneyDetails.Row
-function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
+---@param onSelectQuest (fun(questId: QuestId))?
+function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSelectQuest)
     if not JourneyChainDiagram.CanShow(currentId) then return end
     window = window or _CreateWindow()
     local title = "  /  " .. makeStep(currentId, true).text
@@ -1348,7 +1350,7 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         request.redraw = function(x, y)
-            request.defaultX, request.defaultY = _DrawGraph(graph, currentId, makeStep, x, y)
+            request.defaultX, request.defaultY = _DrawGraph(graph, currentId, makeStep, onSelectQuest, x, y)
         end
         request.redraw()
     end)
