@@ -341,6 +341,28 @@ describe("QuestieMap", function()
             QuestiePartyObjectives.ScheduleUpdate = originalScheduleUpdate
         end)
 
+        it("leaves party-owned frames in place while unloading completed local objectives", function()
+            local party = {IsPartyObjective = true, AlreadySpawned = {true}}
+            local localObj = {AlreadySpawned = {true}}
+            local names = {}
+            QuestieMap.questIdFrames[42] = names
+            for i = 1, 34 do
+                local name = "TestOwner" .. i
+                _G[name] = {poolGeneration = 1, data = {Id = 42, ObjectiveData = i > 32 and party or localObj}}
+                names[name] = name
+            end
+            local task = coroutine.create(function() QuestieMap.UnloadLocalQuestFrames(42) end)
+            assert(coroutine.resume(task))
+            assert.are.equal("suspended", coroutine.status(task))
+            assert(coroutine.resume(task))
+            assert.are.same({TestOwner33 = "TestOwner33", TestOwner34 = "TestOwner34"}, names)
+            assert.are.same({true}, party.AlreadySpawned)
+            assert.are.same({}, localObj.AlreadySpawned)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(32)
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.not_called()
+            for i = 1, 34 do _G["TestOwner" .. i] = nil end
+        end)
+
         it("should clear AlreadySpawned for objective frames on full unload", function()
             local objective = {AlreadySpawned = {[123] = {}}}
             _G.QuestieFrame1 = {poolGeneration = 1, data = {Id = 1, ObjectiveData = objective}}

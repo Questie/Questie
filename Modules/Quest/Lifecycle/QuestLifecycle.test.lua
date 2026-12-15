@@ -375,6 +375,7 @@ describe("QuestLifecycle", function()
             quest = {Id = questId, sourceItemId = 0, Objectives = {{}}, IsComplete = function() return 0 end}
             QuestieDB.GetQuest = spy.new(function() return quest end)
             ActiveQuests.Add(questId, quest)
+            QuestieQuest.CanStillInferCompletion = function() return false end
             QuestieQuest.UpdateQuest = spy.new(function() end)
             QuestieQuest.CheckQuestSourceItem = spy.new(function() return true end)
             AvailableQuests.RemoveQuest = spy.new(function(_, callback) unloaded = callback end)
@@ -416,6 +417,18 @@ describe("QuestLifecycle", function()
             assert.spy(Questie.SendMessage).was.called_with(Questie, "QC_ID_BROADCAST_QUEST_UPDATE", questId)
             assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called_with(QuestieQuest, quest)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+        end)
+
+        it("resets a quest that lost its source item even if all native objectives are finished", function()
+            quest.WasComplete = true
+            quest.sourceItemId = 254871
+            QuestieQuest.CanStillInferCompletion = function() return true end
+            QuestieQuest.CheckQuestSourceItem = function() return false end
+
+            QuestLifecycle:UpdateQuest(questId)
+
+            assert.is_nil(quest.WasComplete)
+            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
         end)
 
         it("should reset and redraw a quest that lost its source item", function()

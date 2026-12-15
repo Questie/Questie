@@ -98,11 +98,15 @@ function QuestieMap:GetFramesForQuest(questId)
     return frames
 end
 
-function QuestieMap:UnloadQuestFrames(questId, iconType)
+---@param questId QuestId
+---@param iconType number?
+---@param keepParty boolean
+---@return boolean @Whether this quest had registered frames
+local function _UnloadQuestFrames(questId, iconType, keepParty)
     assert(coroutine.running(), "UnloadQuestFrames must be called from a coroutine")
 
     local names = QuestieMap.questIdFrames[questId]
-    if not names then return end
+    if not names then return false end
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
     -- A pooled button can be drawn again under the same name, even for the same quest, while we yield.
@@ -112,7 +116,10 @@ function QuestieMap:UnloadQuestFrames(questId, iconType)
         if not frame or not frame.data or frame.data.Id ~= questId then
             names[key] = nil
         elseif not iconType or frame.data.Icon == iconType then
-            pending[name] = frame.poolGeneration
+            local objective = frame.data.ObjectiveData
+            if not (keepParty and objective and objective.IsPartyObjective) then
+                pending[name] = frame.poolGeneration
+            end
         end
     end
 
@@ -136,13 +143,24 @@ function QuestieMap:UnloadQuestFrames(questId, iconType)
         end
     end
 
-    if not iconType then
-        if QuestieMap.questIdFrames[questId] == names and not next(names) then
-            QuestieMap.questIdFrames[questId] = nil
-        end
-        -- Party objectives share this quest's registrations and can redraw after the full unload.
+    if not iconType and QuestieMap.questIdFrames[questId] == names and not next(names) then
+        QuestieMap.questIdFrames[questId] = nil
+    end
+    return true
+end
+
+---Full removal also clears party frames, so the party renderer must check this quest again.
+function QuestieMap:UnloadQuestFrames(questId, iconType)
+    local unloaded = _UnloadQuestFrames(questId, iconType, false)
+    if unloaded and not iconType then
         QuestiePartyObjectives:ScheduleUpdate(questId)
     end
+end
+
+---Party objectives share the quest ID. Completion leaves them in place and schedules its own update.
+---@param questId QuestId
+function QuestieMap.UnloadLocalQuestFrames(questId)
+    _UnloadQuestFrames(questId, nil, true)
 end
 
 --Get the frames for manual note, this returns all of the frames/spawns

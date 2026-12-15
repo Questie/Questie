@@ -189,7 +189,7 @@ function QuestLifecycle:UpdateQuest(questId)
         return
     end
 
-    if quest:IsComplete() == 0 and (quest.WasComplete or
+    if quest:IsComplete() == 0 and ((quest.WasComplete and not QuestieQuest.CanStillInferCompletion(quest)) or
         (quest.sourceItemId > 0 and QuestieQuest:CheckQuestSourceItem(questId, false) == false)) then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestLifecycle:UpdateQuest] Quest was once complete or Quest Item(s) were removed. Resetting quest.")
 

@@ -6,6 +6,7 @@ local pairs = pairs
 ---One acceptance of a quest in the player's quest log. Deferred work captures it and runs only while it is current, so
 ---work started for a quest that was turned in, abandoned or accepted again in the meantime is dropped.
 ---@class Acceptance
+---@field removingObjectives boolean?
 ---@field questId QuestId
 ---@field quest Quest? @nil when Questie's database lacks the quest
 
