@@ -93,58 +93,52 @@ describe("QuestieProfessions", function()
                 assert.are.same({[185] = {"Kochkunst", 50}, [762] = {"Reiten", 75}}, QuestieProfessions:GetPlayerProfessions())
             end)
 
-            it("should leave a collapsed header collapsed after reading the professions", function()
-                skillLines[1].isCollapsed = true
+            describe("with collapsed headers", function()
+                local sections
 
-                QuestieProfessions:Update()
+                local function visibleLines()
+                    local lines = {}
+                    for _, section in ipairs(sections) do
+                        table.insert(lines, {name = section.name, isHeader = true, isCollapsed = section.isCollapsed, rank = 0, skillID = 0})
+                        if not section.isCollapsed then
+                            for _, child in ipairs(section.children) do
+                                table.insert(lines, {name = child.name, isHeader = false, isCollapsed = false, rank = child.rank, skillID = child.skillID})
+                            end
+                        end
+                    end
+                    return lines
+                end
 
-                assert.is_true(skillLines[1].isCollapsed)
-                assert.is_not_nil(QuestieProfessions:GetPlayerProfessions()[762])
-            end)
-
-            describe("skill lines changed by collapsing the headers again", function()
-                local originalGetTime
+                local function sectionAt(index)
+                    local headerIndex = 0
+                    for _, section in ipairs(sections) do
+                        headerIndex = headerIndex + 1
+                        if headerIndex == index then return section end
+                        if not section.isCollapsed then headerIndex = headerIndex + #section.children end
+                    end
+                end
 
                 before_each(function()
-                    originalGetTime = _G.GetTime
-                    _G.GetTime = function() return 100 end
+                    sections = {
+                        {name = "Class Skills", isCollapsed = true, children = {{skillID = 95, name = "Defense", rank = 1}}},
+                        {name = "Professions", isCollapsed = false, children = {{skillID = 185, name = "Kochkunst", rank = 50}}},
+                        {name = "Secondary Skills", isCollapsed = true, children = {{skillID = 762, name = "Reiten", rank = 75}}},
+                    }
+                    _G.C_SkillInfo = {
+                        GetNumSkillLines = function() return #visibleLines() end,
+                        GetSkillLineInfo = function(index) return visibleLines()[index] end,
+                        ExpandSkillHeader = function(index) sectionAt(index).isCollapsed = false end,
+                        CollapseSkillHeader = function(index) sectionAt(index).isCollapsed = true end,
+                    }
                 end)
 
-                after_each(function()
-                    _G.GetTime = originalGetTime
-                end)
-
-                it("should be reported within the bucket window of an Update that collapsed headers", function()
-                    skillLines[1].isCollapsed = true
-
-                    QuestieProfessions:Update()
-                    _G.GetTime = function() return 102.4 end
-
-                    assert.is_true(QuestieProfessions:IsSkillLinesChangedFromUpdate())
-                end)
-
-                it("should not be reported after the bucket window", function()
-                    skillLines[1].isCollapsed = true
-
-                    QuestieProfessions:Update()
-                    _G.GetTime = function() return 102.6 end
-
-                    assert.is_false(QuestieProfessions:IsSkillLinesChangedFromUpdate())
-                end)
-
-                it("should not be reported when no header was collapsed", function()
+                it("should read the skills under collapsed headers and return each header to its state", function()
                     QuestieProfessions:Update()
 
-                    assert.is_false(QuestieProfessions:IsSkillLinesChangedFromUpdate())
-                end)
-
-                it("should not be reported when the client cannot collapse headers", function()
-                    skillLines[1].isCollapsed = true
-                    C_SkillInfo.CollapseSkillHeader = nil
-
-                    QuestieProfessions:Update()
-
-                    assert.is_false(QuestieProfessions:IsSkillLinesChangedFromUpdate())
+                    assert.are.same({[185] = {"Kochkunst", 50}, [762] = {"Reiten", 75}}, QuestieProfessions:GetPlayerProfessions())
+                    assert.is_true(sections[1].isCollapsed)
+                    assert.is_false(sections[2].isCollapsed)
+                    assert.is_true(sections[3].isCollapsed)
                 end)
             end)
 

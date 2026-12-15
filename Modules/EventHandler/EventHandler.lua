@@ -147,12 +147,7 @@ function EventHandler:RegisterLateEvents()
         end, 2)
     end)
     -- Learning or unlearning a profession need not print CHAT_MSG_SKILL
-    Questie:RegisterBucketEvent("SKILL_LINES_CHANGED", 2, function()
-        if QuestieProfessions:IsSkillLinesChangedFromUpdate() then
-            return
-        end
-        _EventHandler.ChatMsgSkill()
-    end)
+    Questie:RegisterBucketEvent("SKILL_LINES_CHANGED", 2, _EventHandler.ChatMsgSkill)
     Questie:RegisterBucketEvent("CHAT_MSG_COMBAT_FACTION_CHANGE", 2, function()
         QuestEventHandler.ReputationChange()
         _EventHandler:ChatMsgCompatFactionChange()

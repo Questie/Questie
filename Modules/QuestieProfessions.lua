@@ -15,7 +15,6 @@ local professionTable = {}
 local professionNames = {}
 ---@type table<number, boolean> Skill line IDs of the professions, for clients that report them
 local professionIds = {}
-local ignoreSkillLinesChangedUntil = 0
 ---@type table<SpecializationKeys, string>
 local specializationNames
 
@@ -67,10 +66,7 @@ function QuestieProfessions:Update()
         end
     end
 
-    if next(collapsedHeaders) and QuestieCompat.CollapseSkillHeaders(collapsedHeaders) then
-        -- Long enough for the two second SKILL_LINES_CHANGED bucket to deliver the events fired by the toggling.
-        ignoreSkillLinesChangedUntil = GetTime() + 2.5
-    end
+    QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
 
     for professionId, _ in pairs(temporaryPlayerProfessions) do
         if not playerProfessions[professionId] then
@@ -100,12 +96,6 @@ function QuestieProfessions:Update()
 
     playerProfessions = temporaryPlayerProfessions
     return hasProfessionUpdate, hasNewProfession
-end
-
----Expanding and collapsing the skill headers fires SKILL_LINES_CHANGED, which must not trigger another Update.
----@return boolean True while a SKILL_LINES_CHANGED can still be the result of the last Update.
-function QuestieProfessions:IsSkillLinesChangedFromUpdate()
-    return GetTime() < ignoreSkillLinesChangedUntil
 end
 
 -- This function is just for debugging purpose

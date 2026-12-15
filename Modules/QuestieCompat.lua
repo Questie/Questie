@@ -961,7 +961,6 @@ end
 
 ---Collapses the headers ExpandAllSkillHeaders expanded.
 ---@param collapsedHeaders table<string, boolean>
----@return boolean collapsed False when the client cannot collapse headers.
 function QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
     if C_SkillInfo and C_SkillInfo.CollapseSkillHeader then
         -- Back to front: collapsing a header removes lines after it and would shift the indices still to check.
@@ -971,7 +970,6 @@ function QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
                 C_SkillInfo.CollapseSkillHeader(index)
             end
         end
-        return true
     elseif (not C_SkillInfo) and CollapseSkillHeader then
         for index = GetNumSkillLines(), 1, -1 do
             local name, isHeader = GetSkillLineInfo(index)
@@ -979,9 +977,7 @@ function QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
                 CollapseSkillHeader(index)
             end
         end
-        return true
     end
-    return false
 end
 
 ---[Documentation](https://warcraft.wiki.gg/wiki/API_GetQuestUiMapID)
