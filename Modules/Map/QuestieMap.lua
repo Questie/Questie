@@ -39,8 +39,8 @@ QuestieMap.ICON_MINIMAP_TYPE = "MINIMAP";
 -- https://www.townlong-yak.com/framexml/27101/Blizzard_MapCanvas/MapCanvas_PinFrameLevelsManager.lua
 
 -- List of frames sorted by quest ID (automatic notes)
----@type table<QuestId, table<string, string>> @Both map and minimap buttons are stored by name, as [name] = name.
 -- For details about frame.data see calls to QuestieMap.DrawWorldIcon
+---@type table<QuestId, table<string, string>> @Both map and minimap buttons are stored by name, as [name] = name.
 QuestieMap.questIdFrames = {}
 -- List of frames sorted by NPC/object ID (manual notes)
 -- id > 0: NPC
@@ -110,9 +110,11 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
 
     -- Snapshot each checkout. A button can be reused for the same quest while this unload yields.
+    ---@type table<string, number> @Frame name to pool generation at the start of this unload.
     local pending = {}
     for key, name in pairs(names) do
         local frame = _G[name]
+        -- Drop stale names without unloading a button that now belongs to a different quest.
         if not frame or not frame.data or frame.data.Id ~= questId then
             names[key] = nil
         elseif not iconType or frame.data.Icon == iconType then
@@ -125,11 +127,14 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
 
     local yieldCount = 0
     for name, generation in pairs(pending) do
+        -- A reset can replace the whole registry. A redraw can replace just one checkout under the same name.
         if QuestieMap.questIdFrames[questId] ~= names then break end
         local frame = _G[name]
         if names[name] and frame and frame.poolGeneration == generation then
+            -- Unload clears frame.data, so capture the objective before returning the button to the pool.
             local objective = frame.data and frame.data.ObjectiveData
             QuestieFramePool:UnloadFrame(frame)
+            -- Remove each name before yielding. Clearing the entire set later would also erase new registrations.
             names[name] = nil
             if not iconType and objective then
                 objective.AlreadySpawned = {}
@@ -153,6 +158,10 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
     end
 end
 
+---Release this quest's map and minimap buttons in batches. Must run in a coroutine.
+---A full unload clears spawn records and schedules a party redraw after the last batch.
+---@param questId QuestId
+---@param iconType? number @Limit removal to one IconData.Icon value and leave shared spawn records intact.
 function QuestieMap:UnloadQuestFrames(questId, iconType)
     _UnloadQuestFrames(questId, iconType, false)
 end
