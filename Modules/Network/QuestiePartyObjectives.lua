@@ -49,40 +49,61 @@ local typeCharToFull = {
     ["e"] = "event",
 }
 
--- drawnByQuest[questId] = { objectives = { synthetic objective tables }, iconCount = number }
--- Tracked per quest so we can clear/redraw a single quest incrementally and account for the
--- icon budget.
+---@class PartyQuestDraw
+---@field objectives QuestObjective[]
+---@field signature string? @Nil when the next update must redraw this quest
+---@field iconCount number @Icons the party renderer has adopted
+---@field reserved number @Slots held from the previous draw until its replacement finishes
+---@field pending number @Outstanding setup, text load and objective draws
+
+---@type table<QuestId, PartyQuestDraw>
 local drawnByQuest = {}
 -- spawnListCache[questId][objectiveIndex] = spawnList. Spawn data is static (DB + the
 -- objective's icon, both constant per questId+objectiveIndex), so it is built once and reused.
 local spawnListCache = {}
--- Running total of party map-icons currently drawn, compared against the party icon limit
--- (Questie.db.profile.partyIconLimit): a total ceiling independent of the per-objective icon limit,
--- so a crowded zone with a full group can't flood the map.
-local drawnIconCount = 0
-local skippedIcons = false
+-- Each draw contributes iconCount + reserved. Only its own replacement can spend the reserved slots.
+local usedSlots = 0
+---@type table<QuestId, number> @Smallest rejected objective size, or one when drawing couldn't start
+local waiting = {}
 
--- A whole objective can exceed the remaining budget even when the count is below the limit.
-local function _WouldExceedLimit(count)
-    if drawnIconCount + count <= Questie.db.profile.partyIconLimit then return false end
-    skippedIcons = true
+local function _WouldExceedLimit(questId, count)
+    local entry = drawnByQuest[questId]
+    if usedSlots - entry.reserved + count <= Questie.db.profile.partyIconLimit then return false end
+    waiting[questId] = math.min(waiting[questId] or count, count)
     return true
-end
-
----At capacity an incoming quest can be processed before an outgoing quest releases its icons.
----A full refresh also retries objectives that could not fit in the remaining space.
-function QuestiePartyObjectives.NeedsFullVisibilityRefresh()
-    return skippedIcons or drawnIconCount >= Questie.db.profile.partyIconLimit
 end
 
 -- Scheduling state.
 local dirtyQuests = {}
-local fullRefreshPending = false
+---@type "refresh"|"rebuild"|nil
+local pendingRefresh
 local updateScheduled = false
 local processing = false
 
 -- Forward declarations (these reference each other).
 local _ScheduleProcessing, _ProcessScheduled, _ProcessQueue
+
+-- A replacement still owns its reserved slots. Only wake quests whose smallest refusal fits.
+local function _RetryWaiting()
+    if processing or pendingRefresh or not next(waiting) then return end
+    local free = Questie.db.profile.partyIconLimit - usedSlots
+    if free <= 0 then return end
+    for id, count in pairs(waiting) do
+        local entry = drawnByQuest[id]
+        if count <= free and entry.pending == 0 then
+            waiting[id] = nil
+            entry.signature = nil
+            dirtyQuests[id] = true
+        end
+    end
+    if next(dirtyQuests) then _ScheduleProcessing() end
+end
+
+local function _FinishProcessing()
+    processing = false
+    _RetryWaiting()
+    if pendingRefresh or next(dirtyQuests) then _ScheduleProcessing() end
+end
 
 -- The objective needs a non-nil Description or the map icon tooltip skips it entirely
 -- (see MapIconTooltip "iconData.ObjectiveData.Description" check). Provider objective text
@@ -229,6 +250,7 @@ end
 
 ---@param questId number
 local function _ClearQuest(questId)
+    waiting[questId] = nil
     local entry = drawnByQuest[questId]
     if not entry then
         return
@@ -236,7 +258,7 @@ local function _ClearQuest(questId)
     for _, objective in pairs(entry.objectives) do
         _UnloadObjectiveLater(objective)
     end
-    drawnIconCount = drawnIconCount - entry.iconCount
+    usedSlots = usedSlots - entry.iconCount - entry.reserved
     drawnByQuest[questId] = nil
 end
 
@@ -339,11 +361,8 @@ end
 ---@param knownIndices table
 ---@param drawSpecials boolean
 ---@param signature string
-local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, signature)
-    if _WouldExceedLimit(1) then
-        return
-    end
-
+---@param reserved number
+local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, signature, reserved)
     local quest = QuestieDB.GetQuest(questId)
     if not (quest and quest.ObjectiveData) then
         return
@@ -356,8 +375,24 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     -- whose first resume happens on a later frame, so the icons it draws must already be reachable
     -- from drawnByQuest by the time they appear, otherwise _ClearQuest/Clear can never unload them
     -- and the icons survive leaving a group.
-    local entry = {objectives = {}, iconCount = 0, signature = signature}
+    local entry = {objectives = {}, iconCount = 0, signature = signature, pending = 2, reserved = reserved}
     drawnByQuest[questId] = entry
+    usedSlots = usedSlots + reserved
+    if _WouldExceedLimit(questId, 1) then
+        entry.pending = 0
+        return
+    end
+
+    -- Setup and text loading each hold one reference. Both can schedule more draws before they finish.
+    local function _Done()
+        entry.pending = entry.pending - 1
+        if entry.pending > 0 or drawnByQuest[questId] ~= entry then return end
+        if entry.reserved > 0 or waiting[questId] then
+            usedSlots = usedSlots - entry.reserved
+            entry.reserved = 0
+            _RetryWaiting()
+        end
+    end
 
     -- The quest may be cleared (or the group left) while a coroutine is queued or yielding.
     local function _IsStale()
@@ -370,7 +405,8 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param objectiveIndex number @Index handed to PopulateObjective
     ---@param cacheSpawnListAt number? @Objective index to cache the built spawn list under; nil skips caching
     local function _ScheduleObjectiveDraw(objective, objectiveIndex, cacheSpawnListAt)
-        ThreadLib.Thread(function()
+        entry.pending = entry.pending + 1
+        local function _DrawAndAdopt()
             -- Nothing has been drawn yet, so an already-cleared quest can bail without cleanup.
             if _IsStale() then
                 -- Dropped while still current (e.g. the group was briefly too large), so it must not be skipped later
@@ -387,14 +423,10 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 return
             end
 
-            -- The budget is global and only grows as objectives are adopted, so the check in the
-            -- scheduling loop is already out of date by now and has to be repeated against the
-            -- count this objective actually produced.
+            -- Another draw may have consumed the remaining slots while PopulateObjective yielded.
             local objectiveIconCount = _CountIcons(objective)
-            if _WouldExceedLimit(objectiveIconCount) then
+            if _WouldExceedLimit(questId, objectiveIconCount) then
                 _UnloadObjective(objective)
-                -- Drawn incompletely, so the next update must not skip it
-                entry.signature = nil
                 return
             end
 
@@ -410,8 +442,15 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             -- so _ClearQuest/Clear can find and release them.
             entry.objectives[#entry.objectives + 1] = objective
             entry.iconCount = entry.iconCount + objectiveIconCount
-            drawnIconCount = drawnIconCount + objectiveIconCount
+            local claimed = math.min(objectiveIconCount, entry.reserved)
+            entry.reserved = entry.reserved - claimed
+            usedSlots = usedSlots + objectiveIconCount - claimed
+        end
+        ThreadLib.Thread(function()
+            _DrawAndAdopt()
+            _Done()
         end, 0, nil, nil, function()
+            _Done()
             -- Left incomplete, so a later update must draw the quest again, however releasing what it drew so far goes
             entry.signature = nil
             _UnloadObjective(objective)
@@ -423,8 +462,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param apiObjectives table?
     local function _DrawObjectives(apiObjectives)
         for objectiveIndex, remoteObjective in pairs(neededIndices) do
-            if _WouldExceedLimit(1) then
-                entry.signature = nil
+            if _WouldExceedLimit(questId, 1) then
                 break
             end
 
@@ -487,8 +525,16 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     end
 
     ---@param apiObjectives table?
-    local function _DrawObjectivesOrInvalidate(apiObjectives)
+    local function _OnObjectivesLoaded(apiObjectives)
+        if _IsStale() then
+            entry.signature = nil
+            _Done()
+            return
+        end
+        -- A timeout draws fallback wording. The next update can retry the native text.
+        if not apiObjectives then entry.signature = nil end
         local ok, err = pcall(_DrawObjectives, apiObjectives)
+        _Done()
         if not ok then
             -- Left incomplete, so a later update must draw the quest again
             entry.signature = nil
@@ -496,28 +542,12 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
         end
     end
 
-    -- Matching types do not imply matching wording. Load API text for every objective,
-    -- but never revive a draw that became stale while waiting.
-    QuestieLib.ContinueOnQuestObjectivesLoad(questId, function(loadedObjectives)
-        if _IsStale() then
-            -- Dropped while still current (e.g. the group was too large), so a later update must draw it
-            entry.signature = nil
-            return
-        end
-        _DrawObjectivesOrInvalidate(loadedObjectives)
-    end, function()
-        -- Drawn with fallback wording or not at all, so the next update retries loading the API wording
-        entry.signature = nil
-        if not _IsStale() then
-            _DrawObjectivesOrInvalidate(nil)
-        end
-    end)
+    QuestieLib.ContinueOnQuestObjectivesLoad(questId, _OnObjectivesLoaded, _OnObjectivesLoaded)
 
     -- Also draw the quest's extra/special objectives (DB-defined, e.g. "use item" custom spawns
     -- and required source items). These come from QuestieDB.GetQuest, independent of comms data.
     for specialIndex, special in pairs(quest.SpecialObjectives or {}) do
-        if _WouldExceedLimit(1) then
-            entry.signature = nil
+        if _WouldExceedLimit(questId, 1) then
             break
         end
 
@@ -560,6 +590,8 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             _ScheduleObjectiveDraw(objective, objective.Index, nil)
         end
     end
+
+    _Done()
 end
 
 -- Process a queue of questIds in chunks, one chunk per frame, to avoid a single large hitch.
@@ -576,12 +608,15 @@ _ProcessQueue = function(queue, index)
         if not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
             _ClearQuest(questId)
             if signature then
-                local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature)
+                local reserved = entry and entry.iconCount + entry.reserved or 0
+                local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature, reserved)
                 if not ok then
                     -- Left incomplete, so a later update must draw the quest again
                     local failed = drawnByQuest[questId]
                     if failed then
                         failed.signature = nil
+                        usedSlots = usedSlots - failed.reserved
+                        failed.reserved = 0
                     end
                     error(err, 0)
                 end
@@ -601,15 +636,11 @@ _ProcessQueue = function(queue, index)
                 _ProcessQueue(queue, stop + 1)
             end, CallErrorHandler)
             if not ok then
-                processing = false
+                _FinishProcessing()
             end
         end)
     else
-        processing = false
-        -- Work that arrived while we were processing.
-        if fullRefreshPending or next(dirtyQuests) then
-            _ScheduleProcessing()
-        end
+        _FinishProcessing()
     end
 end
 
@@ -622,24 +653,22 @@ _ProcessScheduled = function()
     if not _ShouldDraw() then
         QuestiePartyObjectives:Clear()
         dirtyQuests = {}
-        fullRefreshPending = false
+        pendingRefresh = nil
         return
     end
 
-    local queue = {}
-    if fullRefreshPending then
-        fullRefreshPending = false
-        dirtyQuests = {}
-        QuestiePartyObjectives:Clear()
-        for questId in pairs(QuestieComms.remoteQuestLogs) do
-            queue[#queue + 1] = questId
-        end
-    else
-        for questId in pairs(dirtyQuests) do
-            queue[#queue + 1] = questId
-        end
-        dirtyQuests = {}
+    if pendingRefresh then
+        -- Settings can change how every icon looks. Roster changes only require rechecking old and new IDs.
+        if pendingRefresh == "rebuild" then QuestiePartyObjectives:Clear() end
+        pendingRefresh = nil
+        for id in pairs(drawnByQuest) do dirtyQuests[id] = true end
+        for id in pairs(QuestieComms.remoteQuestLogs) do dirtyQuests[id] = true end
     end
+    local queue = {}
+    for questId in pairs(dirtyQuests) do
+        queue[#queue + 1] = questId
+    end
+    dirtyQuests = {}
 
     if #queue == 0 then
         return
@@ -661,7 +690,7 @@ _ScheduleProcessing = function()
         end, CallErrorHandler)
         if not ok then
             updateScheduled = false
-            processing = false
+            _FinishProcessing()
         end
     end)
 end
@@ -674,13 +703,13 @@ function QuestiePartyObjectives:Clear()
         end
     end
     drawnByQuest = {}
-    drawnIconCount = 0
-    skippedIcons = false
+    usedSlots = 0
+    waiting = {}
 end
 
 -- Immediate full refresh, used by the options toggle.
 function QuestiePartyObjectives:Update()
-    fullRefreshPending = true
+    pendingRefresh = "rebuild"
     _ProcessScheduled()
 end
 
@@ -694,7 +723,7 @@ function QuestiePartyObjectives:ScheduleUpdate(questId)
     if questId then
         dirtyQuests[questId] = true
     else
-        fullRefreshPending = true
+        pendingRefresh = pendingRefresh or "refresh"
     end
     _ScheduleProcessing()
 end

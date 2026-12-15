@@ -67,7 +67,6 @@ describe("CommsVisibility", function()
 
         QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
         QuestiePartyObjectives.ScheduleUpdate = spy.new(function() end)
-        QuestiePartyObjectives.NeedsFullVisibilityRefresh = function() return false end
 
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
         QuestiePlayer.GetGroupType = function() return "party" end
@@ -304,14 +303,13 @@ describe("CommsVisibility", function()
             assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.not_called()
         end)
 
-        it("keeps a full refresh when the icon limit prevented a different quest from being drawn", function()
-            QuestiePartyObjectives.NeedsFullVisibilityRefresh = function() return true end
+        it("leaves icon capacity decisions to the party renderer", function()
             CommsVisibility.remoteQuestVisibility.FriendName = {[100] = true, [200] = true}
             CommsEncoding.DecodePayload = function() return {[200] = true} end
 
             CommsVisibility.OnCommReceived("QuestieV1", "msg", "PARTY", "FriendName")
 
-            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives)
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 100)
         end)
 
         it("should reject messages with wrong prefix", function()

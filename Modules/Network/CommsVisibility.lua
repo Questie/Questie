@@ -191,9 +191,8 @@ function CommsVisibility.OnCommReceived(prefix, message, distribution, sender)
     local previous = CommsVisibility.remoteQuestVisibility[sender]
     CommsVisibility.remoteQuestVisibility[sender] = snapshot
 
-    -- Before the first snapshot even omitted quests were visible. A shared icon limit can also
-    -- make a change to one quest free space for another that previously failed to fit.
-    if not previous or QuestiePartyObjectives.NeedsFullVisibilityRefresh() then
+    -- Before the first snapshot even omitted quests were visible.
+    if not previous then
         QuestiePartyObjectives:ScheduleUpdate()
         return
     end
