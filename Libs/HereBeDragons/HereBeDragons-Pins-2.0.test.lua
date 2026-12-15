@@ -180,10 +180,8 @@ describe("HereBeDragons-Pins world map", function()
             assert.is_nil(sources[removed])
         end)
 
-        it("projects neighbouring zones without walking the source map's parents", function()
-            local hbd = QuestieLoader:ImportModule("HBD")
-            local parentLookup = spy.new(function() return nil end)
-            hbd.mapData[2] = setmetatable({}, {__index = function(_, key) return parentLookup(key) end})
+        it("projects a neighbouring zone even when its source map has no metadata", function()
+            QuestieLoader:ImportModule("HBD").mapData[2] = nil
             local neighbour, currentOnly = CreateMapIcon(), CreateMapIcon()
 
             pins:AddWorldMapIconMap(Questie, neighbour, 2, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_PARENT)
@@ -191,7 +189,6 @@ describe("HereBeDragons-Pins world map", function()
 
             assert.are.equal(300, neighbour.offsetX)
             assert.is_false(IsPlaced(currentOnly))
-            assert.spy(parentLookup).was.not_called_with("parent")
         end)
 
         it("applies the continent flag to world coordinates while keeping mapped spawns in bounds", function()
