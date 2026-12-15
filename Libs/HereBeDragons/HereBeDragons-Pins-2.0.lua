@@ -683,7 +683,8 @@ end
 local lastUiMapId, lastHideContinents
 worldmapProvider.forceUpdate = false
 
----Reproject registrations after a map change or explicit invalidation. Zoom and resizing use the cached layer coordinates.
+---Reproject after a map or continent visibility change, or an explicit invalidation. Zoom and resizing reuse layer coordinates.
+---Removal already detaches its buttons. Forcing a refresh there would project every surviving icon on the next map open.
 ---Callers outside HBD can set the provider's forceUpdate flag to refresh even when the map ID is unchanged.
 function worldmapProvider:RefreshAllData()
     local mapId = self:GetMap():GetMapID()

@@ -21,6 +21,9 @@ local hoveredIcon
 ---@type IconData? Icons are pooled and can get other data while hovered
 local hoveredData
 
+---Stop polling and release the tooltip immediately when either the map or gamepad mode goes away.
+---The next OnUpdate cannot do that cleanup once its script is detached.
+---@param frame Frame @Child of WorldMapFrame, so its visibility follows the map.
 local function _UpdatePolling(frame)
     elapsedSinceUpdate = 0
     if frame:IsVisible() and InputUtil.IsGamepadUIEnabled() then
@@ -31,6 +34,8 @@ local function _UpdatePolling(frame)
     end
 end
 
+---Install the visibility and input hooks once on clients with gamepad UI support.
+---Check the current state too, since the map may already be visible when Questie loads.
 function GamepadMapHover.Initialize()
     -- Checked Gethe's InputUtil on all six clients: Forever changes modes through
     -- INPUT_DEVICE_INTERFACE_TRANSITION; the other clients lack IsGamepadUIEnabled.
@@ -66,6 +71,8 @@ function GamepadMapHover.RefreshQuest(questId)
     end
 end
 
+---@param _ Frame
+---@param elapsed number @Seconds since the last frame.
 function _GamepadMapHover.OnUpdate(_, elapsed)
     elapsedSinceUpdate = elapsedSinceUpdate + elapsed
     if elapsedSinceUpdate < UPDATE_INTERVAL then

@@ -42,13 +42,19 @@ describe("GamepadMapHover", function()
             Hide = spy.new(function() end),
         }
         originalCreateFrame = _G.CreateFrame
+        ---@param frameType string
+        ---@param _ string?
+        ---@param parent Frame
         _G.CreateFrame = function(frameType, _, parent)
             if frameType == "GameTooltip" then
                 tooltipCreations = tooltipCreations + 1
                 return tooltip
             end
             local frame = {scripts = {}, events = {}, parent = parent}
+            ---@param name string
+            ---@param callback function?
             function frame:SetScript(name, callback) self.scripts[name] = callback end
+            ---@param name string
             function frame:RegisterEvent(name) self.events[name] = true end
             function frame:IsVisible() return mapShown end
             return frame

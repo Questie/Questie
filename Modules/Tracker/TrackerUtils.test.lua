@@ -199,7 +199,10 @@ describe("TrackerUtils", function()
             nearestSpawnMock = stub(QuestieLoader:ImportModule("DistanceUtils"), "GetNearestSpawnForQuest", function() return {50, 60}, 40 end)
 
             local icons = {QuestieFlashTestIcon = _G.QuestieFlashTestIcon}
-            local getFrames = stub(map, "GetFramesForQuest", function(_, id) return id == 100 and icons or {} end)
+            local getFrames = stub(map, "GetFramesForQuest",
+                ---@param _ QuestieMap
+                ---@param id QuestId
+                function(_, id) return id == 100 and icons or {} end)
             assert.is_true(TrackerUtils.ShowQuestOnMap(100, original))
             getFrames:revert()
 

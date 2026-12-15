@@ -172,10 +172,11 @@ function TrackerUtils.SetQuestTomTomTarget(questId, expectedQuest)
     return true
 end
 
----Open the nearest zone and pulse the focused quest without hiding other icons.
+---Open the zone of the nearest objective or finisher. Focus pulses all of this quest's world icons,
+---leaving the rest of the map visible. Explicit finisher navigation still isolates its selection.
 ---@param questId QuestId
----@param expectedQuest Quest? Original quest captured by the initiating row.
----@return boolean
+---@param expectedQuest? Quest @Original quest captured by the initiating row.
+---@return boolean @False if navigation is unavailable, no spawn was found or the map could not open.
 function TrackerUtils.ShowQuestOnMap(questId, expectedQuest)
     local quest, capabilities = TrackerMapEligibility.RefreshAndGetCapabilities(questId, expectedQuest)
     if not (capabilities and capabilities.canNavigateQuest) then
