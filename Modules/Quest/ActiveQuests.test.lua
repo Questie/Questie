@@ -113,8 +113,8 @@ describe("ActiveQuests", function()
         it("should not let Restore bring back an acceptance removed after a Reset", function()
             local acceptance = ActiveQuests.Add(1, {})
             ActiveQuests.Reset()
-            ActiveQuests.Remove(1)
-
+            assert.are.equal(acceptance, ActiveQuests.Remove(1))
+            assert.is_nil(ActiveQuests.Remove(1))
             assert.are_not.equal(acceptance, ActiveQuests.Restore(1, {}))
         end)
 

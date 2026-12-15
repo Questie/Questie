@@ -103,6 +103,20 @@ describe("QuestLifecycle", function()
             assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called_with(QuestieQuest, quest)
         end)
 
+        it("clears completion when a quest is abandoned during a rebuild and accepted again", function()
+            local quest = {Id = 100, WasComplete = true, isComplete = true}
+            QuestieDB.GetQuest = function() return quest end
+            ActiveQuests.Add(100, quest)
+            ActiveQuests.Reset()
+
+            QuestLifecycle:AbandonQuest(100)
+            QuestLifecycle:AcceptQuest(100)
+
+            assert.is_nil(quest.WasComplete)
+            assert.is_nil(quest.isComplete)
+            assert.are.equal(quest, ActiveQuests.Get(100).quest)
+        end)
+
         it("should reset stale quest state before re-accepting", function()
             local questId = 100
             local quest = {
@@ -419,6 +433,18 @@ describe("QuestLifecycle", function()
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
         end)
 
+        it("forgets an interrupted special draw when the quest becomes incomplete again", function()
+            local special = {AlreadySpawned = {[1] = {mapRefs = {}, minimapRefs = {}}}, spawnList = {{Id = 1}}}
+            quest.SpecialObjectives = {special}
+            quest.WasComplete = true
+
+            QuestLifecycle:UpdateQuest(questId)
+            unloaded()
+
+            assert.are.same({}, special.AlreadySpawned)
+            assert.are.equal(1, quest.SpecialObjectives[1].spawnList[1].Id)
+        end)
+
         it("resets a quest that lost its source item even if all native objectives are finished", function()
             quest.WasComplete = true
             quest.sourceItemId = 254871
@@ -497,6 +523,21 @@ describe("QuestLifecycle", function()
 
             assert.is_nil(quest.WasComplete)
             assert.is_nil(quest.isComplete)
+        end)
+
+        it("clears a repeatable quest turned in before the rebuild restores it", function()
+            local quest = {Id = 100, WasComplete = true, isComplete = true}
+            quest.SpecialObjectives = {{AlreadySpawned = {[1] = {mapRefs = {}, minimapRefs = {}}}}}
+            QuestieDB.IsRepeatable = function() return true end
+            ActiveQuests.Add(100, quest)
+            ActiveQuests.Reset()
+
+            QuestLifecycle:CompleteQuest(100)
+
+            assert.is_nil(quest.WasComplete)
+            assert.is_nil(quest.isComplete)
+            assert.are.same({}, quest.SpecialObjectives[1].AlreadySpawned)
+            assert.is_false(Questie.db.char.complete[100])
         end)
 
         it("should mark non-repeatable quest as complete", function()

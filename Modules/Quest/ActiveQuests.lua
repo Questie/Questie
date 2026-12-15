@@ -65,7 +65,8 @@ end
 ---@param questId QuestId
 ---@return Acceptance? @The removed acceptance, nil when the quest was not logged
 function ActiveQuests.Remove(questId)
-    local acceptance = acceptances[questId]
+    -- A removal during a yielding log rebuild still needs the old acceptance for cleanup.
+    local acceptance = acceptances[questId] or previous[questId]
     acceptances[questId] = nil
     previous[questId] = nil
     return acceptance

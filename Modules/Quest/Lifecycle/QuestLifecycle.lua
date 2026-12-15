@@ -59,6 +59,10 @@ local hordeChampionMarkerQuests = {[13726] = true, [13727] = true, [13728] = tru
 ---@param quest Quest
 local function _ResetProgress(quest)
     quest.Objectives = {}
+    -- Specials survive the reset. A cancelled draw can leave a spawn record without a frame to unload.
+    for _, special in pairs(quest.SpecialObjectives or {}) do
+        special.AlreadySpawned = {}
+    end
     quest.WasComplete = nil
     quest.isComplete = nil
 end
@@ -210,8 +214,7 @@ function QuestLifecycle:CompleteQuest(questId)
     local acceptance = ActiveQuests.Remove(questId)
     -- Quests which are turn in only were never added to the quest log
     if acceptance and acceptance.quest then
-        acceptance.quest.WasComplete = nil
-        acceptance.quest.isComplete = nil
+        _ResetProgress(acceptance.quest)
     end
 
     -- Only quests that are daily quests or aren't repeatable should be marked complete,
