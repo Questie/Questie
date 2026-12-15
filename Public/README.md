@@ -29,3 +29,70 @@ In `RegisterOnReady`, call `Questie.API.SetBankItemCountProvider(MyAddon.GetBank
 The callback receives an item ID when the tracker draws an unfinished item objective with bank counts enabled.
 Return this character's bank quantity, including zero, or `nil` for a native lookup.
 Setting a provider replaces the previous one and requests a redraw. Set it again if data arrives late, or pass `nil` to restore native counts.
+
+## World map icons
+
+Map addons can change where Questie places icons, which icon centers it draws and how high the
+icons sit above the artwork. Questie keeps ownership of the buttons. The minimap is unaffected.
+
+Use UI map IDs and normalized destination coordinates. X increases to the right and Y increases
+downwards from the top left. The latest call from any addon wins within each scope, including a
+clear. Overrides last until cleared or the UI reloads. Changing maps alone leaves them in place.
+
+| Call on `Questie.API` | Scope | Effect |
+|---|---|---|
+| `SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)` | One source and destination pair | Project the source zone into a rectangle with positive width and height. |
+| `SetWorldMapViewport(mapId, minX, minY, maxX, maxY)` | One destination | Include icon centers within these bounds, including the edges. Each minimum must be below its maximum. |
+| `SetWorldMapIconBaseFrameLevel(level)` | All world maps | Use an integer base from 0 to 8992. Questie adds up to eight levels for icon priority. Passing `nil` restores 2016. |
+
+A transform preserves the original coordinates. For example, a rectangle of `0.5, 0, 0.5, 0.5`
+maps a source position of (20%, 60%) to (60%, 30%). Icons registered only by world coordinates
+keep their native projection. All projections use the same viewport, which defaults to 0–1 on both
+axes. The viewport can include parts of neighbouring zones on a stitched map. It doesn't resize
+Blizzard's canvas, change scroll limits or override the player's visibility settings.
+
+New icons use the current settings immediately. Questie batches changes to the viewport and
+transforms for existing icons into one scan on the next frame. An unchanged request skips the scan.
+Changing the base level updates all registered world map icons immediately, including off-map icons.
+
+Setters return true on success and false before Questie is ready or for unknown maps. Clear calls
+return true only when they remove an override. Invalid arguments raise an error after initialization.
+All coordinates and dimensions must be finite.
+
+### Stitched map example
+
+After Questie is ready, use the source zone's top-left and bottom-right corners projected onto
+the destination map. The following example uses illustrative coordinates for Westfall on Elwynn.
+Westfall extends left of Elwynn and below it. The viewport includes both zones in full.
+
+```lua
+local api = Questie.API
+api.RegisterOnReady(function()
+    if not api.SetWorldMapViewport then return end
+    api.SetWorldMapZoneTransform(1436, 1429, -0.75, 0.4, 1, 1)
+    api.SetWorldMapViewport(1429, -0.75, -0.2, 1.3, 1.4)
+    api.SetWorldMapIconBaseFrameLevel(2100)
+end)
+```
+
+### Panning and zooming
+
+Each change to the active viewport scans all registered world map icons on the next frame.
+Changes within a frame share a scan, but sending different bounds on every frame of a pan still
+costs one scan per frame.
+
+For a fixed layout, set the viewport once. For a moving view, include a small margin around the
+visible area. For example, if the visible horizontal range is 0.2–0.6, request 0.1–0.7 and keep
+those bounds as the view pans. When a visible edge approaches the margin's outer edge, recenter the
+padded bounds. Apply the same rule vertically. Recalculate for a new destination map or a zoom
+that changes the visible area substantially. Larger margins keep more icons active during zoom.
+
+### Leaving a custom layout
+
+Reset the overrides you set. Clearing also removes any later override from another addon in the same scope.
+
+```lua
+Questie.API.ClearWorldMapZoneTransform(1436, 1429)
+Questie.API.ClearWorldMapViewport(1429)
+Questie.API.ClearWorldMapIconBaseFrameLevel()
+```
