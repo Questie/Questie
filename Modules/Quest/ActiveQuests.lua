@@ -38,6 +38,15 @@ function ActiveQuests.IsCurrent(acceptance)
     return acceptance ~= nil and acceptances[acceptance.questId] == acceptance
 end
 
+---Cleanup still owns the old buttons while a yielding log rebuild has the acceptance set aside.
+---Drawing requires IsCurrent instead. Remove and Add both retire the previous acceptance.
+---@param acceptance Acceptance
+---@return boolean
+function ActiveQuests.IsRetained(acceptance)
+    local questId = acceptance.questId
+    return acceptances[questId] == acceptance or previous[questId] == acceptance
+end
+
 ---Logs a new acceptance of the quest. Any earlier acceptance of it is no longer current.
 ---@param questId QuestId
 ---@param quest Quest?

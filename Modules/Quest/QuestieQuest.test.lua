@@ -397,25 +397,14 @@ describe("QuestieQuest", function()
             assert.is_true(quest.isComplete)
         end)
 
-        it("keeps inferred completion through a lifecycle update until a native row falls behind", function()
-            dofile("Modules/Quest/Lifecycle/QuestLifecycle.lua")
-            local owner = QuestieLoader:ImportModule("QuestLifecycle")
+        it("requires every native row to remain finished even when the mapped objective still looks complete", function()
             compat.IsQuestSequenced = function() return false end
-            QuestieQuest.PopulateQuestLogInfo = function() end
             local rows = {{finished = true}}
             QuestLogCache.TryGetQuest = function() return {objectives = rows} end
-            QuestieQuest.CheckQuestSourceItem = function() return true end
-            Questie.db.char.collapsedQuests = {}
-            AvailableQuests.RemoveQuest = spy.new(function() end)
-            local acceptance = ActiveQuests.Get(93927)
-            owner:UpdateQuest(93927)
-            owner:UpdateQuest(93927)
-            assert.is_true(ActiveQuests.IsCurrent(acceptance))
-            assert.spy(AvailableQuests.RemoveQuest).was.not_called()
+
+            assert.is_true(QuestieQuest.CanStillInferCompletion(quest))
             rows[2] = {finished = false}
-            owner:UpdateQuest(93927)
-            assert.is_false(ActiveQuests.IsCurrent(acceptance))
-            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
+            assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
         end)
 
         it("resets if native completion loses its evidence or starts a sequenced stage", function()
@@ -494,6 +483,67 @@ describe("QuestieQuest", function()
                 QuestieQuest:UpdateQuest(quest.Id)
                 assert.are.equal(2, #jobs)
                 assert.spy(finisher.AddFinisher).was.not_called()
+            end)
+
+            it("drops inferred readiness after a failed unload and can infer completion again", function()
+                compat.IsQuestSequenced = function() return false end
+                quest.IsComplete = function() return 0 end
+                local row = {finished = true}
+                QuestLogCache.TryGetQuest = function() return {objectives = {row}} end
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.is_true(QuestieQuest.IsReadyToTurnIn(quest))
+
+                jobs[1].fail()
+                row.finished = false
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+                assert.spy(finisher.AddFinisher).was.not_called()
+
+                row.finished = true
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[2].work()
+                jobs[2].finish()
+                assert.is_true(QuestieQuest.IsReadyToTurnIn(quest))
+                assert.spy(finisher.AddFinisher).was.called(1)
+            end)
+
+            for _, completion in ipairs({"native", "inferred"}) do
+                it("keeps " .. completion .. " cleanup when the log rebuild yields before restoring this quest", function()
+                    compat.IsQuestSequenced = function() return false end
+                    quest.IsComplete = function() return completion == "native" and 1 or 0 end
+                    quest.sourceItemId = nil
+                    quest.Color = {1, 1, 1}
+                    QuestieQuest.CheckQuestSourceItem = function() return true end
+                    Questie.db.char.TrackerHiddenQuests = {}
+                    Questie.db.char.TrackerHiddenObjectives = {}
+                    QuestieQuest:UpdateQuest(quest.Id)
+
+                    -- GetAllQuestIds has reset the index but has not reached AddToQuestLog for this quest yet.
+                    ActiveQuests.Reset()
+                    jobs[1].work()
+                    jobs[1].finish()
+                    assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called_with(quest.Id)
+                    assert.spy(partyObjectives.ScheduleUpdate).was.called(1)
+                    assert.spy(finisher.AddFinisher).was.not_called()
+
+                    QuestieQuest:AddToQuestLog(quest)
+                    assert.spy(finisher.AddFinisher).was.called_with(quest)
+                    assert.are.equal(1, #jobs)
+                end)
+            end
+
+            it("keeps the party update when the rebuild starts between unloading and the callback", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].work()
+                ActiveQuests.Reset()
+                jobs[1].finish()
+
+                assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, quest.Id)
+                assert.spy(finisher.AddFinisher).was.not_called()
+                ActiveQuests.Restore(quest.Id, quest)
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(finisher.AddFinisher).was.called(1)
+                assert.are.equal(1, #jobs)
             end)
 
             it("ignores an older failure during the next acceptance's cleanup", function()

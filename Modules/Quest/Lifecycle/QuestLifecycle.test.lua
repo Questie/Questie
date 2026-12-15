@@ -410,6 +410,23 @@ describe("QuestLifecycle", function()
             assert.spy(QuestieQuest.UpdateQuest).was.not_called()
         end)
 
+        it("keeps the same acceptance until the quest loses its completion evidence", function()
+            quest.WasComplete = true
+            quest.isComplete = true
+            local acceptance = ActiveQuests.Get(questId)
+            local finished = true
+            QuestieQuest.CanStillInferCompletion = function() return finished end
+
+            QuestLifecycle:UpdateQuest(questId)
+            assert.is_true(ActiveQuests.IsCurrent(acceptance))
+            assert.spy(AvailableQuests.RemoveQuest).was.not_called()
+
+            finished = false
+            QuestLifecycle:UpdateQuest(questId)
+            assert.is_false(ActiveQuests.IsCurrent(acceptance))
+            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
+        end)
+
         it("should reset and redraw a quest that is no longer complete", function()
             quest.WasComplete = true
             quest.isComplete = true

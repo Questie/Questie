@@ -544,17 +544,19 @@ local function _ShowFinisher(quest, wasComplete)
     ---@param failed? boolean @ThreadLib passes no arguments on success. A failed unload must retry on the next quest update.
     local function _Finish(failed)
         acceptance.removingObjectives = nil
-        if not ActiveQuests.IsCurrent(acceptance) then return end
+        if not ActiveQuests.IsRetained(acceptance) then return end
         QuestiePartyObjectives:ScheduleUpdate(questId)
         if failed then
+            -- A later incomplete update skips the lifecycle reset once WasComplete is gone.
             quest.WasComplete = nil
-        elseif quest.WasComplete then
+            quest.isComplete = nil
+        elseif quest.WasComplete and ActiveQuests.IsCurrent(acceptance) then
             QuestFinisher.AddFinisher(quest)
         end
     end
 
     local function _UnloadLocalObjectives()
-        if ActiveQuests.IsCurrent(acceptance) then
+        if ActiveQuests.IsRetained(acceptance) then
             QuestieMap.UnloadLocalQuestFrames(questId)
         end
     end
@@ -690,13 +692,19 @@ function QuestieQuest:AddToQuestLog(quest)
 
     -- At login the game can still flag a quest 0 after all its objectives finish. Derive its completion as
     -- UpdateQuest does, so the selectors below treat it as ready to turn in.
-    if complete == 0 and _AreAllObjectivesFinished(quest) then
+    local inferredComplete = complete == 0 and _AreAllObjectivesFinished(quest)
+    if inferredComplete then
         quest.isComplete = true
     end
 
     -- An untracked quest ready to turn in keeps its finisher and tooltips. Its objective icons stay hidden,
     -- see _QuestieFrame.ShouldBeHidden.
     if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest.KeepsUntrackedTurnIn(questId) then
+        -- If cleanup finished during Reset, the finisher had to wait for Restore. Native completion goes
+        -- through UpdateQuest in PopulateObjectiveNotes, but an inferred turn-in still has a game flag of 0.
+        if inferredComplete and quest.WasComplete then
+            _ShowFinisher(quest, true)
+        end
         QuestieQuest:PopulateObjectiveNotes(quest)
     else
         QuestieTooltips:RemoveQuest(questId)
