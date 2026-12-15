@@ -515,9 +515,10 @@ end
 ---Do not use ipairs or # on the callback's objective table; original indices can have holes.
 ---@param onFailure? fun() @Optional callback when load times out
 ---@param tickSpeed? number @Optional, defaults to 0.2 seconds
+---@param onError? fun(err: any) @Thread error while polling or delivering the result, distinct from a timeout
 ---@return Ticker timer @Call timer:Cancel() to stop loading
 ---@return thread thread
-function QuestieLib.ContinueOnQuestObjectivesLoad(questId, onSuccess, onFailure, tickSpeed)
+function QuestieLib.ContinueOnQuestObjectivesLoad(questId, onSuccess, onFailure, tickSpeed, onError)
     return ThreadLib.Thread(function()
         for attempt = 1, 20 do
             local objectives = QuestieLib.GetLoadedQuestObjectives(questId)
@@ -532,7 +533,7 @@ function QuestieLib.ContinueOnQuestObjectivesLoad(questId, onSuccess, onFailure,
         if onFailure then
             onFailure()
         end
-    end, tickSpeed or 0.2)
+    end, tickSpeed or 0.2, nil, nil, onError)
 end
 
 -- Name-only repair rows for Items the client loaded because the composed database lacked them.

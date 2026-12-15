@@ -900,6 +900,21 @@ describe("QuestieLib", function()
             assert.equals("dead", coroutine.status(thread))
         end)
 
+        it("reports a polling exception through ThreadLib without invoking the timeout fallback", function()
+            local onTimeout, onError = spy.new(function() end), spy.new(function() end)
+            _G.C_QuestLog.GetQuestObjectives = function() error("read failed", 0) end
+            ThreadLib.Thread = function(body, _, _, _, reportError)
+                local ok, err = coroutine.resume(coroutine.create(body))
+                if not ok then reportError(err) end
+            end
+
+            QuestieLib.ContinueOnQuestObjectivesLoad(QUEST_ID, callback, onTimeout, nil, onError)
+
+            assert.spy(onError).was.called_with("read failed")
+            assert.spy(onTimeout).was.not_called()
+            assert.spy(callback).was.not_called()
+        end)
+
         it("should return cancellation handles while loading and deliver the result once ready", function()
             objectives = nil
             local returnedTimer, returnedThread = QuestieLib.ContinueOnQuestObjectivesLoad(QUEST_ID, callback)

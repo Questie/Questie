@@ -539,16 +539,17 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
         end
         -- A timeout draws fallback wording. The next update can retry the native text.
         if not apiObjectives then entry.signature = nil end
-        local ok, err = pcall(_DrawObjectives, apiObjectives)
+        _DrawObjectives(apiObjectives)
         _Done()
-        if not ok then
-            -- Left incomplete, so a later update must draw the quest again
-            entry.signature = nil
-            error(err, 0)
-        end
     end
 
-    QuestieLib.ContinueOnQuestObjectivesLoad(questId, _OnObjectivesLoaded, _OnObjectivesLoaded)
+    -- ThreadLib reports failures from both the text read and its callback. Release the load once on either path.
+    local function _OnLoadError()
+        entry.signature = nil
+        _Done()
+    end
+
+    QuestieLib.ContinueOnQuestObjectivesLoad(questId, _OnObjectivesLoaded, _OnObjectivesLoaded, nil, _OnLoadError)
 
     -- Also draw the quest's extra/special objectives (DB-defined, e.g. "use item" custom spawns
     -- and required source items). These come from QuestieDB.GetQuest, independent of comms data.

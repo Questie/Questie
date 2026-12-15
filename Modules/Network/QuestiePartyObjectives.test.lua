@@ -909,19 +909,45 @@ describe("QuestiePartyObjectives", function()
             assert.is_equal(1, #drawnObjectives)
         end)
 
+        it("releases the old reservation if the asynchronous text read throws", function()
+            givenPartyQuests({[11] = 10, [12] = 2})
+            Questie.db.profile.partyIconLimit = 10
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(12)
+            runPendingThreads()
+
+            -- Run the real loader inside the queued ThreadLib mock. Only the replacement fails.
+            dofile("Modules/Libs/QuestieLib.lua")
+            QuestieLib.GetLoadedQuestObjectives = function(id)
+                if id == 11 then error("broken read") end
+                return {}
+            end
+            givenFinishedObjective(11)
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            assert.has_error(runPendingThreads, "broken read")
+            runPendingThreads() -- waiting quest's text
+            runPendingThreads() -- its draw
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(12, drawnObjectives[2].questId)
+        end)
+
         it("should redraw a quest whose loaded objective text failed to be used", function()
-            givenPartyQuestWithUnloadedText()
-            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
-            local onLoaded = pendingObjectiveLoadSuccess
+            givenPartyQuest(1)
+            dofile("Modules/Libs/QuestieLib.lua")
+            QuestieLib.GetLoadedQuestObjectives = function() return {{text = "Wolf slain: 1/5", type = "monster"}} end
             local getFullText = QuestieLib.GetFullObjectiveText
             QuestieLib.GetFullObjectiveText = function() error("broken text") end
-            assert.has_error(function() onLoaded({{text = "Wolf slain: 1/5", type = "monster"}}) end)
-            QuestieLib.GetFullObjectiveText = getFullText
-            pendingObjectiveLoadSuccess = nil
 
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            assert.has_error(runPendingThreads, "broken text")
+            QuestieLib.GetFullObjectiveText = getFullText
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            runPendingThreads()
 
-            assert.is_not_nil(pendingObjectiveLoadSuccess)
+            assert.are.equal(1, #drawnObjectives)
         end)
 
         it("should redraw a quest when an objective got finished", function()
