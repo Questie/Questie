@@ -1445,6 +1445,30 @@ describe("QuestiePartyObjectives", function()
             end
         end
 
+        it("recovers a visibility swap when an earlier draw fills the limit during the debounce", function()
+            givenPartyQuests({[11] = 10, [12] = 10})
+            Questie.db.profile.partyIconLimit = 10
+            local visible = 11
+            CommsVisibility.ShouldShowPartyObjective = function(_, _, id) return id == visible end
+            QuestiePartyObjectives:ScheduleUpdate(11)
+
+            deferTimers()
+            visible = 12
+            QuestiePartyObjectives:ScheduleUpdate(12)
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            runPendingThreads() -- The old draw completes before the visibility update runs.
+            assert.are.equal(11, drawnObjectives[1].questId)
+
+            runNextFrame() -- Process both IDs, in either order.
+            runNextFrame() -- Release old frames and process any refused draw.
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(12, drawnObjectives[2].questId)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(20)
+            assert.are.equal(0, #pendingTimers)
+        end)
+
         it("should unload the icons of a cleared group over several frames", function()
             givenPartyQuest(60)
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
