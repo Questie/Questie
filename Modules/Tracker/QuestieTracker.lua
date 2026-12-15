@@ -845,6 +845,28 @@ end
 -- TrackerData revision shown by the last completed layout. Nil makes the next quest-log check lay out.
 local layoutRevision
 
+-- Combat does not drain the combat queue and nothing in it is deduplicated, so every request made during a pull
+-- would otherwise become its own layout afterwards. Keep at most one queued update; it reads current data when it runs.
+local trackerUpdateQueued = false
+local trackerUpdateForced = false
+
+---Queues one tracker update unless one is already waiting in the combat queue.
+---@param onlyIfChanged boolean? See QuestieTracker:Update. A forced request sharing the queued update keeps it forced.
+function QuestieTracker.QueueUpdate(onlyIfChanged)
+    trackerUpdateForced = trackerUpdateForced or (not onlyIfChanged)
+    if trackerUpdateQueued then
+        return
+    end
+    -- The combat queue drops entries before it is initialized. Nothing waits then, so the next request must queue again.
+    trackerUpdateQueued = QuestieCombatQueue:Queue(function()
+        local forced = trackerUpdateForced
+        -- Clear first so events during the update can queue the next one.
+        trackerUpdateQueued = false
+        trackerUpdateForced = false
+        QuestieTracker:Update(not forced)
+    end)
+end
+
 ---@param onlyIfChanged boolean? Skip the layout when quest data is unchanged since the last one. Only for quest-log events.
 function QuestieTracker:Update(onlyIfChanged)
     if not onlyIfChanged then
@@ -901,6 +923,17 @@ function QuestieTracker:Update(onlyIfChanged)
         return
     end
 
+    -- Focus kept at startup while its quest was loading. It refreshes its own quest, so it also retries while hidden.
+    if focusRestoreDeadline and _RestoreSavedFocus(GetTime() < focusRestoreDeadline) then
+        focusRestoreDeadline = nil
+    end
+
+    -- Nothing of a hidden tracker is visible. Show() runs a forced update once it may be shown again.
+    if (hiddenByInstance or hiddenByCombat) and (not isFirstRun) then
+        layoutRevision = nil
+        return
+    end
+
     if TrackerBaseFrame.isSizing == true or TrackerBaseFrame.isMoving == true or TrackerUtils.FilterProximityTimer == true then
         Questie.Debug(Questie.DEBUG_SPAM, "[QuestieTracker:Update]")
     else
@@ -909,10 +942,6 @@ function QuestieTracker:Update(onlyIfChanged)
 
     -- Refresh once before any layout/visibility reads. Sorting and formatting consume this same snapshot.
     TrackerData.Refresh()
-    -- Focus kept at startup while its quest was loading: retry against this fresh snapshot.
-    if focusRestoreDeadline and _RestoreSavedFocus(GetTime() < focusRestoreDeadline) then
-        focusRestoreDeadline = nil
-    end
 
     -- Challenge Mode and scenario layouts depend on the instance, not quest data. Quest-log checks never skip them,
     -- and they never count as current, so entering or leaving one always lays out.
@@ -941,7 +970,25 @@ function QuestieTracker:Update(onlyIfChanged)
     -- This is needed so the Tracker can also decrease its width
     TrackerLayout.ResetLineWidth()
 
-    local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
+    -- A collapsed tracker hides every line and only shows its header, so sorting and drawing the quests is wasted.
+    -- Without the header, its size still depends on the drawn lines.
+    if showsQuests and allowFormattingUpdate and (not Questie.db.char.isTrackerExpanded) and Questie.db.profile.trackerHeaderEnabled then
+        if Expansions.Current >= Expansions.MoP then
+            ChallengeModeTimer.SetTimerLabel(nil)
+        end
+        -- A running timer keeps a completed quest shown, which TrackerUtils.HasQuest reads. Sorting updates it otherwise.
+        for _, quest in pairs(TrackerData.GetQuests()) do
+            if quest:IsComplete() ~= 0 or quest.isComplete then
+                TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
+            end
+        end
+        QuestieTracker:UpdateFormatting()
+        QuestieTracker:UpdateWidth(0)
+        QuestieTracker:UpdateHeight()
+        TrackerLinePool.RefreshHighlight()
+        layoutRevision = revision
+        return
+    end
 
     if isChallengeMode then
         -- Challenge Mode is active, so we only show the Challenge Mode objectives
@@ -954,6 +1001,9 @@ function QuestieTracker:Update(onlyIfChanged)
         if Expansions.Current >= Expansions.MoP then
             ChallengeModeTimer.SetTimerLabel(nil)
         end
+
+        -- Challenge Mode and scenarios show no quests, so only sort them here
+        local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
 
         -- Populate Achievements first then Quests
         local showAchievements = Expansions.Current >= Expansions.Wotlk

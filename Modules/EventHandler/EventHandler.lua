@@ -670,7 +670,5 @@ function _EventHandler:PlayerRegenEnabled()
 end
 
 function _EventHandler.UpdateTracker()
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end

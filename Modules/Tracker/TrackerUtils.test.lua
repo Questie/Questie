@@ -1079,6 +1079,14 @@ describe("TrackerUtils", function()
                 assert.spy(getItemSpellMock).was.not_called()
             end)
 
+            it("should use a known quest log index instead of looking it up", function()
+                local _, nativeItemId = TrackerUtils.GetQuestItemIds(quest, 0, 5)
+
+                assert.are.equal(90001, nativeItemId)
+                assert.spy(_G.GetQuestLogSpecialItemInfo).was.called_with(5)
+                assert.stub(indexMock).was.not_called()
+            end)
+
             it("falls back to an owned database item when the native item is not in the inventory", function()
                 getItemCountMock.invokes(function(itemId) return itemId == 456 and 1 or 0 end)
                 getItemSpellMock.returns("Use Item")
@@ -1425,6 +1433,18 @@ describe("TrackerUtils", function()
             assert.is_equal("Return to that NPC", text)
         end)
 
+        it("should use a known quest log index instead of looking it up", function()
+            _G.GetQuestLogCompletionText = spy.new(function() return "Return to that NPC" end)
+            local indexMock = stub(QuestieLoader:ImportModule("QuestieCompat"), "GetQuestLogIndexByID")
+
+            local text = TrackerUtils:GetCompletionText({Id = 1}, 4)
+            indexMock:revert()
+
+            assert.is_equal("Return to that NPC", text)
+            assert.spy(_G.GetQuestLogCompletionText).was.called_with(4)
+            assert.stub(indexMock).was.not_called()
+        end)
+
         it("should return quest description when GetQuestLogCompletionText API is not available", function()
             _G.GetQuestLogCompletionText = nil
             local quest = {Id = 1, Description = {"Return to that other NPC"}}
@@ -1625,7 +1645,7 @@ describe("TrackerUtils", function()
 
         describe("zone proximity", function()
             local DistanceUtils, ZoneDB, QuestiePlayer
-            local originalDistanceQuery, originalMapLookup, originalAreaByName, originalCurrentZone, originalIsInInstance
+            local originalDistanceQuery, originalMapLookup, originalAreaByName, originalCurrentZone, originalIsInInstance, originalCTimer
             local originalQuestLog, originalSecondsToTime, questTimers
 
             local function _NewQuest(id, zoneName, distance, complete)
@@ -1646,7 +1666,7 @@ describe("TrackerUtils", function()
                 originalDistanceQuery = DistanceUtils.GetNearestSpawnForQuest
                 originalMapLookup = ZoneDB.GetUiMapIdByAreaId
                 originalAreaByName, originalCurrentZone = ZoneDB.GetAreaIdByName, QuestiePlayer.GetCurrentZoneId
-                originalIsInInstance = _G.IsInInstance
+                originalIsInInstance, originalCTimer = _G.IsInInstance, _G.C_Timer
                 originalQuestLog, originalSecondsToTime = _G.C_QuestLog, _G.SecondsToTime
                 questTimers = {}
                 _G.C_QuestLog = {GetQuestTimers = function() return questTimers end}
@@ -1655,7 +1675,8 @@ describe("TrackerUtils", function()
 
                 Questie.db.profile.trackerZoneSort = "proximity"
                 Questie.db.profile.trackerQuestSort = "proximity"
-                _G.IsInInstance = function() return true end
+                _G.IsInInstance = function() return false end
+                _G.C_Timer = setmetatable({NewTicker = function() return {Cancel = function() end} end}, {__index = originalCTimer})
                 _G.C_Map.GetBestMapForUnit = function() return 1 end
                 _G.C_Map.GetMapInfo = function() return {name = "Kalimdor", mapType = 2} end
                 ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId end
@@ -1678,7 +1699,7 @@ describe("TrackerUtils", function()
                 DistanceUtils.GetNearestSpawnForQuest = originalDistanceQuery
                 ZoneDB.GetUiMapIdByAreaId = originalMapLookup
                 ZoneDB.GetAreaIdByName, QuestiePlayer.GetCurrentZoneId = originalAreaByName, originalCurrentZone
-                _G.IsInInstance = originalIsInInstance
+                _G.IsInInstance, _G.C_Timer = originalIsInInstance, originalCTimer
                 _G.C_QuestLog, _G.SecondsToTime = originalQuestLog, originalSecondsToTime
             end)
 
@@ -1875,7 +1896,7 @@ describe("TrackerUtils", function()
 
         describe("quest proximity", function()
             local DistanceUtils, ZoneDB
-            local originalDistanceQuery, originalMapLookup, originalIsInInstance
+            local originalDistanceQuery, originalMapLookup, originalIsInInstance, originalCTimer
 
             local KALIMDOR_ZONE, EASTERN_KINGDOMS_ZONE = 1, 2
 
@@ -1895,11 +1916,12 @@ describe("TrackerUtils", function()
                 ZoneDB = QuestieLoader:ImportModule("ZoneDB")
                 originalDistanceQuery = DistanceUtils.GetNearestSpawnForQuest
                 originalMapLookup = ZoneDB.GetUiMapIdByAreaId
-                originalIsInInstance = _G.IsInInstance
+                originalIsInInstance, originalCTimer = _G.IsInInstance, _G.C_Timer
 
                 Questie.db.profile.trackerZoneSort = "none"
                 Questie.db.profile.trackerQuestSort = "proximity"
-                _G.IsInInstance = function() return true end
+                _G.IsInInstance = function() return false end
+                _G.C_Timer = setmetatable({NewTicker = function() return {Cancel = function() end} end}, {__index = originalCTimer})
                 _G.C_Map.GetBestMapForUnit = function() return KALIMDOR_ZONE end
                 _G.C_Map.GetMapInfo = function(uiMapId)
                     return {name = uiMapId == EASTERN_KINGDOMS_ZONE and "Eastern Kingdoms" or "Kalimdor", mapType = 2}
@@ -1916,7 +1938,7 @@ describe("TrackerUtils", function()
             after_each(function()
                 DistanceUtils.GetNearestSpawnForQuest = originalDistanceQuery
                 ZoneDB.GetUiMapIdByAreaId = originalMapLookup
-                _G.IsInInstance = originalIsInInstance
+                _G.IsInInstance, _G.C_Timer = originalIsInInstance, originalCTimer
             end)
 
             it("lists every quest under one group, nearest first", function()
@@ -1967,6 +1989,23 @@ describe("TrackerUtils", function()
                 local sortedIds = TrackerUtils:GetSortedQuestIds()
 
                 assert.are.same({2, 3, 1}, sortedIds)
+            end)
+
+            it("should not measure distances and order by level inside an instance", function()
+                _G.IsInInstance = function() return true end
+                DistanceUtils.GetNearestSpawnForQuest = spy.new(function() end)
+                trackerQuests = {
+                    [1] = _NewQuest(1, 10),
+                    [2] = _NewQuest(2, 30),
+                }
+                trackerQuests[1].level = 20
+                trackerQuests[2].level = 5
+
+                local sortedIds, details = TrackerUtils:GetSortedQuestIds()
+
+                assert.spy(DistanceUtils.GetNearestSpawnForQuest).was.not_called()
+                assert.are.same({2, 1}, sortedIds)
+                assert.is_nil(details[1].distance)
             end)
 
             it("breaks equal distances by quest level", function()
@@ -2046,6 +2085,7 @@ describe("TrackerUtils", function()
                 DistanceUtils.GetNearestSpawnForQuest = function() return {50, 50}, 1, "Quest location", 10 end
                 Expansions.Current = Expansions.Era
 
+                Questie.db.char.isTrackerExpanded = true
                 Questie.db.profile.trackerZoneSort = "none"
                 Questie.db.profile.trackerQuestSort = "proximity"
                 trackerQuests = {
@@ -2096,6 +2136,29 @@ describe("TrackerUtils", function()
                 TrackerUtils:GetSortedQuestIds()
 
                 assert.are.equal(0, #tickers)
+            end)
+
+            it("should not start while the tracker is collapsed", function()
+                Questie.db.char.isTrackerExpanded = false
+
+                TrackerUtils:GetSortedQuestIds()
+
+                assert.are.equal(0, #tickers)
+            end)
+
+            it("should stop without an update once the tracker is collapsed and start again when expanded", function()
+                TrackerUtils:GetSortedQuestIds()
+                Questie.db.char.isTrackerExpanded = false
+
+                tickers[1].callback()
+
+                assert.spy(tickers[1].Cancel).was.called(1)
+                assert.spy(QuestieTracker.Update).was.not_called()
+
+                Questie.db.char.isTrackerExpanded = true
+                TrackerUtils:GetSortedQuestIds()
+
+                assert.are.equal(2, #tickers)
             end)
 
             it("updates the tracker only on ticks where the player has moved", function()

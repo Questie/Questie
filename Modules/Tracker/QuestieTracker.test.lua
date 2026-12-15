@@ -156,6 +156,75 @@ describe("QuestieTracker", function()
         end)
     end)
 
+    describe("QueueUpdate", function()
+        local queued
+
+        before_each(function()
+            queued = {}
+            QuestieCombatQueue.Queue = function(_, callback)
+                queued[#queued + 1] = callback
+                return true
+            end
+            QuestieTracker.Update = spy.new(function() end)
+        end)
+
+        it("should keep one update queued while the combat queue is paused", function()
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate()
+
+            assert.are.equal(1, #queued)
+            queued[1]()
+            assert.spy(QuestieTracker.Update).was.called(1)
+        end)
+
+        it("should run the update as a check when every request was a check", function()
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate(true)
+
+            queued[1]()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, true)
+        end)
+
+        it("should run a forced update when a forced request shares the queued update", function()
+            QuestieTracker.QueueUpdate(true)
+            QuestieTracker.QueueUpdate()
+            QuestieTracker.QueueUpdate(true)
+
+            queued[1]()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, false)
+        end)
+
+        it("should queue again when the combat queue dropped the update", function()
+            local accepting = false
+            QuestieCombatQueue.Queue = function(_, callback)
+                if accepting then
+                    queued[#queued + 1] = callback
+                end
+                return accepting
+            end
+
+            QuestieTracker.QueueUpdate()
+            accepting = true
+            QuestieTracker.QueueUpdate()
+
+            assert.are.equal(1, #queued)
+        end)
+
+        it("should queue the next update once the queued one ran and forget its forced state", function()
+            QuestieTracker.QueueUpdate()
+            queued[1]()
+
+            QuestieTracker.QueueUpdate(true)
+            assert.are.equal(2, #queued)
+            queued[2]()
+
+            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, true)
+        end)
+    end)
+
     describe("IsTrackedByQuestie", function()
         it("should return false when questId is nil", function()
             assert.is_false(QuestieTracker.IsTrackedByQuestie(nil))
@@ -524,6 +593,10 @@ describe("QuestieTracker", function()
             base.Initialize = function()
                 local baseFrame = CreateFrame("Frame")
                 baseFrame.GetWidth = function() return 200 end
+                local shown = true
+                baseFrame.IsShown = function() return shown end
+                baseFrame.Show = function() shown = true end
+                baseFrame.Hide = function() shown = false end
                 return baseFrame
             end
             base.Update = function() end
@@ -645,6 +718,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(false)
+            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -657,6 +731,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(true)
+            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -765,17 +840,18 @@ describe("QuestieTracker", function()
             end)
 
             -- Zoning in changes no quest data, but the quest layout on screen is no longer the right one.
-            it("lays out a Challenge Mode entered without quest changes", function()
+            it("should lay out a Challenge Mode entered without quest changes", function()
                 expansion.Current = expansion.MoP
                 pool.GetNextLine = function() return nil end
                 infoMock.invokes(function() return "Temple of the Jade Serpent", "party", 8, "Challenge Mode" end)
                 now = 2
                 QuestieTracker:Update(true)
 
-                assert.are.equal(2, layouts)
+                assert.spy(ScenarioSection.Draw).was.called_with(true)
+                assert.are.equal(1, layouts)
             end)
 
-            it("lays out quests again after leaving a Challenge Mode", function()
+            it("should lay out quests again after leaving a Challenge Mode", function()
                 expansion.Current = expansion.MoP
                 pool.GetNextLine = function() return nil end
                 QuestieLoader:ImportModule("ChallengeModeTimer").SetTimerLabel = function() end
@@ -788,7 +864,113 @@ describe("QuestieTracker", function()
                 now = 3
                 QuestieTracker:Update(true)
 
-                assert.are.equal(3, layouts)
+                assert.are.equal(2, layouts)
+                assert.spy(QuestSection.Draw).was.called(2)
+            end)
+        end)
+
+        describe("hidden or collapsed tracker", function()
+            local layouts, timerMock
+
+            before_each(function()
+                layouts = 0
+                header.Update = function() end
+                TrackerUtils.GetSortedQuestIds = function()
+                    layouts = layouts + 1
+                    return {}, {}
+                end
+                local afters = {}
+                _G.C_Timer.After = function(_, callback) table.insert(afters, callback) end
+                now = 1
+                QuestieTracker:Update()
+                -- The first run allows formatting with a delayed update
+                afters[1]()
+                _G.C_Timer.After = function() end
+                assert.are.equal(1, layouts)
+
+                QuestieTracker.UpdateFormatting = spy.new(function() end)
+                QuestieTracker.UpdateWidth = spy.new(function() end)
+                QuestieTracker.UpdateHeight = spy.new(function() end)
+                Questie.db.profile.trackerHeaderEnabled = true
+                TrackerData.GetQuests = function() return {} end
+                now = 2
+            end)
+
+            after_each(function()
+                if timerMock then
+                    timerMock:revert()
+                    timerMock = nil
+                end
+                Questie.db.profile.trackerHeaderEnabled = nil
+                Questie.db.profile.hideTrackerInInstances = false
+            end)
+
+            it("should not lay out while the tracker is hidden in an instance", function()
+                Questie.db.profile.hideTrackerInInstances = true
+                instanceMock.invokes(function() return true end)
+                QuestieTracker.HandleZoneChanged()
+
+                QuestieTracker:Update()
+
+                assert.are.equal(1, layouts)
+                assert.spy(QuestieTracker.UpdateFormatting).was.not_called()
+            end)
+
+            it("should lay out again when the tracker is shown after leaving the instance", function()
+                Questie.db.profile.hideTrackerInInstances = true
+                instanceMock.invokes(function() return true end)
+                QuestieTracker.HandleZoneChanged()
+                QuestieTracker:Update()
+
+                instanceMock.invokes(function() return false end)
+                now = 3
+                QuestieTracker.HandleZoneChanged()
+
+                assert.are.equal(2, layouts)
+            end)
+
+            it("should only size the header while the tracker is collapsed", function()
+                Questie.db.char.isTrackerExpanded = false
+
+                QuestieTracker:Update()
+
+                assert.are.equal(1, layouts)
+                assert.spy(QuestSection.Draw).was.called(1)
+                assert.spy(QuestieTracker.UpdateFormatting).was.called(1)
+                assert.spy(QuestieTracker.UpdateWidth).was.called(1)
+                assert.spy(QuestieTracker.UpdateHeight).was.called(1)
+            end)
+
+            it("should keep the timers of completed quests current while the tracker is collapsed", function()
+                local quest = {Id = 11, IsComplete = function() return 1 end}
+                TrackerData.GetQuests = function() return {[11] = quest} end
+                local timers = QuestieLoader:ImportModule("TrackerQuestTimers")
+                timerMock = stub(timers, "UpdateAndGetRemainingTime")
+                Questie.db.char.isTrackerExpanded = false
+
+                QuestieTracker:Update()
+
+                assert.stub(timerMock).was.called_with(timers, quest)
+            end)
+
+            it("should lay out the quests when the collapsed tracker has no header", function()
+                Questie.db.char.isTrackerExpanded = false
+                Questie.db.profile.trackerHeaderEnabled = false
+
+                QuestieTracker:Update()
+
+                assert.are.equal(2, layouts)
+            end)
+
+            it("should lay out the quests when the tracker is expanded again", function()
+                Questie.db.char.isTrackerExpanded = false
+                QuestieTracker:Update()
+
+                Questie.db.char.isTrackerExpanded = true
+                now = 3
+                QuestieTracker:Update()
+
+                assert.are.equal(2, layouts)
             end)
         end)
 
@@ -843,6 +1025,32 @@ describe("QuestieTracker", function()
                 ready, now = true, 1
                 TrackerUtils.GetSortedQuestIds = function() return {}, {} end
                 QuestieTracker:Update()
+
+                assert.is_nil(original.HideIcons)
+                assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)
+            end)
+
+            it("should restore saved focus while the tracker is hidden in an instance", function()
+                local ready = false
+                TrackerData.RefreshQuest = spy.new(function()
+                    return {Id = 11, enrichment = ready and original or nil, Objectives = {{enrichment = objective}},
+                        SpecialObjectives = {}, IsComplete = function() return 0 end}
+                end)
+                TrackerData.ContainsQuest = function() return true end
+                TrackerUtils.GetSortedQuestIds = function() return {}, {} end
+                header.Update = function() end
+                Questie.db.char.TrackerFocus = 11
+                local initialized, err = coroutine.resume(coroutine.create(QuestieTracker.Initialize))
+                assert.is_true(initialized, err)
+                now = 1
+                QuestieTracker:Update()
+                Questie.db.profile.hideTrackerInInstances = true
+                instanceMock.invokes(function() return true end)
+                QuestieTracker.HandleZoneChanged()
+
+                ready, now = true, 2
+                QuestieTracker:Update()
+                Questie.db.profile.hideTrackerInInstances = false
 
                 assert.is_nil(original.HideIcons)
                 assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)

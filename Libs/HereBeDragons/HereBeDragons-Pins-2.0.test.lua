@@ -3,7 +3,7 @@ dofile("setupTests.lua")
 describe("HereBeDragons-Pins world map", function()
     local globalNames = {"CreateFrame", "CreateFromMixins", "MapCanvasDataProviderMixin", "MapCanvasPinMixin",
         "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap",
-        "WOW_PROJECT_ID", "C_AddOns"}
+        "WOW_PROJECT_ID", "C_AddOns", "C_Map"}
     local savedGlobals
     local pins
     local map
@@ -178,6 +178,256 @@ describe("HereBeDragons-Pins world map", function()
             assert.are.equal(1, sources[placed])
             assert.are.equal(2, sources[offMap])
             assert.is_nil(sources[removed])
+        end)
+
+        describe("zone transforms and viewports", function()
+            local api, timers, oldTimer, oldReady
+
+            local function addIcon(mapId, x, y, flag)
+                local icon = CreateMapIcon()
+                icon.data = {Icon = 1, GetIconScale = function() return 1 end}
+                function icon:SetFixedFrameLevel() end
+                function icon:SetFrameLevel(level) self.level = level end
+                function icon:SetSize(width) self.width = width end
+                function icon:GlowUpdate() end
+                pins:AddWorldMapIconMap(Questie, icon, mapId, x, y, flag)
+                return icon
+            end
+
+            before_each(function()
+                oldTimer = _G.C_Timer
+                timers = {}
+                _G.C_Timer = {After = function(_, callback) table.insert(timers, callback) end}
+                dofile("Public/WorldMapIcons.lua")
+                api = Questie.API
+                oldReady = api.isReady
+                api.isReady = true
+            end)
+
+            after_each(function()
+                api.isReady = oldReady
+                _G.C_Timer = oldTimer
+            end)
+
+            it("sets and resets the draw order of both placed and off-map registrations through the public API", function()
+                dofile("Modules/Map/QuestieMap.lua")
+                dofile("Modules/Map/QuestieMapUtils.lua")
+                local placed = addIcon(1, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                local offMap = addIcon(2, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                assert.is_true(IsPlaced(placed))
+                assert.is_false(IsPlaced(offMap))
+                assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100))
+                assert.are.same({2104, 2104}, {placed.level, offMap.level})
+                pins:RemoveWorldMapIcon(Questie, placed)
+                assert.is_true(api.ClearWorldMapIconBaseFrameLevel())
+                assert.are.same({2104, 2020}, {placed.level, offMap.level})
+                assert.is_false(api.ClearWorldMapIconBaseFrameLevel())
+                api.SetWorldMapIconBaseFrameLevel(2200)
+                assert.is_true(api.SetWorldMapIconBaseFrameLevel(nil))
+                assert.are.equal(2020, offMap.level)
+            end)
+
+            it("resizes only icons revealed after a continent to zone switch", function()
+                dofile("Modules/Map/QuestieMap.lua")
+                dofile("Modules/Map/QuestieMapUtils.lua")
+                dofile("Modules/Map/HBDHooks.lua")
+                local hbd = QuestieLoader:ImportModule("HBD")
+                hbd.mapData[1].mapType = Enum.UIMapType.Continent
+                hbd.mapData[2].mapType = Enum.UIMapType.Zone
+                _G.C_Map = {GetAreaInfo = function() end, GetMapInfo = function(id) return hbd.mapData[id] end}
+                pins.worldmapProvider.OnMapChanged = function(self) self:RefreshAllData() end
+                QuestieLoader:ImportModule("HBDHooks"):Init()
+
+                local retained = addIcon(1, 0.25, 0.25, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                local arriving = addIcon(1, 0.75, 0.25, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                pins.worldmapProvider:OnMapChanged()
+                local continentWidth = arriving.width
+                api.SetWorldMapViewport(2, 0, 0, 0.5, 1)
+                map.mapId = 2
+                pins.worldmapProvider:OnMapChanged()
+                assert.is_false(IsPlaced(arriving))
+                assert.is_true(retained.width > continentWidth)
+                local retainedGlow = spy.on(retained, "GlowUpdate")
+
+                api.ClearWorldMapViewport(2)
+                timers[1]()
+                assert.is_true(IsPlaced(arriving))
+                assert.are.equal(retained.width, arriving.width)
+                assert.spy(retainedGlow).was.not_called()
+            end)
+
+            it("skips a queued refresh after removal and resumes on the same map", function()
+                local provider = pins.worldmapProvider
+                local owningMap = map
+                provider.GetMap = function() return owningMap end
+                local icon = addIcon(2, 0.25, 0.5)
+                api.SetWorldMapViewport(1, 0.5, 0, 1, 1)
+
+                provider:RemoveAllData()
+                owningMap = nil
+                timers[1]()
+                api.SetWorldMapZoneTransform(2, 1, 0.5, 0, 1, 1)
+                assert.are.equal(1, #timers)
+                assert.are.equal(UIParent, icon.parent)
+
+                owningMap = map
+                provider:RefreshAllData()
+                assert.are.equal(750, icon.offsetX)
+                api.ClearWorldMapZoneTransform(2, 1)
+                timers[2]()
+                assert.are.equal(UIParent, icon.parent)
+            end)
+
+            it("batches viewport and transform changes, then restores the normal bounds", function()
+                local neighbour = addIcon(2, 0.25, 0.5)
+                local edge = addIcon(1, 1, 0.5)
+                local current = addIcon(2, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                assert.is_false(api.SetWorldMapViewport(99, 0, 0, 1, 1))
+                assert.is_true(api.SetWorldMapViewport(1, -1, 0, 1, 1))
+                api.SetWorldMapZoneTransform(2, 1, -0.5, 0, 1, 1)
+                api.SetWorldMapViewport(1, -0.25, 0, 0.75, 1)
+                assert.are.equal(1, #timers)
+                timers[1]()
+                assert.are.equal(-250, neighbour.offsetX)
+                assert.is_false(IsPlaced(edge))
+                assert.is_false(IsPlaced(current))
+                assert.is_true(api.SetWorldMapViewport(1, -0.25, 0, 0.75, 1))
+                assert.are.equal(1, #timers)
+
+                assert.is_true(api.ClearWorldMapViewport(1))
+                timers[2]()
+                assert.is_false(api.ClearWorldMapViewport(1))
+                assert.is_false(IsPlaced(neighbour))
+                assert.is_true(IsPlaced(edge))
+            end)
+
+            it("accepts native projections beyond the edge only on the chosen destination", function()
+                local hbd = QuestieLoader:ImportModule("HBD")
+                hbd.mapData[2].mapType = Enum.UIMapType.Zone
+                hbd.GetZoneCoordinatesFromWorldInstance = function(_, x, y, _, _, allowOutOfBounds)
+                    if allowOutOfBounds then return x + 1, y - 1 end
+                end
+                api.SetWorldMapViewport(2, 0, -0.5, 1.25, 1)
+                assert.are.equal(0, #timers)
+                local icon = addIcon(1, 0.25, 0.5)
+                assert.is_false(IsPlaced(icon))
+                map.mapId = 2
+                pins.worldmapProvider:RefreshAllData()
+                assert.are.same({1250, 300}, {icon.offsetX, icon.offsetY})
+                local far = CreateMapIcon()
+                pins:AddWorldMapIconWorld(Questie, far, 0, 0.25, 0.49)
+                assert.is_false(IsPlaced(far))
+                pins:AddWorldMapIconWorld(Questie, far, 0, 0.25, 0.5)
+                assert.is_true(IsPlaced(far))
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_false(IsPlaced(icon))
+            end)
+
+            it("clips both direct and projected Azeroth icons without bypassing the world flag", function()
+                local hbd = QuestieLoader:ImportModule("HBD")
+                hbd.GetAzerothWorldMapCoordinatesFromWorld = function(_, _, _, _, allowOutOfBounds)
+                    if allowOutOfBounds then return 0.5, 1.25 end
+                end
+                map.mapId = 947
+                local direct = CreateMapIcon()
+                direct.UiMapID, direct.x, direct.y = 947, 0, 50
+                api.SetWorldMapViewport(947, 0.25, 0, 1, 1.25)
+                pins:AddWorldMapIconMap(Questie, direct, 947, 0, 0.5)
+                local projected = addIcon(1, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                local hidden = addIcon(1, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
+                assert.is_false(IsPlaced(direct))
+                assert.is_false(IsPlaced(hidden))
+                assert.are.equal(-750, projected.offsetY)
+                api.ClearWorldMapViewport(947)
+                timers[1]()
+                assert.are.equal(0, direct.offsetX)
+                assert.is_false(IsPlaced(projected))
+            end)
+
+            it("ignores unknown maps and skips an identical request after the first refresh", function()
+                assert.is_false(api.SetWorldMapZoneTransform(99, 1, 0, 0, 1, 1))
+                assert.is_false(api.SetWorldMapZoneTransform(1, 99, 0, 0, 1, 1))
+                assert.are.equal(0, #timers)
+                assert.is_true(api.SetWorldMapZoneTransform(2, 1, 0, 0, 1, 1))
+                timers[1]()
+                assert.is_true(api.SetWorldMapZoneTransform(2, 1, 0, 0, 1, 1))
+                assert.are.equal(1, #timers)
+            end)
+
+            it("batches zones and uses the latest rectangle for each without moving unrelated icons", function()
+                local hbd = QuestieLoader:ImportModule("HBD")
+                hbd.mapData[1].mapType = Enum.UIMapType.Zone
+                hbd.mapData[3] = {}
+                hbd.GetWorldCoordinatesFromZone = function(_, x, y) return 1 - x, 1 - y, 0 end
+                local a = addIcon(2, 0.25, 0.5)
+                local b = addIcon(2, 0.5, 0.25)
+                local other = addIcon(3, 0.5, 0.5)
+                local world = CreateMapIcon()
+                pins:AddWorldMapIconWorld(Questie, world, 0, 0.1, 0.2)
+                local layer = a.parent
+                api.SetWorldMapZoneTransform(2, 1, 0, 0, 0.1, 0.1)
+                api.SetWorldMapZoneTransform(2, 1, 0.25, 0.125, 0.5, 0.25)
+                api.SetWorldMapZoneTransform(1, 1, 0, 0, 1, 1)
+                assert.are.equal(1, #timers)
+                timers[1]()
+
+                assert.are.same({375, -150, 500, -112.5}, {a.offsetX, a.offsetY, b.offsetX, b.offsetY})
+                assert.are.equal(2, a.placements)
+                assert.are.equal(layer, a.parent)
+                assert.are.equal(1, other.placements)
+                assert.are.equal(1, world.placements)
+                assert.is_true(api.ClearWorldMapZoneTransform(2, 1))
+                timers[2]()
+                assert.are.same({750, -300}, {a.offsetX, a.offsetY})
+                assert.is_false(api.ClearWorldMapZoneTransform(2, 1))
+            end)
+
+            it("projects new icons only on the chosen map and respects clipping and show flags", function()
+                api.SetWorldMapZoneTransform(1, 2, -0.5, 0, 2, 2)
+                assert.are.equal(0, #timers)
+                local edge = addIcon(1, 0.25, 0.5)
+                local outside = addIcon(1, 0.1, 0.5)
+                local current = addIcon(1, 0.25, 0.25, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                assert.are.equal(250, edge.offsetX)
+                map.mapId = 2
+                pins.worldmapProvider:RefreshAllData()
+                assert.are.same({0, -600}, {edge.offsetX, edge.offsetY})
+                assert.is_false(IsPlaced(outside))
+                assert.is_false(IsPlaced(current))
+
+                local late = addIcon(1, 0.5, 0.25)
+                assert.are.same({500, -300}, {late.offsetX, late.offsetY})
+                api.ClearWorldMapZoneTransform(1, 2)
+                timers[1]()
+                assert.are.equal(edge.parent, outside.parent)
+                assert.are.equal(100, outside.offsetX)
+            end)
+
+            it("keeps world-map filtering and ignores queued changes after switching maps", function()
+                map.mapId = 947
+                api.SetWorldMapZoneTransform(1, 947, 0, 0, 0.5, 0.5)
+                local shown = addIcon(1, 0.5, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                local hidden = addIcon(1, 0.5, 0.5, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
+                assert.are.equal(250, shown.offsetX)
+                assert.is_false(IsPlaced(hidden))
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                timers[1]()
+                assert.are.equal(500, shown.offsetX)
+                assert.are.equal(shown.parent, hidden.parent)
+            end)
+
+            it("respects the player's continent setting even when the transform would put an icon in bounds", function()
+                QuestieLoader:ImportModule("HBD").mapData[1].mapType = Enum.UIMapType.Continent
+                local original = Questie.db.profile.hideIconsOnContinents
+                Questie.db.profile.hideIconsOnContinents = true
+                api.SetWorldMapZoneTransform(2, 1, 0, 0, 1, 1)
+                local icon = addIcon(2, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                timers[1]()
+                Questie.db.profile.hideIconsOnContinents = original
+                assert.is_false(IsPlaced(icon))
+            end)
         end)
 
         it("projects a neighbouring zone even when its source map has no metadata", function()

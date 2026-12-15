@@ -40,6 +40,7 @@ describe("QuestieQuest", function()
         ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
         QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
         QuestieCombatQueue.Queue = function() end
+        QuestieLoader:ImportModule("QuestieTracker").QueueUpdate = function() end
         CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
         CommsVisibility.ScheduleSnapshot = spy.new(function() end)
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
