@@ -227,6 +227,26 @@ describe("HereBeDragons-Pins world map", function()
                 assert.are.equal(2020, offMap.level)
             end)
 
+            it("can put another addon's icons between townsfolk and quests and reset both together", function()
+                dofile("Modules/Map/QuestieMap.lua")
+                dofile("Modules/Map/QuestieMapUtils.lua")
+                local quest = addIcon(1, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                local manual = addIcon(2, 0.25, 0.5, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                manual.isManualIcon = true
+                manual.data.Icon = "Interface/Icons/INV_Misc_Coin_01"
+
+                assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100, 2050))
+                assert.are.same({2104, 2050}, {quest.level, manual.level})
+                assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100, 2060))
+                assert.are.equal(2060, manual.level)
+                assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100))
+                assert.are.same({2104, 2100}, {quest.level, manual.level})
+
+                api.SetWorldMapIconBaseFrameLevel(2100, 2050)
+                assert.is_true(api.ClearWorldMapIconBaseFrameLevel())
+                assert.are.same({2020, 2016}, {quest.level, manual.level})
+            end)
+
             it("resizes only icons revealed after a continent to zone switch", function()
                 dofile("Modules/Map/QuestieMap.lua")
                 dofile("Modules/Map/QuestieMapUtils.lua")

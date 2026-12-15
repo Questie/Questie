@@ -54,10 +54,11 @@ QuestieMap.utils.MAX_ICON_BASE_FRAME_LEVEL = 9000 - DRAW_ORDER_QUEST_COMPLETE
 
 ---Keep manual icons below quest icons and finishers above both, even when an addon moves the whole range.
 ---@param frame IconFrame
----@param baseFrameLevel number? @Omit for the default world map order and for all minimap icons.
-function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel)
+---@param baseFrameLevel? number @Omit for the default world map order and for all minimap icons.
+---@param manualLevel? number @Lower base for townsfolk and other manual icons when an addon draws between the two ranges.
+function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel, manualLevel)
     -- The default clears the WorldMapFrame scroll container (around 2000) and sits one level above WaypointMap's lines (2015).
-    local frameLevel = baseFrameLevel or 2016
+    local frameLevel = (frame.isManualIcon and manualLevel) or baseFrameLevel or 2016
 
     if frame.data and frame.data.Type == "complete" then
         -- Show quest finishers always infront of other icons.
