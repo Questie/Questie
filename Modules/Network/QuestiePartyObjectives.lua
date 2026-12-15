@@ -86,7 +86,7 @@ end
 -- Scheduling state.
 ---@type table<QuestId, boolean> @Changes awaiting the next batch, including arrivals during the current pass.
 local dirtyQuests = {}
----@type "refresh"|"rebuild"|nil @A rebuild discards old draws. A refresh checks their signatures and ownership.
+---@type ("refresh"|"rebuild")? @A rebuild discards old draws. A refresh checks their signatures and ownership.
 local pendingRefresh
 local updateScheduled = false
 local processing = false

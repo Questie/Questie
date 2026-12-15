@@ -151,6 +151,7 @@ describe("QuestiePartyObjectives", function()
         QuestieDBMIntegration.private.hudEnabled = false
         QuestieDBMIntegration.RegisterMapIcon = spy.new(function() end)
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+        -- Use only the pure GetFullObjectiveText helper. Each test controls delivery of the objective rows.
         dofile("Modules/Libs/QuestieLib.lua")
         QuestieLib = QuestieLoader:ImportModule("QuestieLib")
         QuestieFramePool = QuestieLoader:ImportModule("QuestieFramePool")
@@ -883,6 +884,21 @@ describe("QuestiePartyObjectives", function()
             assert.is_equal(1, #drawnObjectives)
         end)
 
+        ---Deliver rows on the next test tick. The ThreadLib stub reports both read and delivery errors to the party renderer.
+        ---@param read fun(questId: QuestId): table<ObjectiveIndex, QuestObjectiveInfo>
+        local function queueObjectiveText(read)
+            ---@param questId QuestId
+            ---@param onSuccess fun(rows: table<ObjectiveIndex, QuestObjectiveInfo>)
+            ---@param _onTimeout fun()
+            ---@param _tickSpeed number?
+            ---@param onError fun(err: any)
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, onSuccess, _onTimeout, _tickSpeed, onError)
+                ThreadLib.Thread(function()
+                    onSuccess(read(questId))
+                end, 0, nil, nil, onError)
+            end
+        end
+
         it("releases the old reservation if the asynchronous text read throws", function()
             givenPartyQuests({[11] = 10, [12] = 2})
             Questie.db.profile.partyIconLimit = 10
@@ -891,13 +907,11 @@ describe("QuestiePartyObjectives", function()
             QuestiePartyObjectives:ScheduleUpdate(12)
             runPendingThreads()
 
-            -- Run the real loader inside the queued ThreadLib mock. Only the replacement fails.
-            dofile("Modules/Libs/QuestieLib.lua")
             ---@param id QuestId
-            QuestieLib.GetLoadedQuestObjectives = function(id)
-                if id == 11 then error("broken read") end
+            queueObjectiveText(function(id)
+                if id == 11 then error("broken read", 0) end
                 return {}
-            end
+            end)
             givenFinishedObjective(11)
             QuestiePartyObjectives:ScheduleUpdate(11)
             assert.has_error(runPendingThreads, "broken read")
@@ -910,8 +924,7 @@ describe("QuestiePartyObjectives", function()
 
         it("should redraw a quest whose loaded objective text failed to be used", function()
             givenPartyQuest(1)
-            dofile("Modules/Libs/QuestieLib.lua")
-            QuestieLib.GetLoadedQuestObjectives = function() return {{text = "Wolf slain: 1/5", type = "monster"}} end
+            queueObjectiveText(function() return {{text = "Wolf slain: 1/5", type = "monster"}} end)
             local getFullText = QuestieLib.GetFullObjectiveText
             QuestieLib.GetFullObjectiveText = function() error("broken text") end
 
