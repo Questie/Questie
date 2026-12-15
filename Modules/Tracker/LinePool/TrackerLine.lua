@@ -46,6 +46,8 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
 ---@type TrackerRecipes
 local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
+---@type MapPreview
+local MapPreview = QuestieLoader:ImportModule("MapPreview")
 ---@type QuestieMenuBuilder
 local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
 ---@type TrackerQuestLogButton
@@ -56,6 +58,48 @@ local LSM30 = LibStub("LibSharedMedia-3.0")
 local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe
 
 local lineMarginLeft = 10
+
+-- Hovering a quest objective previews it on the maps: its icons grow, its quest goes in the spotlight,
+-- its routes highlight and, in blob mode, its areas show. Hovering a quest's title previews every
+-- objective. The preview ends as the cursor leaves or the line hides. A tracker redraw can reassign the
+-- pooled line under a still cursor, or move another line under a cursor resting on the quest log
+-- button, without OnEnter or OnLeave; TrackerLinePool then starts and ends previews through
+-- StartPreview and EndPreview. Achievement and scenario lines carry no quest objective.
+---@param line TrackerLineFrame
+local function _EndPreview(line)
+    local preview = line.mapPreview
+    if not preview then return end
+    line.mapPreview = nil
+    MapPreview.End(preview)
+end
+
+---@param line TrackerLineFrame
+local function _StartPreview(line)
+    -- An OnLeave that never came, such as for a line hidden under the cursor, ends with this OnEnter.
+    _EndPreview(line)
+    local quest, objective = line.Quest, line.Objective
+    if line.mode == "objective" and quest and objective and objective.questId == quest.Id then
+        line.mapPreview = MapPreview.Start(quest.Id, objective.NativeIndex or objective.Index)
+    elseif line.mode == "quest" and quest then
+        line.mapPreview = MapPreview.Start(quest.Id)
+    elseif line.mode == "objective" and quest and objective == nil and line.onClickMode == "quest" then
+        -- A quest's line without an objective, such as its "Quest Complete!" or its timer, previews the whole
+        -- quest, which grows its turn-in once it is complete. Achievement lines carry their achievement as Quest.
+        line.mapPreview = MapPreview.Start(quest.Id)
+    end
+end
+
+---Previews on the maps what the line shows now, ending the preview it held.
+---@param line TrackerLineFrame
+function TrackerLine.StartPreview(line)
+    _StartPreview(line)
+end
+
+---Ends the line's preview, if it holds one.
+---@param line TrackerLineFrame
+function TrackerLine.EndPreview(line)
+    _EndPreview(line)
+end
 
 ---@param index number
 ---@param parent ScrollFrame
@@ -68,6 +112,7 @@ local lineMarginLeft = 10
 function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestAdded, OnScenarioCriteriaAdded)
     local timeElapsed = 0
     ---@class TrackerLineFrame : Button
+    ---@field mapPreview MapPreviewHandle? The preview its hover started, which its OnLeave ends.
     local line = CreateFrame("Button", "linePool" .. index, parent)
     line:SetWidth(1)
     line:SetHeight(1)
@@ -173,6 +218,7 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         OnEnter(self)
         TrackerFadeTicker.Unfade()
         TrackerQuestTooltip.Show(self)
+        _StartPreview(self)
         TrackerQuestLogButton.Attach(self)
     end)
 
@@ -183,9 +229,13 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         OnLeave(self)
         TrackerFadeTicker.Fade()
         TrackerQuestTooltip.Hide(self)
+        _EndPreview(self)
     end)
-
-    line:SetScript("OnHide", TrackerQuestTooltip.Hide)
+    -- A line hidden under the cursor gets no OnLeave: its party tooltip would stay, and its preview would dim the map on.
+    line:SetScript("OnHide", function(self)
+        TrackerQuestTooltip.Hide(self)
+        _EndPreview(self)
+    end)
 
     line.criteriaMark = AchievementCriteriaCheckmark.New(index, line)
     line.expandZone = ExpandZoneButton.New(index, line, OnEnter, OnLeave)

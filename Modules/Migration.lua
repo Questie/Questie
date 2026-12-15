@@ -404,6 +404,12 @@ local migrationFunctions = {
         profile.enableTooltipsItemID = nil
         profile.enableTooltipsSpellID = nil
     end,
+    [60] = function()
+        -- Existing profiles keep their objective style until the player selects Questie blobs.
+        if Questie.db.profile.enableQuestiePolygons == nil then
+            Questie.db.profile.enableQuestiePolygons = false
+        end
+    end,
 }
 
 function Migration:Migrate()
