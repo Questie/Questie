@@ -60,20 +60,24 @@ describe("QuestieMap", function()
             assert.spy(Questie.Warning).was.called_with("No UiMapID or fitting parentAreaId for areaId : 123 - Missing location")
         end)
 
-        it("should hide an icon that is drawn while its quest is hidden", function()
-            getUiMapId:revert()
-            getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
-            Questie.usedIcons, QuestieMap.QueueDraw = {}, function() end
+        local function mockWorldIcons(hiddenQuestId)
+            getUiMapId.returns(1429)
+            local getColor = spy.new(function() return 0.1, 0.2, 0.3 end)
+            Questie.usedIcons, QuestieMap.QueueDraw = {[1] = "texture"}, function() end
             QuestieFramePool.GetFrame = function()
-                local frame = {
-                    UpdateTexture = function() end, GetName = function() return "QuestieFrame1" end,
-                    texture = {GetVertexColor = function() return 1, 1, 1 end},
-                    ShouldBeHidden = function(self) return self.data.Id == 8 end,
+                return {
+                    texture = {GetVertexColor = getColor},
+                    UpdateTexture = function() end,
+                    GetName = tostring,
+                    ShouldBeHidden = function(self) return self.data.Id == hiddenQuestId end,
+                    FakeHide = function(self) self.hidden = true end,
                 }
-                frame.FakeHide = function() frame.hidden = true end
-                return frame
             end
+            return getColor
+        end
 
+        it("should hide an icon that is drawn while its quest is hidden", function()
+            mockWorldIcons(8)
             local shownIcon, shownMinimapIcon = QuestieMap:DrawWorldIcon({Id = 7}, 12, 50, 50)
             local hiddenIcon, hiddenMinimapIcon = QuestieMap:DrawWorldIcon({Id = 8}, 12, 50, 50)
 
@@ -81,21 +85,9 @@ describe("QuestieMap", function()
         end)
 
         it("defers party HUD registration while registering other icons immediately", function()
-            getUiMapId:revert()
-            getUiMapId = stub(QuestieLoader:ImportModule("ZoneDB"), "GetUiMapIdByAreaId", function() return 1429 end)
+            local getColor = mockWorldIcons()
             local dbm = QuestieLoader:ImportModule("QuestieDBMIntegration")
             registerHud = stub(dbm, "RegisterMapIcon", function() end)
-            local getColor = spy.new(function() return 0.1, 0.2, 0.3 end)
-            QuestieMap.QueueDraw = function() end
-            Questie.usedIcons = {[1] = "texture"}
-            QuestieFramePool.GetFrame = function()
-                return {
-                    texture = {GetVertexColor = getColor},
-                    UpdateTexture = function() end,
-                    GetName = function(self) return tostring(self) end,
-                    ShouldBeHidden = function() return false end,
-                }
-            end
 
             dbm.private.hudEnabled = false
             QuestieMap:DrawWorldIcon({Id = 3, Icon = 1}, 123, 10, 20)
