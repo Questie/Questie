@@ -18,9 +18,26 @@ pins.minimapPins          = {}
 pins.activeMinimapPins    = {}
 pins.minimapPinRegistry   = {}
 
+---A registration survives map changes. HBD recycles its table when the owner removes the icon.
+---@class HBDWorldMapRegistration
+---@field instanceID number @World coordinate system shared by the two yard values.
+---@field x number @World X in yards.
+---@field y number @World Y in yards.
+---@field uiMapID UiMapId? @Source zone, absent for AddWorldMapIconWorld.
+---@field worldMapShowFlag HereBeDragons-Pins-2.0.WorldMapShowFlag
+---@field layerX number? @Normalized distance from the left edge, valid only while placed.
+---@field layerY number? @Normalized distance from the top edge, valid only while placed.
+
+---Blizzard owns this canvas-sized pin. Questie owns the individual buttons parented to it.
+---@class HBDWorldMapLayer : Frame
+---@field GetMap fun(self: HBDWorldMapLayer): table @The owning map canvas while acquired.
+
 -- QuestieLoader exposes module fields to other addons. Only this file maintains these three indexes.
+---@type table<IconFrame, HBDWorldMapRegistration>
 local worldmapPins = {}        -- icon -> registration, including icons outside the current map
+---@type table<string|table, table<IconFrame, boolean>>
 local worldmapPinRegistry = {} -- owner -> set of registered icons
+---@type table<IconFrame, HBDWorldMapLayer>
 local worldmapIconPins = {}    -- placed icon -> shared layer
 
 pins.worldmapProvider     = CreateFromMixins(MapCanvasDataProviderMixin)
@@ -374,14 +391,20 @@ WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
 
 -- Like Blizzard's MapExplorationDataProvider on Era, TBC, Titan, Cata, Mists and Forever, one pin
 -- spans the canvas. Only its children change size with zoom. The canvas handles panning and clipping.
+---@type HBDWorldMapLayer?
 local layer
 local layoutWidth, layoutHeight, iconScale
 
+---Anchor a placed button using its last projection. The offsets must account for the button's own scale.
+---@param icon IconFrame
+---@param data HBDWorldMapRegistration
 local function _PositionIcon(icon, data)
     -- On the layer each button has just one CENTER anchor. SetPoint replaces its offsets in the child's scaled units.
     icon:SetPoint("CENTER", layer, "TOPLEFT", data.layerX * layoutWidth / iconScale, -data.layerY * layoutHeight / iconScale)
 end
 
+---Both scale and canvas-size callbacks reach this function. Skip the second pass if the layout already matches.
+---@param self HBDWorldMapLayer
 local function _LayoutIcons(self)
     local map = self:GetMap()
     local width, height = map:GetCanvas():GetSize()
@@ -402,6 +425,8 @@ local function _LayoutIcons(self)
     end
 end
 
+---Detach one button without releasing the shared pin or changing its owner's registration.
+---@param icon IconFrame
 local function _ReleaseIcon(icon)
     worldmapIconPins[icon] = nil
     icon:Hide()
@@ -412,15 +437,22 @@ end
 
 -- provider base API
 ---Iterate icons placed on the current map. Each consumer decides whether hidden or faded icons count.
+---@return fun(state: table<IconFrame, HBDWorldMapLayer>, previous?: IconFrame): IconFrame?, HBDWorldMapLayer?
+---@return table<IconFrame, HBDWorldMapLayer> state @Live placement index. Treat it as read-only.
+---@return nil initialKey
 function pins.EnumerateWorldMapIcons()
     return pairs(worldmapIconPins)
 end
 
 ---Iterate world map buttons and their registration data, including buttons outside the current viewport.
+---@return fun(state: table<IconFrame, HBDWorldMapRegistration>, previous?: IconFrame): IconFrame?, HBDWorldMapRegistration?
+---@return table<IconFrame, HBDWorldMapRegistration> state @Live registration index. Do not retain recycled entries.
+---@return nil initialKey
 function pins.EnumerateRegisteredWorldMapIcons()
     return pairs(worldmapPins)
 end
 
+---Drop placements but keep registrations so the next refresh can rebuild even on the same map.
 function worldmapProvider:RemoveAllData()
     for icon in pairs(worldmapIconPins) do
         _ReleaseIcon(icon)
@@ -428,18 +460,28 @@ function worldmapProvider:RemoveAllData()
     self.forceUpdate = true
 end
 
+---Look up the button directly. Scanning every pin for each removal made bulk cleanup quadratic.
+---@param icon IconFrame
 function worldmapProvider:RemovePinByIcon(icon)
     if worldmapIconPins[icon] then
         _ReleaseIcon(icon)
     end
 end
 
+---Detach only this owner's buttons. The caller must keep its index intact until this pass finishes.
+---@param ref string|table @Owner used when registering the icons.
 function worldmapProvider:RemovePinsByRef(ref)
     for icon in pairs(worldmapPinRegistry[ref]) do
         self:RemovePinByIcon(icon)
     end
 end
 
+---Project world coordinates onto the displayed map. A missing map, a visibility rule or an invalid projection yields no point.
+---@param icon IconFrame @Direct Azeroth icons carry their original percentage coordinates on the button.
+---@param data HBDWorldMapRegistration
+---@param uiMapID UiMapId? @Destination map, which may differ from the source zone.
+---@return number? x @Normalized horizontal coordinate from the left.
+---@return number? y @Normalized vertical coordinate from the top.
 local function _ProjectIcon(icon, data, uiMapID)
     if not uiMapID then return end
     if uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
@@ -474,6 +516,10 @@ local function _ProjectIcon(icon, data, uiMapID)
     return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID)
 end
 
+---Keep at most one placement per button. Re-registering it can move it to a different zone or off the current map.
+---@param icon IconFrame
+---@param data HBDWorldMapRegistration
+---@param mapId? UiMapId @A refresh shares one destination across the batch. Individual additions read the current map.
 local function _UpdateIcon(icon, data, mapId)
     local x, y = _ProjectIcon(icon, data, mapId or worldmapProvider:GetMap():GetMapID())
     if not (x and y) then
@@ -503,6 +549,9 @@ end
 
 local lastUiMapId = -1
 worldmapProvider.forceUpdate = false
+
+---Reproject registrations after a map change or explicit invalidation. Zoom and resizing use the cached layer coordinates.
+---Callers outside HBD can set the provider's forceUpdate flag to refresh even when the map ID is unchanged.
 function worldmapProvider:RefreshAllData()
     local mapId = self:GetMap():GetMapID()
     if lastUiMapId == mapId and not self.forceUpdate then return end
@@ -515,6 +564,7 @@ function worldmapProvider:RefreshAllData()
 end
 
 -- Map pin base API
+---Keep these limits in sync with the scale calculation in _LayoutIcons, which sizes the child buttons.
 function worldmapProviderPin:OnLoad()
     self:UseFrameLevelType("PIN_FRAME_LEVEL_AREA_POI")
     self:SetScalingLimits(1, 1.0, 1.2)
@@ -525,12 +575,14 @@ function worldmapProviderPin:ApplyCurrentPosition() end
 worldmapProviderPin.ApplyCurrentScale = _LayoutIcons
 worldmapProviderPin.OnCanvasSizeChanged = _LayoutIcons
 
+---Anchor the layer to the canvas on acquisition so panning moves every child together.
 function worldmapProviderPin:OnAcquired()
     layer = self
     self:SetAllPoints(self:GetMap():GetCanvas())
     _LayoutIcons(self)
 end
 
+---Detach the children before Blizzard returns their shared parent to the pool.
 function worldmapProviderPin:OnReleased()
     worldmapProvider:RemoveAllData()
     layer = nil
@@ -740,14 +792,13 @@ HBD_PINS_WORLDMAP_SHOW_CONTINENT = 2
 -- show worldmap pin on the continent and world map
 HBD_PINS_WORLDMAP_SHOW_WORLD     = 3
 
---- Add a icon to the world map (x/y world coordinate version)
--- Note: This API does not let you specify a map to limit the pin to, it'll be shown on all maps these coordinates are valid for.
--- @param ref Reference to your addon to track the icon under (ie. your "self" or string identifier)
--- @param icon Icon Frame
--- @param instanceID Instance ID of the map to add the icon to
--- @param x X position in world coordinates
--- @param y Y position in world coordinates
--- @param showFlag Flag to control on which maps this pin will be shown
+---Register or move a world map icon using world coordinates. Without a source zone, any eligible map can show it.
+---@param ref string|table @Addon instance or identifier used to remove its icons.
+---@param icon IconFrame @Reuse this button to update its existing registration.
+---@param instanceID number @World coordinate system for x and y.
+---@param x number @World X in yards.
+---@param y number @World Y in yards.
+---@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag @Use the continent or world flag for overview maps.
 function pins:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag)
     if not ref then
         error("HBDPins: AddWorldMapIconWorld: 'ref' must not be nil", 2)
@@ -780,13 +831,13 @@ function pins:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag)
     _UpdateIcon(icon, t)
 end
 
---- Add a icon to the world map (uiMapID zone coordinate version)
--- @param ref Reference to your addon to track the icon under (ie. your "self" or string identifier)
--- @param icon Icon Frame
--- @param uiMapID uiMapID of the map to place the icon on
--- @param x X position in local/point coordinates (0-1), relative to the zone
--- @param y Y position in local/point coordinates (0-1), relative to the zone
--- @param showFlag Flag to control on which maps this pin will be shown
+---Register or move a world map icon using coordinates relative to its source map.
+---@param ref string|table @Addon instance or identifier used to remove its icons.
+---@param icon IconFrame @Reuse this button to update its existing registration.
+---@param uiMapID UiMapId @Source map for the coordinate conversion.
+---@param x number @Horizontal position from the left (0–1).
+---@param y number @Vertical position from the top (0–1).
+---@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag @Use HBD_PINS_WORLDMAP_SHOW_CURRENT to restrict it to this map.
 function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag)
     if not ref then
         error("HBDPins: AddWorldMapIconMap: 'ref' must not be nil", 2)
@@ -823,9 +874,9 @@ function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag)
     _UpdateIcon(icon, t)
 end
 
---- Remove a worldmap icon
--- @param ref Reference to your addon to track the icon under (ie. your "self" or string identifier)
--- @param icon Icon Frame
+---Remove the registration even if the icon is outside the displayed map.
+---@param ref string|table @Owner used when registering the icon.
+---@param icon IconFrame @Button to detach from the layer.
 function pins:RemoveWorldMapIcon(ref, icon)
     if not ref or not icon or not worldmapPinRegistry[ref] then return end
     worldmapPinRegistry[ref][icon] = nil
@@ -838,8 +889,8 @@ function pins:RemoveWorldMapIcon(ref, icon)
     worldmapProvider.forceUpdate = true -- Questie modification
 end
 
---- Remove all worldmap icons belonging to your addon (as tracked by "ref")
--- @param ref Reference to your addon to track the icon under (ie. your "self" or string identifier)
+---Remove all of the owner's world map icons, including those outside the displayed map.
+---@param ref string|table @Owner used when registering the icons.
 function pins:RemoveAllWorldMapIcons(ref)
     if not ref or not worldmapPinRegistry[ref] then return end
     for icon in pairs(worldmapPinRegistry[ref]) do
