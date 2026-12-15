@@ -129,12 +129,14 @@ describe("native tracker options", function()
         assert.spy(tracker.Update).was.called_with(tracker)
     end)
 
-    it("redraws objectives when bank counts are toggled", function()
+    it("queues a redraw when bank counts are toggled so changes survive combat", function()
+        tracker.QueueUpdate = spy.new(function() end)
         local option = LoadTab().group_quests.items.group_objectives.items.showBankCounts
         option.set(nil, true)
         assert.is_true(option.get())
         assert.is_true(Questie.db.profile.trackerShowBankCounts)
-        assert.spy(tracker.Update).was.called_with(tracker)
+        assert.spy(tracker.QueueUpdate).was.called_with()
+        assert.spy(tracker.Update).was.not_called()
     end)
 
     describe("tracker sorting", function()

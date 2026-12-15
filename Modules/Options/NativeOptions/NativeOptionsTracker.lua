@@ -378,7 +378,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 get = function() return Questie.db.profile.trackerShowBankCounts end,
                                 set = function(_, value)
                                     Questie.db.profile.trackerShowBankCounts = value
-                                    QuestieTracker:Update()
+                                    QuestieTracker.QueueUpdate()
                                 end,
                             },
                         },
