@@ -14,7 +14,9 @@ Original quest/map objectives retain a single counter-free `Description` for fal
 
 ## Missing-name placeholders
 
-`QuestieLib.IsObjectiveDataLoaded(objective)` owns the shared validation chain: missing text or type, leading/trailing ASCII spaces, an empty parsed name, and finally three consecutive literal ASCII spaces in the instruction. It returns a boolean and never modifies the row. Exact empty native text returns true because these permanent client placeholders must not block loading; objective consumers still omit those rows.
+`QuestieLib.IsObjectiveDataLoaded(objective)` rejects missing text or type, an empty parsed name and three consecutive ASCII spaces in the instruction. It never modifies the row. Exact empty native text returns true because these permanent client placeholders must not block loading; objective consumers still omit those rows.
+
+Leading and trailing ASCII spaces can indicate a missing name, as in `" : 0/1"` or `"0/1  "`. Only free-text `log` rows skip these two checks. Forever records a leading space for quest 6030 in frFR and a trailing space for quest 1692 in enUS. The cache keeps those spaces. A row containing only spaces still fails the empty-name check.
 
 A matching localized optional wrapper is removed only from the validation's local string. It can otherwise hide a missing name: `2/5 消灭 （可选）` hides a trailing space, while `(Opcional)  : 2/5` hides a leading space. The same checks then apply to the inner instruction. A wrapper around an empty instruction is pending, not the skippable exact-empty native row. Accepted text, including its optional label, remains unchanged.
 
