@@ -3,23 +3,29 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 
+---Check for secret values before comparing them. The strict bounds also reject NaN and both infinities.
+---@param value any
+---@return boolean
 local function _IsFinite(value)
     return not (issecretvalue and issecretvalue(value)) and type(value) == "number"
         and value > -math.huge and value < math.huge
 end
 
+---Validate the ID format here. HBD checks whether it has map data for this client.
+---@param value any
+---@return boolean
 local function _IsMapId(value)
     return _IsFinite(value) and value > 0 and value % 1 == 0
 end
 
 ---Place a zone's icons in a rectangle on one destination map. The latest call for this pair wins until cleared or UI reload.
----@param sourceMapId number @UI map ID used when registering the icons.
----@param destinationMapId number @UI map ID where the rectangle applies.
+---@param sourceMapId UiMapId @UI map ID used when registering the icons.
+---@param destinationMapId UiMapId @UI map ID where the rectangle applies.
 ---@param left number @Left edge in normalized destination coordinates.
 ---@param top number @Top edge in normalized destination coordinates, increasing downwards.
 ---@param width number @Positive fraction of the destination width.
 ---@param height number @Positive fraction of the destination height.
----@return boolean @True if accepted. Existing icons on the active destination update next frame.
+---@return boolean @False before Questie is ready or for unknown maps. Existing icons on the active destination update next frame.
 function Questie.API.SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)
     if not Questie.API.isReady then return false end
     if not _IsMapId(sourceMapId) or not _IsMapId(destinationMapId) then
@@ -35,8 +41,8 @@ function Questie.API.SetWorldMapZoneTransform(sourceMapId, destinationMapId, lef
 end
 
 ---Restore Questie's normal projection for this pair, regardless of which addon set the rectangle.
----@param sourceMapId number
----@param destinationMapId number
+---@param sourceMapId UiMapId @Source zone whose icons should use their original projection.
+---@param destinationMapId UiMapId @Only the rectangle on this destination is cleared.
 ---@return boolean @True if a transform was removed.
 function Questie.API.ClearWorldMapZoneTransform(sourceMapId, destinationMapId)
     if not Questie.API.isReady then return false end
@@ -47,11 +53,12 @@ function Questie.API.ClearWorldMapZoneTransform(sourceMapId, destinationMapId)
 end
 
 ---Select which projected icon centers to draw on this map. The bounds are inclusive and can extend beyond the map art.
----@param mapId number @Destination UI map ID.
+---Changes on the active map share one scan next frame. Leave a margin when panning to avoid a scan on every frame.
+---@param mapId UiMapId @Destination UI map ID.
 ---@param minX number @Left edge in normalized map coordinates.
----@param minY number @Top edge.
----@param maxX number @Right edge.
----@param maxY number @Bottom edge.
+---@param minY number @Top edge in normalized map coordinates, increasing downwards.
+---@param maxX number @Right edge, greater than minX.
+---@param maxY number @Bottom edge, greater than minY.
 ---@return boolean @False before Questie is ready or when the destination map is unknown.
 function Questie.API.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
     if not Questie.API.isReady then return false end
@@ -68,7 +75,7 @@ function Questie.API.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
 end
 
 ---Restore the default 0–1 bounds on this map.
----@param mapId number
+---@param mapId UiMapId @Destination map whose viewport should be cleared.
 ---@return boolean @True if a viewport was removed.
 function Questie.API.ClearWorldMapViewport(mapId)
     if not Questie.API.isReady then return false end
@@ -79,7 +86,7 @@ function Questie.API.ClearWorldMapViewport(mapId)
 end
 
 ---Change the base draw level of all world map icons while preserving their relative order.
----@param level number? @Nil restores the default of 2016.
+---@param level number? @Integer from 0 to 8992, leaving eight levels for icon priority. Nil restores the default of 2016.
 ---@return boolean @True if the level was accepted or an override was cleared.
 function Questie.API.SetWorldMapIconBaseFrameLevel(level)
     if not Questie.API.isReady then return false end

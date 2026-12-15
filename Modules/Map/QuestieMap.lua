@@ -218,10 +218,12 @@ function QuestieMap:RescaleTownsfolkIcons()
     end
 end
 
+---@type number?
 local worldMapIconBaseFrameLevel
 
+---Apply the base to registered buttons now and keep it for future world map draws. Minimap draws use the default.
 ---@param level number? @Nil restores the default draw order.
----@return boolean
+---@return boolean @False only when asked to clear an override that was already absent.
 function QuestieMap.SetWorldMapIconBaseFrameLevel(level)
     if worldMapIconBaseFrameLevel == level then return level ~= nil end
     -- Include off-map buttons. A later projection can show them without another queue draw.

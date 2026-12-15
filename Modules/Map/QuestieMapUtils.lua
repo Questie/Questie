@@ -52,9 +52,11 @@ local DRAW_ORDER_QUEST_COMPLETE = 2 * MAX_DRAW_ORDER_BY_ICON_TYPE
 -- MapCanvas_PinFrameLevelsManager uses 0–9000 on Era, TBC, Titan, Cata, Mists and Forever.
 QuestieMap.utils.MAX_ICON_BASE_FRAME_LEVEL = 9000 - DRAW_ORDER_QUEST_COMPLETE
 
+---Keep manual icons below quest icons and finishers above both, even when an addon moves the whole range.
 ---@param frame IconFrame
----@param baseFrameLevel number? @Defaults to one level above Questie's waypoint lines.
+---@param baseFrameLevel number? @Omit for the default world map order and for all minimap icons.
 function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel)
+    -- The default clears the WorldMapFrame scroll container (around 2000) and sits one level above WaypointMap's lines (2015).
     local frameLevel = baseFrameLevel or 2016
 
     if frame.data and frame.data.Type == "complete" then
