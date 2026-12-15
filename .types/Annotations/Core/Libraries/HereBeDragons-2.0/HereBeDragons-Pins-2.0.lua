@@ -50,11 +50,15 @@ function lib:SetMinimapObject(minimapObject) end
 -- World Map Constants
 -- ----------------------------------------------------------------------------
 
+-- Questie's bundled HBDPins uses one layer and sets draw order on each button separately.
+HBD_PINS_WORLDMAP_SHOW_CURRENT   = -1 --- Only on the source UI map
 HBD_PINS_WORLDMAP_SHOW_PARENT    = 1 --- Show pin on the specified map and zone parent maps
 HBD_PINS_WORLDMAP_SHOW_CONTINENT = 2 --- Show pin on parent and the continent map
 HBD_PINS_WORLDMAP_SHOW_WORLD     = 3 --- Show pin on parent, continent and the world map
 
 ---@alias HereBeDragons-Pins-2.0.WorldMapShowFlag
+---| -1 # HBD_PINS_WORLDMAP_SHOW_CURRENT
+---|0 # Default projection
 ---|1 # HBD_PINS_WORLDMAP_SHOW_PARENT
 ---|2 # HBD_PINS_WORLDMAP_SHOW_CONTINENT
 ---|3 # HBD_PINS_WORLDMAP_SHOW_WORLD
@@ -69,19 +73,17 @@ HBD_PINS_WORLDMAP_SHOW_WORLD     = 3 --- Show pin on parent, continent and the w
 ---@param instanceID number The instance ID of the World Coordinate system
 ---@param x number X World Coordinate
 ---@param y number Y World Coordinate
----@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag Flag where to show the pin. If no flag is specified, the pin is only shown on the specified map.
----@param frameLevelType? string Optional Frame Level type registered with the WorldMapFrame, defaults to PIN_FRAME_LEVEL_AREA_POI
-function lib:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag, frameLevelType) end
+---@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag Use the continent or world flag for overview maps.
+function lib:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag) end
 
---- Add a Icon to the World Map using uiMapID and local zone coordinates
+--- Add an icon to the world map using a UI map ID and local zone coordinates.
 ---@param ref string|table Reference to track the icons under, typically a reference to your addon
 ---@param icon Frame The icon frame
 ---@param uiMapID number UI Map ID of the map to place the icon on
 ---@param x number X position in local Zone Coordinates
 ---@param y number Y position in local Zone Coordinates
----@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag Flag where to show the pin. If no flag is specified, the pin is only shown on the specified map.
----@param frameLevelType? string Optional Frame Level type registered with the WorldMapFrame, defaults to PIN_FRAME_LEVEL_AREA_POI
-function lib:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag, frameLevelType) end
+---@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag Use HBD_PINS_WORLDMAP_SHOW_CURRENT to restrict placement to the source map.
+function lib:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag) end
 
 --- Remove the specified World Map Icon
 ---@param ref string|table Reference to track the icons under, typically a reference to your addon
