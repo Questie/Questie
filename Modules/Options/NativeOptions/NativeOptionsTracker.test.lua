@@ -41,6 +41,7 @@ describe("native tracker options", function()
         trackerUtils.IsSpokenLoaded = trackerUtils.IsSpokenLoaded or function() end
         isVoiceOverLoadedStub = stub(trackerUtils, "IsVoiceOverLoaded", function() return false end)
         isSpokenLoadedStub = stub(trackerUtils, "IsSpokenLoaded", function() return false end)
+        dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")
         -- The sort panes ask the sorts and the lazy mode which of their settings to show, also when a test lays them out
@@ -143,6 +144,24 @@ describe("native tracker options", function()
         appearance.set("dots")
         assert.are.equal("dots", Questie.db.profile.trackerDistantQuestStyle)
         assert.spy(tracker.Update).was.called(1)
+    end)
+
+    it("keeps the tuning panel in sync with the style and zone sort on the same tab", function()
+        dofile("Modules/Tracker/TrackerLayout.lua")
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        local tab = LoadTab()
+        local sorting = tab.group_sorting.items.zoneSortPane.items
+        local panel = tab.group_rows_prototype
+
+        assert.is_false(panel.shown())
+        sorting.zoneSort.set("lazyScoreBar")
+        assert.is_true(panel.shown())
+        assert.are.equal(7.5, panel.items.firstRowGap.get())
+        sorting.distantQuestStyle.set("dots")
+        assert.are.equal(0, panel.items.firstRowGap.get())
+        sorting.zoneSort.set("lazyScoreOpen")
+        assert.is_false(panel.shown())
     end)
 
     describe("tracker sorting", function()

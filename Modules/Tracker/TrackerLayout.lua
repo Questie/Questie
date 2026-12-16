@@ -24,10 +24,19 @@ local BAR_APPEARANCE = {
     alpha = 0.6,
 }
 
----Shared by all distant quest groups. Treat the returned layout as read-only.
+-- Playtest only. AceDB uses the permanent layout as the defaults for each profile.
+TrackerLayout.BAR_APPEARANCE = BAR_APPEARANCE
+
+---Shared by all distant quest groups. Read the current profile on each layout so a profile swap takes effect immediately.
 ---@return TrackerBarAppearance
 function TrackerLayout.GetBarAppearance()
-    return BAR_APPEARANCE
+    local appearance = Questie.db.profile.trackerRowsProto
+    if not appearance then return BAR_APPEARANCE end
+    -- Older prototypes could hide the collapse button. Keep other overrides and leave the saved profile untouched.
+    if appearance.expandedDividerPosition == "none" then
+        return setmetatable({expandedDividerPosition = BAR_APPEARANCE.expandedDividerPosition}, {__index = appearance})
+    end
+    return appearance
 end
 
 ---@class TrackerMargins
