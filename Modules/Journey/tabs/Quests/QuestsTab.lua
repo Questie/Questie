@@ -644,6 +644,13 @@ function _QuestieJourney.quests.Build(canvas)
     JourneyHints.Register("categories", function() return JourneyOverviewRows.GetHintTile("dungeons") end)
     -- The categories are in the overview, which is opened by the plus as well
     JourneyHints.SetGotItAction("plus", _ResetOverview)
+    -- So the dungeons the hint talks about are shown
+    JourneyHints.SetGotItAction("categories", function()
+        local tile = JourneyOverviewRows.GetHintTile("dungeons")
+        if tile then
+            tile.data.onClick()
+        end
+    end)
     JourneyHints.Register("search", function() return searchBox end)
     _CreateSearchBox(canvas)
     tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + SEARCH_BOX_WIDTH + TITLE_GAP, 1)

@@ -1176,6 +1176,22 @@ describe("The Quests tab", function()
             assert.are_same({"plus"}, acknowledged)
         end)
 
+        it("should click the Dungeons tile when Got it is clicked for the categories", function()
+            local clicked, info = 0, nil
+            QuestieLoader:ImportModule("JourneyOverviewRows").GetHintTile = function()
+                return {IsVisible = function() return true end, data = {onClick = function() clicked = clicked + 1 end}}
+            end
+            _G.HelpTip.Show = function(_, _, shownInfo) info = shownInfo end
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            JourneyHints.Acknowledge("entry")
+            JourneyHints.Acknowledge("zone")
+            JourneyHints.Acknowledge("plus")
+
+            info.onAcknowledgeCallback()
+
+            assert.are.equal(1, clicked)
+        end)
+
         it("should be done for the current zone when its tab is clicked", function()
             ClickTab(TabNames()[1])
 
