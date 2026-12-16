@@ -10,6 +10,8 @@ local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
 local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 ---@type QuestieOptionsUtils
 local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 
 local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 local EDGE_COLOR = {0.45, 0.36, 0.22}
@@ -35,6 +37,7 @@ local NAME_GAP = 8
 ---@field color number[]? Of the bar
 ---@field isSelected boolean
 ---@field onClick fun()
+---@field hintKey string? Marks the tile for a hint, see GetHintTile
 
 -------------------------
 -- Parts
@@ -145,6 +148,9 @@ local function _AreTilesStacked(width)
     return width < 2 * MIN_TILE_WIDTH + TILE_GAP
 end
 
+---@type table<string, Button> The tile of a hint, by its key. Rows are reused, so it can show something else by now.
+local hintTiles = {}
+
 ---@param row Frame
 ---@return Button
 local function _CreateTile(row)
@@ -197,6 +203,11 @@ end
 ---@param data JourneyOverviewRows.Tile
 local function _UpdateTile(tile, data)
     tile.data = data
+    if data.hintKey then
+        hintTiles[data.hintKey] = tile
+        -- Its row isn't shown yet while it is set up
+        C_Timer.After(0, function() JourneyHints.Update() end)
+    end
     tile.Picture:SetShown(data.picture ~= nil)
     tile.Frame:SetShown(data.picture ~= nil and type(data.picture) ~= "table")
     if data.picture then
@@ -218,6 +229,13 @@ local function _UpdateTile(tile, data)
         _SetBar(tile.Bar, data.value, data.maximum, data.color or DONE_COLOR, _GetBarText(data.value, data.maximum))
     end
     tile.UpdateColors()
+end
+
+---@param key string
+---@return Button? tile The one that is marked with the hint key, as long as it shows that
+function JourneyOverviewRows.GetHintTile(key)
+    local tile = hintTiles[key]
+    return tile and tile.data and tile.data.hintKey == key and tile or nil
 end
 
 ---One or two tiles next to each other, or below each other when the row is too narrow for that.

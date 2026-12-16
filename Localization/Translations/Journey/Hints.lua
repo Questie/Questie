@@ -50,6 +50,18 @@ local hintsLocales = {
         ["zhCN"] = "旅程已全面重做！点击此按钮来看看吧。", -- AI 🤖
         ["zhTW"] = "冒險日記已全面重製！點擊此按鈕來看看吧。", -- AI 🤖
     },
+    ["Pick a category, like Dungeons, then choose a dungeon on the right to see its quests."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wähle eine Kategorie, z. B. Dungeons, und dann rechts einen Dungeon, um seine Quests zu sehen.", -- AI 🤖
+        ["esES"] = "Elige una categoría, como Mazmorras, y luego una mazmorra a la derecha para ver sus misiones.", -- AI 🤖
+        ["esMX"] = "Elige una categoría, como Calabozos, y luego un calabozo a la derecha para ver sus misiones.", -- AI 🤖
+        ["frFR"] = "Choisis une catégorie, comme Donjons, puis un donjon à droite pour voir ses quêtes.", -- AI 🤖
+        ["koKR"] = "던전 같은 분류를 고른 뒤 오른쪽에서 던전을 선택하면 해당 퀘스트를 볼 수 있습니다.", -- AI 🤖
+        ["ptBR"] = "Escolha uma categoria, como Masmorras, e depois uma masmorra à direita para ver suas missões.", -- AI 🤖
+        ["ruRU"] = "Выберите категорию, например «Подземелья», а затем справа подземелье, чтобы увидеть его задания.", -- AI 🤖
+        ["zhCN"] = "选择一个分类（如地下城），然后在右侧选择一个地下城，即可查看相关任务。", -- AI 🤖
+        ["zhTW"] = "選擇一個分類（如地城），再在右側選擇一個地城，即可查看相關任務。", -- AI 🤖
+    },
     ["Search quests, NPCs, objects and items by name or ID."] = {
         ["enUS"] = true,
         ["deDE"] = "Suche Quests, NPCs, Objekte und Gegenstände nach Name oder ID.", -- AI 🤖

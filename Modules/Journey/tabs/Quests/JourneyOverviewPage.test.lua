@@ -207,6 +207,8 @@ describe("JourneyOverviewPage", function()
         StubCounts()
         StubSearch()
         dofile("Modules/Journey/tabs/Quests/JourneyPage.lua")
+        QuestieLoader:ImportModule("JourneyHints").Update = function() end
+        QuestieLoader:ImportModule("JourneyHints").Acknowledge = function() end
         dofile("Modules/Journey/tabs/Quests/JourneyOverviewRows.lua")
         dofile("Modules/Journey/tabs/Quests/JourneyOverviewPage.lua")
         JourneyPage = QuestieLoader:ImportModule("JourneyPage")

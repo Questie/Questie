@@ -21,6 +21,8 @@ local JourneyQuestsPage = QuestieLoader:ImportModule("JourneyQuestsPage")
 local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
 ---@type JourneyHints
 local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+---@type JourneyOverviewRows
+local JourneyOverviewRows = QuestieLoader:ImportModule("JourneyOverviewRows")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieCompat
@@ -639,6 +641,9 @@ function _QuestieJourney.quests.Build(canvas)
     end)
     JourneyHints.Register("plus", function() return tabBar.findTab.Plus end)
     JourneyHints.Register("zone", function() return tabBar.buttons[1] end)
+    JourneyHints.Register("categories", function() return JourneyOverviewRows.GetHintTile("dungeons") end)
+    -- The categories are in the overview, which is opened by the plus as well
+    JourneyHints.SetGotItAction("plus", _ResetOverview)
     JourneyHints.Register("search", function() return searchBox end)
     _CreateSearchBox(canvas)
     tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + SEARCH_BOX_WIDTH + TITLE_GAP, 1)

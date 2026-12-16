@@ -29,6 +29,7 @@ local STEPS = {
     },
     {key = "zone", text = "Here you find the quests of your current zone.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "plus", text = "Click + to start a new tab and browse all quest categories.", point = "BottomEdgeCenter", useParentStrata = true},
+    {key = "categories", text = "Pick a category, like Dungeons, then choose a dungeon on the right to see its quests.", point = "RightEdgeCenter", useParentStrata = true},
     {key = "search", text = "Search quests, NPCs, objects and items by name or ID.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true},
 }
@@ -39,6 +40,9 @@ local DEFAULT_ORDER = {"default"}
 
 ---@type table<string, table<string, fun(): Frame?>> By key of the step, then by variant
 local anchorGetters = {}
+
+---@type table<string, fun()> What "Got it" does besides ending the step, by key of the step
+local gotItActions = {}
 
 ---@type {anchor: Frame, text: string}?
 local shown
@@ -56,6 +60,13 @@ end
 function JourneyHints.Register(key, getAnchor, variant)
     anchorGetters[key] = anchorGetters[key] or {}
     anchorGetters[key][variant or "default"] = getAnchor
+end
+
+---For a step whose next one can only be shown after something is opened, which isn't when "Got it" is clicked instead.
+---@param key string
+---@param action fun()
+function JourneyHints.SetGotItAction(key, action)
+    gotItActions[key] = action
 end
 
 ---@param step JourneyHints.Step
@@ -95,6 +106,9 @@ function JourneyHints.Update()
         useParentStrata = look.useParentStrata,
         onAcknowledgeCallback = function()
             JourneyHints.Acknowledge(step.key)
+            if gotItActions[step.key] then
+                gotItActions[step.key]()
+            end
         end,
     })
     shown = {anchor = anchor, text = text}

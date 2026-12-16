@@ -6,7 +6,7 @@ describe("JourneyHints", function()
     local shown, hidden
     local anchors
 
-    local STEP_KEYS = {"entry", "zone", "plus", "search", "history"}
+    local STEP_KEYS = {"entry", "zone", "plus", "categories", "search", "history"}
     local MINIMAP_TEXT = "The Journey has been rebuilt! Click the Questie icon to take a look."
     local WORLDMAP_TEXT = "The Journey has been rebuilt! Click this button to take a look."
 
@@ -47,7 +47,7 @@ describe("JourneyHints", function()
 
         Register("entry", Anchor(true), "minimap")
         Register("entry", Anchor(false), "worldmap")
-        for _, key in ipairs({"zone", "plus", "search", "history"}) do
+        for _, key in ipairs({"zone", "plus", "categories", "search", "history"}) do
             Register(key, Anchor(true))
         end
     end)
@@ -65,7 +65,7 @@ describe("JourneyHints", function()
             assert.are.equal(MINIMAP_TEXT, shown[1].info.text)
         end)
 
-        it("should show the hints in the order entry, zone, plus, search, history", function()
+        it("should show the hints in the order entry, zone, plus, categories, search, history", function()
             local texts = {}
             for _, key in ipairs(STEP_KEYS) do
                 JourneyHints.Update()
@@ -77,6 +77,7 @@ describe("JourneyHints", function()
                 MINIMAP_TEXT,
                 "Here you find the quests of your current zone.",
                 "Click + to start a new tab and browse all quest categories.",
+                "Pick a category, like Dungeons, then choose a dungeon on the right to see its quests.",
                 "Search quests, NPCs, objects and items by name or ID.",
                 "Your History moved here.",
             }, texts)
@@ -117,7 +118,7 @@ describe("JourneyHints", function()
         it("should only show one hint when it is updated again", function()
             JourneyHints.Update()
             JourneyHints.Update()
-            Acknowledge({"entry", "zone", "plus", "search"})
+            Acknowledge({"entry", "zone", "plus", "categories", "search"})
 
             local last = shown[#shown]
             assert.are.equal(anchors.history, last.anchor)
@@ -134,6 +135,51 @@ describe("JourneyHints", function()
             JourneyHints.Update()
 
             assert.are.equal(count, #shown)
+        end)
+    end)
+
+    describe("the categories", function()
+        it("should point at the category from its right, above the window", function()
+            Acknowledge({"entry", "zone", "plus"})
+
+            assert.are.equal(anchors.categories, shown[#shown].anchor)
+            assert.are.equal(8, LastShown().targetPoint)
+            assert.is_true(LastShown().useParentStrata)
+        end)
+
+        it("should hold back the search until the categories are shown", function()
+            Register("categories", Anchor(false))
+            Acknowledge({"entry", "zone", "plus"})
+            local count = #shown
+
+            JourneyHints.Update()
+            assert.are.equal(count, #shown)
+
+            Register("categories", Anchor(true))
+            JourneyHints.Update()
+            assert.are.equal(anchors.categories, shown[#shown].anchor)
+        end)
+    end)
+
+    describe("the Got it action", function()
+        it("should run after the step ended, so the step isn't shown again by what it does", function()
+            local shownWhenRun
+            JourneyHints.SetGotItAction("entry", function() shownWhenRun = #shown end)
+            JourneyHints.Update()
+
+            shown[1].info.onAcknowledgeCallback()
+
+            assert.are.equal(2, shownWhenRun)
+        end)
+
+        it("should not run when the player did what the hint says", function()
+            local ran = false
+            JourneyHints.SetGotItAction("entry", function() ran = true end)
+            JourneyHints.Update()
+
+            JourneyHints.Acknowledge("entry")
+
+            assert.is_false(ran)
         end)
     end)
 

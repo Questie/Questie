@@ -521,7 +521,7 @@ describe("JourneyWindow", function()
             hintsShown = {}
             _G.HelpTip.Show = function(_, anchor, info) table.insert(hintsShown, {anchor = anchor, text = info.text}) end
             local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
-            for _, key in ipairs({"entry", "zone", "plus", "search"}) do
+            for _, key in ipairs({"entry", "zone", "plus", "categories", "search"}) do
                 JourneyHints.Register(key, function() end)
                 JourneyHints.Acknowledge(key)
             end

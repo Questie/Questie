@@ -26,6 +26,8 @@ describe("JourneyOverviewRows", function()
         dofile("Modules/Journey/Window/JourneyIcon.lua")
         dofile("Modules/Journey/Window/JourneyScrollBox.lua")
         dofile("Modules/Journey/Details/JourneyDetails.lua")
+        QuestieLoader:ImportModule("JourneyHints").Update = function() end
+        QuestieLoader:ImportModule("JourneyHints").Acknowledge = function() end
         dofile("Modules/Journey/tabs/Quests/JourneyOverviewRows.lua")
         JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
         JourneyOverviewRows = QuestieLoader:ImportModule("JourneyOverviewRows")
@@ -139,6 +141,17 @@ describe("JourneyOverviewRows", function()
             assert.are_same({0, 0, width}, Place(Part(1).Tiles[1]))
             assert.are_same({0, oneHigh, width}, Place(Part(1).Tiles[2]))
             assert.are.equal(2 * oneHigh, RowHeight(1))
+        end)
+
+        it("should give the tile marked for a hint, as long as it shows that", function()
+            local part = Show(JourneyOverviewRows.GetTiles({Tile("Dungeons", {hintKey = "dungeons"}), Tile("Raids")}), 400)
+
+            assert.are.equal(part.Tiles[1], JourneyOverviewRows.GetHintTile("dungeons"))
+            assert.is_nil(JourneyOverviewRows.GetHintTile("raids"))
+
+            Show(JourneyOverviewRows.GetTiles({Tile("Raids")}), 400)
+
+            assert.is_nil(JourneyOverviewRows.GetHintTile("dungeons"))
         end)
 
         it("should make a tile alone in its row as wide as the row when it is full width", function()

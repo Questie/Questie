@@ -14,6 +14,8 @@ local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 local JourneyLinkInput = QuestieLoader:ImportModule("JourneyLinkInput")
 ---@type JourneyLinks
 local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 ---@type JourneyOverviewRows
 local JourneyOverviewRows = QuestieLoader:ImportModule("JourneyOverviewRows")
 ---@type JourneyPage
@@ -220,7 +222,11 @@ local function _GetGroupTile(page, group)
         value = completed,
         maximum = total,
         isSelected = _IsSelected(page, group.id),
-        onClick = function() _SelectCategory(page, group.id) end,
+        hintKey = group.id == QuestieJourney.questCategoryKeys.DUNGEONS and "dungeons" or nil,
+        onClick = function()
+            _SelectCategory(page, group.id)
+            JourneyHints.Acknowledge("categories")
+        end,
     }
 end
 
