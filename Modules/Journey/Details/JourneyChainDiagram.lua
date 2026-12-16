@@ -635,13 +635,12 @@ local function _CreateWindow()
         _LayoutLegend(frame.legend, width - 32)
         local request = frame.chainRequest
         if request and request.redraw and frame:IsShown() then
-            local x, y
+            local y
             if not resetPan then
-                x, y = frame.scroll:GetHorizontalScroll(), frame.scroll:GetVerticalScroll()
-                if math.abs(x - request.defaultX) < 1 then x = nil end
+                y = frame.scroll:GetVerticalScroll()
                 if math.abs(y - request.defaultY) < 1 then y = nil end
             end
-            request.redraw(x, y)
+            request.redraw(y)
         end
     end
 
@@ -1278,7 +1277,27 @@ local function _GetHorizontalBounds(rows)
     return left, right
 end
 
-local function _Layout(canvas, scroll, graph, currentId, makeStep)
+local function _GetViewLeft(graph, current, width, height, top, leftBound, rightBound)
+    local bottom = top + height
+    local left, right = math.huge, -math.huge
+    -- Center the quest boxes in this vertical section of the diagram. A branch
+    -- farther down can make the full canvas wider than the part being read.
+    for _, node in ipairs(graph.nodes) do
+        if node.id and node.y < bottom and node.y + BOX_HEIGHT > top then
+            left = math.min(left, node.x)
+            right = math.max(right, node.x + BOX_WIDTH)
+        end
+    end
+    if left == math.huge then left, right = leftBound, rightBound end
+    local viewLeft = (left + right - width) / 2
+    if current.y < bottom and current.y + BOX_HEIGHT > top then
+        -- Keep an outer selected quest in view when this section is too wide.
+        viewLeft = math.min(current.x - PADDING, math.max(viewLeft, current.x + BOX_WIDTH + PADDING - width))
+    end
+    return viewLeft
+end
+
+local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     local rows, centers = _OrderRows(graph)
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
@@ -1296,11 +1315,6 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
     _AlignContinuations(rows, centers, leftBound, rightBound)
 
     leftBound, rightBound = _GetHorizontalBounds(rows)
-    local canvasWidth = math.max(scroll:GetWidth(), rightBound - leftBound + 2 * PADDING)
-    local xOffset = (canvasWidth - leftBound - rightBound) / 2
-    for _, row in ipairs(rows) do
-        for _, node in ipairs(row) do node.x = node.x + xOffset end
-    end
     graph.rowGaps = _GetRowGaps(rows, graph)
     graph.rowY = {}
     graph.rowHeights = {}
@@ -1335,12 +1349,25 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
         graph.rowHeights[rowIndex] = rowHeight
         y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
     end
-    canvas:SetSize(canvasWidth, math.max(y + PADDING, scroll:GetHeight()))
+    local width, height = scroll:GetWidth(), scroll:GetHeight()
+    local canvasHeight = math.max(y + PADDING, height)
+    local current = graph.byId[currentId]
+    local defaultY = math.max(0, current.y + BOX_HEIGHT + PADDING - height)
+    local top = math.max(0, math.min(panY or defaultY, canvasHeight - height))
+    local viewLeft = _GetViewLeft(graph, current, width, height, top, leftBound, rightBound)
+    -- Leave room at either edge to center the visible section and still pan to every branch.
+    local canvasLeft = math.min(viewLeft, leftBound - PADDING)
+    local canvasRight = math.max(viewLeft + width, rightBound + PADDING)
+    for _, row in ipairs(rows) do
+        for _, node in ipairs(row) do node.x = node.x - canvasLeft end
+    end
+    canvas:SetSize(canvasRight - canvasLeft, canvasHeight)
     for _, node in ipairs(graph.nodes) do
         _PlacePorts(node, node.incoming, _PreviousPoint, true)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
     end
     _RouteHops(graph)
+    return viewLeft - canvasLeft, top, defaultY
 end
 
 local function _DrawVisibleWires(wires, graph, scroll, x, y)
@@ -1365,7 +1392,7 @@ local function _DrawVisibleWires(wires, graph, scroll, x, y)
     for index = wires.used + 1, previouslyUsed do wires.textures[index]:Hide() end
 end
 
-local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panX, panY)
+local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panY)
     window.legend:Show()
 
     local canvas = window.canvas
@@ -1381,7 +1408,8 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panX, panY)
     local wires = canvas.wires
     wires.bounds = nil
 
-    _Layout(canvas, window.scroll, graph, currentId, makeStep)
+    local scroll = window.scroll
+    local x, y, defaultY = _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     local boxIndex = 0
     for _, node in ipairs(graph.nodes) do
         if node.id then
@@ -1389,16 +1417,10 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panX, panY)
             _DrawNode(canvas, boxIndex, node, currentId, onSelectQuest)
         end
     end
-    local scroll = window.scroll
     scroll.drawWires = function(x, y) _DrawVisibleWires(wires, graph, scroll, x, y) end
     scroll:UpdateScrollChildRect()
-    local current = graph.byId[currentId]
-    -- Center horizontally and start at the top. Scroll just enough to keep the selected box in view.
-    local centerX = scroll:GetHorizontalScrollRange() / 2
-    local defaultX = math.min(current.x - PADDING, math.max(centerX, current.x + BOX_WIDTH + PADDING - scroll:GetWidth()))
-    local defaultY = math.max(0, current.y + BOX_HEIGHT + PADDING - scroll:GetHeight())
-    _Pan(scroll, panX or defaultX, panY or defaultY)
-    return defaultX, defaultY
+    _Pan(scroll, x, y)
+    return defaultY
 end
 
 function JourneyChainDiagram.Hide()
@@ -1430,8 +1452,8 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
         end
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
-        request.redraw = function(x, y)
-            request.defaultX, request.defaultY = _DrawGraph(graph, currentId, makeStep, onSelectQuest, x, y)
+        request.redraw = function(y)
+            request.defaultY = _DrawGraph(graph, currentId, makeStep, onSelectQuest, y)
         end
         request.redraw()
     end)
