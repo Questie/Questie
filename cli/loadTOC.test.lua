@@ -38,6 +38,7 @@ describe("loadTOC", function()
             "Questie_Cata.toc",
             "Questie_Vanilla.toc",
             "Questie_Mists.toc",
+            "Questie_Forever.toc",
             "Questie_Wrath.toc",
         }
 

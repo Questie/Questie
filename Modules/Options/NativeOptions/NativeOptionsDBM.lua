@@ -10,7 +10,7 @@ local QuestieOptionsDefaults = QuestieLoader:ImportModule("QuestieOptionsDefault
 ---@type QuestieDBMIntegration
 local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
 
-QuestieOptionsEngine.tabs.dbm = { ... }
+QuestieOptionsEngine.tabs.dbm = {}
 local optionsDefaults = QuestieOptionsDefaults:Load()
 
 local function _IsDBMEnabled()

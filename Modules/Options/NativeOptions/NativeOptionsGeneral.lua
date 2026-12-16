@@ -27,7 +27,7 @@ local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjective
 ---@type QuestieComms
 local QuestieComms = QuestieLoader:ImportModule("QuestieComms")
 
-QuestieOptionsEngine.tabs.general = { ... }
+QuestieOptionsEngine.tabs.general = {}
 local optionsDefaults = QuestieOptionsDefaults:Load()
 
 local LSM30 = LibStub("LibSharedMedia-3.0")

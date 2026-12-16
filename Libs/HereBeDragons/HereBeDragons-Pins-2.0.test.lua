@@ -93,7 +93,7 @@ describe("HereBeDragons-Pins world map", function()
     -- Questie's tooltip walked the other addon's pins.
     it("should name its world map pin pool after the addon that loads it", function()
         local original = WorldMapFrame.pinPools[pins.worldmapPinTemplate]
-        loadfile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")("OtherAddon")
+        assert(loadfile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua"))("OtherAddon", {QuestieLoader = QuestieLoader})
 
         assert.are.equal("OtherAddon-WorldMapLayer", pins.worldmapPinTemplate)
         local other = WorldMapFrame.pinPools[pins.worldmapPinTemplate]

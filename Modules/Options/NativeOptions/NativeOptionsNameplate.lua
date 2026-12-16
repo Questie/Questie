@@ -8,7 +8,7 @@ local QuestieOptionsDefaults = QuestieLoader:ImportModule("QuestieOptionsDefault
 ---@type QuestieNameplate
 local QuestieNameplate = QuestieLoader:ImportModule("QuestieNameplate")
 
-QuestieOptionsEngine.tabs.nameplate = { ... }
+QuestieOptionsEngine.tabs.nameplate = {}
 local optionsDefaults = QuestieOptionsDefaults:Load()
 
 function QuestieOptionsEngine.tabs.nameplate:Initialize()

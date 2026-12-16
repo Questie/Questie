@@ -10,7 +10,7 @@ local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 ---@type WaypointRenderer
 local WaypointRenderer = QuestieLoader:ImportModule("WaypointRenderer")
 
-QuestieOptionsEngine.tabs.map = { ... }
+QuestieOptionsEngine.tabs.map = {}
 local optionsDefaults = QuestieOptionsDefaults:Load()
 
 local function _Get(key)

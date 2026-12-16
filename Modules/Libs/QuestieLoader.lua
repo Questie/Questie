@@ -1,6 +1,10 @@
--- The only public class except for Questie
+-- Blizzard_MoneyFrame passes MoneyTypeInfo between files this way on Era, TBC, Wrath, Cata, Mists and Forever.
+local _, addon = ...
+
 ---@class QuestieLoader
-QuestieLoader = {}
+local QuestieLoader = {}
+addon.QuestieLoader = QuestieLoader
+_G.QuestieLoader = QuestieLoader
 
 ---@class QuestieModule
 ---@field public private table -- TODO: We need to re-think the "private" module part

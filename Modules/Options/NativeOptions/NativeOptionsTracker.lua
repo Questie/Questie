@@ -27,7 +27,7 @@ local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@type QuestSort
 local QuestSort = QuestieLoader:ImportModule("QuestSort")
 
-QuestieOptionsEngine.tabs.tracker = { ... }
+QuestieOptionsEngine.tabs.tracker = {}
 
 local SharedMedia = LibStub("LibSharedMedia-3.0")
 

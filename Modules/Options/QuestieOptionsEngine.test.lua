@@ -1128,6 +1128,14 @@ describe("QuestieOptionsEngine", function()
             end
         end)
 
+        it("keeps the addon namespace out of the tabs shared with AceDB and other addons", function()
+            LoadRealTabs()
+
+            for name, tab in pairs(QuestieOptionsEngine.tabs) do
+                assert.is_nil(tab[2], name)
+            end
+        end)
+
         local function ExpectEveryTabToBuild()
             LoadRealTabs()
             Initialize()

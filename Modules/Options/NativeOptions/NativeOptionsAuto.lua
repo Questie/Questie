@@ -6,7 +6,7 @@ local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
-QuestieOptionsEngine.tabs.auto = { ... }
+QuestieOptionsEngine.tabs.auto = {}
 
 local _GetShortcuts
 

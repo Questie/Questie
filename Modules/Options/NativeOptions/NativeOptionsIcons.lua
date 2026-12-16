@@ -29,7 +29,7 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 
-QuestieOptionsEngine.tabs.icons = { ... }
+QuestieOptionsEngine.tabs.icons = {}
 
 local optionsDefaults = QuestieOptionsDefaults:Load()
 
