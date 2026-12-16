@@ -8,9 +8,8 @@ local QuestieLoader = addon.QuestieLoader
 -- upstream, so no other addon's copy may replace it, and it never upgrades another copy in place.
 -- Other addons should embed upstream HereBeDragons (https://github.com/Nevcairiel/HereBeDragons), not this copy.
 ---@class HBD
+---@field OnPlayerZoneChanged? fun() @Installed by HBDPins. Runs after GetPlayerZone reflects a new map ID.
 local HereBeDragons = QuestieLoader:CreateModule("HBD")
-
-local CBH = LibStub("CallbackHandler-1.0")
 
 HereBeDragons.eventFrame       = CreateFrame("Frame")
 
@@ -18,7 +17,6 @@ HereBeDragons.mapData          = {}
 HereBeDragons.worldMapData     = {}
 HereBeDragons.transforms       = {}
 HereBeDragons.instanceZones    = {}
-HereBeDragons.callbacks        = CBH:New(HereBeDragons, nil, nil, false)
 
 -- Embedded libraries load before Questie's client flags. Forever shares Retail's project ID,
 -- but its map hierarchy and instance transforms belong to Classic.
@@ -359,8 +357,10 @@ local function UpdateCurrentPosition(instanceCheck)
         -- update location upvalues
         currentPlayerUIMapID, currentPlayerUIMapType = uiMapID, mapData[uiMapID] and mapData[uiMapID].mapType or 0
 
-        -- signal callback
-        HereBeDragons.callbacks:Fire("PlayerZoneChanged", currentPlayerUIMapID, currentPlayerUIMapType)
+        -- When already logged in, this file resolves the initial position before HBDPins loads.
+        if HereBeDragons.OnPlayerZoneChanged then
+            HereBeDragons.OnPlayerZoneChanged()
+        end
     end
 
     -- start a timer to update in micro dungeons since multi-level micro dungeons do not reliably fire events

@@ -783,7 +783,7 @@ pins.updateFrame:RegisterEvent("MINIMAP_UPDATE_ZOOM")
 pins.updateFrame:RegisterEvent("PLAYER_LOGIN")
 pins.updateFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
-HBD.RegisterCallback(pins, "PlayerZoneChanged", UpdateMinimap)
+HBD.OnPlayerZoneChanged = UpdateMinimap
 
 
 --- Add a icon to the minimap (x/y world coordinate version)

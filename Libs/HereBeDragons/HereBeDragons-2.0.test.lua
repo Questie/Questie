@@ -1,9 +1,10 @@
 dofile("setupTests.lua")
 
-describe("HereBeDragons Classic world-map bounds", function()
-    local globalNames = {"LibStub", "CreateFrame", "CreateVector2D", "C_Map", "GetBuildInfo", "IsLoggedIn",
-        "WOW_PROJECT_ID", "WOW_PROJECT_CLASSIC"}
+describe("HereBeDragons", function()
+    local globalNames = {"CreateFrame", "CreateVector2D", "C_Map", "GetBuildInfo", "IsLoggedIn",
+        "WOW_PROJECT_ID", "WOW_PROJECT_CLASSIC", "UnitPosition"}
     local savedGlobals
+    ---@type HBD
     local library
     local rectangles
     local bounds
@@ -14,8 +15,6 @@ describe("HereBeDragons Classic world-map bounds", function()
         for _, name in ipairs(globalNames) do
             savedGlobals[name] = _G[name]
         end
-        -- CallbackHandler is the only library HereBeDragons still gets from LibStub
-        _G.LibStub = function() return {New = function() return {} end} end
         _G.CreateFrame = function()
             return {SetScript = function() end, UnregisterAllEvents = function() end, RegisterEvent = function() end}
         end
@@ -69,6 +68,29 @@ describe("HereBeDragons Classic world-map bounds", function()
         for _, name in ipairs(globalNames) do
             _G[name] = savedGlobals[name]
         end
+    end)
+
+    it("notifies pins only after the player changes maps, with the new zone already available", function()
+        -- When already logged in, HBD resolves the first position before the pins file loads.
+        local zone = 1415
+        _G.IsLoggedIn = function() return true end
+        _G.UnitPosition = function() return 0, 0, 0, 0 end
+        C_Map.GetBestMapForUnit = function() return zone end
+        dofile("Libs/HereBeDragons/HereBeDragons-2.0.lua")
+        library = QuestieLoader:ImportModule("HBD")
+        assert.are.same({1415, 2}, {library:GetPlayerZone()})
+
+        ---@type UiMapId[]
+        local zones = {}
+        library.OnPlayerZoneChanged = function()
+            zones[#zones + 1] = library:GetPlayerZone()
+        end
+        library.UpdateCurrentPosition()
+        zone = 1414
+        library.UpdateCurrentPosition()
+        library.UpdateCurrentPosition()
+
+        assert.are.same({1414}, zones)
     end)
 
     it("derives Era bounds from its own rectangles, including out-of-range edges", function()

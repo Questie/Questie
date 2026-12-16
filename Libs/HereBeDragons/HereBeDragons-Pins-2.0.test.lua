@@ -1,6 +1,6 @@
 dofile("setupTests.lua")
 
-describe("HereBeDragons-Pins world map", function()
+describe("HereBeDragons-Pins", function()
     local globalNames = {"CreateFrame", "CreateFromMixins", "MapCanvasDataProviderMixin", "MapCanvasPinMixin",
         "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap",
         "WOW_PROJECT_ID", "C_AddOns", "C_Map"}
@@ -55,7 +55,6 @@ describe("HereBeDragons-Pins world map", function()
         end
 
         local frame = {SetScript = function() end, UnregisterAllEvents = function() end, RegisterEvent = function() end}
-        QuestieLoader:ImportModule("HBD").RegisterCallback = function() end
         _G.CreateFrame = function() return frame end
         _G.CreateFromMixins = function(mixin)
             local copy = {}
@@ -87,6 +86,25 @@ describe("HereBeDragons-Pins world map", function()
         for _, name in ipairs(globalNames) do
             _G[name] = savedGlobals[name]
         end
+    end)
+
+    it("places nearby minimap icons immediately when HBD reports a new zone", function()
+        ---@type HBD
+        local hbd = QuestieLoader:ImportModule("HBD")
+        hbd.GetPlayerWorldPosition = function() return 10, 20, 0 end
+        hbd.GetPlayerZone = function() return 1429 end
+        Minimap.SetZoom = function() end
+        Minimap.GetScale = function() return 1 end
+        Minimap.GetWidth = function() return 150 end
+        Minimap.GetHeight = function() return 150 end
+
+        local icon = CreateMapIcon()
+        pins:AddMinimapIconWorld(Questie, icon, 0, 10, 20, false)
+        assert.is_nil(icon.placements)
+        hbd.OnPlayerZoneChanged()
+
+        assert.are.equal(1, icon.placements)
+        assert.are.same({0, 0}, {icon.offsetX, icon.offsetY})
     end)
 
     -- Another addon that copied this file kept Questie's template name, so both shared one pool and
