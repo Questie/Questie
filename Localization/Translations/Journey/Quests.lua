@@ -221,15 +221,15 @@ local questsLocales = {
     },
     ["Can't open the quest chain diagram while in combat."] = {
         ["enUS"] = true,
-        ["deDE"] = "Das Kettendiagramm kann im Kampf nicht geöffnet werden.", -- AI 🤖
-        ["esES"] = "No se puede abrir el diagrama de la serie en combate.", -- AI 🤖
-        ["esMX"] = "No se puede abrir el diagrama de la serie en combate.", -- AI 🤖
+        ["deDE"] = "Das Kettendiagramm kann nicht im Kampf geöffnet werden.", -- AI 🤖
+        ["esES"] = "No se puede abrir el diagrama de la serie durante el combate.", -- AI 🤖
+        ["esMX"] = "No se puede abrir el diagrama de la serie durante el combate.", -- AI 🤖
         ["frFR"] = "Impossible d'ouvrir le diagramme de la suite de quêtes en combat.", -- AI 🤖
         ["koKR"] = "전투 중에는 연계 퀘스트 도표를 열 수 없습니다.", -- AI 🤖
-        ["ptBR"] = "Não é possível abrir o diagrama da série em combate.", -- AI 🤖
-        ["ruRU"] = "Нельзя открыть схему цепочки заданий в бою.", -- AI 🤖
+        ["ptBR"] = "Não é possível abrir o diagrama da série durante o combate.", -- AI 🤖
+        ["ruRU"] = "Невозможно открыть схему цепочки заданий, находясь в бою.", -- AI 🤖
         ["zhCN"] = "战斗中无法打开任务链图。", -- AI 🤖
-        ["zhTW"] = "戰鬥中無法開啟任務鏈圖。", -- AI 🤖
+        ["zhTW"] = "戰鬥中無法打開任務鏈圖。", -- AI 🤖
     },
     ["Parent to child quest"] = {
         ["enUS"] = true,
