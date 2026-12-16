@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- The orders available for the tracker's groups: zones, dungeons and categories such as a class or profession.
 --
 -- A zone sort orders the groups but does not form them: whenever a zone sort is chosen, TrackerUtils.GetQuestGroupName

@@ -1,3 +1,7 @@
+local addonName, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- HereBeDragons-Pins is a library to show pins/icons on the world map and minimap
 
 -- Questie modification: a Questie module instead of a LibStub library, like HereBeDragons-2.0.lua.
@@ -48,7 +52,6 @@ pins.worldmapProviderPin  = CreateFromMixins(MapCanvasPinMixin)
 -- Questie modification: every addon's world map pins share WorldMapFrame.pinPools, keyed by template name.
 -- Naming the template after the loading addon keeps pins apart from addons that copied an earlier version of
 -- this file. A copy of this version still registers into Questie's module, so embed upstream HereBeDragons.
-local addonName = ... or "Questie" -- the test runner loads files without the addon name
 local WORLDMAP_PIN_TEMPLATE = addonName .. "-WorldMapLayer"
 pins.worldmapPinTemplate  = WORLDMAP_PIN_TEMPLATE
 

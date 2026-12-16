@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestFocusButton
 local QuestFocusButton = QuestieLoader:CreateModule("QuestFocusButton")
 

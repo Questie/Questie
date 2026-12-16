@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The colors of names in the Journey, like the game shows them: NPCs by how they react to the player, and items by their
 ---quality. Objects have no faction, so they are gold like other names. The quality of an item the client doesn't know yet
 ---is only there once it is loaded, which what shows its name can wait for.

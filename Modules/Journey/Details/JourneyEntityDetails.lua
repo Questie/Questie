@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---What the Journey shows about an NPC or object. Items have JourneyItemDetails.
 ---@class JourneyEntityDetails
 local JourneyEntityDetails = QuestieLoader:CreateModule("JourneyEntityDetails")

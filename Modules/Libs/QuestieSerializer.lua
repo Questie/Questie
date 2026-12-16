@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestieSerializer
 local QuestieSerializer = QuestieLoader:CreateModule("QuestieSerializer");
 -------------------------

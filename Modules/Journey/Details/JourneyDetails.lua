@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The details next to the list of a Journey Tab, as a scrolling list of rows.
 ---
 ---What is shown is plain data, see JourneyDetails.Row. Each type of row has one function that creates its parts and one

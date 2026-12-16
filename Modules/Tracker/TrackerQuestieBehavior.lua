@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Owns quest completion and Questie-specific additions to the shared tracker display record.
 -- Completion is not optional metadata: every refresh, including a cache miss, is resolved here.
 ---@class TrackerQuestieBehavior

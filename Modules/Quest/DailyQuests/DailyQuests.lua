@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class DailyQuests
 ---@field hubs table<HubId, Hub>
 local DailyQuests = QuestieLoader:CreateModule("DailyQuests");

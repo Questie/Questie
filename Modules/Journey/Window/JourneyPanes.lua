@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The two boxes of a Journey Tab, a list and the details of what is selected in it, with a divider between them
 ---that can be dragged. They are as wide as each other until then, and a double-click on it puts it back there.
 ---@class JourneyPanes

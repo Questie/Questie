@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The quests of the Journey, in tabs like those of a browser. The first one is always the zone the player is in. The plus leads
 ---to all the other zones and factions, which get a tab of their own. The search is in the header, in front of the tabs.
 ---@type QuestieJourney

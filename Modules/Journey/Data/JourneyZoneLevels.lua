@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The levels the quests of a zone have.
 ---
 ---They are read from the quests, because most clients don't know the levels of zones, and a list of them would have to be kept up

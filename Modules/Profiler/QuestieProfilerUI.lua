@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestieProfilerUI
 local QuestieProfilerUI = QuestieLoader:CreateModule("ProfilerUI")
 local _QuestieProfilerUI = QuestieProfilerUI.private

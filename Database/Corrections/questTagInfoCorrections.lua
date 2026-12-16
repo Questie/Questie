@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type QuestieDBPrivate
 local _QuestieDB = QuestieLoader:ImportModule("QuestieDB").private
 

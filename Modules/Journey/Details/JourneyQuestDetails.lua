@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---What the Journey shows about a quest.
 ---@class JourneyQuestDetails
 local JourneyQuestDetails = QuestieLoader:CreateModule("JourneyQuestDetails")

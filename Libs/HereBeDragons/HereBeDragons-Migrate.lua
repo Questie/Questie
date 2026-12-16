@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Questie modification: a Questie module instead of a LibStub library, like HereBeDragons-2.0.lua.
 ---@class HBDMigrate
 local HBDMigrate = QuestieLoader:CreateModule("HBDMigrate")

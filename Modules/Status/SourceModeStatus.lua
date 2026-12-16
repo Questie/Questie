@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class SourceModeStatus
 local SourceModeStatus = QuestieLoader:CreateModule("SourceModeStatus")
 ---@type QuestieStatus

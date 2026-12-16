@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Puts NPCs and objects on the map as Manual Notes, which Shift-click and `/questie tomap reset` remove.
 ---@class ManualNotes
 local ManualNotes = QuestieLoader:CreateModule("ManualNotes")

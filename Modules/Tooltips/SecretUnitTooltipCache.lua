@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Keeps Questie's tooltip text for NPCs whose unit is secret on Forever across hovers.
 ---Imports nothing: its owner hands in how the text is built, so every data source can invalidate it directly.
 ---@class SecretUnitTooltipCache

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The art and frames of Questie's own windows, for the settings and My Journey, and of their side tabs.
 ---Which tab is shown and what it contains belongs to QuestieOptionsEngine and JourneyWindow.
 ---@class QuestieOptionsWindow

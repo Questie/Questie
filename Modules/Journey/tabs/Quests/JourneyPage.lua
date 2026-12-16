@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---One of the pages the tabs of the quests show: a list, and the details of what is selected in it.
 ---
 ---What is in it comes from its content. Everything the user did with a page, like what is selected and how far it is scrolled,

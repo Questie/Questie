@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class CompletedQuests
 local CompletedQuests = QuestieLoader:CreateModule("CompletedQuests")
 

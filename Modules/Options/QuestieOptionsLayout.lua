@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Arranges settings controls on a canvas.
 ---
 ---Build creates the controls once, and Place gives them their positions. A search only places them again, without the

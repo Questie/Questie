@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- HereBeDragons is a data API for the World of Warcraft mapping system
 
 -- Questie modification: a Questie module instead of a LibStub library. Questie's copy has diverged from

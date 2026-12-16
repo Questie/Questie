@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- luacheck: read globals issecretvalue
 ---Draws the paths of the shown world map onto its canvas, and finds the path under the cursor.
 ---@class WaypointMap

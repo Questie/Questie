@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The window of the Journey: its side tabs, and which of them is shown.
 ---
 ---The window doesn't exist until it is first opened, and a tab's canvas until that tab is first shown. After that the

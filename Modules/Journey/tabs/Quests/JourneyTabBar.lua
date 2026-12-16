@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Tabs like those of a browser, with a tab behind them to find something new: a plus for the overview. A tab shows a picture of
 ---what it is about, and below its name what kind of place that is. When there are more tabs than fit, the long names are cut off
 ---first.

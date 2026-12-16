@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestieMap
 local QuestieMap = QuestieLoader:CreateModule("QuestieMap");
 ---@type QuestieMapUtils

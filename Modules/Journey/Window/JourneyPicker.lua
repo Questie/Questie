@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---A dropdown with submenus.
 ---@class JourneyPicker
 local JourneyPicker = QuestieLoader:CreateModule("JourneyPicker")

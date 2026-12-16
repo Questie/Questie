@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class VersionCheckDB
 local VersionCheckDB = QuestieLoader:CreateModule("VersionCheckDB")
 

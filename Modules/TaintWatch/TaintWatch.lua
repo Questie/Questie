@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class TaintWatch
 local TaintWatch = QuestieLoader:CreateModule("TaintWatch")
 ---@class TaintWatchPrivate

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 --[[
 CommsEncoding owns Questie's modern typed-prefix wire encoding:
 

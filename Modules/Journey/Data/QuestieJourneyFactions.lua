@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The factions the Journey lists quests for, grouped by the expansion that introduced them, and the quests of each.
 ---@class QuestieJourneyFactions
 local QuestieJourneyFactions = QuestieLoader:CreateModule("QuestieJourneyFactions")

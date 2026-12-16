@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class IsleOfQuelDanas
 local IsleOfQuelDanas = QuestieLoader:CreateModule("IsleOfQuelDanas")
 ---@type l10n

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Shared layout state and helpers for drawing the tracker sections.
 -- Imports no other tracker module. QuestieTracker hands in its frames and resize functions on Initialize.
 ---@class TrackerLayout

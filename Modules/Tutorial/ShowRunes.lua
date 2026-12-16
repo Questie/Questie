@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type Tutorial
 local Tutorial = QuestieLoader:ImportModule("Tutorial")
 ---@type l10n

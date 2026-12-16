@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class GamepadMapHover
 local GamepadMapHover = QuestieLoader:CreateModule("GamepadMapHover")
 local _GamepadMapHover = GamepadMapHover.private

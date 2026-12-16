@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The rows of the overview of the Journey, see JourneyDetails.
 ---
 ---What a row shows is in the fields below. Its state is made from them, so it is only shown again when something has changed.

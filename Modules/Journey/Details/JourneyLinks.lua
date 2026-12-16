@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The links between quests, NPCs, objects and items in the Journey: the rows of the details that lead to them, and the
 ---tooltips of those rows, which the entries of its lists have as well.
 ---@class JourneyLinks

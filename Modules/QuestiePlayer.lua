@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestiePlayer
 ---@field numberOfGroupMembers number @The number of players currently in the group
 ---@field faction number @"Horde" or "Alliance"

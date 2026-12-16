@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Orders the tracker in two independent steps: a zone sort orders the groups, a quest sort orders the quests inside each group.
 -- ZoneSort and QuestSort define the available sorts; this module combines one of each.
 ---@class Sorter

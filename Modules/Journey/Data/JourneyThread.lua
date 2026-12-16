@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Work that goes through whole databases, like searching for a name or sorting quests into categories.
 ---@class JourneyThread
 local JourneyThread = QuestieLoader:CreateModule("JourneyThread")

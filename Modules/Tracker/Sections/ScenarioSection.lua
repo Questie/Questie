@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Draws scenario objectives. Challenge Mode dungeons are scenarios with an additional timer line.
 ---@class ScenarioSection
 local ScenarioSection = QuestieLoader:CreateModule("ScenarioSection")

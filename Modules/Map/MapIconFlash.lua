@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Pulses map icons so the player finds them, hiding all other icons while it runs.
 ---@class MapIconFlash
 local MapIconFlash = QuestieLoader:CreateModule("MapIconFlash")

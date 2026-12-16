@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Everything the database knows about something, as text. Shown in the details while debugging is enabled.
 ---@class JourneyRawData
 local JourneyRawData = QuestieLoader:CreateModule("JourneyRawData")

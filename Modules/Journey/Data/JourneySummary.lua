@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Counts what there is to do for the quests of a zone, a faction, and so on.
 ---
 ---Counting goes through all the quests, so the last count is kept, and is shown while a new one is made.

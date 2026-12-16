@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestieNPCBlacklist
 local QuestieNPCBlacklist = QuestieLoader:CreateModule("QuestieNPCBlacklist")
 ---@type Expansions

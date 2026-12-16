@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class WorldMapButton
 ---@field Initialize function
 local WorldMapButton = QuestieLoader:CreateModule("WorldMapButton")

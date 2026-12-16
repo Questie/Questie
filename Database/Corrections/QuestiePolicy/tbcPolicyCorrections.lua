@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Originally extracted verbatim from Database/Corrections/tbcNPCFixes.lua and
 -- Database/Corrections/tbcQuestFixes.lua at Questie commit ba0f5acd63cbeb8e5affc5d1990b0d1ee276cd57.
 -- Questie keeps this data because Darkmoon location selection and Content Phase prerequisites are Questie runtime policy.

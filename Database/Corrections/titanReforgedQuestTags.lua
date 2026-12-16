@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class TitanReforgedQuestTags
 local TitanReforgedQuestTags = QuestieLoader:CreateModule("TitanReforgedQuestTags")
 ---@type l10n

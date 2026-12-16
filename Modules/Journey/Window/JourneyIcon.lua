@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The small icons of the Journey, like the one in front of a quest.
 ---@class JourneyIcon
 local JourneyIcon = QuestieLoader:CreateModule("JourneyIcon")

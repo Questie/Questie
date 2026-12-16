@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class HandleSetHyperlink
 local HandleSetHyperlink = QuestieLoader:CreateModule("HandleSetHyperlink")
 ---@type TaintWatch
