@@ -1,7 +1,5 @@
--- Replays the addon's executable load graph for CLI validators. XML UI declarations are not emulated;
--- only load-time Script and Include elements are executed, recursively and in document order.
-local addonName = "Questie"
-local addonTable = {}
+-- Walk the same load-time Script and Include elements for execution and validation, in document order.
+-- Frame declarations and their event handlers are outside this load graph.
 
 local function NormalizePath(path)
     path = string.gsub(path, "\\", "/")
@@ -49,14 +47,14 @@ local function RunChunk(chunk, path, ...)
     end
 end
 
-local function LoadPath(path)
+---@alias VisitScript fun(path: string, inlineSource?: string)
+
+---@param path string
+---@param visit VisitScript
+local function VisitPath(path, visit)
     path = NormalizePath(path)
     if not string.match(string.lower(path), "%.xml$") then
-        local chunk, compileError = loadfile(path)
-        if not chunk then
-            error("Error loading " .. path .. ": " .. tostring(compileError), 0)
-        end
-        RunChunk(chunk, path, addonName, addonTable)
+        visit(path)
         return
     end
 
@@ -77,12 +75,12 @@ local function LoadPath(path)
         if elementName == "Include" then
             local includedFile = string.match(attributes, 'file%s*=%s*"([^"]+)"')
             if includedFile then
-                LoadPath(ResolvePath(xmlDirectory, includedFile))
+                VisitPath(ResolvePath(xmlDirectory, includedFile), visit)
             end
         elseif elementName == "Script" then
             local scriptFile = string.match(attributes, 'file%s*=%s*"([^"]+)"')
             if scriptFile then
-                LoadPath(ResolvePath(xmlDirectory, scriptFile))
+                VisitPath(ResolvePath(xmlDirectory, scriptFile), visit)
             elseif not string.match(attributes, "/%s*$") then
                 local closeStart, closeEnd = string.find(xml, "</Script%s*>", cursor)
                 if not closeStart then
@@ -91,12 +89,7 @@ local function LoadPath(path)
 
                 local scriptSource = string.sub(xml, cursor, closeStart - 1)
                 if string.find(scriptSource, "%S") then
-                    local chunk, compileError = loadstring(scriptSource, "@" .. path .. ":<Script>")
-                    if not chunk then
-                        error("Error loading " .. path .. ": " .. tostring(compileError), 0)
-                    end
-                    -- Keep inline scripts independent of addon arguments. Only file loads rely on them.
-                    RunChunk(chunk, path .. ":<Script>")
+                    visit(path .. ":<Script>", scriptSource)
                 end
                 cursor = closeEnd + 1
             end
@@ -104,7 +97,33 @@ local function LoadPath(path)
     end
 end
 
-local function loadTOC(path)
+---Run one manifest with a fresh addon namespace, or visit its scripts without executing them.
+---@param path string
+---@param visit? VisitScript Called synchronously for each file and inline script, including nested XML.
+local function loadTOC(path, visit)
+    local addon = {}
+
+    ---@param scriptPath string
+    ---@param inlineSource? string
+    local function ExecuteScript(scriptPath, inlineSource)
+        local chunk, compileError
+        if inlineSource then
+            chunk, compileError = loadstring(inlineSource, "@" .. scriptPath)
+        else
+            chunk, compileError = loadfile(scriptPath)
+        end
+        if not chunk then
+            error("Error loading " .. scriptPath .. ": " .. tostring(compileError), 0)
+        end
+
+        -- Keep inline scripts independent of addon arguments. Only file loads rely on them.
+        if inlineSource then
+            RunChunk(chunk, scriptPath)
+        else
+            RunChunk(chunk, scriptPath, "Questie", addon)
+        end
+    end
+
     path = NormalizePath(path)
     local tocDirectory = DirectoryOf(path)
     local tocFile, openError = io.open(path, "r")
@@ -117,7 +136,7 @@ local function loadTOC(path)
         -- starts a filename, so the comment check must see the raw line, not the trimmed entry.
         local entry = string.match(line, "^%s*(.-)%s*$")
         if entry ~= "" and not string.match(line, "^#") then
-            LoadPath(ResolvePath(tocDirectory, entry))
+            VisitPath(ResolvePath(tocDirectory, entry), visit or ExecuteScript)
         end
     end
     tocFile:close()

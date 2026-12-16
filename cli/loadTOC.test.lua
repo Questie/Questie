@@ -2,17 +2,6 @@ dofile("setupTests.lua")
 
 local loadTOC = dofile("cli/loadTOC.lua")
 
-local function _FinalExecutableEntry(tocPath)
-    local finalEntry
-    for line in io.lines(tocPath) do
-        local entry = string.match(line, "^%s*(.-)%s*$")
-        if entry ~= "" and not string.match(line, "^#") then
-            finalEntry = entry
-        end
-    end
-    return finalEntry
-end
-
 describe("loadTOC", function()
     after_each(function()
         _G.LOAD_TOC_TEST_ORDER = nil
@@ -32,18 +21,22 @@ describe("loadTOC", function()
         }, _G.LOAD_TOC_TEST_ORDER)
     end)
 
-    it("keeps Questie.lua as the final executable entry in every production manifest", function()
-        local tocPaths = {
-            "Questie_TBC.toc",
-            "Questie_Cata.toc",
-            "Questie_Vanilla.toc",
-            "Questie_Mists.toc",
-            "Questie_Forever.toc",
-            "Questie_Wrath.toc",
-        }
+    it("loads the private loader and profiler first and publishes compatibility last on every client", function()
+        local LoaderUsage = dofile("cli/loaderUsage.lua")
+        for _, tocPath in ipairs(LoaderUsage.tocPaths) do
+            local scripts = {}
+            ---@param path string
+            ---@param inlineSource? string
+            loadTOC(tocPath, function(path, inlineSource)
+                if inlineSource then
+                    assert.is_nil(inlineSource:find("QuestieLoader", 1, true), path)
+                end
+                table.insert(scripts, path)
+            end)
 
-        for _, tocPath in ipairs(tocPaths) do
-            assert.are_same("Questie.lua", _FinalExecutableEntry(tocPath), tocPath)
+            assert.are_same("Modules/Libs/QuestieLoader.lua", scripts[1], tocPath)
+            assert.are_same("Modules/Profiler/QuestieProfilerPreHook.lua", scripts[2], tocPath)
+            assert.are_same("Questie.lua", scripts[#scripts], tocPath)
         end
     end)
 

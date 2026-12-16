@@ -15,7 +15,17 @@
 -- the call reports every block still open at that point, and the report names each one. Only a `function`
 -- among them makes the call a runtime call: a file-scope `if` or table constructor is still the main chunk.
 
+local loadTOC = dofile("cli/loadTOC.lua")
 local LoaderUsage = {}
+
+LoaderUsage.tocPaths = {
+    "Questie_Vanilla.toc",
+    "Questie_TBC.toc",
+    "Questie_Wrath.toc",
+    "Questie_Cata.toc",
+    "Questie_Mists.toc",
+    "Questie_Forever.toc",
+}
 
 -- Escape hatch for a call that genuinely cannot move to file scope. Empty on purpose: hoisting is
 -- behaviour-identical, because ImportModule returns the same table CreateModule later populates, so an
@@ -127,18 +137,14 @@ end
 ---@return string[] luaPaths @Addon-relative, forward-slashed, in load order
 function LoaderUsage.ReadTocLuaPaths(tocPath)
     local paths = {}
-    local tocFile = io.open(tocPath, "r")
-    if not tocFile then
-        return paths
-    end
-
-    for line in tocFile:lines() do
-        local trimmed = string.gsub(line, "%s+$", "")
-        if string.match(trimmed, "%.lua$") and not string.match(trimmed, "^#") then
-            table.insert(paths, (string.gsub(trimmed, "\\", "/")))
+    -- HereBeDragons, the translation files and the profiler boundaries all load through XML.
+    ---@param path string
+    ---@param inlineSource? string
+    loadTOC(tocPath, function(path, inlineSource)
+        if not inlineSource then
+            table.insert(paths, path)
         end
-    end
-    tocFile:close()
+    end)
     return paths
 end
 
@@ -154,10 +160,7 @@ end
 ---@return LoaderUsageFinding[]
 function LoaderUsage.ScanFile(path)
     local findings = {}
-    local sourceFile = io.open(path, "r")
-    if not sourceFile then
-        return findings
-    end
+    local sourceFile = assert(io.open(path, "r"))
 
     local lines = {}
     for line in sourceFile:lines() do
