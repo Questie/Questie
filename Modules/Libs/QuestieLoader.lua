@@ -227,10 +227,14 @@ end
 -- Access outside the addon
 ------------------------------
 
--- Debug globals must respect the same boundary. HBDPins owns the registrations and placement of pooled icons.
+-- Keep map projection, icon placement and pooled frame ownership behind Questie.API, even in debug mode.
 ---@type table<string, true>
 local EXCLUDED_MODULES = {
+    HBD = true,
     HBDPins = true,
+    QuestieFrame = true,
+    QuestieFramePool = true,
+    QuestieMap = true,
 }
 
 ---@param destination table<string, QuestieModule>

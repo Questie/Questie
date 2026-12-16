@@ -99,23 +99,38 @@ describe("QuestieLoader", function()
             assert.spy(observer).was.not_called()
         end)
 
-        it("keeps pins private even when the caller supplies its own registry or enables debug globals", function()
-            local pins = loader:CreateModule("HBDPins")
+        for _, name in ipairs({"HBD", "HBDPins", "QuestieFrame", "QuestieFramePool", "QuestieMap"}) do
+            it("keeps " .. name .. " private through compatibility imports and debug globals", function()
+                local module = loader:CreateModule(name)
+                loader.PublishCompatibilityLoader()
+                local public = _G.QuestieLoader
+                assert.is_nil(public:ImportModule(name))
+
+                local original = _G[name]
+                loader:PopulateGlobals()
+                local published = _G[name]
+                _G[name] = original
+
+                assert.are_equal(original, published)
+                assert.is_nil(public:ImportModule(name))
+                assert.is_nil(public.ImportModule({_modules = {[name] = module}}, name))
+                assert.are_equal(module, loader:ImportModule(name))
+            end)
+        end
+
+        it("publishes unrestricted debug globals without replacing the compatibility loader", function()
             local visible = loader:CreateModule("DebugGlobalsProbe")
             loader.PublishCompatibilityLoader()
             local public = _G.QuestieLoader
-            local originalPins, originalProbe = _G.HBDPins, _G.DebugGlobalsProbe
+            local originalProbe = _G.DebugGlobalsProbe
 
             loader:PopulateGlobals()
-            local publishedPins, publishedProbe = _G.HBDPins, _G.DebugGlobalsProbe
-            _G.HBDPins, _G.DebugGlobalsProbe = originalPins, originalProbe
+            local publishedProbe = _G.DebugGlobalsProbe
+            _G.DebugGlobalsProbe = originalProbe
 
-            assert.are_equal(originalPins, publishedPins)
             assert.are_equal(visible, publishedProbe)
             assert.are_equal(public, _G.QuestieLoader)
-            assert.is_nil(public:ImportModule("HBDPins"))
-            assert.is_nil(public.ImportModule({_modules = {HBDPins = pins}}, "HBDPins"))
-            assert.are_equal(pins, loader:ImportModule("HBDPins"))
+            assert.are_equal(visible, public:ImportModule("DebugGlobalsProbe"))
         end)
     end)
 

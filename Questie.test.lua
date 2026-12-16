@@ -56,7 +56,7 @@ describe("Questie", function()
     it("publishes only a compatibility import when the final file loads, before API readiness", function()
         _G.QuestieProfilerEnabled = nil
         local pins = QuestieLoader:CreateModule("HBDPins")
-        local map = QuestieLoader:CreateModule("QuestieMap")
+        QuestieLoader:CreateModule("QuestieMap")
         dofile("Questie.lua")
 
         local public = _G.QuestieLoader
@@ -64,15 +64,21 @@ describe("Questie", function()
         assert.is_nil(public:ImportModule("HBDPins"))
         assert.is_nil(public:ImportModule("QuestieLoader"))
         assert.is_nil(public:ImportModule("_modules"))
-        assert.are_equal(map, public:ImportModule("QuestieMap"))
+        assert.is_nil(public:ImportModule("QuestieMap"))
+        assert.are_equal(QuestieCompat, public:ImportModule("QuestieCompat"))
         assert.are_equal(pins, QuestieLoader:ImportModule("HBDPins"))
         assert.is_nil(getmetatable(public))
         assert.are_same({ImportModule = public.ImportModule}, public)
     end)
 
-    it("keeps the supported map API connected to private pins even if another addon replaces the loader", function()
+    it("keeps the map API connected to both private modules when another addon replaces the loader", function()
+        ---@type HBDPins
         local pins = QuestieLoader:ImportModule("HBDPins")
         pins.SetWorldMapViewport = spy.new(function() return true end)
+        ---@type QuestieMap
+        local map = QuestieLoader:ImportModule("QuestieMap")
+        map.utils = {MAX_ICON_BASE_FRAME_LEVEL = 8992}
+        map.SetWorldMapIconBaseFrameLevel = spy.new(function() return true end)
         dofile("Public/WorldMapIcons.lua")
         dofile("Questie.lua")
         _G.QuestieLoader = {}
@@ -80,6 +86,8 @@ describe("Questie", function()
 
         assert.is_true(Questie.API.SetWorldMapViewport(37, 0, 0, 1, 1))
         assert.spy(pins.SetWorldMapViewport).was.called_with(37, 0, 0, 1, 1)
+        assert.is_true(Questie.API.SetWorldMapIconBaseFrameLevel(2100, 2050))
+        assert.spy(map.SetWorldMapIconBaseFrameLevel).was.called_with(2100, 2050)
         Questie.API.isReady = false
     end)
 

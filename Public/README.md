@@ -33,8 +33,11 @@ features on `Questie.API` directly. The loader's presence says nothing about API
 
 When Questie's files finish loading, `QuestieLoader:ImportModule(name)` can look up a fixed set of
 module names. It returns the actual module table, so changes to it affect Questie and other addons.
-These internals can change or disappear without notice. Unknown or restricted names, including
-`HBDPins`, return `nil`. There is no module registry or registration interface on the global loader.
+These internals can change or disappear without notice. There is no module registry or registration
+interface on the global loader.
+
+Unknown names and the five restricted map modules (`HBD`, `HBDPins`, `QuestieFrame`,
+`QuestieFramePool` and `QuestieMap`) return `nil`. Enabling debug globals keeps the same restrictions.
 
 For map integrations, use the [world map API](#world-map-icons). Leave Questie's pooled buttons
 and their parent frames under Questie's control.
