@@ -38,7 +38,7 @@ pins.minimapPinRegistry   = {}
 ---@class HBDWorldMapLayer : Frame
 ---@field GetMap fun(self: HBDWorldMapLayer): table @The owning map canvas while acquired.
 
--- QuestieLoader exposes module fields to other addons. Only this file maintains these three indexes.
+-- Only this file maintains these three indexes. Consumers enumerate registrations through the iterators below.
 ---@type table<IconFrame, HBDWorldMapRegistration>
 local worldmapPins = {}        -- icon -> registration, including icons outside the current map
 ---@type table<string|table, table<IconFrame, boolean>>
@@ -51,7 +51,7 @@ pins.worldmapProviderPin  = CreateFromMixins(MapCanvasPinMixin)
 
 -- Questie modification: every addon's world map pins share WorldMapFrame.pinPools, keyed by template name.
 -- Naming the template after the loading addon keeps pins apart from addons that copied an earlier version of
--- this file. A copy of this version still registers into Questie's module, so embed upstream HereBeDragons.
+-- this file. This version requires Questie's addon namespace. Other addons should embed upstream HereBeDragons.
 local WORLDMAP_PIN_TEMPLATE = addonName .. "-WorldMapLayer"
 pins.worldmapPinTemplate  = WORLDMAP_PIN_TEMPLATE
 

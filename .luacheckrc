@@ -3026,7 +3026,6 @@ globals = {
     "QUESTIE_LOCALES_OVERRIDE",
     -----------------------------------------------------> Project Specific
     "Questie",
-    "QuestieLoader",
     "ICON_TYPE_COMPLETE",
     "ICON_TYPE_EVENT",
     "ICON_TYPE_GLOW",
@@ -3061,6 +3060,7 @@ globals = {
     "WithIdSettings",
 }
 
--- Questie reads QuestieDB only as the module VersionCheckDB provides; tests install their fakes as the globals.
-files["**/*.test.lua"] = {globals = {"LibQuestieDB", "GetLibQuestieDB"}}
+-- Only tests use the harness's global loader. Addon files take it from the namespace.
+-- Questie reads QuestieDB only as the module VersionCheckDB provides. Tests install their fakes as globals.
+files["**/*.test.lua"] = {globals = {"QuestieLoader", "LibQuestieDB", "GetLibQuestieDB"}}
 files["Modules/VersionCheckDB.lua"] = {read_globals = {"LibQuestieDB", "GetLibQuestieDB"}}

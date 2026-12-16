@@ -1,4 +1,6 @@
 dofile("setupTests.lua")
+-- Questie.lua publishes the compatibility loader. Keep the harness's private loader for module mocks.
+local QuestieLoader = _G.QuestieLoader
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
 describe("Questie", function()
@@ -14,6 +16,7 @@ describe("Questie", function()
 
     before_each(function()
         startupCalls = {}
+        _G.QuestieLoader = nil
         originalProfilerEnabled = _G.QuestieProfilerEnabled
         -- Profiling is opt-in, so the tests below that expect it to arm must opt in.
         _G.QuestieProfilerEnabled = true
@@ -41,12 +44,43 @@ describe("Questie", function()
     end)
 
     after_each(function()
+        _G.QuestieLoader = QuestieLoader
         _G.QuestieProfilerEnabled = originalProfilerEnabled
         Profiler.StartStartup = originalProfilerStartStartup
         Profiler.ImportLoadTimings = originalProfilerImportLoadTimings
         QuestieLoader.FinishLoadTimings = originalLoaderFinishLoadTimings
         QuestieValidateGameCache.StartCheck = originalStartCheck
         Questie.Print = originalQuestiePrint
+    end)
+
+    it("publishes only a compatibility import when the final file loads, before API readiness", function()
+        _G.QuestieProfilerEnabled = nil
+        local pins = QuestieLoader:CreateModule("HBDPins")
+        local map = QuestieLoader:CreateModule("QuestieMap")
+        dofile("Questie.lua")
+
+        local public = _G.QuestieLoader
+        assert.is_false(Questie.API.isReady)
+        assert.is_nil(public:ImportModule("HBDPins"))
+        assert.is_nil(public:ImportModule("QuestieLoader"))
+        assert.is_nil(public:ImportModule("_modules"))
+        assert.are_equal(map, public:ImportModule("QuestieMap"))
+        assert.are_equal(pins, QuestieLoader:ImportModule("HBDPins"))
+        assert.is_nil(getmetatable(public))
+        assert.are_same({ImportModule = public.ImportModule}, public)
+    end)
+
+    it("keeps the supported map API connected to private pins even if another addon replaces the loader", function()
+        local pins = QuestieLoader:ImportModule("HBDPins")
+        pins.SetWorldMapViewport = spy.new(function() return true end)
+        dofile("Public/WorldMapIcons.lua")
+        dofile("Questie.lua")
+        _G.QuestieLoader = {}
+        Questie.API.isReady = true
+
+        assert.is_true(Questie.API.SetWorldMapViewport(37, 0, 0, 1, 1))
+        assert.spy(pins.SetWorldMapViewport).was.called_with(37, 0, 0, 1, 1)
+        Questie.API.isReady = false
     end)
 
     it("dispatches both Bindings.xml actions without a global loader", function()

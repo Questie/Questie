@@ -1,10 +1,10 @@
 -- Blizzard_MoneyFrame passes MoneyTypeInfo between files this way on Era, TBC, Wrath, Cata, Mists and Forever.
+-- Keep the namespace local. Storing { ... } on a module would give its consumers this loader too.
 local _, addon = ...
 
 ---@class QuestieLoader
 local QuestieLoader = {}
 addon.QuestieLoader = QuestieLoader
-_G.QuestieLoader = QuestieLoader
 
 ---@class QuestieModule
 ---@field public private table -- TODO: We need to re-think the "private" module part
@@ -223,8 +223,45 @@ function QuestieLoader:StampLoadBoundary(sourceOverride)
     end
 end
 
-function QuestieLoader:PopulateGlobals() -- called when debugging is enabled
+------------------------------
+-- Access outside the addon
+------------------------------
+
+-- Debug globals must respect the same boundary. HBDPins owns the registrations and placement of pooled icons.
+---@type table<string, true>
+local EXCLUDED_MODULES = {
+    HBDPins = true,
+}
+
+---@param destination table<string, QuestieModule>
+local function _CopyVisibleModules(destination)
     for name, module in pairs(modules) do
-        _G[name] = module
+        if not EXCLUDED_MODULES[name] then
+            destination[name] = module
+        end
     end
+end
+
+---Called once from Questie.lua after all module files have run. Snapshot the names, keeping the live
+---module references. Only the private loader creates forward references and resolves provided libraries.
+function QuestieLoader.PublishCompatibilityLoader()
+    ---@type table<string, QuestieModule>
+    local visibleModules = {}
+    _CopyVisibleModules(visibleModules)
+
+    local compatibilityLoader = {}
+
+    ---Unsupported compatibility for existing addons. New integrations should use Questie.API.
+    ---@param name string
+    ---@return QuestieModule? module Nil for restricted or unknown names.
+    function compatibilityLoader:ImportModule(name)
+        return visibleModules[name]
+    end
+
+    _G.QuestieLoader = compatibilityLoader
+end
+
+---Publish individual modules for debug commands without replacing the compatibility loader.
+function QuestieLoader:PopulateGlobals()
+    _CopyVisibleModules(_G)
 end

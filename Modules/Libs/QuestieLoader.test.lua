@@ -64,6 +64,61 @@ describe("QuestieLoader", function()
         end)
     end)
 
+    describe("compatibility loader", function()
+        local loader
+
+        before_each(function()
+            -- Bypass setupTests' alias to observe the globals another addon actually sees.
+            _G.QuestieLoader = nil
+            _G.QuestieProfilerEnabled = true
+            local addon = {}
+            assert(loadfile("Modules/Libs/QuestieLoader.lua"))("Questie", addon)
+            loader = addon.QuestieLoader
+        end)
+
+        it("keeps the loader private throughout module registration, including when profiling", function()
+            local forward = loader:ImportModule("HBDPins")
+            assert.are_equal(forward, loader:CreateModule("HBDPins"))
+            assert.is_nil(_G.QuestieLoader)
+        end)
+
+        it("shares the original modules but never consults the registry or observer after publication", function()
+            local module = loader:CreateModule("Available")
+            loader:ProvideModule("LibQuestieDB", {})
+            loader.PublishCompatibilityLoader()
+            loader:CreateModule("Late")
+            local observer = spy.new(function() end)
+            loader:SetModuleCallObserver(observer)
+
+            local public = _G.QuestieLoader
+            assert.are_equal(module, public:ImportModule("Available"))
+            assert.is_nil(public:ImportModule("Late"))
+            assert.is_nil(public:ImportModule("LibQuestieDB"))
+            assert.is_nil(public:ImportModule("Unknown"))
+            assert.is_nil(loader._modules.Unknown)
+            assert.spy(observer).was.not_called()
+        end)
+
+        it("keeps pins private even when the caller supplies its own registry or enables debug globals", function()
+            local pins = loader:CreateModule("HBDPins")
+            local visible = loader:CreateModule("DebugGlobalsProbe")
+            loader.PublishCompatibilityLoader()
+            local public = _G.QuestieLoader
+            local originalPins, originalProbe = _G.HBDPins, _G.DebugGlobalsProbe
+
+            loader:PopulateGlobals()
+            local publishedPins, publishedProbe = _G.HBDPins, _G.DebugGlobalsProbe
+            _G.HBDPins, _G.DebugGlobalsProbe = originalPins, originalProbe
+
+            assert.are_equal(originalPins, publishedPins)
+            assert.are_equal(visible, publishedProbe)
+            assert.are_equal(public, _G.QuestieLoader)
+            assert.is_nil(public:ImportModule("HBDPins"))
+            assert.is_nil(public.ImportModule({_modules = {HBDPins = pins}}, "HBDPins"))
+            assert.are_equal(pins, loader:ImportModule("HBDPins"))
+        end)
+    end)
+
     describe("provided modules", function()
         before_each(function()
             _G.QuestieProfilerEnabled = nil

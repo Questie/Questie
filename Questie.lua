@@ -368,6 +368,10 @@ Questie.LOWLEVEL_ALL = 2
 Questie.LOWLEVEL_OFFSET = 3
 Questie.LOWLEVEL_RANGE = 4
 
+-- Last file in every supported TOC. Dependent addons can import as soon as our files finish loading,
+-- before ADDON_LOADED starts initialization and well before Questie.API.isReady.
+QuestieLoader.PublishCompatibilityLoader()
+
 -- Profiling is opt-in and costs a player who never enables it nothing: no wrappers are installed, no timers
 -- run, and no frames are built. Questie.lua is last in each TOC Manifest, so arming here covers every Questie
 -- module, but that is well before AceDB exists - hence a plain saved variable rather than a profile setting.
