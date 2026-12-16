@@ -2,6 +2,8 @@
 
 The files in this directory provide an API for interacting with Questie. Everything that is exposed via `Questie.API` should be considered stable and safe to use.
 
+For quest, NPC, item and object data, use [QuestieDB](https://github.com/Questie/QuestieDB) directly.
+
 ## How to use it
 
 To use the Questie API, you first need to ensure that Questie is loaded, e.g. by using the `IsAddOnLoaded` API.
@@ -10,6 +12,7 @@ Afterward you need to wait for Questie to be fully initialized. Once `Questie.AP
 you can register a callback via `Questie.API.RegisterOnReady`, which will be called once Questie is ready.
 
 For details on the individual API functions, please check the other files in this directory or hit us up [on Discord](https://discord.gg/s33MAYKeZd)!
+
 ## Conventions
 
 All functions in `Questie.API` follow the same rules:
@@ -22,6 +25,19 @@ All functions in `Questie.API` follow the same rules:
 | Callbacks passed to Questie                           | Called via `xpcall`, so an error in a callback doesn't affect Questie or other callbacks      |
 
 `Questie.API.RegisterOnReady` and `Questie.API.RegisterForQuestUpdates` are exempt from the "not ready" rule. They can be called at any time.
+
+## Legacy module access
+
+The global `QuestieLoader` is an **unsupported compatibility loader** for existing addons. Detect
+features on `Questie.API` directly. The loader's presence says nothing about API readiness.
+
+When Questie's files finish loading, `QuestieLoader:ImportModule(name)` can look up a fixed set of
+module names. It returns the actual module table, so changes to it affect Questie and other addons.
+These internals can change or disappear without notice. Unknown or restricted names, including
+`HBDPins`, return `nil`. There is no module registry or registration interface on the global loader.
+
+For map integrations, use the [world map API](#world-map-icons). Leave Questie's pooled buttons
+and their parent frames under Questie's control.
 
 ## World map icons
 

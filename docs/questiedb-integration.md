@@ -35,8 +35,8 @@ table. There is no `Modules/LibQuestieDB.lua`. Asking by name lets QuestieDB war
 Questie's contract is going away and serve Questie a view that keeps working through the change
 (QuestieDB ADR 0017).
 
-A provided module is kept apart from Questie's own, so the debug globals and the profiler never
-replace or wrap a table other addons share. It has to be provided before any file imports it, so
+A provided module stays outside Questie's registry and the global compatibility loader. Debug globals
+and the profiler never replace or wrap a table other addons share. It has to be provided before any file imports it, so
 `VersionCheckDB` loads ahead of every file using QuestieDB, and a test installs its QuestieDB
 (`LoadQuestieDBMock`, or `ProvideModule` with a fake) before loading the module under test.
 

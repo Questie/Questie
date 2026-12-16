@@ -83,7 +83,12 @@ setupTests.lua       - Test environment setup (mocks WoW API globals)
 
 ### Module System
 
-Every module uses the `QuestieLoader` system. Only `Questie` and `QuestieLoader` are globals.
+Every addon file that uses the loader binds it from WoW's private addon namespace as shown below.
+Keep the namespace local. In particular, `{ ... }` at file scope captures it as the second element.
+
+`Questie.API` is the supported integration surface. The global `QuestieLoader` only supports legacy
+imports from a snapshot taken in `Questie.lua`. Internal code must never depend on that global.
+The exclusion table in `Modules/Libs/QuestieLoader.lua` also applies to debug globals.
 
 **Creating a module** (owning file):
 
@@ -103,6 +108,10 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ### Standard File Boilerplate
 
 ```lua
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class MyModule
 local MyModule = QuestieLoader:CreateModule("MyModule")
 local _MyModule = MyModule.private
@@ -266,7 +275,9 @@ end)
     - `l10n`, which should be loaded directly using `dofile("Localization/l10n.lua")`
     - `ContentPhases`, which should be loaded directly using `dofile("Database/Corrections/ContentPhases/ContentPhases.lua")`
     - `QuestieLib`, which CAN be loaded directly, when only pure function of it are required in the test case
-- Add `dofile("setupTests.lua")` on top of each unit test file, so that the WoW API globals are mocked and `QuestieLoader` is fresh and available.
+- Add `dofile("setupTests.lua")` on top of each unit test file. Its `dofile` passes the addon name and namespace to addon files.
+  Specs use a test-only global alias for the private loader. When testing what another addon sees, load the loader with
+  `assert(loadfile("Modules/Libs/QuestieLoader.lua"))("Questie", addon)` into a fresh namespace without that alias.
 
 ### Assertions
 
