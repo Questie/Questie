@@ -227,14 +227,21 @@ end
 -- Access outside the addon
 ------------------------------
 
--- Keep map projection, icon placement and pooled frame ownership behind Questie.API, even in debug mode.
+-- Compatibility imports and debug globals share these restrictions.
 ---@type table<string, true>
 local EXCLUDED_MODULES = {
+    -- Map integrations go through Questie.API so Questie retains ownership of pooled icons.
     HBD = true,
     HBDPins = true,
     QuestieFrame = true,
     QuestieFramePool = true,
     QuestieMap = true,
+
+    -- Hooks retain live modules and function slots. The UI passes the engine to the report builders.
+    Profiler = true,
+    ProfilerPreHook = true,
+    ProfilerReport = true,
+    ProfilerUI = true,
 }
 
 ---@param destination table<string, QuestieModule>

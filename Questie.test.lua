@@ -65,6 +65,8 @@ describe("Questie", function()
         assert.is_nil(public:ImportModule("QuestieLoader"))
         assert.is_nil(public:ImportModule("_modules"))
         assert.is_nil(public:ImportModule("QuestieMap"))
+        -- Even with startup profiling disabled, the engine can start a session without opening the window.
+        assert.is_nil(public:ImportModule("Profiler"))
         assert.are_equal(QuestieCompat, public:ImportModule("QuestieCompat"))
         assert.are_equal(pins, QuestieLoader:ImportModule("HBDPins"))
         assert.is_nil(getmetatable(public))

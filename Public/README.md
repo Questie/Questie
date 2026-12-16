@@ -36,8 +36,11 @@ module names. It returns the actual module table, so changes to it affect Questi
 These internals can change or disappear without notice. There is no module registry or registration
 interface on the global loader.
 
-Unknown names and the five restricted map modules (`HBD`, `HBDPins`, `QuestieFrame`,
-`QuestieFramePool` and `QuestieMap`) return `nil`. Enabling debug globals keeps the same restrictions.
+Unknown names and the following restricted modules return `nil`, even when profiling is active.
+Debug globals follow the same restrictions.
+
+- Map rendering includes `HBD`, `HBDPins`, `QuestieFrame`, `QuestieFramePool` and `QuestieMap`.
+- Profiling includes `Profiler`, `ProfilerPreHook`, `ProfilerReport` and `ProfilerUI`.
 
 For map integrations, use the [world map API](#world-map-icons). Leave Questie's pooled buttons
 and their parent frames under Questie's control.

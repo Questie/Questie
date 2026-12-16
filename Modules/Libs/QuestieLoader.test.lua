@@ -99,7 +99,10 @@ describe("QuestieLoader", function()
             assert.spy(observer).was.not_called()
         end)
 
-        for _, name in ipairs({"HBD", "HBDPins", "QuestieFrame", "QuestieFramePool", "QuestieMap"}) do
+        for _, name in ipairs({
+            "HBD", "HBDPins", "QuestieFrame", "QuestieFramePool", "QuestieMap",
+            "Profiler", "ProfilerPreHook", "ProfilerReport", "ProfilerUI",
+        }) do
             it("keeps " .. name .. " private through compatibility imports and debug globals", function()
                 local module = loader:CreateModule(name)
                 loader.PublishCompatibilityLoader()
