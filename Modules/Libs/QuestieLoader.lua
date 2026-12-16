@@ -95,12 +95,9 @@ local function StampLoad(stackLevel, sourceOverride)
     loadMemory[lastSource] = (loadMemory[lastSource] or 0) + (nowKilobytes - lastMemoryKilobytes)
 
     -- WoW renders the path bracketed: "[Interface/AddOns/Questie/Modules/Foo.lua]:3: in main chunk".
-    -- An inline XML Script chunk carries the XML's own path instead:
-    -- "[Interface/AddOns/Questie/.../lookupItems.xml:<Scripts>]:1: in main chunk".
     local source = sourceOverride
     if not source then
         source = string.match(stack, "%[([^%]]+%.lua)%]:%d+")
-            or string.match(stack, "%[([^%]]+%.xml):<Scripts>%]:%d+")
         if source then
             source = string.gsub(source, "^.*[Qq]uestie/", "")
         end
@@ -210,16 +207,14 @@ end
 
 ---Closes the preceding load interval and opens one for a file or XML group that has no module call.
 ---
----Call without an argument when this main chunk should name the following interval. The identity is read
----from `debugstack`, so a Lua file names itself and an inline XML Script names its containing XML file:
+---Call without an argument to name the interval after the calling Lua file:
 ---  QuestieLoader:StampLoadBoundary()
 ---
----Pass an addon-relative identity when a wrapper announces the file loaded immediately after it. The
----override is used verbatim instead of the wrapper's `debugstack` source:
----  QuestieLoader:StampLoadBoundary("Libs/LibDeflate/LibDeflate.lua")
+---An XML group loads a small Lua file first so the stamp has the addon namespace. Use the XML path
+---instead of the wrapper's `debugstack` source to keep the group's name in the report:
+---  QuestieLoader:StampLoadBoundary("embeds.xml")
 ---
----Only main-chunk calls take effect. Locale lookup XML uses the first form because most of its child files
----return before reaching a module call; a wrapper can use the second form to keep those child intervals distinct.
+---Only main-chunk calls take effect.
 ---@param sourceOverride string? @Identity for the interval opened after this boundary; inferred when omitted
 ---@return nil
 function QuestieLoader:StampLoadBoundary(sourceOverride)

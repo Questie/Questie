@@ -28,6 +28,20 @@ local QuestieProfiler = QuestieLoader:ImportModule("Profiler")
 local WaypointRenderer = QuestieLoader:ImportModule("WaypointRenderer")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type QuestieJourney
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+---@type QuestieTracker
+local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+
+-- Bindings.xml runs at keypress. Like ToggleGameMenu in Blizzard_FrameXML's bindings on all six clients,
+-- these entry points must be reachable by name without the addon namespace.
+function Questie.ToggleJourneyWindow()
+    QuestieJourney:ToggleJourneyWindow()
+end
+
+function Questie.ToggleTracker()
+    QuestieTracker.ToggleTracker()
+end
 
 ---Called on ADDON_LOADED - Saved Variables are loaded at this point
 function Questie:OnInitialize()

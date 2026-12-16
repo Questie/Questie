@@ -49,6 +49,28 @@ describe("Questie", function()
         Questie.Print = originalQuestiePrint
     end)
 
+    it("dispatches both Bindings.xml actions without a global loader", function()
+        local journey = QuestieLoader:ImportModule("QuestieJourney")
+        local tracker = QuestieLoader:ImportModule("QuestieTracker")
+        journey.ToggleJourneyWindow = spy.new(function() end)
+        tracker.ToggleTracker = spy.new(function() end)
+        dofile("Questie.lua")
+
+        local file = assert(io.open("Bindings.xml"))
+        local xml = file:read("*a")
+        file:close()
+        ---@type table<string, function>
+        local bindings = {}
+        for name, body in xml:gmatch('<Binding name="([%w_]+)"[^>]*>(.-)</Binding>') do
+            bindings[name] = setfenv(assert(loadstring(body)), {Questie = Questie})
+        end
+
+        bindings.QUESTIE_TOGGLE_JOURNEY()
+        assert.spy(journey.ToggleJourneyWindow).was.called_with(journey)
+        bindings.QUESTIE_TOGGLE_TRACKER()
+        assert.spy(tracker.ToggleTracker).was.called_with()
+    end)
+
     it("shows profiling immediately before Game Cache Validation", function()
         dofile("Questie.lua")
 

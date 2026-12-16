@@ -1,0 +1,1 @@
+QuestieLoader:StampLoadBoundary("Modules/WorldMapButton/QuestieWorldMapButtonTemplate.xml")

@@ -1,18 +1,14 @@
----@type l10n
-local l10n = QuestieLoader:ImportModule("l10n")
-
--- No timeres or other fancy stuff as 1.12 client is very limited.
-
--- StaticPopup has very limited width, so text is split to many lines.
+-- Questie.toc loads only this file on unsupported clients. Keep the warning independent of the loader,
+-- translations and timers, and the lines short enough for StaticPopup.
 local msg = {
-    l10n("You're trying to use Questie addon"),
-    l10n("on an unsupported WoW game client!"),
+    "You're trying to use Questie addon",
+    "on an unsupported WoW game client!",
 
-    l10n("WoW \"retail\" and private servers"),
-    l10n("are not supported."),
+    "WoW \"retail\" and private servers",
+    "are not supported.",
 
-    l10n("Questie only supports"),
-    l10n("WoW Classic (Era/Cataclysm)!"),
+    "Questie only supports",
+    "official WoW Classic clients!",
 }
 
 StaticPopupDialogs["QUESTIE_VERSION_ERROR"] = {

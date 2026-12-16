@@ -303,8 +303,8 @@ describe("QuestieLoader", function()
             -- The real startup sequence: the loader's own remainder, then the embeds boundary, then the
             -- libraries, closed by the first Lua file's module call.
             AdvanceClock(2)
-            currentSourceFile = "embeds.xml:<Scripts>"
-            QuestieLoader:StampLoadBoundary()
+            currentSourceFile = "Modules/Libs/EmbedsLoadBoundary.lua"
+            dofile(currentSourceFile)
             AdvanceClock(400)
 
             currentSourceFile = "Questie.lua"
@@ -312,6 +312,7 @@ describe("QuestieLoader", function()
 
             assert.are_same(2, QuestieLoader.loadTimings["Modules/Libs/QuestieLoader.lua"])
             assert.are_same(400, QuestieLoader.loadTimings["embeds.xml"])
+            assert.is_nil(QuestieLoader.loadTimings["Modules/Libs/EmbedsLoadBoundary.lua"])
         end)
 
         it("opens an interval named after an XML group at a boundary stamp", function()
@@ -319,9 +320,8 @@ describe("QuestieLoader", function()
             QuestieLoader:ImportModule("l10n")
             AdvanceClock(3)
 
-            -- An inline Script chunk reports the XML's own path, ":<Scripts>" suffixed, in main chunk.
-            currentSourceFile = "Localization/Translations/Translations.xml:<Scripts>"
-            QuestieLoader:StampLoadBoundary()
+            currentSourceFile = "Localization/Translations/TranslationsLoadBoundary.lua"
+            dofile(currentSourceFile)
             AdvanceClock(200)
 
             currentSourceFile = "Modules/Libs/DistanceUtils.lua"
@@ -332,16 +332,16 @@ describe("QuestieLoader", function()
             assert.are_same(200, QuestieLoader.loadTimings["Localization/Translations/Translations.xml"])
         end)
 
-        it("uses an explicit source name for a boundary interval", function()
-            currentSourceFile = "Libs/ThirdPartyLibraries.xml:<Scripts>"
-            QuestieLoader:StampLoadBoundary("Libs/Vendor/Library.lua")
+        it("charges the button template to its XML path instead of the boundary file", function()
+            currentSourceFile = "Modules/WorldMapButton/QuestieWorldMapButtonTemplateLoadBoundary.lua"
+            dofile(currentSourceFile)
             AdvanceClock(30)
 
             currentSourceFile = "Modules/Beta.lua"
             QuestieLoader:CreateModule("Beta")
 
-            assert.are_same(30, QuestieLoader.loadTimings["Libs/Vendor/Library.lua"])
-            assert.is_nil(QuestieLoader.loadTimings["Libs/ThirdPartyLibraries.xml"])
+            assert.are_same(30, QuestieLoader.loadTimings["Modules/WorldMapButton/QuestieWorldMapButtonTemplate.xml"])
+            assert.is_nil(QuestieLoader.loadTimings["Modules/WorldMapButton/QuestieWorldMapButtonTemplateLoadBoundary.lua"])
         end)
 
         it("ignores a boundary stamp that does not come from a main chunk", function()
