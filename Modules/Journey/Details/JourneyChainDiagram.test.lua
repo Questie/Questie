@@ -4,7 +4,7 @@ local FakeUI = dofile("cli/testData/options/FakeUI.lua")
 local ALLIANCE, HORDE = 4294967373, 8589934770
 
 describe("JourneyChainDiagram", function()
-    local diagram, fields, db, hidden, neededFor, player
+    local diagram, fields, db, hidden, neededFor, player, inCombat
 
     before_each(function()
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -17,7 +17,10 @@ describe("JourneyChainDiagram", function()
         db.QueryQuestSingle = function(id, key) return fields[id] and fields[id][key] end
         db.GetNextQuestInChain = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") end
         QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = hidden
-        QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) work(function() end) end
+        local journeyThread = QuestieLoader:ImportModule("JourneyThread")
+        journeyThread.StartInBackground = function(_, work) work(function() end) end
+        inCombat = false
+        journeyThread.IsInCombat = function() return inCombat end
         dofile("Modules/Journey/Data/JourneyNeededFor.lua")
         neededFor = QuestieLoader:ImportModule("JourneyNeededFor")
         player = QuestieLoader:ImportModule("QuestiePlayer")
@@ -400,6 +403,37 @@ describe("JourneyChainDiagram", function()
         end)
 
         after_each(function() ui.Restore() end)
+
+        it("warns and leaves the diagram closed when opened in combat", function()
+            fields[1] = {}
+            inCombat = true
+            neededFor.WhenBuilt = spy.new(function() end)
+            local previousPrint = Questie.Print
+            local messages = {}
+            Questie.Print = function(_, message) messages[#messages + 1] = message end
+
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            Questie.Print = previousPrint
+
+            assert.are.same({"Can't open the quest chain diagram while in combat."}, messages)
+            assert.spy(neededFor.WhenBuilt).was.not_called()
+            local popups = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)
+            assert.are.equal(0, #popups)
+        end)
+
+        it("discards a pending diagram draw if combat starts while waiting for quest data", function()
+            fields[1] = {}
+            local pending
+            neededFor.WhenBuilt = function(callback) pending = callback end
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+
+            inCombat = true
+            pending()
+            assert.is_false(popup:IsShown())
+            assert.is_nil(popup.chainRequest)
+            assert.are.equal(0, #popup.canvas.boxes)
+        end)
 
         it("refocuses the same popup when a quest box is clicked", function()
             fields[1] = {nextQuestInChain = 2}

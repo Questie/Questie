@@ -12,6 +12,8 @@ local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist"
 local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 ---@type JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+---@type JourneyThread
+local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 ---@type QuestieOptionsWindow
 local QuestieOptionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
 ---@type l10n
@@ -1434,6 +1436,10 @@ end
 ---@param onSelectQuest (fun(questId: QuestId))?
 function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSelectQuest)
     if not JourneyChainDiagram.CanShow(currentId) then return end
+    if JourneyThread.IsInCombat() then
+        Questie:Print(l10n("Can't open the quest chain diagram while in combat."))
+        return
+    end
     window = window or _CreateWindow()
     local title = "  /  " .. makeStep(currentId, true).text
     window:SetTitle(l10n("Chain") .. title)
@@ -1445,6 +1451,10 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
     window.chainRequest = request
     JourneyNeededFor.WhenBuilt(function()
         if window.chainRequest ~= request or not window:IsShown() then return end
+        if JourneyThread.IsInCombat() then
+            window:Hide()
+            return
+        end
         local graph = JourneyChainDiagram.Build(currentId, previous, following)
         if not graph.byId[currentId] then
             window:Hide()
