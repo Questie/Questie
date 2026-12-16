@@ -808,6 +808,99 @@ describe("JourneyChainDiagram", function()
             return graph, popup.canvas
         end
 
+        it("shares Tharil'zun's prerequisite junction with Shadow Magic", function()
+            fields[20], fields[98387] = {nextQuestInChain = 115}, {}
+            fields[19], fields[115] = {preQuestGroup = {20, 98387}}, {preQuestGroup = {98387, 20}}
+            neededFor.Build(function() end)
+
+            local graph, canvas = ShowGraph(19)
+            local tharilzun, shadowMagic = graph.byId[19].incoming[1], graph.byId[115].incoming[1]
+            local junction = tharilzun.from
+            assert.are.equal("AND", junction.operator)
+            assert.are.equal(junction, shadowMagic.from)
+            assert.are.equal(5, #graph.nodes)
+            assert.are.equal(4, #graph.edges)
+            assert.is_true(shadowMagic.onMainChain)
+            assert.is_nil(tharilzun.onMainChain)
+            for _, output in ipairs(junction.outgoing) do
+                local last = #output.points
+                assert.are.equal(output.points[last - 1].x, output.points[last].x)
+                assert.are.equal(output.to.y, output.points[last].y)
+            end
+            AssertNoCrossings(canvas.wires)
+        end)
+
+        it("keeps different prerequisite rules separate for the same quests", function()
+            fields[1], fields[2] = {}, {}
+            fields[3] = {preQuestGroup = {1, 2}}
+            fields[4] = {preQuestSingle = {1, 2}}
+            fields[5] = {breadcrumbs = {1, 2}}
+            fields[6] = {preQuestGroup = {1, 2}}
+            neededFor.Build(function() end)
+
+            local graph = ShowGraph(1)
+            local allOf = graph.byId[3].incoming[1]
+            local anyOf = graph.byId[4].incoming[1]
+            local optional = graph.byId[5].incoming[1]
+            assert.are.equal("AND", allOf.from.operator)
+            assert.are.equal("OR", anyOf.from.operator)
+            assert.are.equal("OR", optional.from.operator)
+            assert.are.equal("breadcrumb", optional.kind)
+            assert.are_not.equal(anyOf.from, optional.from)
+            assert.are.equal(allOf.from, graph.byId[6].incoming[1].from)
+            assert.are.equal(allOf.from.row, anyOf.from.row)
+            assert.are_not.equal(allOf.from.y, anyOf.from.y)
+            assert.are_not.equal(allOf.from.y, optional.from.y)
+            assert.are_not.equal(anyOf.from.y, optional.from.y)
+        end)
+
+        it("draws wires near the viewport and reuses textures when panning across a wide chain", function()
+            local prerequisites = {1, 2, 3, 4}
+            for _, id in ipairs(prerequisites) do
+                local others = {}
+                for _, other in ipairs(prerequisites) do
+                    if other ~= id then others[#others + 1] = other end
+                end
+                fields[id] = {exclusiveTo = others}
+            end
+            for id = 100, 149 do fields[id] = {preQuestSingle = prerequisites} end
+            neededFor.Build(function() end)
+
+            local graph, canvas = ShowGraph(100)
+            local scroll, wires = canvas.parent, canvas.wires
+            local first, last = graph.byId[100].incoming[1], graph.byId[149].incoming[1]
+            assert.are.equal(first.from, last.from)
+            assert.are.equal(50, #first.from.outgoing)
+            assert.is_true(scroll:GetHorizontalScrollRange() > 720)
+
+            local function HasArrow(edge)
+                local tip = edge.points[#edge.points]
+                for index = 1, wires.used do
+                    local texture = wires.textures[index]
+                    local _, _, _, x, y = texture:GetPoint(1)
+                    if texture:GetWidth() == 8 and x == tip.x - 3 and -y == tip.y - 8 then return true end
+                end
+                return false
+            end
+
+            assert.is_true(HasArrow(first))
+            assert.is_false(HasArrow(last))
+            assert.is_true(wires.used < 1000)
+            local initialBounds, firstTexture = wires.bounds, wires.textures[1]
+            local shiftKeyDown = _G.IsShiftKeyDown
+            _G.IsShiftKeyDown = function() return true end
+            scroll.scripts.OnMouseWheel(scroll, -0.5)
+            local smallPanBounds = wires.bounds
+            scroll.scripts.OnMouseWheel(scroll, -scroll:GetHorizontalScrollRange() / 66)
+            _G.IsShiftKeyDown = shiftKeyDown
+
+            assert.are.equal(initialBounds, smallPanBounds)
+            assert.are.equal(firstTexture, wires.textures[1])
+            assert.is_true(HasArrow(last))
+            assert.is_false(HasArrow(first))
+            assert.is_true(wires.used < 1000)
+        end)
+
         it("drops straight from Hard Times before turning into the prerequisite junction", function()
             fields[469] = {breadcrumbForQuestId = 484}
             fields[484] = {breadcrumbs = {469}}

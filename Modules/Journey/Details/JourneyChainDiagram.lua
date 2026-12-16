@@ -25,6 +25,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@class JourneyChainDiagram.Node
 ---@field id QuestId? Only quest nodes have an ID
 ---@field operator ("AND"|"OR"|"XOR")? Only prerequisite junctions have an operator
+---@field firstTargetId QuestId? Lowest quest ID reached from a prerequisite junction
 ---@field incoming JourneyChainDiagram.Edge[]
 ---@field outgoing JourneyChainDiagram.Edge[]
 ---@field row number
@@ -46,6 +47,7 @@ local BOX_WIDTH, BOX_HEIGHT = 172, 54
 local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local TURN_TOP_INSET, TURN_BOTTOM_INSET = 8, 10
+local WIRE_OVERSCAN = 96
 local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
 local GOLD = {0.91, 0.72, 0.35}
@@ -230,7 +232,7 @@ end
 ---@return JourneyChainDiagram.Graph
 function JourneyChainDiagram.Build(currentId, previous, following)
     local graph = {nodes = {}, edges = {}, byId = {}}
-    local quests, explicit = {}, {}
+    local quests, explicit, junctions = {}, {}, {}
     local selectedClassMask = _GetSelectedClassMask(currentId)
     local includeHidden = _IncludeHiddenQuests(currentId)
     local isCamping = _IsCampingQuest(currentId)
@@ -285,6 +287,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
 
     local function AddRequirements(ids, target, operator, seen, edgeKind)
+        local kind = edgeKind or "required"
         local sources = {}
         for _, id in ipairs(ids) do
             if not seen[id] then
@@ -299,13 +302,27 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         local destination = target
         if #sources > 1 then
-            -- A junction keeps each group together when a quest has more than one kind of incoming link.
-            destination = {operator = operator, incoming = {}, outgoing = {}}
+            local key
+            -- Keep partial groups separate when filtering or the quest cap removed an input.
+            if #sources == #ids then
+                local sourceIds = {}
+                for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
+                table.sort(sourceIds)
+                key = kind .. operator .. ":" .. table.concat(sourceIds, ",")
+                local shared = junctions[key]
+                if shared then
+                    shared.firstTargetId = math.min(shared.firstTargetId, target.id)
+                    _Connect(graph, shared, target, kind)
+                    return shared
+                end
+            end
+            destination = {operator = operator, firstTargetId = target.id, incoming = {}, outgoing = {}}
             graph.nodes[#graph.nodes + 1] = destination
-            _Connect(graph, destination, target, edgeKind or "required")
+            if key then junctions[key] = destination end
+            _Connect(graph, destination, target, kind)
         end
         for _, source in ipairs(sources) do
-            _Connect(graph, source, destination, edgeKind or "required")
+            _Connect(graph, source, destination, kind)
         end
         return destination
     end
@@ -414,20 +431,36 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern)
     local vertical = x1 == x2
     local first = vertical and math.min(y1, y2) or math.min(x1, x2)
     local last = vertical and math.max(y1, y2) or math.max(x1, x2)
-    if first == last then return end
+    local clipStart, clipEnd = first, last
+    local bounds = canvas.bounds
+    if bounds then
+        local cross, low, high = x1, bounds.left, bounds.right
+        if not vertical then cross, low, high = y1, bounds.top, bounds.bottom end
+        if cross + 2 <= low or cross >= high then return end
+        clipStart = math.max(first, vertical and bounds.top or bounds.left)
+        clipEnd = math.min(last, vertical and bounds.bottom or bounds.right)
+    end
+    if clipStart >= clipEnd then return end
     local mark = pattern and pattern.mark or last - first
     local step = pattern and (pattern.mark + pattern.gap) or mark
-    for position = first, last - 1, step do
-        local length = math.min(mark, last - position)
-        if vertical then
-            _Rectangle(canvas, "BACKGROUND", x1, position, 2, length, color)
-        else
-            _Rectangle(canvas, "BACKGROUND", position, y1, length, 2, color)
+    -- Anchor the pattern to the wire so that its dashes stay put while panning.
+    local firstMark = first + math.floor((clipStart - first) / step) * step
+    for position = firstMark, math.min(last - 1, clipEnd), step do
+        local start = math.max(position, clipStart)
+        local length = math.min(position + mark, clipEnd) - start
+        if length > 0 then
+            if vertical then
+                _Rectangle(canvas, "BACKGROUND", x1, start, 2, length, color)
+            else
+                _Rectangle(canvas, "BACKGROUND", start, y1, length, 2, color)
+            end
         end
     end
 end
 
 local function _Arrow(canvas, x, y, color)
+    local bounds = canvas.bounds
+    if bounds and (x + 5 <= bounds.left or x - 3 >= bounds.right or y <= bounds.top or y - 8 >= bounds.bottom) then return end
     for index = 0, 3 do
         _Rectangle(canvas, "BACKGROUND", x - 3 + index, y - 8 + 2 * index, 8 - 2 * index, 2, color)
     end
@@ -450,16 +483,19 @@ local function _DrawEdge(canvas, edge)
 end
 
 local function _DrawJunction(canvas, node)
-    local output = node.outgoing[1]
-    local departure = output.points[2]
-    local outputX = departure.y == node.y and departure.x or output.exitX
-    local left, right = math.min(output.exitX, outputX), math.max(output.exitX, outputX)
+    local left, right = math.huge, -math.huge
+    for _, edge in ipairs(node.outgoing) do
+        local departure = edge.points[2]
+        local outputX = departure.y == node.y and departure.x or edge.exitX
+        left = math.min(left, edge.exitX, outputX)
+        right = math.max(right, edge.exitX, outputX)
+    end
     for _, edge in ipairs(node.incoming) do
         local tip, approach = edge.points[#edge.points], edge.points[#edge.points - 1]
         left = math.min(left, tip.x, approach.y == node.y and approach.x or tip.x)
         right = math.max(right, tip.x, approach.y == node.y and approach.x or tip.x)
     end
-    _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[output.kind], LINE_PATTERNS[node.operator])
+    _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[node.outgoing[1].kind], LINE_PATTERNS[node.operator])
 end
 
 local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
@@ -526,8 +562,11 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
 end
 
 local function _Pan(scroll, x, y)
-    scroll:SetHorizontalScroll(math.min(scroll:GetHorizontalScrollRange(), math.max(0, x)))
-    scroll:SetVerticalScroll(math.min(scroll:GetVerticalScrollRange(), math.max(0, y)))
+    x = math.min(scroll:GetHorizontalScrollRange(), math.max(0, x))
+    y = math.min(scroll:GetVerticalScrollRange(), math.max(0, y))
+    if scroll.drawWires then scroll.drawWires(x, y) end
+    scroll:SetHorizontalScroll(x)
+    scroll:SetVerticalScroll(y)
 end
 
 local function _CreateLegend(content)
@@ -655,7 +694,10 @@ local function _CreateWindow()
             _Pan(view, left + (x - cursorX) / scale, top + (cursorY - y) / scale)
         end)
     end)
-    scroll:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    scroll:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)
+        self.drawWires = nil
+    end)
     local canvas = CreateFrame("Frame", nil, scroll)
     canvas:SetSize(1, 1)
     canvas.boxes = {}
@@ -668,6 +710,7 @@ end
 local function _GetMainChainRows(graph)
     -- Follow explicit next steps at forks. When the database leaves a fork open,
     -- favor the route with more explicit steps, then the longer prerequisite path.
+    local nextThroughJunction = {}
     for row = #graph.rows, 1, -1 do
         for _, node in ipairs(graph.rows[row]) do
             node.chainScore = 0
@@ -677,12 +720,22 @@ local function _GetMainChainRows(graph)
                 -- changing its optional relationship in the rendered diagram.
                 local soleBreadcrumb = #node.outgoing == 1 and edge.kind == "breadcrumb" and edge.to.id
                 if edge.kind == "required" or edge.kind == "next" or soleBreadcrumb then
-                    local nextQuest = edge.to.operator and edge.to.outgoing[1].to or edge.to
                     edge.to.hasChainPredecessor = true
                     edge.chainScore = 1 + edge.to.chainScore
-                    if node.nextId and node.nextId == nextQuest.id then
-                        edge.chainScore = edge.chainScore + #graph.nodes
-                        continuation = edge
+                    if node.nextId then
+                        if edge.to.id == node.nextId then
+                            continuation = edge
+                        elseif edge.to.operator then
+                            for _, output in ipairs(edge.to.outgoing) do
+                                if output.to.id == node.nextId then
+                                    nextThroughJunction[edge] = output
+                                    edge.chainScore = 1 + output.chainScore
+                                    continuation = edge
+                                    break
+                                end
+                            end
+                        end
+                        if edge == continuation then edge.chainScore = edge.chainScore + #graph.nodes end
                     end
                     node.chainScore = math.max(node.chainScore, edge.chainScore)
                 end
@@ -703,20 +756,18 @@ local function _GetMainChainRows(graph)
     if best == 0 then return {} end
 
     -- When several equally strong paths diverge, only center rows where they agree.
-    local centers, ambiguous, visited = {}, {}, {}
+    local centers, ambiguous = {}, {}
     local function Mark(row, point)
         if centers[row] and centers[row] ~= point then ambiguous[row] = true end
         centers[row] = point
     end
-    local function Visit(node)
-        if visited[node] then return end
-        visited[node] = true
+    local function Visit(node, preferred)
         Mark(node.row, node)
         for _, edge in ipairs(node.outgoing) do
-            if edge.chainScore == node.chainScore then
+            if not edge.onMainChain and (edge == preferred or (not preferred and edge.chainScore == node.chainScore)) then
                 edge.onMainChain = true
                 for index, point in ipairs(edge.waypoints) do Mark(node.row + index, point) end
-                Visit(edge.to)
+                Visit(edge.to, nextThroughJunction[edge])
             end
         end
     end
@@ -791,7 +842,7 @@ local function _OrderRows(graph)
         for _, node in ipairs(row) do
             node.layoutNext = {}
             if node.operator then
-                node.layoutKey = ("%010d:%s:%010d"):format(node.outgoing[1].to.id, node.operator, node.incoming[1].from.id)
+                node.layoutKey = ("%010d:%s:%010d"):format(node.firstTargetId, node.operator, node.incoming[1].from.id)
             else
                 node.layoutKey = ("%010d"):format(node.id)
             end
@@ -802,6 +853,7 @@ local function _OrderRows(graph)
     -- Reserve a slot in every row a long connector passes through. That slot takes part
     -- in the ordering just like a quest, keeping the connector alongside its branch.
     for _, edge in ipairs(graph.edges) do
+        edge.chainScore, edge.onMainChain = nil, nil
         edge.waypoints = {}
         local previous = edge.from
         for rowIndex = edge.from.row + 1, edge.to.row - 1 do
@@ -1256,15 +1308,29 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
     for rowIndex, row in ipairs(rows) do
         graph.rowY[rowIndex] = y
         local rowHeight = 0
+        local junctions, hasSharedJunction = {}, false
         for _, node in ipairs(row) do
             node.y = y
             if node.id then rowHeight = BOX_HEIGHT end
-        end
-        if rowHeight > 0 then
-            -- Leave the shared line above nearby boxes so branches can reach it from either side.
-            for _, node in ipairs(row) do
-                if node.operator then node.y = y - TURN_BOTTOM_INSET end
+            if node.operator then
+                junctions[#junctions + 1] = node
+                hasSharedJunction = hasSharedJunction or #node.outgoing > 1
             end
+        end
+        if hasSharedJunction and #junctions > 1 then
+            -- Wide junctions at the same rank can span the same columns. Give each its own horizontal line.
+            for index, junction in ipairs(junctions) do junction.y = y + (index - 1) * WIRE_GAP end
+            local laneHeight = (#junctions - 1) * WIRE_GAP
+            if rowHeight > 0 then
+                laneHeight = laneHeight + WIRE_GAP
+                for _, node in ipairs(row) do
+                    if not node.operator then node.y = y + laneHeight end
+                end
+            end
+            rowHeight = rowHeight + laneHeight
+        elseif rowHeight > 0 then
+            -- Leave the shared line above nearby boxes so branches can reach it from either side.
+            for _, junction in ipairs(junctions) do junction.y = y - TURN_BOTTOM_INSET end
         end
         graph.rowHeights[rowIndex] = rowHeight
         y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
@@ -1275,6 +1341,28 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
     end
     _RouteHops(graph)
+end
+
+local function _DrawVisibleWires(wires, graph, scroll, x, y)
+    local right, bottom = x + scroll:GetWidth(), y + scroll:GetHeight()
+    local bounds = wires.bounds
+    if bounds and x >= bounds.left and y >= bounds.top and right <= bounds.right and bottom <= bounds.bottom then return end
+    wires.bounds = {
+        left = x - WIRE_OVERSCAN, top = y - WIRE_OVERSCAN,
+        right = right + WIRE_OVERSCAN, bottom = bottom + WIRE_OVERSCAN,
+    }
+    local previouslyUsed = wires.used
+    wires.used = 0
+    for _, fork in ipairs(graph.forks) do
+        local color = EDGE_COLORS[fork.kind]
+        _Segment(wires, fork.x, fork.top, fork.x, fork.y, color)
+        _Segment(wires, fork.left, fork.y, fork.right + 2, fork.y, color)
+    end
+    for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
+    for _, node in ipairs(graph.nodes) do
+        if node.operator then _DrawJunction(wires, node) end
+    end
+    for index = wires.used + 1, previouslyUsed do wires.textures[index]:Hide() end
 end
 
 local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panX, panY)
@@ -1288,28 +1376,21 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panX, panY)
         canvas.wires:SetAllPoints(canvas)
         canvas.wires:SetFrameLevel(canvas:GetFrameLevel())
         canvas.wires.textures = {}
+        canvas.wires.used = 0
     end
     local wires = canvas.wires
-    for _, texture in ipairs(wires.textures) do texture:Hide() end
-    wires.used = 0
+    wires.bounds = nil
 
     _Layout(canvas, window.scroll, graph, currentId, makeStep)
-    for _, fork in ipairs(graph.forks) do
-        local color = EDGE_COLORS[fork.kind]
-        _Segment(wires, fork.x, fork.top, fork.x, fork.y, color)
-        _Segment(wires, fork.left, fork.y, fork.right + 2, fork.y, color)
-    end
-    for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
     local boxIndex = 0
     for _, node in ipairs(graph.nodes) do
         if node.id then
             boxIndex = boxIndex + 1
             _DrawNode(canvas, boxIndex, node, currentId, onSelectQuest)
-        else
-            _DrawJunction(wires, node)
         end
     end
     local scroll = window.scroll
+    scroll.drawWires = function(x, y) _DrawVisibleWires(wires, graph, scroll, x, y) end
     scroll:UpdateScrollChildRect()
     local current = graph.byId[currentId]
     -- Center horizontally and start at the top. Scroll just enough to keep the selected box in view.
