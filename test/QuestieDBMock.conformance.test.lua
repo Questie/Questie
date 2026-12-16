@@ -373,21 +373,25 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
         -- Questie reaches QuestieDB only through GetLibQuestieDB (VersionCheckDB).
         it("hands out the library through GetLibQuestieDB for Questie's contract", function()
             local required = RequiredContract()
+            local unsupported = required + 1000
             local getters = {[mock.lib] = mockGetLibQuestieDB, [provider] = providerGetLibQuestieDB}
             local seen = Conform(function(lib)
                 local GetLibQuestieDB = getters[lib]
                 local handed = GetLibQuestieDB(required, "Questie")
-                local refused, message = GetLibQuestieDB(required + 1000, "Questie")
+                local refused, message = GetLibQuestieDB(unsupported, "Questie")
                 local nameless = pcall(GetLibQuestieDB, required)
+                -- The mock and provider can advertise different compatible versions.
+                local advertised = lib == mock.lib and mock.contractVersion or lib.contractVersion
+                local diagnostic = ("QuestieDB contract mismatch: this consumer needs version %d, the installed QuestieDB provides %d ")
+                    :format(unsupported, advertised)
+                assert.matches(diagnostic, message, 1, true)
                 -- QuestieDB may hand out a view instead of the library itself once something Questie's
                 -- contract may use is deprecated, so compare what the library publishes.
                 local library = handed ~= nil and handed.contractVersion == lib.contractVersion
                     and handed.Quest.Get ~= nil
-                return {library = library, refused = refused, message = message, nameless = nameless}
+                return {library = library, refused = refused, nameless = nameless}
             end)
-            assert.are_same({library = true, nameless = false}, {library = seen.library, nameless = seen.nameless})
-            assert.is_nil(seen.refused)
-            assert.matches("QuestieDB contract mismatch: this consumer needs version", seen.message, 1, true)
+            assert.are_same({library = true, nameless = false}, seen)
         end)
     end)
 
