@@ -422,7 +422,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 type = "dropdown",
                                 order = 3,
                                 title = "Distant Quest Sorting",
-                                tooltip = "How the Quests shown as dots at the end of a zone are ordered.",
+                                tooltip = "How distant quests are ordered at the end of a zone.",
                                 width = "full",
                                 options = _GetBehindBarOrders,
                                 sortOrder = {"level", "questSort"},
@@ -432,6 +432,23 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 get = function() return Questie.db.profile.trackerLazyBehindBarOrder end,
                                 set = function(key)
                                     Questie.db.profile.trackerLazyBehindBarOrder = key
+                                    QuestieTracker:Update()
+                                end,
+                            },
+                            distantQuestStyle = {
+                                type = "dropdown",
+                                order = 4,
+                                title = "Distant Quest Appearance",
+                                width = "full",
+                                options = function()
+                                    return {rows = l10n("Compact quest rows"), dots = l10n("Horizontal dots")}
+                                end,
+                                sortOrder = {"rows", "dots"},
+                                shown = function() return TrackerLazyMode.HidesFarBehindBar() end,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerDistantQuestStyle end,
+                                set = function(key)
+                                    Questie.db.profile.trackerDistantQuestStyle = key
                                     QuestieTracker:Update()
                                 end,
                             },

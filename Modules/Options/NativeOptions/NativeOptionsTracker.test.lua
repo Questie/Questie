@@ -130,6 +130,21 @@ describe("native tracker options", function()
         assert.spy(tracker.Update).was.called_with(tracker)
     end)
 
+    it("offers compact rows by default and switches to horizontal dots without a reload", function()
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        local appearance = LoadTab().group_sorting.items.zoneSortPane.items.distantQuestStyle
+
+        assert.are.same({"rows", "dots"}, appearance.sortOrder)
+        assert.are.equal("rows", appearance.get())
+        for _, style in ipairs(appearance.sortOrder) do
+            assert.is_string(appearance.options()[style])
+        end
+        appearance.set("dots")
+        assert.are.equal("dots", Questie.db.profile.trackerDistantQuestStyle)
+        assert.spy(tracker.Update).was.called(1)
+    end)
+
     describe("tracker sorting", function()
         local fakeUI
 
@@ -276,12 +291,13 @@ describe("native tracker options", function()
         end)
 
         it("should offer the order behind the bar only while a zone sort with a bar is chosen", function()
-            local setting = _SortItems().behindBarOrder
+            local items = _SortItems()
 
             for zoneSort, isShown in pairs({lazyScoreBar = true, lazyScoreOpen = false, lazy = false, alphabetical = false, none = false}) do
                 Questie.db.profile.trackerZoneSort = zoneSort
 
-                assert.are.equal(isShown, setting.shown(), zoneSort)
+                assert.are.equal(isShown, items.behindBarOrder.shown(), zoneSort)
+                assert.are.equal(isShown, items.distantQuestStyle.shown(), zoneSort)
             end
         end)
 

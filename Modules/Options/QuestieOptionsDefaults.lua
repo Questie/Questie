@@ -130,6 +130,7 @@ function QuestieOptionsDefaults:Load()
             trackerQuestSort = "level",
             trackerQuestSortReversed = false,
             trackerLazyBehindBarOrder = "level",
+            trackerDistantQuestStyle = "rows",
             trackerbindSetTomTom = "ctrlleft",
             trackerbindOpenQuestLog = "left",
             trackerbindUntrack = "disabled",

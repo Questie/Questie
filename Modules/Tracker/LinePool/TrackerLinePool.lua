@@ -413,6 +413,10 @@ function TrackerLinePool.RefreshHighlight()
             else
                 TrackerLinePool.OnHighlightEnter(line)
             end
+            -- A redraw resets bar colors even when the pointer never left the line.
+            if line.mode == "bar" then
+                TrackerBar.SetHovered(line, true)
+            end
             if not _IsButtonHovered(line) then
                 TrackerQuestTooltip.Show(line)
             end

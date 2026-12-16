@@ -574,6 +574,7 @@ describe("QuestieTracker", function()
         local startupUpdate, baseFrame, originalPetBattles
         local timeMock, combatMock, countMock, instanceMock, infoMock, screenMock
         local header, pool, revision, RecipeSection, ScenarioSection, AchievementSection, QuestSection, drawnSections
+        local scrollChild
 
         before_each(function()
             now, inCombat = 0, false
@@ -612,10 +613,19 @@ describe("QuestieTracker", function()
             end
             base.Update = function() end
             header = QuestieLoader:ImportModule("TrackerHeaderFrame")
-            header.Initialize = function() return {} end
+            header.Initialize = function()
+                local frame = CreateFrame("Frame")
+                frame:SetHeight(16)
+                return frame
+            end
             header.Update = function() assert.spy(TrackerData.Refresh).was.called(1) end
             local frame = QuestieLoader:ImportModule("TrackerQuestFrame")
-            frame.Initialize = function() return {} end
+            frame.Initialize = function()
+                local questFrame = CreateFrame("Frame")
+                scrollChild = CreateFrame("Frame")
+                questFrame.ScrollChildFrame = scrollChild
+                return questFrame
+            end
             frame.Update = function() end
             pool = QuestieLoader:ImportModule("TrackerLinePool")
             pool.Initialize = function() end
@@ -665,6 +675,75 @@ describe("QuestieTracker", function()
             _G.C_Timer, _G.DurabilityFrame = originalTimer, originalDurability
             _G.C_PetBattles = originalPetBattles
             _G.BINDING_NAME_QUESTIE_TOGGLE_TRACKER = originalBindingLabel
+        end)
+
+        describe("last line sizing", function()
+            local screenHeight, physicalSize, line
+
+            before_each(function()
+                screenHeight, physicalSize = _G.GetScreenHeight, _G.GetPhysicalScreenSize
+                _G.GetScreenHeight = function() return 1000 end
+                _G.GetPhysicalScreenSize = function() return 2732, 1536 end
+                Questie.db.profile.trackerHeightRatio = 0.5
+                Questie.db.profile.TrackerHeight = 0
+                Questie.db.profile.trackerHeaderEnabled = true
+                Questie.db.profile.trackerQuestPadding = 4
+                local first = CreateFrame("Frame")
+                first:SetHeight(20)
+                line = CreateFrame("Button")
+                pool.GetNextLine = function() return line end
+                pool.GetCurrentLine = pool.GetNextLine
+                pool.GetHighestIndex = function() return 2 end
+                pool.GetLine = function(i) return i == 1 and first or line end
+            end)
+
+            after_each(function()
+                _G.GetScreenHeight, _G.GetPhysicalScreenSize = screenHeight, physicalSize
+            end)
+
+            for _, case in ipairs({{total = 10, height = 114}, {total = 12, height = 124}}) do
+                it("preserves the full last bar and scroll extent with " .. case.total .. " distant quests", function()
+                    dofile("Modules/Tracker/LinePool/TrackerBar.lua")
+                    dofile("Modules/Tracker/LinePool/LineBuilder.lua")
+                    QuestieLoader:ImportModule("TrackerLayout").UpdateWidth = function() end
+                    local function _Region()
+                        local region = CreateFrame("Frame")
+                        function region:SetText(text) self.text = text end
+                        function region:GetStringHeight() return self.text == "" and 0 or 10 end
+                        function region:GetUnboundedStringWidth() return #self.text * 5 end
+                        function region:GetFont() return "font", 10, "" end
+                        region:SetHeight(10)
+                        return setmetatable(region, {__index = function() return function() end end})
+                    end
+                    line.label = _Region()
+                    line.CreateTexture, line.CreateFontString = _Region, _Region
+                    line.GetEffectiveScale = function() return 1 end
+                    line.SetMode = function(self, mode) self.mode = mode end
+                    line.SetOnClick = function() end
+                    line.expandZone, line.expandQuest, line.criteriaMark, line.playButton = _Region(), _Region(), _Region(), _Region()
+                    local options = {kind = "rows", key = "Duskwood", dividerPosition = "above", questColors = {}, questNames = {}}
+                    for i = 1, case.total do
+                        options.questColors[i] = {r = 1, g = 1, b = 0}
+                        if i <= 10 then options.questNames[i] = "Quest " .. i end
+                    end
+                    QuestieLoader:ImportModule("LineBuilder").AddBar(options)
+
+                    -- 10 units above the rows, 10 rows of 10, 4 padding, plus a 10-unit label only for overflow.
+                    assert.are.equal(case.height, line:GetHeight())
+                    QuestieTracker:UpdateHeight()
+                    assert.are.equal(case.height, line:GetHeight())
+                    assert.are.equal(20 + case.height, scrollChild:GetHeight())
+                end)
+            end
+
+            it("still trims a final text line and leaves room for descenders", function()
+                line.mode = "objective"
+                line.label = {GetStringHeight = function() return 10 end}
+                line:SetHeight(16)
+                QuestieTracker:UpdateHeight()
+                assert.are.equal(10, line:GetHeight())
+                assert.are.equal(33, scrollChild:GetHeight())
+            end)
         end)
 
         it("should draw quests and recipes outside scenarios before WotLK", function()

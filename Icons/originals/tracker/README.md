@@ -1,8 +1,8 @@
 # Tracker bar textures
 
-`Icons/tracker/` holds what the bar of a lazy tracker group draws (`TrackerBar`): the line with a dot for each quest
-that is held behind the bar because it's far away. They're made from two of Blizzard's textures. Only the Forever client
-has the header background, so with these every client draws the same bar.
+`TrackerBar` uses the textures in `Icons/tracker/` for the divider and horizontal dots. The textures come from
+Blizzard's party dot and the header background exclusive to Forever. Bundling them gives every client the same bar.
+Compact rows draw a solid stroke for each word of the quest title.
 
 - `bar-line.png` and `bar-shadow.png`: the bar's header background, from `UI-QuestTracker-Secondary-Objective-Header`.
 - `bar-dot.png`: the dot, from the party dot `WhiteCircle-RaidBlips`. Blizzard's maps tint it in a party member's class
@@ -16,8 +16,8 @@ Here next to them:
 
 ## The textures
 
-- `bar-line.png`, 256 × 4: the header background's line, upside down, so it runs above the dots: row by row black, dark
-  brown, gold, dark edge.
+- `bar-line.png`, 256 × 4: the header background's line, oriented for a divider above the quests. The addon flips the line
+  and shadow vertically when the divider is below them.
 - `bar-shadow.png`, 256 × 32: the shadow below the line, squeezed into the rest of the bar.
 - `bar-dot.png`, 19 × 18: a white dot with a black ring, as it is in the game.
 

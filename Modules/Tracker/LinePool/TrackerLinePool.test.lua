@@ -296,6 +296,21 @@ describe("TrackerLinePool", function()
             assert.are_same({1, 1, 0.5}, {lines[1].alpha, lines[2].alpha, lines[3].alpha})
         end)
 
+        it("restores the tint of a bar under the stationary pointer even with hover fading disabled", function()
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local original = bar.SetHovered
+            local tint = spy.new(function() end)
+            bar.SetHovered = tint
+            Questie.db.profile.trackerDisableHoverFade = true
+            lines[2].mode = "bar"
+            lines[2].mouseOver = true
+            TrackerLinePool.RefreshHighlight()
+            bar.SetHovered = original
+
+            assert.spy(tint).was.called_with(lines[2], true)
+            assert.spy(tint).was.called(1)
+        end)
+
         it("should keep a hovered line without a quest, like the bar of a group, bright and dim the others", function()
             lines[1].Quest, lines[3].Quest = {Id = 1}, {Id = 2}
             lines[2].mouseOver = true
