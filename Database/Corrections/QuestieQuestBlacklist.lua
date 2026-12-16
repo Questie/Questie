@@ -7148,6 +7148,8 @@ function QuestieQuestBlacklist:Load()
         [94969] = true, -- Krol'dok No More!
         [95056] = true, -- Krol'dok No More!
         [95181] = true, -- Twilight Scouting Report
+        [96027] = true, -- Might Over Magic
+        [96028] = true, -- Magic Over Might
 
         [96339] = HIDE_ON_MAP, -- Legacy Reward: Replica Ironforge Air Rifle -- todo fix
         [96383] = HIDE_ON_MAP, -- Legacy Reward: Spectral Bear Cub -- todo fix

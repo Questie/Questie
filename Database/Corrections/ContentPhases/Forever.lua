@@ -41,7 +41,11 @@ local questsToBlacklistByPhase = {
         [7634] = true, -- Ancient Sinew Wrapped Lamina
         [7635] = true, -- A Proper String
         [7636] = true, -- Stave of the Ancients
+        [7736] = true, -- Restoring Fiery Flux Supplies via Kingsblood
+        [7737] = true, -- Gaining Acceptance
         [7848] = true, -- Attunement to the Core
+        [8241] = true, -- Restoring Fiery Flux Supplies via Iron
+        [8242] = true, -- Restoring Fiery Flux Supplies via Heavy Leather
         -- BWL
         [7761] = true, -- Blackhand's Command BWL pre quest
         [7781] = true, -- The Lord of Blackrock
