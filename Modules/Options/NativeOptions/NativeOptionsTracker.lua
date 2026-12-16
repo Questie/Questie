@@ -8,6 +8,8 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+---@type TrackerBarPrototype
+local TrackerBarPrototype = QuestieLoader:ImportModule("TrackerBarPrototype")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 ---@type TrackerLinePool
@@ -493,6 +495,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                     },
                 },
             },
+            group_rows_prototype = TrackerBarPrototype.GetOptions(),
             group_tracker_window = {
                 type = "container",
                 order = 4,
