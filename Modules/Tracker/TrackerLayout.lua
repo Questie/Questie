@@ -6,6 +6,30 @@ local TrackerLayout = QuestieLoader:CreateModule("TrackerLayout")
 TrackerLayout.MARGIN_LEFT = 14
 TrackerLayout.MARGIN_RIGHT = 30
 
+-- Both the section that selects titles and the line that draws them use these limits and dimensions.
+-- Distances are in UI units. The renderer snaps them to screen pixels at the line's effective scale.
+---@class TrackerBarAppearance
+local BAR_APPEARANCE = {
+    dividerPosition = "above",
+    expandedDividerPosition = "below",
+    barOffset = -27, -- moves the divider, minus and horizontal dots together
+    dotSpacing = 3,
+    dotRowGap = 0, -- extra space above the dots and their count
+    maxRows = 10,
+    firstRowGap = 7.5, -- from the divider to the first visible stroke
+    gap = 3,
+    offset = 17, -- measured from the +/- column
+    thickness = 2,
+    length = 0.7, -- fraction of each word's measured width
+    alpha = 0.6,
+}
+
+---Shared by all distant quest groups. Treat the returned layout as read-only.
+---@return TrackerBarAppearance
+function TrackerLayout.GetBarAppearance()
+    return BAR_APPEARANCE
+end
+
 ---@class TrackerMargins
 ---@field left number
 ---@field right number

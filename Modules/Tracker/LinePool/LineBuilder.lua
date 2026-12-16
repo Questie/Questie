@@ -103,15 +103,30 @@ function LineBuilder.AddHeader(options)
     return line, collapsed
 end
 
----@class BarLineOptions
----@field key string The name of the group in TrackerCollapse
----@field questColors {r: number, g: number, b: number}[] The colors of the quests behind the bar, in their order.
----@field isOpen boolean The quests behind the bar are shown.
+---@class TrackerBarRows
+---@field kind "rows"
+---@field key string Group name in TrackerCollapse.
+---@field dividerPosition "above"|"below"|"none"
+---@field questColors TrackerBarColor[] All distant quests in order, including overflow.
+---@field questNames string[] Formatted titles for just the visible rows.
+
+---@class TrackerBarDots
+---@field kind "dots"
+---@field key string Group name in TrackerCollapse.
+---@field dividerPosition "above"|"below"|"none"
+---@field questColors TrackerBarColor[] All distant quests in order, including overflow.
+
+---@class TrackerBarExpanded
+---@field kind "expanded"
+---@field key string Group name in TrackerCollapse.
+---@field dividerPosition "above"|"below" The divider holds the collapse button.
+
+---@alias BarLineOptions TrackerBarRows|TrackerBarDots|TrackerBarExpanded
 
 -- The bar reaches at least this far on both sides of what it shows.
 local BAR_MIN_SIDE_WIDTH = 30
 
----Adds the bar of a group: a line with a dot for each quest behind it (TrackerBar). A click shows or hides the quests.
+---Adds the clickable summary or expanded divider of a distant quest group.
 ---@param options BarLineOptions
 ---@return TrackerLineFrame|nil
 function LineBuilder.AddBar(options)
@@ -133,15 +148,15 @@ function LineBuilder.AddBar(options)
     line.Objective = nil
     line.Recipe = nil
 
-    local contentWidth = TrackerBar.Draw(line, options.questColors, options.isOpen, margins.quest)
+    local contentWidth, height = TrackerBar.Draw(line, options, margins.quest)
     local minimumWidth = margins.quest + contentWidth + 2 * BAR_MIN_SIDE_WIDTH
     TrackerLayout.UpdateWidth(minimumWidth + margins.right)
     line:SetWidth(TrackerLayout.GetBaseFrameWidth() - margins.right)
+    line:SetHeight(height)
     TrackerLayout.TrackLineWidth(minimumWidth)
 
     line:Show()
     line.label:Show()
-    LineBuilder.FinishEntry(line)
 
     return line
 end

@@ -229,15 +229,14 @@ local function _DrawQuest(quest, zoneName)
     end
 
     -- Set Quest Title - This handles the "Auto Minimize Completed Quests" option but we don't auto-minimize timed quests.
-    local coloredQuestName
-
+    local showState
     if timedQuest then
-        local showTimedState = isMinimizable and (Questie.db.profile.collapseCompletedQuests or TrackerCollapse.IsQuestCollapsed(quest.Id))
-        coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel, showTimedState, Questie.db.profile.showQuestIDs.tracker)
+        showState = isMinimizable and (Questie.db.profile.collapseCompletedQuests or TrackerCollapse.IsQuestCollapsed(quest.Id))
     else
-        coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.trackerShowQuestLevel,
-            ((isMinimizable and Questie.db.profile.collapseCompletedQuests) or TrackerCollapse.IsQuestCollapsed(quest.Id)), Questie.db.profile.showQuestIDs.tracker)
+        showState = (isMinimizable and Questie.db.profile.collapseCompletedQuests) or TrackerCollapse.IsQuestCollapsed(quest.Id)
     end
+    local profile = Questie.db.profile
+    local coloredQuestName = TrackerData.GetColoredQuestName(quest, profile.trackerShowQuestLevel, showState, profile.showQuestIDs.tracker)
 
     line = LineBuilder.AddTitle({
         text = coloredQuestName,
@@ -365,8 +364,7 @@ local function _DrawQuest(quest, zoneName)
     return true
 end
 
----Draws the header of a group and, unless it is collapsed, its quests. A group with quests behind its bar ends with the
----bar, a line with a dot for each of them; they are drawn above it while the player has the bar open.
+---Draws the group's nearby quests first, then its distant quests or their collapsed summary.
 ---@param group QuestGroup
 ---@param questDetails table<QuestId, QuestSortDetails>
 ---@return boolean drawn False when the line or item button pool ran out, so nothing more fits.
@@ -389,20 +387,40 @@ local function _DrawGroup(group, questDetails)
     if #questIdsBehindBar == 0 then
         return true
     end
-    -- The bar stays the group's last line, so an open group reads as one list and the bar is where it was closed
-    local isBarOpen = TrackerCollapse.IsBarOpen(group.name)
-    if isBarOpen then
+    local profile = Questie.db.profile
+    local appearance = TrackerLayout.GetBarAppearance()
+    if TrackerCollapse.IsBarOpen(group.name) then
+        local position = appearance.expandedDividerPosition
+        local divider = {kind = "expanded", key = group.name, dividerPosition = position}
+        if position == "above" and not LineBuilder.AddBar(divider) then
+            return false
+        end
         for _, questId in ipairs(questIdsBehindBar) do
             if not _DrawQuest(questDetails[questId].quest, group.name) then
                 return false
             end
         end
+        if position == "below" and not LineBuilder.AddBar(divider) then
+            return false
+        end
+        return true
     end
+
+    -- Only visible rows need formatted titles. The colors also give the bar the total for its overflow count.
     local questColors = {}
+    local kind = profile.trackerDistantQuestStyle
+    local questNames = kind == "rows" and {} or nil
     for i, questId in ipairs(questIdsBehindBar) do
-        questColors[i] = TrackerData.GetQuestColor(questDetails[questId].quest)
+        local quest = questDetails[questId].quest
+        questColors[i] = TrackerData.GetQuestColor(quest)
+        if questNames and i <= appearance.maxRows then
+            questNames[i] = TrackerData.GetColoredQuestName(quest, profile.trackerShowQuestLevel, false, profile.showQuestIDs.tracker)
+        end
     end
-    return LineBuilder.AddBar({key = group.name, questColors = questColors, isOpen = isBarOpen}) ~= nil
+    return LineBuilder.AddBar({
+        kind = kind, key = group.name, dividerPosition = appearance.dividerPosition,
+        questColors = questColors, questNames = questNames,
+    }) ~= nil
 end
 
 ---Draws the groups as they are. TrackerUtils.GetShownQuestGroups decides which quests are shown, in the same update

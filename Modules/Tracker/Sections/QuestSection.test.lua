@@ -9,6 +9,7 @@ describe("QuestSection", function()
     local TrackerLinePool, TrackerLayout, TrackerUtils, TrackerData, TrackerQuestTimers, QuestiePlayer, QuestieDB, ZoneDB
 
     local texts, availableLines, drawnLines
+    local appearance
 
     local function _FakeLine()
         local label = {
@@ -73,6 +74,7 @@ describe("QuestSection", function()
         Questie.db.char.minAllQuestsInZone = {}
         Questie.db.char.AutoUntrackedQuests = {}
         Questie.db.char.TrackedQuests = {}
+        appearance = {dividerPosition = "above", expandedDividerPosition = "below", maxRows = 10}
         Questie.db.profile.autoTrackQuests = true
         Questie.db.profile.trackerShowCompleteQuests = true
         Questie.db.profile.hideCompletedQuestObjectives = false
@@ -80,11 +82,14 @@ describe("QuestSection", function()
         Questie.db.profile.hideBlizzardCompletionText = false
         Questie.db.profile.trackerColorObjectives = "white"
         Questie.db.profile.trackerQuestPadding = 2
+        Questie.db.profile.trackerDistantQuestStyle = "rows"
+        Questie.db.profile.showQuestIDs.tracker = false
         Questie.db.profile.trackerShowOnlyCurrentZoneQuests = false
 
         Questie.Colorize = function(_, text) return text end
 
         TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
+        TrackerLayout.GetBarAppearance = function() return appearance end
         TrackerLayout.GetMargins = function() return {left = 14, right = 30, quest = 20, objective = 30, itemButtonSize = 24, buttonSize = 15, playButtonRight = 13, playButtonSize = 17} end
         TrackerLayout.UpdateWidth = function() end
         TrackerLayout.GetBaseFrame = function() return {} end
@@ -105,10 +110,13 @@ describe("QuestSection", function()
         TrackerData.GetObjectiveText = function(objective) return objective.Description end
         TrackerData.GetQuestColor = function(quest) return "color of " .. quest.Id end
 
-        -- What the bar of a group is drawn with: the colors of the quests behind it, and whether they are shown
-        QuestieLoader:ImportModule("TrackerBar").Draw = function(_, questColors, isOpen)
-            texts[#texts + 1] = "bar" .. (isOpen and " open" or "") .. ": " .. table.concat(questColors, ", ")
-            return 0
+        QuestieLoader:ImportModule("TrackerBar").Draw = function(_, options)
+            if options.kind == "rows" or options.kind == "dots" then
+                texts[#texts + 1] = "bar: " .. table.concat(options.questColors, ", ")
+            else
+                texts[#texts + 1] = options.kind .. " " .. options.dividerPosition
+            end
+            return 0, 14
         end
 
         TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
@@ -178,7 +186,7 @@ describe("QuestSection", function()
 
         QuestSection.Draw(_Groups({{quest = _Quest(1, 0), zoneName = "Elwynn Forest"}}))
 
-        assert.spy(TrackerData.GetColoredQuestName).was.called_with(match._, match._, true, match._)
+        assert.spy(TrackerData.GetColoredQuestName).was.called_with(match._, match._, true, false)
     end)
 
     it("should not show the state in the title of a quest that an earlier version saved as expanded", function()
@@ -188,7 +196,7 @@ describe("QuestSection", function()
 
         QuestSection.Draw(_Groups({{quest = _Quest(1, 0), zoneName = "Elwynn Forest"}}))
 
-        assert.spy(TrackerData.GetColoredQuestName).was.called_with(match._, match._, false, match._)
+        assert.spy(TrackerData.GetColoredQuestName).was.called_with(match._, match._, false, false)
     end)
 
     it("should auto collapse a complete quest when configured", function()
@@ -470,6 +478,32 @@ describe("QuestSection", function()
     describe("with quests behind a bar", function()
         local objectives = {{Description = "Wolf slain: 1/5", Completed = false}}
 
+        it("passes only visible titles for rows and skips formatting titles for dots", function()
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            bar.Draw = spy.new(function() return 20, 14 end)
+            TrackerData.GetColoredQuestName = spy.new(function(quest) return "Quest " .. quest.Id end)
+            local quests = {
+                {quest = _Quest(2, 0), zoneName = "Duskwood", isBehindBar = true},
+                {quest = _Quest(3, 0), zoneName = "Duskwood", isBehindBar = true},
+            }
+            appearance.maxRows = 1
+            Questie.db.profile.trackerDistantQuestStyle = "rows"
+            Questie.db.profile.showQuestIDs.tracker = true
+            QuestSection.Draw(_Groups(quests))
+            assert.spy(TrackerData.GetColoredQuestName).was.called_with(quests[1].quest, match._, false, true)
+            assert.spy(bar.Draw).was.called_with(match._, {
+                key = "Duskwood", kind = "rows", dividerPosition = "above",
+                questColors = {"color of 2", "color of 3"}, questNames = {"Quest 2"},
+            }, 20)
+
+            Questie.db.profile.trackerDistantQuestStyle = "dots"
+            QuestSection.Draw(_Groups(quests))
+            assert.spy(bar.Draw).was.called_with(match._, {
+                key = "Duskwood", kind = "dots", dividerPosition = "above", questColors = {"color of 2", "color of 3"},
+            }, 20)
+            assert.spy(TrackerData.GetColoredQuestName).was.called(1)
+        end)
+
         it("should draw a bar in the colors of the quests behind it, in their order, but not those quests", function()
             QuestSection.Draw(_Groups({
                 {quest = _Quest(1, 0, objectives), zoneName = "Thousand Needles"},
@@ -484,7 +518,21 @@ describe("QuestSection", function()
             }, texts)
         end)
 
-        it("should draw the quests behind an open bar above it, so the bar still ends the group", function()
+        it("puts the expanded divider before the first distant quest when positioned above", function()
+            appearance.expandedDividerPosition = "above"
+            QuestieLoader:ImportModule("TrackerLazyMode").SetBarOpen("Duskwood", true)
+            QuestSection.Draw(_Groups({
+                {quest = _Quest(1, 0), zoneName = "Duskwood"},
+                {quest = _Quest(2, 0, objectives), zoneName = "Duskwood", isBehindBar = true},
+                {quest = _Quest(3, 0), zoneName = "Duskwood", isBehindBar = true},
+            }))
+
+            assert.are.same({
+                "|cFFC0C0C0Duskwood|r", "Quest 1", "expanded above", "Quest 2", "Wolf slain: 1/5", "Quest 3",
+            }, texts)
+        end)
+
+        it("keeps the expanded controls in their own zone when the next zone is collapsed", function()
             QuestieLoader:ImportModule("TrackerLazyMode").SetBarOpen("Thousand Needles", true)
 
             QuestSection.Draw(_Groups({
@@ -495,7 +543,7 @@ describe("QuestSection", function()
 
             assert.are_same({
                 "|cFFC0C0C0Thousand Needles|r", "Quest 1",
-                "Quest 2", "Wolf slain: 1/5", "bar open: color of 2",
+                "Quest 2", "Wolf slain: 1/5", "expanded below",
                 "|cFFC0C0C0Duskwood|r", "bar: color of 3",
             }, texts)
         end)

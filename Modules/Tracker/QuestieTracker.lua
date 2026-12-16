@@ -1187,13 +1187,16 @@ function QuestieTracker:UpdateHeight()
     local trackerHeaderlessHeight = Questie.db.profile.trackerFontSizeZone + 22
 
     if Questie.db.char.isTrackerExpanded then
-        -- Removes any padding from the last line in the tracker
         local currentLine = TrackerLinePool.GetCurrentLine()
         if (not currentLine) then
             return
         end
 
-        currentLine:SetHeight(currentLine.label:GetStringHeight())
+        -- Only text lines can be trimmed to the label. A bar's label is empty or just the overflow count.
+        local isBar = currentLine.mode == "bar"
+        if not isBar then
+            currentLine:SetHeight(currentLine.label:GetStringHeight())
+        end
 
         -- Lines are stacked without gaps, so their summed heights are the content height.
         -- Screen coordinates (GetTop/GetBottom) are not used, because they are nil while the tracker has no resolved position.
@@ -1202,7 +1205,7 @@ function QuestieTracker:UpdateHeight()
             contentHeight = contentHeight + TrackerLinePool.GetLine(i):GetHeight()
         end
 
-        if currentLine.mode ~= "zone" then
+        if not isBar and currentLine.mode ~= "zone" then
             -- Add 3 pixels to bottom of tracker to account for text that traverses beyond the GetStringHeight() function such as lower case "g".
             contentHeight = contentHeight + 3
         end
