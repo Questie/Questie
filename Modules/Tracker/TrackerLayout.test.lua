@@ -50,6 +50,13 @@ describe("TrackerLayout", function()
         _G.GetScreenWidth = originalGetScreenWidth
     end)
 
+    it("places the distant quest summary above the rows and the collapse control after the expanded quests", function()
+        local appearance = TrackerLayout.GetBarAppearance()
+        assert.are.equal("above", appearance.dividerPosition)
+        assert.are.equal("below", appearance.expandedDividerPosition)
+        assert.are.equal(10, appearance.maxRows)
+    end)
+
     describe("GetMargins", function()
         local function _Margins(values)
             local margins = {left = 14, right = 30, buttonSize = 15, playButtonSize = 17, itemButtonSize = 24}
