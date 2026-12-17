@@ -1,4 +1,3 @@
--- luacheck: read globals C_RestrictedActions C_EventUtils
 ---@class TaintWatch
 local TaintWatch = QuestieLoader:CreateModule("TaintWatch")
 ---@class TaintWatchPrivate
@@ -238,12 +237,8 @@ local function _TimingLegend()
     return "Frames are seconds since addon load. Offsets start at the first observation in each frame."
 end
 
-local function _FormatFrame(frameTime, referenceTime)
-    local heading = ("Frame %.3fs"):format(frameTime - START_TIME)
-    if referenceTime and frameTime ~= referenceTime then
-        return heading .. (" (-%.3fs)"):format(referenceTime - frameTime)
-    end
-    return heading
+local function _FormatElapsedTime(frameTime)
+    return ("%.3fs"):format(frameTime - START_TIME)
 end
 
 local CONTEXT_FIELDS = {"Chat", "Map", "Encounter", "Combat", "instance", "group", "realmRestricted"}
@@ -284,8 +279,7 @@ end
 
 ---Group notes in recording order. Combat and chat restrictions can both change within a frame.
 ---@param notes TaintWatchNote[]
----@param referenceTime number Frame time of the capture or report, in seconds.
-local function _FormatTimeline(notes, referenceTime)
+local function _FormatTimeline(notes)
     if #notes == 0 then
         return "  none"
     end
@@ -297,7 +291,7 @@ local function _FormatTimeline(notes, referenceTime)
             combat = note.combat
             previousSample = nil
             headerIndex = #lines + 1
-            lines[headerIndex] = "  " .. _FormatFrame(frameTime, referenceTime) .. (combat and " (combat)" or "")
+            lines[headerIndex] = "  Frame " .. _FormatElapsedTime(frameTime) .. (combat and " (combat)" or "")
         end
 
         local line = _FormatNote(note)
@@ -375,7 +369,7 @@ function _TaintWatch.Capture(label, taintedBy, stack)
         taintedBy = taintedBy,
         combat = InCombatLockdown(),
         stack = stack,
-        notes = _FormatTimeline(_TaintWatch.notes, frame),
+        notes = _FormatTimeline(_TaintWatch.notes),
     })
 
     if taintedBy == QUESTIE then
@@ -578,7 +572,7 @@ function _TaintWatch.BuildReport(title)
     local _, build = GetBuildInfo()
     local lines = {
         "Questie TaintWatch: " .. title,
-        ("%s +%.3f ms"):format(_FormatFrame(now), offset),
+        ("Reported at: %s +%.3f ms"):format(_FormatElapsedTime(now), offset),
         _TimingLegend(),
         ("Questie %s, client build %s, combat=%s, questPOI=%s"):format(
             QuestieLib:GetAddonVersionString(), tostring(build), tostring(InCombatLockdown()), tostring(GetCVar("questPOI"))),
@@ -589,8 +583,8 @@ function _TaintWatch.BuildReport(title)
         table.insert(lines, "  none")
     end
     for _, capture in ipairs(_TaintWatch.captures) do
-        table.insert(lines, ("  %s +%.3f ms %s tainted by %s%s"):format(
-            _FormatFrame(capture.time, now), capture.offset, capture.label, capture.taintedBy, capture.combat and " (combat)" or ""))
+        table.insert(lines, ("  Frame %s +%.3f ms %s tainted by %s%s"):format(
+            _FormatElapsedTime(capture.time), capture.offset, capture.label, capture.taintedBy, capture.combat and " (combat)" or ""))
         table.insert(lines, "  Actions and events before it:")
         table.insert(lines, "  " .. capture.notes:gsub("\n", "\n  "))
         if capture.stack then
@@ -599,13 +593,13 @@ function _TaintWatch.BuildReport(title)
         end
     end
     for _, capture in ipairs(_TaintWatch.otherCaptures) do
-        table.insert(lines, ("Also tainted: %s +%.3f ms %s by %s%s"):format(
-            _FormatFrame(capture.time, now), capture.offset, capture.label, capture.taintedBy, capture.combat and " (combat)" or ""))
+        table.insert(lines, ("Also tainted: Frame %s +%.3f ms %s by %s%s"):format(
+            _FormatElapsedTime(capture.time), capture.offset, capture.label, capture.taintedBy, capture.combat and " (combat)" or ""))
     end
     table.insert(lines, "First time of each Questie action this session:")
-    table.insert(lines, _FormatTimeline(_TaintWatch.firstActions, now))
+    table.insert(lines, _FormatTimeline(_TaintWatch.firstActions))
     table.insert(lines, "Last actions and events:")
-    table.insert(lines, _FormatTimeline(_TaintWatch.notes, now))
+    table.insert(lines, _FormatTimeline(_TaintWatch.notes))
     return table.concat(lines, "\n")
 end
 

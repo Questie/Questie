@@ -37,6 +37,10 @@ ignore = {
     "614", -- Trailing whitespace in a comment
     "631", -- Line is too long
 }
+read_globals = {
+    "C_EventUtils.IsEventValid",
+    "C_RestrictedActions.GetAddOnRestrictionState",
+}
 globals = {
     "----> GlobalAPI",
     "AbandonQuest",

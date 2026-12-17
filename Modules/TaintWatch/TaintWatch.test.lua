@@ -131,7 +131,7 @@ describe("TaintWatch", function()
             local report = _TaintWatch.BuildReport("title")
 
             assert.matches("First time of each Questie action this session:\n" ..
-                "  Frame 0.000s (-100.000s)\n    +0.000 ms [func]  HideUIPanel WorldMapFrame\n" ..
+                "  Frame 0.000s\n    +0.000 ms [func]  HideUIPanel WorldMapFrame\n" ..
                 "  Frame 100.000s\n    +0.000 ms [func]  note 1", report, 1, true)
         end)
 
@@ -182,8 +182,8 @@ describe("TaintWatch", function()
             TaintWatch.Note("OpenWorldMap", 1429)
             now = 113
             local report = _TaintWatch.BuildReport("test")
-            assert.matches("Frame 13.000s +0.000 ms", report, 1, true)
-            assert.matches("Frame 12.345s (-0.655s)\n    +0.000 ms [func]  OpenWorldMap 1429", report, 1, true)
+            assert.matches("Reported at: 13.000s +0.000 ms", report, 1, true)
+            assert.matches("Frame 12.345s\n    +0.000 ms [func]  OpenWorldMap 1429", report, 1, true)
         end)
 
         it("should not note, poll or report after debug is disabled", function()
@@ -501,6 +501,7 @@ describe("TaintWatch", function()
 
             assert.spy(errorHandler).was.called(1)
             local report = errorHandler.calls[1].vals[1]
+            assert.matches("Reported at: 0.000s +0.305 ms", report, 1, true)
             assert.matches("Frame 0.000s\n    At +0.250 ms  Chat=0", report, 1, true)
             assert.matches("+0.000 ms [func]  OpenWorldMap 1429\n    +0.250 ms [func]  SendChatMessage RAID objective (unlocked)",
                 report, 1, true)
