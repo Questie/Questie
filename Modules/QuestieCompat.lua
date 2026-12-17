@@ -1429,7 +1429,10 @@ function QuestieCompat.SendPlayerChat(message, channel, trigger)
         return false
     end
 
-    SendChatMessage(message, channel)
+    -- On the same five clients, Deprecated_ChatInfo.lua defines the global only with loadDeprecationFallbacks.
+    -- Cata 4.4.2 still uses the global in ChatFrame.lua.
+    local sendChatMessage = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    sendChatMessage(message, channel)
     return true
 end
 

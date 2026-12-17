@@ -634,6 +634,31 @@ describe("QuestieCompat.SendPlayerChat", function()
         assert.spy(SendChatMessage).was.called(4)
     end)
 
+    it("checks lockdown before sending when only the namespaced sender exists", function()
+        local locked = true
+        _G.SendChatMessage = nil
+        _G.C_ChatInfo = {
+            InChatMessagingLockdown = function() return locked end,
+            SendChatMessage = spy.new(function() end),
+        }
+
+        assert.is_false(QuestieCompat.SendPlayerChat("blocked", "PARTY", "objective"))
+        assert.spy(C_ChatInfo.SendChatMessage).was.not_called()
+        locked = false
+        assert.is_true(QuestieCompat.SendPlayerChat("fresh", "EMOTE", "flex"))
+        assert.spy(C_ChatInfo.SendChatMessage).was.called(1)
+        assert.spy(C_ChatInfo.SendChatMessage).was.called_with("fresh", "EMOTE")
+    end)
+
+    it("prefers the namespaced sender even when the lockdown query is absent", function()
+        _G.C_ChatInfo = {SendChatMessage = spy.new(function() end)}
+
+        QuestieCompat.SendPlayerChat("ready", "RAID", "completed")
+
+        assert.spy(C_ChatInfo.SendChatMessage).was.called_with("ready", "RAID")
+        assert.spy(SendChatMessage).was.not_called()
+    end)
+
     it("propagates the original send error without retrying", function()
         local failure = {}
         local attempts = 0

@@ -79,12 +79,29 @@ local function _Timestamp()
     return frame, (precise - firstReading) * 1000
 end
 
+---Chat samples and refusals must stay between the actions that preceded and followed them.
+---@param label string
+---@param kind TaintWatchNoteKind
+---@param context TaintWatchChatContext?
+---@return boolean
+local function _CanCoalesce(label, kind, context)
+    return context == nil and (kind ~= "event" or BREADCRUMB_EVENTS[label] == true)
+end
+
 ---Look back a few entries because pin operations often alternate between acquiring and removing pins.
+---@param label string
+---@param detail any?
+---@param kind TaintWatchNoteKind
+---@param combat boolean
+---@param frameTime number GetTime() in seconds.
 ---@return integer? index Matching note within the coalescing window.
 local function _FindRecentNote(label, detail, kind, combat, frameTime)
     local notes = _TaintWatch.notes
     for i = #notes, math.max(1, #notes - NOTE_COALESCE_DEPTH + 1), -1 do
         local note = notes[i]
+        if not _CanCoalesce(note.label, note.kind, note.context) then
+            break
+        end
         if note.kind == kind and note.label == label and note.detail == detail and note.combat == combat
             and frameTime - note.time < NOTE_COALESCE_SECONDS then
             return i
@@ -113,10 +130,8 @@ function TaintWatch.Note(label, detail, kind, context)
         })
     end
 
-    -- Preserve individual chat decisions, restriction samples and blocked actions.
     local notes = _TaintWatch.notes
-    local canCoalesce = not context and (kind ~= "event" or BREADCRUMB_EVENTS[label])
-    local index = canCoalesce and _FindRecentNote(label, detail, kind, combat, frameTime)
+    local index = _CanCoalesce(label, kind, context) and _FindRecentNote(label, detail, kind, combat, frameTime)
     if index then
         local note = notes[index]
         note.count = note.count + 1
@@ -158,7 +173,9 @@ local CHAT_EVENTS = {ADDON_RESTRICTION_STATE_CHANGED = true, ENCOUNTER_START = t
 ---@field group? string
 ---@field realmRestricted? string Realm policy is recorded for diagnosis only.
 
-local function _ReadChatContext()
+---@param lockdownReading string
+---@return TaintWatchChatContext
+local function _ReadChatContext(lockdownReading)
     local types = Enum.AddOnRestrictionType
     local getState = C_RestrictedActions.GetAddOnRestrictionState
     local _, instance = IsInInstance()
@@ -170,6 +187,7 @@ local function _ReadChatContext()
     end
     local realmCheck = C_ChatInfo and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted
     return {
+        locked = lockdownReading,
         Chat = getState(types.Chat),
         Map = getState(types.Map),
         Encounter = getState(types.Encounter),
@@ -184,28 +202,26 @@ end
 ---@param locked boolean?
 ---@return TaintWatchChatContext
 local function _ChatSnapshot(locked)
-    local ok, result = pcall(_ReadChatContext)
-    local context = ok and result or {}
-    context.locked = locked == nil and "unavailable" or tostring(locked)
-    return context
+    local reading = locked == nil and "unavailable" or tostring(locked)
+    local ok, context = pcall(_ReadChatContext, reading)
+    return ok and context or {locked = reading}
 end
 
+---@param label string
 local function _SampleTransition(label)
     local inChatLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
     local locked = inChatLockdown and inChatLockdown()
     TaintWatch.Note(label, nil, "event", _ChatSnapshot(locked))
 end
 
-local function _TraceTransition(event, restriction, state)
-    if event == "ADDON_RESTRICTION_STATE_CHANGED" then
-        event = ("%s(%d,%d)"):format(event, restriction, state)
-    end
+---@param label string Encounter event name or restriction event with its type and state.
+local function _TraceTransition(label)
     -- On Forever 71427 the Chat Activating event fired before lockdown took effect. No Active event
     -- followed, so sample again on the next update. Neither sample controls later sends.
-    _SampleTransition(event)
+    _SampleTransition(label)
     C_Timer.After(0, function()
         if _TaintWatch.IsEnabled() then
-            _SampleTransition(event .. " (next update)")
+            _SampleTransition(label .. " (next update)")
         end
     end)
 end
@@ -237,6 +253,8 @@ local function _TimingLegend()
     return "Frames are seconds since addon load. Offsets start at the first observation in each frame."
 end
 
+---@param frameTime number GetTime() in seconds.
+---@return string
 local function _FormatElapsedTime(frameTime)
     return ("%.3fs"):format(frameTime - START_TIME)
 end
@@ -526,7 +544,13 @@ function _TaintWatch.OnEvent(_, event, ...)
         return
     end
     if CHAT_EVENTS[event] then
-        _TraceTransition(event, ...)
+        if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+            ---@type Enum.AddOnRestrictionType, Enum.AddOnRestrictionState
+            local restriction, state = ...
+            _TraceTransition(("%s(%d,%d)"):format(event, restriction, state))
+        else
+            _TraceTransition(event)
+        end
     elseif BREADCRUMB_EVENTS[event] then
         local detail = ...
         TaintWatch.Note(event, type(detail) == "number" and detail or nil, "event")

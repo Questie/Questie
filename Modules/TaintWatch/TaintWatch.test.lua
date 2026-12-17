@@ -524,6 +524,31 @@ describe("TaintWatch", function()
             assert.matches(pair .. ".-ObjectiveTrackerFrame:Hide.-" .. pair, _RecentNotes())
         end)
 
+        it("keeps tracker actions on both sides of chat decisions and restriction changes", function()
+            TaintWatch.Note("ObjectiveTrackerFrame:Hide")
+            QuestieCompat.SendPlayerChat("first", "PARTY", "objective")
+            TaintWatch.Note("ObjectiveTrackerFrame:Hide")
+            _Activate(restriction.Chat)
+            locked = true
+            TaintWatch.Note("ObjectiveTrackerFrame:Hide")
+            QuestieCompat.SendPlayerChat("second", "PARTY", "completed")
+            TaintWatch.Note("ObjectiveTrackerFrame:Hide")
+
+            local hide = "ObjectiveTrackerFrame:Hide"
+            assert.matches(hide .. ".-SendChatMessage PARTY objective.-" .. hide ..
+                ".-ADDON_RESTRICTION_STATE_CHANGED%(5,1%).-" .. hide .. ".-SendChatMessage PARTY completed.-" .. hide, _RecentNotes())
+        end)
+
+        it("keeps the action preceding a refusal when it repeats after the report", function()
+            TaintWatch.Note("OpenWorldMap", 1429)
+            _Fire("ADDON_ACTION_BLOCKED", "Questie", "UNKNOWN()")
+            preciseTime = 7.0005
+            TaintWatch.Note("OpenWorldMap", 1429)
+
+            assert.matches("+0.000 ms [func]  OpenWorldMap 1429\n    +0.000 ms [event] ADDON_ACTION_BLOCKED UNKNOWN()\n" ..
+                "    +0.500 ms [func]  OpenWorldMap 1429", _RecentNotes(), 1, true)
+        end)
+
         it("retains repeated refusals in observation order when timestamps tie and reports are deduplicated", function()
             _G.GetTimePreciseSec = nil
             _G.C_ChatInfo = nil
