@@ -142,7 +142,7 @@ local questsByZoneLocales = {
         ["frFR"] = "Terminée",
         ["koKR"] = "완료",
         ["ptBR"] = "Concluída",
-        ["ruRU"] = "выполнено",
+        ["ruRU"] = "Выполнено",
         ["zhCN"] = "已完成",
         ["zhTW"] = "已完成",
     },
