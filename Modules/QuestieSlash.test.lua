@@ -17,6 +17,7 @@ describe("QuestieSlash", function()
         _G.Questie = {
             started = true,
             db = {profile = {}},
+            Debug = function() end,
             Colorize = function(_, text) return text end,
             Error = function(_, message) error(message) end,
         }
@@ -64,6 +65,38 @@ describe("QuestieSlash", function()
         QuestieSlash.HandleCommands(command)
         ui.RunUntilIdle()
     end
+
+    describe("flex", function()
+        local originalChat, originalSend, originalDaily
+
+        before_each(function()
+            originalChat, originalSend, originalDaily = _G.C_ChatInfo, _G.SendChatMessage, _G.GetDailyQuestsCompleted
+            dofile("Modules/TaintWatch/TaintWatch.lua")
+            dofile("Modules/QuestieCompat.lua")
+            Questie.db.char = {complete = {[1] = true, [2] = true, [3] = true}}
+            Questie.Print = spy.new(function() end)
+            _G.SendChatMessage = spy.new(function() end)
+            _G.GetDailyQuestsCompleted = function() return 1 end
+        end)
+
+        after_each(function()
+            _G.C_ChatInfo, _G.SendChatMessage, _G.GetDailyQuestsCompleted = originalChat, originalSend, originalDaily
+        end)
+
+        it("explains a suppressed emote locally and sends only a new request after unlock", function()
+            local locked = true
+            _G.C_ChatInfo = {InChatMessagingLockdown = function() return locked end}
+            Run("flex")
+            assert.spy(SendChatMessage).was.not_called()
+            assert.spy(Questie.Print).was.called_with(Questie, "Chat is currently restricted.")
+
+            locked = false
+            Run("flex")
+            assert.spy(SendChatMessage).was.called(1)
+            assert.spy(SendChatMessage).was.called_with("has completed a total of 2 quests!", "EMOTE")
+            assert.spy(Questie.Print).was.called(1)
+        end)
+    end)
 
     describe("tomap", function()
         it("should show everything with a name on the map", function()

@@ -1412,6 +1412,30 @@ function QuestieCompat.GetAddOnMetadata(addon, field)
     return GetAddOnMetadata(addon, field)
 end
 
+---Send immediately or drop the message during chat lockdown. A retry could reach a different group.
+---@param message string Final text, including any announcement marker.
+---@param channel "PARTY"|"INSTANCE_CHAT"|"RAID"|"EMOTE"
+---@param trigger string Diagnostic label for the action that requested the send.
+---@return boolean attempted False when suppressed. True does not confirm delivery.
+function QuestieCompat.SendPlayerChat(message, channel, trigger)
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieCompat.SendPlayerChat]", trigger, message)
+
+    -- On Forever 71427 chat locked before combat and cleared while combat continued.
+    -- ChatInfoDocumentation lists the query on Era, Anniversary, Titan, Mists and Forever. Cata 4.4.2 lacks it.
+    local inChatLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    local locked = inChatLockdown and inChatLockdown()
+    TaintWatch.TraceChatSend(trigger, channel, locked)
+    if locked then
+        return false
+    end
+
+    -- On the same five clients, Deprecated_ChatInfo.lua defines the global only with loadDeprecationFallbacks.
+    -- Cata 4.4.2 still uses the global in ChatFrame.lua.
+    local sendChatMessage = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    sendChatMessage(message, channel)
+    return true
+end
+
 ---Registers a callback that can hide or rewrite chat messages before display.
 ---The callback receives (chatFrame, event, ...). Return true to hide a message,
 ---false plus replacement arguments to rewrite it, or nil to leave it unchanged.

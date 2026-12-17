@@ -576,6 +576,113 @@ describe("QuestieCompat", function()
     end)
 end)
 
+describe("QuestieCompat.SendPlayerChat", function()
+    ---@type QuestieCompat
+    local QuestieCompat
+    local originalChatInfo, originalSend, originalCombatLockdown
+    local originalDebug, originalDevelopLevel
+
+    before_each(function()
+        originalChatInfo, originalSend, originalCombatLockdown = _G.C_ChatInfo, _G.SendChatMessage, _G.InCombatLockdown
+        originalDebug, originalDevelopLevel = Questie.Debug, Questie.DEBUG_DEVELOP
+        _G.C_ChatInfo = nil
+        _G.SendChatMessage = spy.new(function() end)
+
+        dofile("Modules/QuestieCompat.lua")
+        QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+    end)
+
+    after_each(function()
+        _G.C_ChatInfo, _G.SendChatMessage, _G.InCombatLockdown = originalChatInfo, originalSend, originalCombatLockdown
+        Questie.Debug, Questie.DEBUG_DEVELOP = originalDebug, originalDevelopLevel
+    end)
+
+    it("logs the trigger and outgoing text at developer level even when chat is locked", function()
+        local locked = true
+        _G.C_ChatInfo = {InChatMessagingLockdown = function() return locked end}
+        Questie.DEBUG_DEVELOP = 8
+        Questie.Debug = spy.new(function() end)
+
+        QuestieCompat.SendPlayerChat("Boss slain", "PARTY", "objective")
+        locked = false
+        QuestieCompat.SendPlayerChat("Quest accepted", "RAID", "accepted")
+
+        assert.spy(Questie.Debug).was.called_with(8, "[QuestieCompat.SendPlayerChat]", "objective", "Boss slain")
+        assert.spy(Questie.Debug).was.called_with(8, "[QuestieCompat.SendPlayerChat]", "accepted", "Quest accepted")
+        assert.spy(SendChatMessage).was.called(1)
+        assert.spy(SendChatMessage).was.called_with("Quest accepted", "RAID")
+    end)
+
+    it("checks chat lockdown independently of combat and realm policy for every send", function()
+        local locked, combat = true, false
+        _G.C_ChatInfo = {
+            InChatMessagingLockdown = function() return locked end,
+            AreOutgoingAddonChatMessagesRestricted = function() return true end,
+        }
+        _G.InCombatLockdown = function() return combat end
+
+        for _, channel in ipairs({"PARTY", "INSTANCE_CHAT", "RAID", "EMOTE"}) do
+            local trigger = channel == "EMOTE" and "flex" or "objective"
+            locked, combat = true, false
+            assert.is_false(QuestieCompat.SendPlayerChat("early", channel, trigger))
+            combat = true
+            assert.is_false(QuestieCompat.SendPlayerChat("locked", channel, trigger))
+            locked = false
+            assert.is_true(QuestieCompat.SendPlayerChat("fresh", channel, trigger))
+            assert.spy(SendChatMessage).was.called_with("fresh", channel)
+        end
+        assert.spy(SendChatMessage).was.called(4)
+    end)
+
+    it("checks lockdown before sending when only the namespaced sender exists", function()
+        local locked = true
+        _G.SendChatMessage = nil
+        _G.C_ChatInfo = {
+            InChatMessagingLockdown = function() return locked end,
+            SendChatMessage = spy.new(function() end),
+        }
+
+        assert.is_false(QuestieCompat.SendPlayerChat("blocked", "PARTY", "objective"))
+        assert.spy(C_ChatInfo.SendChatMessage).was.not_called()
+        locked = false
+        assert.is_true(QuestieCompat.SendPlayerChat("fresh", "EMOTE", "flex"))
+        assert.spy(C_ChatInfo.SendChatMessage).was.called(1)
+        assert.spy(C_ChatInfo.SendChatMessage).was.called_with("fresh", "EMOTE")
+    end)
+
+    it("prefers the namespaced sender even when the lockdown query is absent", function()
+        _G.C_ChatInfo = {SendChatMessage = spy.new(function() end)}
+
+        QuestieCompat.SendPlayerChat("ready", "RAID", "completed")
+
+        assert.spy(C_ChatInfo.SendChatMessage).was.called_with("ready", "RAID")
+        assert.spy(SendChatMessage).was.not_called()
+    end)
+
+    it("propagates the original send error without retrying", function()
+        local failure = {}
+        local attempts = 0
+        _G.SendChatMessage = function()
+            attempts = attempts + 1
+            error(failure)
+        end
+
+        local ok, err = pcall(QuestieCompat.SendPlayerChat, "message", "PARTY", "accepted")
+
+        assert.is_false(ok)
+        assert.are.equal(failure, err)
+        assert.are.equal(1, attempts)
+    end)
+
+    it("keeps the existing sender when the chat namespace or predicate is missing", function()
+        assert.is_true(QuestieCompat.SendPlayerChat("one", "PARTY", "accepted"))
+        _G.C_ChatInfo = {}
+        assert.is_true(QuestieCompat.SendPlayerChat("two", "RAID", "completed"))
+        assert.spy(SendChatMessage).was.called_with("one", "PARTY")
+        assert.spy(SendChatMessage).was.called_with("two", "RAID")
+    end)
+end)
+
 describe("QuestieCompat shared API selection", function()
     local QuestieCompat
     local originals

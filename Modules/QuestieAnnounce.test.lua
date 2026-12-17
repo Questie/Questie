@@ -8,8 +8,16 @@ describe("QuestieAnnounce", function()
     ---@type QuestieLink
     local QuestieLink
     local getItemInfoMock, addFilterMock
+    local originals = {}
+    local globals = {"C_ChatInfo", "SendChatMessage", "InCombatLockdown", "IsInRaid", "IsInGroup", "LE_PARTY_CATEGORY_INSTANCE"}
+    local originalPrint
 
     before_each(function()
+        for _, name in ipairs(globals) do
+            originals[name] = _G[name]
+        end
+        originalPrint = Questie.Print
+        _G.C_ChatInfo = nil
         _G.SendChatMessage = spy.new(function() end)
         _G.IsInRaid = function() return false end
         _G.IsInGroup = function() return false end
@@ -32,6 +40,10 @@ describe("QuestieAnnounce", function()
     end)
 
     after_each(function()
+        for _, name in ipairs(globals) do
+            _G[name] = originals[name]
+        end
+        Questie.Print = originalPrint
         getItemInfoMock:revert()
         addFilterMock:revert()
     end)
@@ -99,6 +111,23 @@ describe("QuestieAnnounce", function()
             assert.spy(QuestieLoader:ImportModule("Sounds").PlayQuestItemLooted).was.called(1)
         end)
 
+        it("keeps the item sound and prints only once when group chat is locked", function()
+            _G.IsInGroup = function() return true end
+            _G.C_ChatInfo = {InChatMessagingLockdown = function() return true end}
+            Questie.db.profile.questAnnounceItems = true
+            Questie.db.profile.questAnnounceLocally = true
+            Questie.db.profile.questAnnounceChannel = "party"
+            QuestieLink.GetNativeQuestLinkStringById = function() return "[The Quest]" end
+
+            QuestieAnnounce:ItemLooted("|Hitem:123|h[A Letter]|h", "", nil, nil, playerName)
+
+            assert.spy(_G.SendChatMessage).was.not_called()
+            assert.spy(QuestieLoader:ImportModule("Sounds").PlayQuestItemLooted).was.called(1)
+            assert.spy(Questie.Print).was.called(1)
+            assert.spy(Questie.Print).was.called_with(Questie,
+                "Picked up |Hitem:123|h[A Letter]|h which starts |Hquestie:91899:guid|h[Quest Name]|h!")
+        end)
+
         for _, case in ipairs({
             {items = true, locally = false, shutUp = false, expected = "You picked up |Hitem:123|h[A Letter]|h which starts |Hquestie:91899:guid|h[Quest Name]|h!"},
             {items = true, locally = true, shutUp = false, expected = "Picked up |Hitem:123|h[A Letter]|h which starts |Hquestie:91899:guid|h[Quest Name]|h!"},
@@ -127,7 +156,58 @@ describe("QuestieAnnounce", function()
         end
     end)
 
+    it("does not replay a skipped acceptance when chat unlocks, but can announce completion", function()
+        local locked = true
+        _G.C_ChatInfo = {InChatMessagingLockdown = function() return locked end}
+        _G.IsInGroup = function() return true end
+        Questie.db.profile.questAnnounceAccepted = true
+        Questie.db.profile.questAnnounceCompleted = true
+        Questie.db.profile.questAnnounceLocally = true
+        Questie.Print = spy.new(function() end)
+        QuestieLink.GetNativeQuestLinkStringById = function() return "[Quest]" end
+        QuestieLink.GetQuestHyperLink = function() return "[Local]" end
+
+        QuestieAnnounce:AcceptedQuest(1)
+        assert.spy(SendChatMessage).was.not_called()
+        assert.spy(Questie.Print).was.called_with(Questie, "Quest Accepted: [Local]")
+
+        locked = false
+        QuestieAnnounce:AcceptedQuest(1)
+        QuestieAnnounce:CompletedQuest(1)
+
+        assert.spy(Questie.Print).was.called(2)
+        assert.spy(Questie.Print).was.called_with(Questie, "Quest Completed: [Local]")
+        assert.spy(SendChatMessage).was.called(1)
+        assert.spy(SendChatMessage).was.called_with("{rt1} Questie: Quest Completed: [Quest]", "INSTANCE_CHAT")
+    end)
+
     describe("ObjectiveChanged", function()
+        it("drops locked completions and announces only fresh credit after chat unlocks during combat", function()
+            local locked = true
+            _G.C_ChatInfo = {InChatMessagingLockdown = function() return locked end}
+            _G.InCombatLockdown = function() return true end
+            _G.IsInGroup = function() return true end
+            Questie.db.profile.questAnnounceLocally = true
+            Questie.Print = spy.new(function() end)
+            QuestieLink.GetNativeQuestLinkStringById = function() return "[Quest]" end
+            QuestieLink.GetQuestHyperLink = function() return "[Local]" end
+            for index = 1, 3 do
+                QuestieAnnounce:ObjectiveChanged(1, index, "0/1", 0, 1)
+            end
+
+            QuestieAnnounce:ObjectiveChanged(1, 1, "Boss slain", 1, 1)
+            QuestieAnnounce:ObjectiveChanged(1, 2, "Guard slain", 1, 1)
+            assert.spy(_G.SendChatMessage).was.not_called()
+            assert.spy(Questie.Print).was.called_with(Questie, "Boss slain for [Local]!")
+
+            locked = false
+            QuestieAnnounce:ObjectiveChanged(1, 1, "Boss slain", 1, 1)
+            QuestieAnnounce:ObjectiveChanged(1, 3, "Key found", 1, 1)
+            assert.spy(_G.SendChatMessage).was.called(1)
+            assert.spy(_G.SendChatMessage).was.called_with("{rt1} Questie: Key found for [Quest]!", "INSTANCE_CHAT")
+            assert.spy(Questie.Print).was.called(3)
+        end)
+
         it("announces completion when native progress text changes", function()
             _G.IsInGroup = function() return true end
             QuestieLink.GetNativeQuestLinkStringById = function() return "[The Quest]" end
