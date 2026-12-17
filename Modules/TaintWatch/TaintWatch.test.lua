@@ -5,27 +5,31 @@ describe("TaintWatch", function()
     local TaintWatch
     ---@type TaintWatchPrivate
     local _TaintWatch
-    local now, taintedValues, errorHandler, eventScript, tickerCallback
+    local now, preciseTime, taintedValues, errorHandler, eventScript, tickerCallback
     local originals = {}
-    local originalDb
+    local originalDb, originalForever, registered
     local globalNames = {"issecurevariable", "geterrorhandler", "debugstack", "GetTime", "GetCVar", "C_Timer", "CreateFrame",
                          "hooksecurefunc", "WorldMapFrame", "ObjectiveTrackerFrame", "QuestFrameDetailPanel",
                          "QuestDetailScrollChildFrame", "C_AddOns", "InCombatLockdown", "ShowUIPanel", "HideUIPanel",
-                         "CloseSpecialWindows"}
+                         "CloseSpecialWindows", "C_EventUtils", "C_RestrictedActions", "C_ChatInfo", "SendChatMessage", "Enum",
+                         "IsInInstance", "IsInGroup", "LE_PARTY_CATEGORY_INSTANCE", "GetTimePreciseSec"}
 
     before_each(function()
         for _, name in ipairs(globalNames) do
             originals[name] = _G[name]
         end
         originalDb = Questie.db
+        originalForever = Questie.IsForever
         Questie.db = {profile = {debugEnabled = true}}
         now = 100
+        preciseTime = 7
         taintedValues = {}
         eventScript = nil
         tickerCallback = nil
         errorHandler = spy.new(function() end)
 
         _G.GetTime = function() return now end
+        _G.GetTimePreciseSec = function() return preciseTime end
         _G.GetCVar = function() return "1" end
         _G.debugstack = function() return "stack line" end
         _G.geterrorhandler = function() return errorHandler end
@@ -35,9 +39,11 @@ describe("TaintWatch", function()
         end
         _G.hooksecurefunc = function() end
         _G.C_Timer = {NewTicker = function(_, callback) tickerCallback = callback end}
+        registered = {}
+        _G.C_EventUtils = {IsEventValid = function() return true end}
         _G.CreateFrame = function()
             return {
-                RegisterEvent = function() end,
+                RegisterEvent = function(_, event) registered[event] = true end,
                 SetScript = function(_, _, script) eventScript = script end,
             }
         end
@@ -64,7 +70,7 @@ describe("TaintWatch", function()
         for _, name in ipairs(globalNames) do
             _G[name] = originals[name]
         end
-        Questie.IsForever = nil
+        Questie.IsForever = originalForever
         Questie.db = originalDb
     end)
 
@@ -102,6 +108,8 @@ describe("TaintWatch", function()
             assert.are.same(2, #_TaintWatch.notes)
             assert.is_false(_TaintWatch.notes[1].combat)
             assert.is_true(_TaintWatch.notes[2].combat)
+            assert.matches("Frame 0.000s\n    +0.000 ms [func]  ObjectiveTrackerFrame:Hide\n" ..
+                "    +0.000 ms [func]  ObjectiveTrackerFrame:Hide (combat)", _TaintWatch.BuildReport("test"), 1, true)
         end)
 
         it("should keep only the last 40 notes", function()
@@ -122,13 +130,32 @@ describe("TaintWatch", function()
 
             local report = _TaintWatch.BuildReport("title")
 
-            assert.truthy(report:find("First time of each Questie action this session:\n  -0.0s note 1\n  -100.0s HideUIPanel WorldMapFrame", 1, true))
+            assert.matches("First time of each Questie action this session:\n" ..
+                "  Frame 0.000s (-100.000s)\n    +0.000 ms [func]  HideUIPanel WorldMapFrame\n" ..
+                "  Frame 100.000s\n    +0.000 ms [func]  note 1", report, 1, true)
         end)
 
         it("should not keep the first time of Blizzard events", function()
-            TaintWatch.Note("[event] ShowUIPanel", "QuestFrame")
+            _TaintWatch.OnEvent(nil, "QUEST_ACCEPTED", 6134)
 
-            assert.is_nil(_TaintWatch.firstActions["[event] ShowUIPanel"])
+            local report = _TaintWatch.BuildReport("title")
+            assert.matches("First time of each Questie action this session:\n  none\nLast actions and events:", report, 1, true)
+            assert.matches("[event] QUEST_ACCEPTED 6134", report, 1, true)
+        end)
+
+        it("keeps the original and latest times of a repeated action in their respective timelines", function()
+            TaintWatch.Note("RemovePin")
+            preciseTime = 7.000125
+            TaintWatch.Note("AcquirePin")
+            preciseTime = 7.000375
+            TaintWatch.Note("RemovePin")
+            now, preciseTime = 100.016, 7.016
+            TaintWatch.Note("ShowMap")
+
+            local report = _TaintWatch.BuildReport("title")
+            assert.matches("+0.000 ms [func]  RemovePin\n    +0.125 ms [func]  AcquirePin", report, 1, true)
+            assert.matches("+0.125 ms [func]  AcquirePin\n    +0.375 ms [func]  RemovePin x2\n" ..
+                "  Frame 0.016s\n    +0.000 ms [func]  ShowMap", report, 1, true)
         end)
     end)
 
@@ -145,12 +172,18 @@ describe("TaintWatch", function()
         it("should start when debug is enabled later", function()
             Questie.db.profile.debugEnabled = false
             TaintWatch.Initialize()
+            now = 112.345
             Questie.db.profile.debugEnabled = true
 
             TaintWatch.Initialize()
 
             assert.is_true(_TaintWatch.active)
             assert.is_not_nil(tickerCallback)
+            TaintWatch.Note("OpenWorldMap", 1429)
+            now = 113
+            local report = _TaintWatch.BuildReport("test")
+            assert.matches("Frame 13.000s +0.000 ms", report, 1, true)
+            assert.matches("Frame 12.345s (-0.655s)\n    +0.000 ms [func]  OpenWorldMap 1429", report, 1, true)
         end)
 
         it("should not note, poll or report after debug is disabled", function()
@@ -188,6 +221,7 @@ describe("TaintWatch", function()
         it("should report the first tainted Blizzard value with the preceding Questie actions", function()
             TaintWatch.Initialize()
             TaintWatch.Note("HBD AcquirePin")
+            preciseTime = 7.000625
             taintedValues[WorldMapFrame.ScrollContainer] = {currentScale = "Questie"}
 
             tickerCallback()
@@ -195,7 +229,8 @@ describe("TaintWatch", function()
             assert.spy(errorHandler).was.called(1)
             local report = errorHandler.calls[1].vals[1]
             assert.truthy(report:find("Questie TaintWatch: ScrollContainer.currentScale was tainted by Questie", 1, true))
-            assert.truthy(report:find("HBD AcquirePin", 1, true))
+            assert.matches("Frame 0.000s +0.625 ms ScrollContainer.currentScale tainted by Questie", report, 1, true)
+            assert.matches("+0.000 ms [func]  HBD AcquirePin", report, 1, true)
             assert.truthy(report:find("Other addons: OtherAddon", 1, true))
         end)
 
@@ -246,7 +281,7 @@ describe("TaintWatch", function()
             assert.are.same(1, #_TaintWatch.captures)
             assert.are.same("ScrollContainer.currentScale", _TaintWatch.captures[1].label)
             local report = errorHandler.calls[1].vals[1]
-            assert.truthy(report:find("Also tainted: -0.0s WorldMapFrame.mapID by OtherAddon", 1, true))
+            assert.matches("Also tainted: Frame 0.000s +0.000 ms WorldMapFrame.mapID by OtherAddon", report, 1, true)
         end)
 
         it("should capture Questie's taint of a value that another addon tainted before", function()
@@ -293,10 +328,8 @@ describe("TaintWatch", function()
             eventScript(nil, "PLAYER_REGEN_DISABLED")
             eventScript(nil, "QUEST_ACCEPTED", 6134)
 
-            assert.are.same(2, #_TaintWatch.notes)
-            assert.are.same("[event] PLAYER_REGEN_DISABLED", _TaintWatch.notes[1].label)
-            assert.are.same("[event] QUEST_ACCEPTED", _TaintWatch.notes[2].label)
-            assert.are.same(6134, _TaintWatch.notes[2].detail)
+            local report = _TaintWatch.BuildReport("test")
+            assert.matches("[event] PLAYER_REGEN_DISABLED\n    +0.000 ms [event] QUEST_ACCEPTED 6134", report, 1, true)
         end)
 
         it("should ignore Lua warnings of other addons", function()
@@ -309,6 +342,198 @@ describe("TaintWatch", function()
             eventScript(nil, "LUA_WARNING", "LUA_WARNING: tainted by 'Questie'")
 
             assert.spy(errorHandler).was.called(1)
+        end)
+    end)
+
+    describe("player chat", function()
+        ---@type QuestieCompat
+        local QuestieCompat
+        local locked, states, updates
+
+        local function _Fire(event, ...)
+            assert.is_true(registered[event], event)
+            eventScript(nil, event, ...)
+        end
+
+        local function _RecentNotes()
+            local report = _TaintWatch.BuildReport("test")
+            return assert(report:match("Last actions and events:\n(.+)"))
+        end
+
+        before_each(function()
+            locked, states, updates = false, {}, {}
+            _G.Enum = {AddOnRestrictionType = {Combat = 0, Encounter = 1, Map = 4, Chat = 5}}
+            _G.C_RestrictedActions = {GetAddOnRestrictionState = function(kind) return states[kind] or 0 end}
+            _G.C_ChatInfo = {
+                InChatMessagingLockdown = function() return locked end,
+                AreOutgoingAddonChatMessagesRestricted = function() return true end,
+            }
+            _G.LE_PARTY_CATEGORY_INSTANCE = 2
+            _G.IsInGroup = function(category) return category == 2 end
+            _G.IsInInstance = function() return true, "party" end
+            _G.SendChatMessage = spy.new(function() end)
+            _G.C_Timer.After = function(_, callback) updates[#updates + 1] = callback end
+            QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+            TaintWatch.Initialize()
+        end)
+
+        local function _Activate(kind)
+            states[kind] = 1
+            _Fire("ADDON_RESTRICTION_STATE_CHANGED", kind, 1)
+            states[kind] = 2
+        end
+
+        for _, combatFirst in ipairs({true, false}) do
+            local order = combatFirst and "before" or "after"
+            it("observes Chat activation when Combat starts " .. order .. " Chat, without an Active event", function()
+                local inCombat = false
+                _G.InCombatLockdown = function() return inCombat end
+                if combatFirst then _Activate(0) end
+                _Fire("ENCOUNTER_START", 3493, "unused boss name")
+                _Activate(1)
+                _Activate(5)
+                locked, inCombat = true, combatFirst
+                now, preciseTime = 100.021, 7.021
+                for _, callback in ipairs(updates) do callback() end
+                if not combatFirst then _Activate(0) end
+                QuestieCompat.SendPlayerChat("private", "INSTANCE_CHAT", "objective")
+
+                local trace = _RecentNotes()
+                local combat = assert(trace:find("ADDON_RESTRICTION_STATE_CHANGED(0,1)", 1, true))
+                local start = assert(trace:find("ENCOUNTER_START", 1, true))
+                local encounter = assert(trace:find("ADDON_RESTRICTION_STATE_CHANGED(1,1)", 1, true))
+                local chat = assert(trace:find("ADDON_RESTRICTION_STATE_CHANGED(5,1)", 1, true))
+                assert.is_true(start < encounter and encounter < chat)
+                if combatFirst then
+                    assert.is_true(combat < start)
+                    assert.matches("Frame 0.021s (combat)\n    Chat=2 Map=0 Encounter=2 Combat=2", trace, 1, true)
+                else
+                    assert.is_true(chat < combat)
+                    assert.matches("Frame 0.021s\n    Chat=2 Map=0 Encounter=2 Combat=0", trace, 1, true)
+                    assert.matches("ADDON_RESTRICTION_STATE_CHANGED(0,1) Combat=1", trace, 1, true)
+                end
+                assert.matches("locked=false.-ADDON_RESTRICTION_STATE_CHANGED%(5,1%) Chat=1", trace)
+                assert.matches("instance=party group=instance realmRestricted=true locked=true", trace, 1, true)
+                assert.matches("+0.000 ms [event] ADDON_RESTRICTION_STATE_CHANGED(5,1) (next update)", trace, 1, true)
+                assert.matches("[func]  SendChatMessage INSTANCE_CHAT objective (skipped, locked)", trace, 1, true)
+                assert.is_nil(trace:find("private"))
+                assert.spy(SendChatMessage).was.not_called()
+                assert.spy(errorHandler).was.not_called()
+                assert.is_nil(trace:find("objective (unlocked)", 1, true))
+            end)
+        end
+
+        it("retains the first real send after the recent notes roll over, even if a skip came first", function()
+            locked = true
+            QuestieCompat.SendPlayerChat("private", "PARTY", "accepted")
+            locked, preciseTime = false, 7.0005
+            QuestieCompat.SendPlayerChat("private", "RAID", "objective")
+            QuestieCompat.SendPlayerChat("private", "PARTY", "completed")
+            for i = 1, 40 do TaintWatch.Note("OpenWorldMap", i) end
+
+            local report = _TaintWatch.BuildReport("test")
+            local first = assert(report:match("First time of each Questie action this session:\n(.-)Last actions and events:"))
+            assert.matches("+0.500 ms [func]  SendChatMessage RAID objective (unlocked)", first, 1, true)
+            assert.is_nil(first:find("SendChatMessage PARTY", 1, true))
+            assert.is_nil(_RecentNotes():find("SendChatMessage", 1, true))
+            assert.is_nil(report:find("private", 1, true))
+        end)
+
+        it("orders skips and attempts around chat release within one frame", function()
+            _G.InCombatLockdown = function() return true end
+            locked, states[5], states[4], states[1], states[0] = true, 2, 2, 2, 2
+            _Fire("ENCOUNTER_END")
+            QuestieCompat.SendPlayerChat("first", "PARTY", "objective")
+            states[1] = 0
+            _Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
+            QuestieCompat.SendPlayerChat("second", "PARTY", "completed")
+            locked, states[5] = false, 0
+            _Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
+            QuestieCompat.SendPlayerChat("third", "PARTY", "item")
+
+            local trace = _RecentNotes()
+            assert.are.equal(table.concat({
+                "  Frame 0.000s (combat)",
+                "    Chat=2 Map=2 Encounter=2 Combat=2 instance=party group=instance realmRestricted=true locked=true",
+                "    +0.000 ms [event] ENCOUNTER_END",
+                "    +0.000 ms [func]  SendChatMessage PARTY objective (skipped, locked)",
+                "    +0.000 ms [event] ADDON_RESTRICTION_STATE_CHANGED(1,0) Encounter=0",
+                "    +0.000 ms [func]  SendChatMessage PARTY completed (skipped, locked)",
+                "    +0.000 ms [event] ADDON_RESTRICTION_STATE_CHANGED(5,0) Chat=0 locked=false",
+                "    +0.000 ms [func]  SendChatMessage PARTY item (unlocked)",
+            }, "\n"), trace)
+            assert.spy(SendChatMessage).was.called(1)
+            assert.spy(SendChatMessage).was.called_with("third", "PARTY")
+        end)
+
+        it("keeps the send decision when a diagnostic query fails", function()
+            _G.C_RestrictedActions.GetAddOnRestrictionState = function() error("unavailable") end
+            QuestieCompat.SendPlayerChat("allowed", "RAID", "accepted")
+            locked = true
+            QuestieCompat.SendPlayerChat("blocked", "RAID", "abandoned")
+
+            assert.spy(SendChatMessage).was.called(1)
+            assert.spy(SendChatMessage).was.called_with("allowed", "RAID")
+            assert.matches("context unavailable.-RAID accepted %(unlocked%).-RAID abandoned %(skipped, locked%)", _RecentNotes())
+        end)
+
+        it("uses the same frame and offsets for normal actions, sends and refusals", function()
+            TaintWatch.Note("OpenWorldMap", 1429)
+            preciseTime = 7.000250
+            _G.SendChatMessage = function()
+                preciseTime = 7.000305
+                _Fire("ADDON_ACTION_BLOCKED", "Questie", "UNKNOWN()")
+            end
+            QuestieCompat.SendPlayerChat("private text", "RAID", "objective")
+
+            assert.spy(errorHandler).was.called(1)
+            local report = errorHandler.calls[1].vals[1]
+            assert.matches("Frame 0.000s\n    At +0.250 ms  Chat=0", report, 1, true)
+            assert.matches("+0.000 ms [func]  OpenWorldMap 1429\n    +0.250 ms [func]  SendChatMessage RAID objective (unlocked)",
+                report, 1, true)
+            assert.matches("+0.305 ms [event] ADDON_ACTION_BLOCKED UNKNOWN()", report, 1, true)
+            assert.is_nil(report:find("private text"))
+        end)
+
+        it("preserves identical chat decisions and transitions around other actions in the same frame", function()
+            local function _Announce()
+                _Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
+                QuestieCompat.SendPlayerChat("private", "PARTY", "objective")
+            end
+
+            _Announce()
+            TaintWatch.Note("ObjectiveTrackerFrame:Hide")
+            preciseTime = 7.0005
+            _Announce()
+
+            local pair = "ADDON_RESTRICTION_STATE_CHANGED%(5,0%).-SendChatMessage PARTY objective %(unlocked%)"
+            assert.matches(pair .. ".-ObjectiveTrackerFrame:Hide.-" .. pair, _RecentNotes())
+        end)
+
+        it("retains repeated refusals in observation order when timestamps tie and reports are deduplicated", function()
+            _G.GetTimePreciseSec = nil
+            _G.C_ChatInfo = nil
+            _Fire("ADDON_ACTION_FORBIDDEN", "Questie", "UNKNOWN()")
+            QuestieCompat.SendPlayerChat("private", "EMOTE", "flex")
+            _Fire("ADDON_ACTION_FORBIDDEN", "Questie", "UNKNOWN()")
+
+            assert.spy(errorHandler).was.called(1)
+            local refusal = "ADDON_ACTION_FORBIDDEN UNKNOWN%(%)"
+            assert.matches(refusal .. ".*SendChatMessage EMOTE flex %(lockdown unavailable%).*" .. refusal, _RecentNotes())
+        end)
+
+        it("stops sampling on debug disable while the send guard stays active", function()
+            _Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 1)
+            local before = _RecentNotes()
+            Questie.db.profile.debugEnabled = false
+            locked = true
+            updates[1]()
+            QuestieCompat.SendPlayerChat("blocked", "PARTY", "item")
+            locked = false
+            QuestieCompat.SendPlayerChat("allowed", "PARTY", "item")
+            assert.are.equal(before, _RecentNotes())
+            assert.spy(SendChatMessage).was.called(1)
+            assert.spy(SendChatMessage).was.called_with("allowed", "PARTY")
         end)
     end)
 
@@ -358,8 +583,8 @@ describe("TaintWatch", function()
             scripts.OnShow()
             scripts.OnHide()
 
-            assert.are.same("[event] WorldMap shown", _TaintWatch.notes[1].label)
-            assert.are.same("[event] WorldMap hidden", _TaintWatch.notes[2].label)
+            local report = _TaintWatch.BuildReport("test")
+            assert.matches("%[hook%]  WorldMapFrame:OnShow.-%[hook%]  WorldMapFrame:OnHide", report)
         end)
 
         it("should note when Blizzard's panel manager shows or hides a panel, or Escape closes the open windows", function()
@@ -373,10 +598,16 @@ describe("TaintWatch", function()
             hooks.HideUIPanel(questFrame)
             hooks.CloseSpecialWindows()
 
-            assert.are.same({"[event] ShowUIPanel", "QuestFrame"}, {_TaintWatch.notes[1].label, _TaintWatch.notes[1].detail})
-            assert.are.same({"[event] HideUIPanel", "QuestFrame"}, {_TaintWatch.notes[2].label, _TaintWatch.notes[2].detail})
-            assert.are.same("[event] CloseSpecialWindows", _TaintWatch.notes[3].label)
-            assert.is_nil(_TaintWatch.notes[3].detail)
+            local report = _TaintWatch.BuildReport("test")
+            assert.matches("First time of each Questie action this session:\n  none\nLast actions and events:", report, 1, true)
+            assert.matches("[hook]  ShowUIPanel QuestFrame\n    +0.000 ms [hook]  HideUIPanel QuestFrame\n" ..
+                "    +0.000 ms [hook]  CloseSpecialWindows", report, 1, true)
+            assert.matches("CloseSpecialWindows$", report)
+
+            TaintWatch.Note("HideUIPanel WorldMapFrame")
+            hooks.HideUIPanel({GetName = function() return "WorldMapFrame" end, IsForbidden = function() return false end})
+            assert.matches("[func]  HideUIPanel WorldMapFrame\n    +0.000 ms [hook]  HideUIPanel WorldMapFrame",
+                _TaintWatch.BuildReport("test"), 1, true)
         end)
 
         it("should not read the name of a forbidden panel", function()

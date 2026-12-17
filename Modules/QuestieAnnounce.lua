@@ -4,8 +4,6 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local Questie = _G.Questie
 ---@class QuestieAnnounce
 local QuestieAnnounce = QuestieLoader:CreateModule("QuestieAnnounce")
----@type TaintWatch
-local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 local _QuestieAnnounce = {}
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
@@ -102,7 +100,7 @@ function QuestieAnnounce:AnnounceObjectiveToChannel(questId, objectiveText)
             localMessage = l10n("%s for %s!", objectiveText, QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "objective")
     end
 end
 
@@ -176,7 +174,8 @@ function QuestieAnnounce:AnnounceQuestItemLootedToChannel(questId, itemId)
             localMessage = l10n("Picked up %s which starts %s!", itemLink, QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "item")
+        -- Loot handling is complete even if chat was locked. A fallback would print the item twice.
         return true
     else
         return false
@@ -229,9 +228,9 @@ function _QuestieAnnounce.GetChatMessageChannel()
 end
 
 ---@param message string
----@param localMessage? string
-function _QuestieAnnounce:AnnounceToChannel(message, localMessage)
-    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieAnnounce] raw msg: ", message)
+---@param localMessage string?
+---@param trigger string Short diagnostic label for the action that triggered the send.
+function _QuestieAnnounce:AnnounceToChannel(message, localMessage, trigger)
     if (not message) or alreadySentBandaid[message] or Questie.db.profile.questieShutUp then
         return
     end
@@ -243,8 +242,7 @@ function _QuestieAnnounce:AnnounceToChannel(message, localMessage)
     end
 
     if _ShouldAnnounceToGroup() then
-        TaintWatch.Note("SendChatMessage")
-        SendChatMessage(_GetAnnounceMarker() .. message, _QuestieAnnounce.GetChatMessageChannel())
+        QuestieCompat.SendPlayerChat(_GetAnnounceMarker() .. message, _QuestieAnnounce.GetChatMessageChannel(), trigger)
     end
 end
 
@@ -293,7 +291,7 @@ function QuestieAnnounce:AcceptedQuest(questId)
             localMessage = l10n("Quest %s: %s", l10n('Accepted'), QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "accepted")
     end
 end
 
@@ -308,7 +306,7 @@ function QuestieAnnounce:AbandonedQuest(questId)
             localMessage = l10n("Quest %s: %s", l10n('Abandoned'), QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "abandoned")
     end
 end
 
@@ -323,7 +321,7 @@ function QuestieAnnounce:CompletedQuest(questId)
             localMessage = l10n("Quest %s: %s", l10n('Completed'), QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "completed")
     end
 end
 

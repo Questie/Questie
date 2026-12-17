@@ -1412,6 +1412,26 @@ function QuestieCompat.GetAddOnMetadata(addon, field)
     return GetAddOnMetadata(addon, field)
 end
 
+---Drop restricted messages. The group may have changed by the time chat unlocks.
+---ChatInfoDocumentation declares the check on Era, Anniversary, Titan, Mists and Forever, but not Cata 4.4.2.
+---On Forever 71427 chat locked before combat and cleared while combat continued.
+---@param message string
+---@param channel "PARTY"|"INSTANCE_CHAT"|"RAID"|"EMOTE"
+---@param trigger string Short diagnostic label for the action that triggered the send.
+---@return boolean attempted False when suppressed. A normal send does not confirm delivery.
+function QuestieCompat.SendPlayerChat(message, channel, trigger)
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieCompat.SendPlayerChat]", trigger, message)
+    local check = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    local locked = check and check()
+    TaintWatch.TraceChatSend(trigger, channel, locked)
+    if locked then
+        return false
+    end
+
+    SendChatMessage(message, channel)
+    return true
+end
+
 ---Registers a callback that can hide or rewrite chat messages before display.
 ---The callback receives (chatFrame, event, ...). Return true to hide a message,
 ---false plus replacement arguments to rewrite it, or nil to leave it unchanged.
