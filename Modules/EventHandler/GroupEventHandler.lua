@@ -86,8 +86,7 @@ function GroupEventHandler.GroupJoined()
             if (isInParty or isInRaid) then
                 Questie.Debug(Questie.DEBUG_DEVELOP, "[EventHandler] Player joined party/raid, ask for questlogs")
                 CommsVisibility:ScheduleSnapshot("GROUP_JOINED")
-                --Request other players log.
-                Questie:SendMessage("QC_ID_REQUEST_FULL_QUESTLIST")
+                QuestieComms.RequestQuestLog()
                 -- Ask for unavailable daily quests, only in the current party/raid, not the guild.
                 DailyQuestComms.RequestUnavailableDailyQuests(false)
                 checkTimer:Cancel()

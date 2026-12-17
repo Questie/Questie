@@ -70,6 +70,31 @@ describe("QuestieComms", function()
         QuestieSerializer.Deserialize = originalQuestieSerializerDeserialize
     end)
 
+    it("keeps the full-log request off the shared message bus", function()
+        local messages = {}
+        Questie.RegisterComm = function() end
+        Questie.RegisterMessage = function(_, name, callback) messages[name] = callback end
+        QuestieComms:Initialize()
+
+        assert.is_nil(messages.QC_ID_REQUEST_FULL_QUESTLIST)
+        assert.is_function(messages.QC_ID_BROADCAST_QUEST_UPDATE)
+        assert.is_function(messages.QC_ID_BROADCAST_QUEST_REMOVE)
+    end)
+
+    it("still sends packet 11 to the current group channel", function()
+        local player = QuestieLoader:ImportModule("QuestiePlayer")
+        QuestieLoader:ImportModule("QuestieLib").GetAddonVersionInfo = function() return 12, 21, 0 end
+        local packet
+        QuestieComms.private.Broadcast = function(_, data) packet = data end
+        for group, channel in pairs({party = "PARTY", instance = "INSTANCE_CHAT", raid = "RAID"}) do
+            player.GetGroupType = function() return group end
+            QuestieComms.RequestQuestLog()
+            assert.are_equal(11, packet.msgId)
+            assert.are_equal(channel, packet.writeMode)
+            assert.are_equal("NORMAL", packet.priority)
+        end
+    end)
+
     describe("remote group quests", function()
         it("should remove group-only data for a cross-realm player who left", function()
             QuestieComms:InsertQuestDataPacket(groupQuestPacket(42, 123), playerName)
