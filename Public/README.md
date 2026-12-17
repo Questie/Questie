@@ -33,6 +33,45 @@ ascending order, including untracked quests and quests missing from QuestieDB. I
 `nil` before Questie is ready and an empty array when the log is empty. Call it again after
 the log changes to get a new snapshot.
 
+## Party quest progress
+
+Both queries return fresh snapshots of cached reports from other current party or raid
+members. Neither sends a network request. The reports can include quests absent from
+your own log.
+
+- Use `Questie.API.GetPartyQuestProgress(questId)` for a single quest, such as a tooltip.
+- Use `Questie.API.GetPartyQuestLog()` to discover all reported quests. Each key is a quest
+  ID and its value has the same shape as the single-quest result. Only quests with at
+  least one current member's report appear.
+
+Each quest's progress is keyed by player name (including the realm when supplied), then by objective index.
+Indices can have gaps. Each objective can include `fulfilled` and `required` counts and a
+`finished` flag. Missing fields mean the peer did not supply that information.
+
+```lua
+local progress = Questie.API.GetPartyQuestProgress(questId)
+for name, objectives in pairs(progress or {}) do
+    for index, objective in pairs(objectives) do
+        if objective.fulfilled and objective.required then
+            print(name, index, objective.fulfilled, objective.required)
+        end
+    end
+end
+```
+
+```lua
+local log = Questie.API.GetPartyQuestLog()
+for questId, progress in pairs(log or {}) do
+    for name in pairs(progress) do
+        print(name, questId)
+    end
+end
+```
+
+Both queries return `nil` before Questie is ready and an empty table when there are no reports.
+A member can report a quest without reporting any objectives. A missing member means their
+progress is unknown. Reports can be stale, especially while a member is offline.
+
 ## Nameplate objectives
 
 `Questie.API.GetQuestObjectiveForUnit(guid)` returns the icon and progress of the same
