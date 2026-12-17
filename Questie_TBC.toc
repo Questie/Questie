@@ -352,6 +352,7 @@ Public\Enums.lua
 Public\FocusQuest.lua
 Public\GetActiveQuestIds.lua
 Public\GetAvailableQuests.lua
+Public\GetQuestObjectiveForUnit.lua
 Public\GetQuestObjectiveIconForUnit.lua
 Public\GetTooltip.lua
 Public\RegisterForQuestUpdates.lua

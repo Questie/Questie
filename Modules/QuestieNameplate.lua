@@ -150,18 +150,27 @@ function QuestieNameplate:HideCurrentFrames()
 end
 
 ---@param guid string
----@return string | nil
-function QuestieNameplate.GetIcon(guid)
-    if (not guid) then
+---@return string? icon
+---@return number? collected
+---@return number? needed
+function QuestieNameplate.GetObjective(guid)
+    if (issecretvalue and issecretvalue(guid)) or not guid then
         return nil
     end
 
-    local _, _, _, _, _, npcId, _ = strsplit("-", guid)
-    if (not npcId) then
+    local kind, _, _, _, _, npcId = strsplit("-", guid)
+    if not npcId or (kind ~= "Creature" and kind ~= "Vehicle") then
         return nil
     end
 
     return _QuestieNameplate.GetValidIcon(QuestieTooltips.lookupByKey["m_" .. npcId])
+end
+
+---@param guid string
+---@return string? icon
+function QuestieNameplate.GetIcon(guid)
+    local icon = QuestieNameplate.GetObjective(guid)
+    return icon
 end
 
 function QuestieNameplate:DrawTargetFrame()
@@ -321,44 +330,56 @@ function _QuestieNameplate.RemoveFrame(guid)
     npFrames[guid] = nil
 end
 
----@param tooltips table<string, table>
-function _QuestieNameplate.GetValidIcon(tooltips) -- helper function to get the first valid (incomplete) icon from the specified tooltip, or nil if there is none
+---Return the marker and counts from the same unfinished objective.
+---@param tooltips table<string, table>?
+---@return string? icon
+---@return number? collected
+---@return number? needed
+function _QuestieNameplate.GetValidIcon(tooltips)
     if (not tooltips) then
-        return
+        return nil
     end
 
     for _, tooltip in pairs(tooltips) do
-        if tooltip.objective and tooltip.objective.Update then
-            tooltip.objective:Update() -- get latest qlog data if its outdated
-            if (not tooltip.objective.Completed) and tooltip.objective.Icon then
-                -- If the tooltip icon is Questie.ICON_TYPE_OBJECT we use Questie.ICON_TYPE_LOOT because NPCs should never show
-                -- a cogwheel icon (for pfquest only).
-                local iconType = tooltip.objective.Icon
-                if iconType == Questie.ICON_TYPE_LOOT then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["loot"] or Questie.db.profile.ICON_LOOT or Questie.icons["loot"]
-                elseif iconType == Questie.ICON_TYPE_OBJECT then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["loot"] or Questie.db.profile.ICON_LOOT or Questie.icons["loot"]
+        local objective = tooltip.objective
+        if objective and objective.Update then
+            objective:Update()
+            if not objective.Completed and objective.Icon then
+                -- NPC nameplates use the loot icon for objects so they never show a cogwheel.
+                local iconType = objective.Icon
+                local profile, icons = Questie.db.profile, Questie.icons
+                local useDefault = profile.iconTheme == "pfquest"
+                local icon
+                if iconType == Questie.ICON_TYPE_LOOT or iconType == Questie.ICON_TYPE_OBJECT then
+                    icon = useDefault and icons.loot or profile.ICON_LOOT or icons.loot
                 elseif iconType == Questie.ICON_TYPE_SLAY then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["slay"] or Questie.db.profile.ICON_SLAY or Questie.icons["slay"]
+                    icon = useDefault and icons.slay or profile.ICON_SLAY or icons.slay
                 elseif iconType == Questie.ICON_TYPE_EVENT then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["event"] or Questie.db.profile.ICON_EVENT or Questie.icons["event"]
+                    icon = useDefault and icons.event or profile.ICON_EVENT or icons.event
                 elseif iconType == Questie.ICON_TYPE_TALK then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["talk"] or Questie.db.profile.ICON_TALK or Questie.icons["talk"]
+                    icon = useDefault and icons.talk or profile.ICON_TALK or icons.talk
                 elseif iconType == Questie.ICON_TYPE_INTERACT then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["interact"] or Questie.db.profile.ICON_INTERACT or Questie.icons["interact"]
+                    icon = useDefault and icons.interact or profile.ICON_INTERACT or icons.interact
                 elseif iconType == Questie.ICON_TYPE_MOUNT_UP then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["mount_up"] or Questie.db.profile.MOUNT_UP or Questie.icons["mount_up"]
+                    icon = useDefault and icons.mount_up or profile.MOUNT_UP or icons.mount_up
                 elseif iconType == Questie.ICON_TYPE_PET_BATTLE then
-                    return Questie.db.profile.iconTheme == 'pfquest' and Questie.icons["petbattle"] or Questie.db.profile.ICON_TYPE_PET_BATTLE or Questie.icons["petbattle"]
-                --? icon types below here are never reached or just not used on nameplates ?
+                    icon = useDefault and icons.petbattle or profile.ICON_TYPE_PET_BATTLE or icons.petbattle
                 elseif iconType == Questie.ICON_TYPE_AVAILABLE or iconType == Questie.ICON_TYPE_AVAILABLE_GRAY then
-                    return Questie.icons["available"]
+                    icon = icons.available
                 elseif iconType == Questie.ICON_TYPE_REPEATABLE then
-                    return Questie.icons["repeatable"]
+                    icon = icons.repeatable
                 elseif iconType == Questie.ICON_TYPE_COMPLETE then
-                    return Questie.icons["complete"]
+                    icon = icons.complete
+                end
+
+                if icon then
+                    if objective.Collected and objective.Needed and objective.Needed > 0 then
+                        return icon, objective.Collected, objective.Needed
+                    end
+                    return icon, nil, nil
                 end
             end
         end
     end
+    return nil
 end
