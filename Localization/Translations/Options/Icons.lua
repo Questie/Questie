@@ -226,7 +226,7 @@ local iconOptionsLocales = {
         ["frFR"] = "Conserve les icônes de remise des quêtes terminées qui ne sont pas suivies.", -- AI 🤖
         ["koKR"] = "추적되지 않은 완료된 퀘스트의 제출 아이콘을 계속 표시합니다.", -- AI 🤖
         ["ptBR"] = "Mantém visíveis os ícones de entrega das missões concluídas que não são rastreadas.", -- AI 🤖
-        ["ruRU"] = "Оставлять видимыми значки сдачи выполненных заданий, которые не отслеживаются в трекере", -- AI 🤖
+        ["ruRU"] = "Оставлять видимыми значки сдачи выполненных заданий, которые не отслеживаются в Трекере",
         ["zhCN"] = "保持未追踪的可交回已完成任务图标可见", -- AI 🤖
         ["zhTW"] = "保持未追蹤的可交回已完成任務圖示可見", -- AI 🤖
     },
@@ -238,7 +238,7 @@ local iconOptionsLocales = {
         ["frFR"] = "Cache les icônes pour les quêtes qui ne sont pas suivies.",
         ["koKR"] = "추적되지 않은 퀘스트의 아이콘을 숨깁니다.",
         ["ptBR"] = "Oculta ícones para missões que não são rastreadas.",
-        ["ruRU"] = "Показать/скрыть значки заданий, которые не отслеживаются в трекере",
+        ["ruRU"] = "Показать/скрыть значки заданий, которые не отслеживаются в Трекере",
         ["zhCN"] = "隐藏追踪器上未追踪的任务图标",
         ["zhTW"] = "隱藏沒有在任務追蹤清單中的任務的圖示",
     },
