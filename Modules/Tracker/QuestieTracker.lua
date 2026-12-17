@@ -914,6 +914,11 @@ function QuestieTracker:Update(onlyIfChanged)
     if (not Questie.db.profile.trackerEnabled or QuestieTracker.disableHooks == true) then
         if trackerBaseFrame and trackerBaseFrame:IsShown() then
             QuestieCombatQueue:Queue(function()
+                -- A post-combat Show can merge its redraw ahead of this queued hide.
+                if Questie.db.profile.trackerEnabled and not QuestieTracker.disableHooks then
+                    return
+                end
+
                 if Questie.db.profile.stickyDurabilityFrame then
                     QuestieTracker:ResetDurabilityFrame()
                 end

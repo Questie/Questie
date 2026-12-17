@@ -822,6 +822,41 @@ describe("QuestieTracker", function()
                 assert.is_false(baseFrame:IsShown())
             end)
 
+            it("ignores an older hide when the tracker is toggled back on during combat", function()
+                Questie.db.profile.hideTrackerInCombat = true
+                Questie.db.profile.stickyDurabilityFrame = true
+                Questie.db.profile.stickyVoiceOverFrame = true
+                QuestieTracker.ResetDurabilityFrame = spy.new(function() end)
+                QuestieTracker.ResetVoiceOverFrame = spy.new(function() end)
+                baseFrame:Show()
+                local queued = _CaptureCombatQueue()
+                now = 2
+                QuestieTracker.QueueUpdate(true)
+                QuestieTracker:Toggle()
+
+                inCombat = true
+                QuestieTracker.HandleCombatStarted()
+                QuestieTracker:Toggle()
+                now, inCombat = 3, false
+                QuestieTracker.HandleCombatEnded()
+                for _, callback in ipairs(queued) do callback() end
+
+                assert.is_true(baseFrame:IsShown())
+                assert.spy(QuestieTracker.ResetDurabilityFrame).was.not_called()
+                assert.spy(QuestieTracker.ResetVoiceOverFrame).was.not_called()
+            end)
+
+            it("hides the tracker when it stays disabled until the queue drains", function()
+                baseFrame:Show()
+                local queued = _CaptureCombatQueue()
+                now = 2
+                QuestieTracker:Toggle()
+                assert.is_true(baseFrame:IsShown())
+
+                for _, callback in ipairs(queued) do callback() end
+                assert.is_false(baseFrame:IsShown())
+            end)
+
             it("lays out when quest data changed since the last layout", function()
                 revision = 1
                 now = 2
