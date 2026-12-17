@@ -271,6 +271,18 @@ local function _GetPreviousInChain(questId)
     return questIds
 end
 
+---Boxes use their own borders and icons. Only look up quest status when the player hovers a box.
+---@param questId QuestId
+---@param isCurrent boolean?
+---@return JourneyDetails.Row
+local function _GetDiagramStep(questId, isCurrent)
+    return {
+        type = "step",
+        text = QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.journey),
+        showTooltip = function() JourneyLinks.FillTooltip("quest", questId, nil, not isCurrent) end,
+    }
+end
+
 ---@param questId QuestId
 ---@param isCurrent boolean?
 ---@return JourneyDetails.Row
@@ -297,7 +309,7 @@ function JourneyQuestDetails.OpenChainDiagram(questId, previous, following)
     if JourneyChainDiagram.CanShow(questId) then
         JourneyChainDiagram.Show(
             questId, previous or _GetPreviousInChain(questId), following or _GetNextInChain(questId),
-            _GetStep, JourneyQuestDetails.OpenChainDiagram
+            _GetDiagramStep, JourneyQuestDetails.OpenChainDiagram
         )
     end
 end

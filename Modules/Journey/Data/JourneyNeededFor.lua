@@ -1,9 +1,5 @@
----What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
----items quests need that an NPC drops or an object contains. Also indexes relationships for the chain diagram.
----QuestieDB only tells it of each quest, so Build goes through all
----of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
----it: about half a second on Era, in a small share of each frame. Until then it knows of nothing, and the pages are shown
----again once it is built.
+---Reverse lookups for quest chains and Journey detail pages. Build the chain index first so opening a diagram
+---from the tracker does not require indexing objectives, items or drops. Both scans yield between records.
 ---@class JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 
@@ -25,8 +21,8 @@ local questItemIdsByKind = {npc = {}, object = {}}
 local dependentQuestIds = {}
 local questHierarchy = {parent = {}, child = {}}
 local chainPredecessors, breadcrumbFollowUps = {}, {}
-local waitingForBuild = {}
-local isBuilt = false
+-- The first waiter starts the scan. Once the index is published, new requests run immediately.
+local waitingForChains = {}
 ---Whether it was started building already
 ---@type boolean
 local isStarted = false
@@ -55,7 +51,8 @@ local function _Unique(...)
 end
 
 local function _SortedUnique(ids)
-    local sorted = _Unique(ids or {})
+    if not ids then return {} end
+    local sorted = _Unique(ids)
     table.sort(sorted)
     return sorted
 end
@@ -73,12 +70,9 @@ local function _IsStartedBy(questId, itemId)
     return false
 end
 
----Goes through the objectives of every quest, {creatures, objects, items, reputation, kill credits, spells}, and the items it
----needs otherwise (requiredSourceItems), or gives to be used or delivered (sourceItemId). Yields, so it runs in a thread.
 ---@async
----@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
-function JourneyNeededFor.Build(yieldIfNeeded)
-    local byKind = {item = {}, npc = {}, object = {}}
+---@param yieldIfNeeded async fun()
+function JourneyNeededFor.BuildChains(yieldIfNeeded)
     local dependents = {}
     local hierarchy = {parent = {}, child = {}}
     local predecessors, breadcrumbs = {}, {}
@@ -113,6 +107,36 @@ function JourneyNeededFor.Build(yieldIfNeeded)
                 end
             end
         end
+        yieldIfNeeded()
+    end
+    dependentQuestIds = dependents
+    questHierarchy = hierarchy
+    chainPredecessors, breadcrumbFollowUps = predecessors, breadcrumbs
+    local callbacks = waitingForChains
+    waitingForChains = nil
+    for _, callback in ipairs(callbacks or {}) do xpcall(callback, CallErrorHandler) end
+end
+
+---Share a single scan across Journey and any pending diagram requests.
+---@param callback fun()
+function JourneyNeededFor.WhenChainsBuilt(callback)
+    if not waitingForChains then
+        callback()
+        return
+    end
+    table.insert(waitingForChains, callback)
+    if #waitingForChains == 1 then
+        JourneyThread.StartInBackground("JourneyQuestChains", JourneyNeededFor.BuildChains)
+    end
+end
+
+---Goes through the objectives of every quest, {creatures, objects, items, reputation, kill credits, spells}, and the items it
+---needs otherwise (requiredSourceItems), or gives to be used or delivered (sourceItemId). Yields, so it runs in a thread.
+---@async
+---@param yieldIfNeeded async fun() Of the budget it runs in, see JourneyThread
+function JourneyNeededFor.Build(yieldIfNeeded)
+    local byKind = {item = {}, npc = {}, object = {}}
+    for questId in pairs(QuestieDB.QuestPointers) do
         local objectives = QuestieDB.QueryQuestSingle(questId, "objectives") or {}
         for _, creature in ipairs(objectives[1] or {}) do _Add(byKind.npc, creature[1], questId) end
         for _, object in ipairs(objectives[2] or {}) do _Add(byKind.object, object[1], questId) end
@@ -148,39 +172,19 @@ function JourneyNeededFor.Build(yieldIfNeeded)
         yieldIfNeeded()
     end
     questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
-    dependentQuestIds = dependents
-    questHierarchy = hierarchy
-    chainPredecessors, breadcrumbFollowUps = predecessors, breadcrumbs
-    isBuilt = true
 end
 
----Builds it in a thread, the first time it is called.
----@param onBuilt fun() Called once it is built, to show again what leaves it out until then. Only that of the call that
----starts it.
+---Start the remaining indexes only when Journey itself opens. Refresh its details once both scans are done.
+---@param onBuilt fun()
 function JourneyNeededFor.Start(onBuilt)
-    if isStarted then
-        return
-    end
+    if isStarted then return end
     isStarted = true
-    -- Next to the page that the Journey opens on, which would wait for it otherwise
-    JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
-        JourneyNeededFor.Build(yieldIfNeeded)
-        local callbacks = waitingForBuild
-        waitingForBuild = {}
-        xpcall(onBuilt, CallErrorHandler)
-        for _, callback in ipairs(callbacks) do xpcall(callback, CallErrorHandler) end
+    JourneyNeededFor.WhenChainsBuilt(function()
+        JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
+            JourneyNeededFor.Build(yieldIfNeeded)
+            xpcall(onBuilt, CallErrorHandler)
+        end)
     end)
-end
-
----Wait for the index if the player opens the diagram while Journey is still building it.
----@param callback fun()
-function JourneyNeededFor.WhenBuilt(callback)
-    if isBuilt then
-        callback()
-        return
-    end
-    table.insert(waitingForBuild, callback)
-    JourneyNeededFor.Start(function() end)
 end
 
 ---Candidate follow-ups. Journey resolves faction and prerequisite alternatives when it renders them.

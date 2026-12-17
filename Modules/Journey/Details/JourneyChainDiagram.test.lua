@@ -41,7 +41,7 @@ describe("JourneyChainDiagram", function()
         fields[91208] = {preQuestSingle = {90902}, requiredRaces = HORDE, requiredClasses = paladin, requiredLevel = 4}
         fields[2000] = {preQuestSingle = {364}, requiredRaces = HORDE, requiredMinRep = {72, 3000}}
         fields[2001] = {preQuestSingle = {364}, requiredRaces = ALLIANCE}
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         player.faction = "Horde"
         player.HasRequiredRace = function() return false end
@@ -71,7 +71,7 @@ describe("JourneyChainDiagram", function()
         fields[10] = {nextQuestInChain = 11}
         fields[11] = {preQuestSingle = {10}, nextQuestInChain = 12, requiredClasses = 128}
         fields[12] = {preQuestSingle = {11}}
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         assert.is_false(diagram.HasRelatedQuest(10))
         assert.is_nil(diagram.Build(10, {}, {11, 12}).byId[12])
@@ -91,7 +91,7 @@ describe("JourneyChainDiagram", function()
         fields[500] = {preQuestSingle = {1718}, requiredClasses = mage}
         fields[501] = {preQuestSingle = {1718}, requiredClasses = warrior}
         hidden[501] = true
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
         player.HasRequiredClass = function(mask) return mask == mage end
 
         assert.is_true(diagram.HasRelatedQuest(1719))
@@ -113,7 +113,7 @@ describe("JourneyChainDiagram", function()
 
         fields[8752] = {}
         for id = 8753, 8756 do fields[id] = {preQuestSingle = {id - 1}} end
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         assert.is_true(diagram.HasRelatedQuest(8752))
         for id = 8752, 8756 do
@@ -131,7 +131,7 @@ describe("JourneyChainDiagram", function()
         fields[1], fields[2] = {nextQuestInChain = 2}, {breadcrumbForQuestId = 3}
         fields[3], fields[4], fields[5] = {}, {}, {breadcrumbs = {3}}
         for id in pairs(fields) do hidden[id] = true end
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         assert.is_false(diagram.HasRelatedQuest(4))
         for _, id in ipairs({1, 2, 3, 5}) do
@@ -228,7 +228,7 @@ describe("JourneyChainDiagram", function()
         fields[217] = {preQuestGroup = {263, 267}}
         fields[500] = {preQuestSingle = {263}}
         hidden[500] = true
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         assert.is_true(diagram.HasRelatedQuest(267))
         assert.is_false(diagram.HasRelatedQuest(217))
@@ -252,7 +252,7 @@ describe("JourneyChainDiagram", function()
         fields[4963] = {}
         fields[5000] = {}
         hidden[5000] = true
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         assert.is_true(diagram.HasRelatedQuest(1799))
         assert.is_true(diagram.HasRelatedQuest(4962))
@@ -272,7 +272,7 @@ describe("JourneyChainDiagram", function()
     it("keeps an active-parent arrow distinct from an explicit prerequisite", function()
         fields[10] = {}
         fields[11] = {parentQuest = 10, preQuestSingle = {10}}
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         local graph = diagram.Build(11, {}, {})
         local child = graph.byId[11]
@@ -290,7 +290,7 @@ describe("JourneyChainDiagram", function()
         fields[96608] = {breadcrumbs = {96628}}
         fields[97921] = {preQuestSingle = {96608}}
         for _, id in ipairs({96628, 96608, 97921}) do fields[id].zoneOrSort = db.sortKeys.CAMPING end
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         local graph = diagram.Build(420, {182, 218, 282}, {})
         assert.are.equal(4, #graph.nodes)
@@ -316,7 +316,7 @@ describe("JourneyChainDiagram", function()
         for _, id in ipairs({98545, 99152, 99153}) do fields[id] = {preQuestSingle = {96896}} end
         for _, quest in pairs(fields) do quest.requiredRaces = HORDE end
         player.faction = "Horde"
-        neededFor.Build(function() end)
+        neededFor.BuildChains(function() end)
 
         for id in pairs(fields) do
             local graph = diagram.Build(id, {}, {})
@@ -407,7 +407,7 @@ describe("JourneyChainDiagram", function()
         it("warns and leaves the diagram closed when opened in combat", function()
             fields[1] = {}
             inCombat = true
-            neededFor.WhenBuilt = spy.new(function() end)
+            neededFor.WhenChainsBuilt = spy.new(function() end)
             local previousPrint = Questie.Print
             local messages = {}
             Questie.Print = function(_, message) messages[#messages + 1] = message end
@@ -416,7 +416,7 @@ describe("JourneyChainDiagram", function()
             Questie.Print = previousPrint
 
             assert.are.same({"Can't open the quest chain diagram while in combat."}, messages)
-            assert.spy(neededFor.WhenBuilt).was.not_called()
+            assert.spy(neededFor.WhenChainsBuilt).was.not_called()
             local popups = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)
             assert.are.equal(0, #popups)
         end)
@@ -424,7 +424,7 @@ describe("JourneyChainDiagram", function()
         it("discards a pending diagram draw if combat starts while waiting for quest data", function()
             fields[1] = {}
             local pending
-            neededFor.WhenBuilt = function(callback) pending = callback end
+            neededFor.WhenChainsBuilt = function(callback) pending = callback end
             diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
 
@@ -469,6 +469,22 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("Chain  /  1", popup.title)
             assert.spy(openJourney).was.not_called()
             assert.spy(onHide).was.not_called()
+        end)
+
+        it("builds each box label once per opening and reuses it on resize", function()
+            fields[1], fields[2] = {nextQuestInChain = 2}, {}
+            local makeStep = spy.new(function(id) return {text = tostring(id)} end)
+            diagram.Show(1, {}, {}, makeStep)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            popup.resizeGrip:OnMouseDown()
+            popup:SetWidth(550)
+            popup.resizeGrip:OnMouseUp()
+            assert.spy(makeStep).was.called(2)
+            assert.spy(makeStep).was.called_with(1, true)
+            assert.spy(makeStep).was.called_with(2, false)
+            diagram.Show(2, {}, {}, makeStep)
+            assert.spy(makeStep).was.called(4)
+            assert.spy(makeStep).was.called_with(2, true)
         end)
 
         it("marks only diagrams that exceed the quest limit as incomplete", function()
@@ -567,7 +583,7 @@ describe("JourneyChainDiagram", function()
         it("discards pending draws when Journey closes and can open again", function()
             fields[1] = {}
             local pending
-            neededFor.WhenBuilt = function(callback) pending = callback end
+            neededFor.WhenChainsBuilt = function(callback) pending = callback end
             local function Step(id) return {text = tostring(id)} end
             diagram.Show(1, {}, {}, Step)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -628,7 +644,7 @@ describe("JourneyChainDiagram", function()
             fields[2], fields[3] = {preQuestSingle = {1}}, {preQuestSingle = {1}}
             fields[10] = {preQuestGroup = {11, 12, 13, 14, 15, 16}}
             for id = 11, 16 do fields[id] = {} end
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             for _, questId in ipairs({1, 10, 3}) do
                 diagram.Show(questId, {}, {}, function(id) return {text = tostring(id)} end)
@@ -732,7 +748,7 @@ describe("JourneyChainDiagram", function()
                 fields[route[index]] = {preQuestSingle = {route[index - 1]}, nextQuestInChain = route[index + 1]}
             end
             fields[6382] = {preQuestSingle = {882}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             diagram.Show(844, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -789,7 +805,7 @@ describe("JourneyChainDiagram", function()
             fields[750] = {preQuestSingle = {747}, nextQuestInChain = 780}
             fields[780] = {preQuestSingle = {750}}
             for id = 3091, 3094 do fields[id] = {preQuestSingle = {747}} end
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             for _, hideLastNote in ipairs({false, true}) do
                 hidden[3094] = hideLastNote
@@ -832,7 +848,7 @@ describe("JourneyChainDiagram", function()
             fields[20] = {preQuestSingle = {10}, nextQuestInChain = 21}
             fields[21] = {preQuestSingle = {20}, nextQuestInChain = 22}
             fields[22] = {preQuestSingle = {21}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             diagram.Show(10, {}, {11}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -885,7 +901,7 @@ describe("JourneyChainDiagram", function()
         it("shares Tharil'zun's prerequisite junction with Shadow Magic", function()
             fields[20], fields[98387] = {nextQuestInChain = 115}, {}
             fields[19], fields[115] = {preQuestGroup = {20, 98387}}, {preQuestGroup = {98387, 20}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local graph, canvas = ShowGraph(19)
             local tharilzun, shadowMagic = graph.byId[19].incoming[1], graph.byId[115].incoming[1]
@@ -910,7 +926,7 @@ describe("JourneyChainDiagram", function()
             fields[4] = {preQuestSingle = {1, 2}}
             fields[5] = {breadcrumbs = {1, 2}}
             fields[6] = {preQuestGroup = {1, 2}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local graph = ShowGraph(1)
             local allOf = graph.byId[3].incoming[1]
@@ -938,7 +954,7 @@ describe("JourneyChainDiagram", function()
                 fields[id] = {exclusiveTo = others}
             end
             for id = 100, 149 do fields[id] = {preQuestSingle = prerequisites} end
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local graph, canvas = ShowGraph(100)
             local scroll, wires = canvas.parent, canvas.wires
@@ -985,7 +1001,7 @@ describe("JourneyChainDiagram", function()
             fields[98246] = {}
             fields[98291] = {preQuestGroup = {98245, 98246}}
             fields[98297] = {preQuestSingle = {98291}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local graph, canvas = ShowGraph(471, {484})
             local source = graph.byId[98246]
@@ -1013,7 +1029,7 @@ describe("JourneyChainDiagram", function()
 
             for _, id in ipairs({1, 3}) do
                 fields[id] = {childQuests = {10}}
-                neededFor.Build(function() end)
+                neededFor.BuildChains(function() end)
                 local graph, canvas = ShowGraph(10)
                 local wires = canvas.wires
                 local edge = graph.byId[id].outgoing[1]
@@ -1038,7 +1054,7 @@ describe("JourneyChainDiagram", function()
         it("keeps a detour when a shortcut would cut through stacked quests", function()
             fields[1] = {childQuests = {4}}
             for id = 2, 4 do fields[id] = {preQuestSingle = {id - 1}} end
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local graph, canvas = ShowGraph(1)
             local height = canvas.boxes[1]:GetHeight()
@@ -1075,7 +1091,7 @@ describe("JourneyChainDiagram", function()
             end
             fields[8728] = {preQuestGroup = {8578, 8587, 8620}}
             fields[8742] = {preQuestGroup = {8729, 8730, 8741}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local graph, canvas = ShowGraph(8743)
             local edge = graph.byId[8730].outgoing[1]
@@ -1121,7 +1137,7 @@ describe("JourneyChainDiagram", function()
                 fields[step] = {preQuestSingle = {1848}, breadcrumbs = {breadcrumb}}
                 fields[step + 1] = {preQuestSingle = {step}}
             end
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local names = {[1823] = "Speak with Ruga", [1840] = "Orm Stonehoof and the Brutal Helm"}
             local graph, canvas = ShowGraph(1823, {}, {1824, 1825, 1838}, function(id)
@@ -1174,7 +1190,7 @@ describe("JourneyChainDiagram", function()
             for id = 2, 4 do fields[id] = {preQuestSingle = {1}} end
             fields[5], fields[6] = {preQuestSingle = {2}}, {preQuestSingle = {4}}
             fields[7], fields[8] = {preQuestSingle = {5}}, {preQuestSingle = {6}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -1204,7 +1220,7 @@ describe("JourneyChainDiagram", function()
             for id = 2771, 2773 do fields[id] = {preQuestSingle = {2764}} end
             fields[3321] = {preQuestGroup = {2771, 2772, 2773}}
             player.faction = "Alliance"
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
             Questie.icons.faction_horde = "Horde crest"
             Questie.icons.faction_alliance = "Alliance crest"
 
@@ -1313,7 +1329,7 @@ describe("JourneyChainDiagram", function()
             fields[1], fields[2], fields[3] = {}, {}, {}
             fields[4] = {preQuestGroup = {1, 2}}
             fields[5] = {preQuestGroup = {1, 3}}
-            neededFor.Build(function() end)
+            neededFor.BuildChains(function() end)
 
             local graph = ShowGraph(1)
             local edges = graph.byId[1].outgoing

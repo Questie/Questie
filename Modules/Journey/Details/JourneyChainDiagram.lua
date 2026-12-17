@@ -148,18 +148,8 @@ local function _Contains(ids, wanted)
     return false
 end
 
-local function _GetDependentQuests(id)
-    local candidates = JourneyNeededFor.GetDependentQuestIds(id)
-    return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
-end
-
-local function _GetHierarchyQuests(id, relation)
-    local candidates = JourneyNeededFor.GetQuestHierarchyIds(id, relation)
-    return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
-end
-
-local function _GetBreadcrumbFollowUps(id)
-    local candidates = JourneyNeededFor.GetBreadcrumbFollowUpIds(id)
+local function _ForFaction(id, candidates)
+    if #candidates == 0 then return candidates end
     return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
 end
 
@@ -183,19 +173,19 @@ function JourneyChainDiagram.HasRelatedQuest(id)
 
     local nextId, breadcrumbId = _GetForwardLinks(id)
     if CanShowFollowUp(nextId) or CanShowFollowUp(breadcrumbId) then return true end
-    for _, parent in ipairs(_GetHierarchyQuests(id, "parent")) do
+    for _, parent in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do
         if CanShowRelated(parent) then return true end
     end
-    for _, child in ipairs(_GetHierarchyQuests(id, "child")) do
+    for _, child in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "child"))) do
         if CanShowFollowUp(child) then return true end
     end
     for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
         if CanShowRelated(predecessor) then return true end
     end
-    for _, followUp in ipairs(_GetBreadcrumbFollowUps(id)) do
+    for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetBreadcrumbFollowUpIds(id))) do
         if CanShowFollowUp(followUp) then return true end
     end
-    for _, dependent in ipairs(_GetDependentQuests(id)) do
+    for _, dependent in ipairs(_ForFaction(id, JourneyNeededFor.GetDependentQuestIds(id))) do
         if CanShowFollowUp(dependent) and _NeedsQuest(dependent, id) then return true end
     end
     return false
@@ -263,18 +253,24 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
 
     local function AddFollowUps(quest)
+        -- Once an eligible quest overflowed the cap, only the edges between existing nodes still matter.
+        if graph.limited then return end
         -- The camping storyline can use ordinary quests as unlocks. Keep those
         -- prerequisites visible without expanding into their separate follow-ups.
         if _IsCampingQuest(quest.id) ~= isCamping then return end
         if CanFollowUp(quest.nextId) then AddQuest(quest.nextId) end
         if CanFollowUp(quest.breadcrumbId) then AddQuest(quest.breadcrumbId) end
-        for _, dependent in ipairs(_GetDependentQuests(quest.id)) do
-            if CanFollowUp(dependent) and _NeedsQuest(dependent, quest.id) then AddQuest(dependent) end
+        -- This pass only discovers quests. Each target adds its own incoming edges, even if several
+        -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
+        for _, dependent in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id))) do
+            if not graph.byId[dependent] and CanFollowUp(dependent) and _NeedsQuest(dependent, quest.id) then
+                if not AddQuest(dependent) then return end
+            end
         end
-        for _, child in ipairs(_GetHierarchyQuests(quest.id, "child")) do
+        for _, child in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetQuestHierarchyIds(quest.id, "child"))) do
             if CanFollowUp(child) then AddQuest(child) end
         end
-        for _, followUp in ipairs(_GetBreadcrumbFollowUps(quest.id)) do
+        for _, followUp in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetBreadcrumbFollowUpIds(quest.id))) do
             if CanFollowUp(followUp) then AddQuest(followUp) end
         end
     end
@@ -352,9 +348,8 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             end
         end
         local breadcrumbs = QuestieDB.QueryQuestSingle(id, "breadcrumbs") or {}
-        local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
         local breadcrumbIds = {}
-        for _, breadcrumbId in ipairs(JourneyPrerequisites.GetForFaction(races, breadcrumbs)) do
+        for _, breadcrumbId in ipairs(_ForFaction(id, breadcrumbs)) do
             local source = AddQuest(breadcrumbId)
             if source and not seen[breadcrumbId] then breadcrumbIds[#breadcrumbIds + 1] = breadcrumbId end
             seen[breadcrumbId] = true
@@ -362,7 +357,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if #breadcrumbIds > 0 then
             AddRequirements(breadcrumbIds, target, _GetOperator(breadcrumbIds, "OR"), {}, "breadcrumb")
         end
-        for _, parent in ipairs(_GetHierarchyQuests(id, "parent")) do AddQuest(parent) end
+        for _, parent in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do AddQuest(parent) end
         for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
             AddQuest(predecessor)
         end
@@ -905,24 +900,26 @@ local function _CenterX(point)
 end
 
 local function _GetRowGaps(rows, graph)
+    -- Each hop crosses one row gap. Count it once, even on long connections with many waypoints.
+    local left, right = {}, {}
+    local function CountTurn(from, to)
+        local startX, endX = _CenterX(from), _CenterX(to)
+        if startX == endX then return end
+        local lanes = startX < endX and right or left
+        lanes[from.row] = (lanes[from.row] or 0) + 1
+    end
+    for _, edge in ipairs(graph.edges) do
+        local previous = edge.from
+        for _, point in ipairs(edge.waypoints) do
+            CountTurn(previous, point)
+            previous = point
+        end
+        CountTurn(previous, edge.to)
+    end
+
     local gaps = {}
     for row = 1, #rows - 1 do
-        local left, right = 0, 0
-        for _, edge in ipairs(graph.edges) do
-            if edge.from.row <= row and edge.to.row > row then
-                local previous = edge.from
-                for _, point in ipairs(edge.waypoints) do
-                    if previous.row == row and _CenterX(previous) ~= _CenterX(point) then
-                        if _CenterX(previous) < _CenterX(point) then right = right + 1 else left = left + 1 end
-                    end
-                    previous = point
-                end
-                if previous.row == row and _CenterX(previous) ~= _CenterX(edge.to) then
-                    if _CenterX(previous) < _CenterX(edge.to) then right = right + 1 else left = left + 1 end
-                end
-            end
-        end
-        local lanes = math.max(left, right)
+        local lanes = math.max(left[row] or 0, right[row] or 0)
         gaps[row] = math.max(ROW_GAP, 18 + lanes * 7)
     end
     return gaps
@@ -1304,7 +1301,7 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
             if node.id then
-                node.step = makeStep(node.id, node.id == currentId)
+                node.step = node.step or makeStep(node.id, false)
                 node.factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
                 node.width = BOX_WIDTH
             else
@@ -1441,7 +1438,8 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
         return
     end
     window = window or _CreateWindow()
-    local title = "  /  " .. makeStep(currentId, true).text
+    local currentStep = makeStep(currentId, true)
+    local title = "  /  " .. currentStep.text
     window:SetTitle(l10n("Chain") .. title)
     window.scroll:Hide()
     window.legend:Hide()
@@ -1449,7 +1447,7 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
 
     local request = {}
     window.chainRequest = request
-    JourneyNeededFor.WhenBuilt(function()
+    JourneyNeededFor.WhenChainsBuilt(function()
         if window.chainRequest ~= request or not window:IsShown() then return end
         if JourneyThread.IsInCombat() then
             window:Hide()
@@ -1460,6 +1458,7 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
             window:Hide()
             return
         end
+        graph.byId[currentId].step = currentStep
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         request.redraw = function(y)

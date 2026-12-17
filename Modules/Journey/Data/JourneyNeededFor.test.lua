@@ -155,11 +155,35 @@ describe("JourneyNeededFor", function()
             quests[100] = {preQuestGroup = {10}, preQuestSingle = {10}}
             quests[101] = {preQuestGroup = {-10}}
 
-            JourneyNeededFor.Build(NoYield)
+            JourneyNeededFor.BuildChains(NoYield)
 
             assert.are_same({100, 101}, JourneyNeededFor.GetDependentQuestIds(10))
             assert.are_same({100}, JourneyNeededFor.GetDependentQuestIds(11))
             assert.are_same({}, JourneyNeededFor.GetDependentQuestIds(101))
+        end)
+
+        it("opens from the tracker without reading objectives and reuses the chain index when Journey opens", function()
+            quests[10] = {}
+            quests[100] = {preQuestSingle = {10}, objectives = {{{299}}}}
+            local db = QuestieLoader:ImportModule("QuestieDB")
+            local read = spy.on(db, "QueryQuestSingle")
+            local jobs = {}
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) table.insert(jobs, job) end
+            local ready = spy.new(NoYield)
+            JourneyNeededFor.WhenChainsBuilt(ready)
+            JourneyNeededFor.WhenChainsBuilt(ready)
+            assert.are.equal(1, #jobs)
+            jobs[1](NoYield)
+            assert.spy(ready).was.called(2)
+            assert.are.same({100}, JourneyNeededFor.GetDependentQuestIds(10))
+            assert.spy(read).was_not.called_with(100, "objectives")
+            assert.are.equal(1, #jobs)
+
+            JourneyNeededFor.Start(NoYield)
+            assert.are.equal(2, #jobs)
+            jobs[2](NoYield)
+            assert.are.same({100}, JourneyNeededFor.GetQuestIds("npc", 299))
+            assert.are.equal(2, #jobs)
         end)
 
         it("notifies a diagram opened before the index is ready", function()
@@ -168,13 +192,13 @@ describe("JourneyNeededFor", function()
             quests[10], quests[100] = {}, {preQuestSingle = {10}}
             local found
             JourneyNeededFor.Start(NoYield)
-            JourneyNeededFor.WhenBuilt(function() found = JourneyNeededFor.GetDependentQuestIds(10) end)
+            JourneyNeededFor.WhenChainsBuilt(function() found = JourneyNeededFor.GetDependentQuestIds(10) end)
 
             assert.is_nil(found)
             work(NoYield)
             assert.are_same({100}, found)
             local ready = spy.new(NoYield)
-            JourneyNeededFor.WhenBuilt(ready)
+            JourneyNeededFor.WhenChainsBuilt(ready)
             assert.spy(ready).was.called_with()
         end)
     end)
@@ -187,7 +211,7 @@ describe("JourneyNeededFor", function()
             quests[13] = {parentQuest = 10}
             quests[14] = {parentQuest = 0}
 
-            JourneyNeededFor.Build(NoYield)
+            JourneyNeededFor.BuildChains(NoYield)
 
             assert.are_same({11, 12, 13}, JourneyNeededFor.GetQuestHierarchyIds(10, "child"))
             for _, id in ipairs({11, 12, 13}) do
@@ -204,9 +228,9 @@ describe("JourneyNeededFor", function()
             QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) work = job end
             local original = CallErrorHandler
             _G.CallErrorHandler = function(message) table.insert(reported, message) end
-            JourneyNeededFor.Start(function() error("details", 0) end)
-            JourneyNeededFor.WhenBuilt(function() error("diagram", 0) end)
-            JourneyNeededFor.WhenBuilt(function() notified = notified + 1 end)
+            JourneyNeededFor.WhenChainsBuilt(function() error("details", 0) end)
+            JourneyNeededFor.WhenChainsBuilt(function() error("diagram", 0) end)
+            JourneyNeededFor.WhenChainsBuilt(function() notified = notified + 1 end)
 
             work(NoYield)
             _G.CallErrorHandler = original
@@ -226,6 +250,9 @@ describe("JourneyNeededFor", function()
             assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 725))
 
             threads[1](NoYield)
+            assert.are.equal(2, #threads)
+            assert.are.same({}, knownWhenSaid)
+            threads[2](NoYield)
 
             assert.are_same({{102}}, knownWhenSaid)
         end)

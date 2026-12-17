@@ -696,6 +696,20 @@ describe("JourneyQuestDetails", function()
             assert.are_same({}, opened)
         end)
 
+        it("defers quest status lookups to diagram tooltips", function()
+            local status = spy.on(QuestieLoader:ImportModule("JourneyQuestCategories"), "Get")
+            local tooltip = spy.new(function() end)
+            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = tooltip
+            JourneyQuestDetails.OpenChainDiagram(93036, {}, {})
+            local makeStep = diagram.Show.calls[1].vals[4]
+            local current, other = makeStep(93036, true), makeStep(92517, false)
+            assert.spy(status).was.not_called()
+            current.showTooltip()
+            other.showTooltip()
+            assert.spy(tooltip).was.called_with("quest", 93036, nil, false)
+            assert.spy(tooltip).was.called_with("quest", 92517, nil, true)
+        end)
+
         it("skips a direct request for a quest unavailable to the diagram", function()
             diagram.CanShow = function() return false end
             JourneyQuestDetails.OpenChainDiagram(404404)
