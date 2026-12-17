@@ -798,7 +798,7 @@ describe("QuestieTracker", function()
                 assert.are.equal(1, layouts)
             end)
 
-            it("keeps the tracker visible if pet battle hiding is turned off before the queue drains", function()
+            local function _QueuePetBattleHide()
                 expansion.Current = expansion.MoP
                 QuestieLoader:ImportModule("ChallengeModeTimer").SetTimerLabel = function() end
                 _G.C_PetBattles = {IsInBattle = function() return true end}
@@ -808,16 +808,32 @@ describe("QuestieTracker", function()
                 now = 2
                 QuestieTracker.QueueUpdate(true)
                 QuestieTracker:Update()
+                return queued
+            end
 
+            it("keeps the tracker visible if pet battle hiding is turned off before the queue drains", function()
+                local queued = _QueuePetBattleHide()
                 Questie.db.profile.hideTrackerInPetBattles = false
                 QuestieTracker:Show()
                 for _, callback in ipairs(queued) do callback() end
                 assert.is_true(baseFrame:IsShown())
+            end)
 
-                now = 3
+            it("ignores a queued pet battle hide when hiding is re-enabled after the battle ends", function()
+                local queued = _QueuePetBattleHide()
+
+                -- Show merges into the pending redraw. Closing with hiding off queues no further Show.
+                Questie.db.profile.hideTrackerInPetBattles = false
+                QuestieTracker:Show()
+                _G.C_PetBattles.IsInBattle = function() return false end
                 Questie.db.profile.hideTrackerInPetBattles = true
-                queued = _CaptureCombatQueue()
-                QuestieTracker:Update()
+
+                for _, callback in ipairs(queued) do callback() end
+                assert.is_true(baseFrame:IsShown())
+            end)
+
+            it("hides the tracker if the pet battle is still active when the queue drains", function()
+                local queued = _QueuePetBattleHide()
                 for _, callback in ipairs(queued) do callback() end
                 assert.is_false(baseFrame:IsShown())
             end)

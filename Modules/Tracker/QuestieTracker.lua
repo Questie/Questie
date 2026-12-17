@@ -633,9 +633,10 @@ function QuestieTracker:Hide()
     end
 end
 
--- Show can merge its redraw into a queue entry ahead of this hide. The player may have turned hiding off since then.
+-- Show can merge into a redraw ahead of this hide, which may run after PET_BATTLE_CLOSE.
+-- The Mists pet journal also checks IsInBattle on open and close (Blizzard_PetCollection.lua).
 function QuestieTracker.HideForPetBattle()
-    if Questie.db.profile.hideTrackerInPetBattles then
+    if Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
         QuestieTracker:Hide()
     end
 end
