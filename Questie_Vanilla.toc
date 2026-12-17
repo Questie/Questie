@@ -355,6 +355,8 @@ Modules\Profiler\QuestieProfilerUI.lua
 # Public
 Public\Enums.lua
 Public\FocusQuest.lua
+Public\GetActiveQuestIds.lua
+Public\GetAvailableQuests.lua
 Public\GetQuestObjectiveIconForUnit.lua
 Public\RegisterForQuestUpdates.lua
 Public\RegisterOnReady.lua
