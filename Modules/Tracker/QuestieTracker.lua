@@ -560,9 +560,7 @@ function QuestieTracker:QuestItemLooted(text)
                     if GetItemCount(itemId) > 0 then
                         -- API recognizes the item is in the bag now
                         Questie:UnregisterEvent("BAG_UPDATE_DELAYED")
-                        QuestieCombatQueue:Queue(function()
-                            QuestieTracker:Update()
-                        end)
+                        QuestieTracker.QueueUpdate()
                     end
                 end)
             else
@@ -635,6 +633,14 @@ function QuestieTracker:Hide()
     end
 end
 
+-- Show can merge into a redraw ahead of this hide, which may run after PET_BATTLE_CLOSE.
+-- The Mists pet journal also checks IsInBattle on open and close (Blizzard_PetCollection.lua).
+function QuestieTracker.HideForPetBattle()
+    if Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
+        QuestieTracker:Hide()
+    end
+end
+
 -- Shows the QuestieTracker
 function QuestieTracker:Show()
     -- If an instance- or combat-based hide is still legitimately active, ignore this call
@@ -650,9 +656,7 @@ function QuestieTracker:Show()
             trackerBaseFrame:Show()
         end
 
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end
 end
 
@@ -694,9 +698,7 @@ function QuestieTracker.HandleZoneChanged()
 
     if Questie.db.profile.trackerShowOnlyCurrentZoneQuests then
         -- The shown quests depend on the zone. Update() skips while in combat, the queue runs it after combat.
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end
 end
 
@@ -763,9 +765,7 @@ function QuestieTracker.HandleCombatEnded()
             QuestieTracker:Expand()
         end
 
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     elseif Questie.db.profile.hideTrackerInCombat and hiddenByCombat then
         if Questie.db.profile.hideTrackerInInstances and IsInInstance() then
             -- Still hidden due to the instance; transfer ownership instead of leaving hiddenByCombat stuck.
@@ -857,7 +857,6 @@ function QuestieTracker.QueueUpdate(onlyIfChanged)
     if trackerUpdateQueued then
         return
     end
-    -- The combat queue drops entries before it is initialized. Nothing waits then, so the next request must queue again.
     trackerUpdateQueued = QuestieCombatQueue:Queue(function()
         local forced = trackerUpdateForced
         -- Clear first so events during the update can queue the next one.
@@ -865,6 +864,10 @@ function QuestieTracker.QueueUpdate(onlyIfChanged)
         trackerUpdateForced = false
         QuestieTracker:Update(not forced)
     end)
+    -- PLAYER_ENTERING_WORLD can request a redraw before the queue starts. A dropped request must not force a later check.
+    if not trackerUpdateQueued then
+        trackerUpdateForced = false
+    end
 end
 
 ---@param onlyIfChanged boolean? Skip the layout when quest data is unchanged since the last one. Only for quest-log events.
@@ -889,7 +892,12 @@ function QuestieTracker:Update(onlyIfChanged)
                 local forced = throttledUpdateForced
                 throttledUpdateAt = nil
                 throttledUpdateForced = false
-                QuestieTracker:Update(not forced)
+                -- Combat can start during the throttle window. Update would drop the last redraw of the burst.
+                if InCombatLockdown() then
+                    QuestieTracker.QueueUpdate(not forced)
+                else
+                    QuestieTracker:Update(not forced)
+                end
             end)
         end
         return
@@ -898,9 +906,7 @@ function QuestieTracker:Update(onlyIfChanged)
     -- Check if we're in a pet battle and should hide the tracker
     if Expansions.Current >= Expansions.MoP and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
         if trackerBaseFrame and trackerBaseFrame:IsShown() then
-            QuestieCombatQueue:Queue(function()
-                trackerBaseFrame:Hide()
-            end)
+            QuestieCombatQueue:Queue(QuestieTracker.HideForPetBattle)
         end
         return
     end
@@ -909,6 +915,11 @@ function QuestieTracker:Update(onlyIfChanged)
     if (not Questie.db.profile.trackerEnabled or QuestieTracker.disableHooks == true) then
         if trackerBaseFrame and trackerBaseFrame:IsShown() then
             QuestieCombatQueue:Queue(function()
+                -- A post-combat Show can merge its redraw ahead of this queued hide.
+                if Questie.db.profile.trackerEnabled and not QuestieTracker.disableHooks then
+                    return
+                end
+
                 if Questie.db.profile.stickyDurabilityFrame then
                     QuestieTracker:ResetDurabilityFrame()
                 end
@@ -1454,9 +1465,7 @@ function QuestieTracker:UntrackQuestId(questId)
 
     CommsVisibility:ScheduleSnapshot("UNTRACK_QUEST")
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 ---@param keepCollapsed boolean? Keeps the collapse state, e.g. when native watches are synced on startup
@@ -1544,9 +1553,7 @@ function QuestieTracker:AQW_Insert(index, _expire, keepCollapsed)
     end
     CommsVisibility:ScheduleSnapshot("TRACK_QUEST")
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 ---@param questId QuestId

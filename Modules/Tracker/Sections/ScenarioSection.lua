@@ -34,13 +34,23 @@ end
 ---@param line TrackerLineFrame
 ---@param padding number
 local function _ShowLine(line, padding)
-    line.label:SetWidth(TrackerLayout.GetBaseFrameWidth())
-    line:SetWidth(line.label:GetWidth())
     TrackerLayout.TrackLineWidth(line.label:GetUnboundedStringWidth())
     line:SetHeight(line.label:GetHeight() + padding)
 
     line:Show()
     line.label:Show()
+end
+
+local function _SizeLines()
+    -- Match UpdateFormatting's final width before sizing any labels. A merged redraw may be the only one.
+    TrackerLayout.UpdateWidth(TrackerLayout.GetLineWidth() + TrackerLayout.MARGIN_RIGHT)
+    local width = TrackerLayout.GetBaseFrameWidth()
+    for i = 1, TrackerLinePool.GetHighestIndex() do
+        local line = TrackerLinePool.GetLine(i)
+        line.label:SetWidth(width)
+        line:SetWidth(line.label:GetWidth())
+    end
+    TrackerLayout.UpdateHeight()
 end
 
 ---@param isChallengeMode boolean
@@ -66,6 +76,7 @@ function ScenarioSection.Draw(isChallengeMode)
     if isChallengeMode then
         line = TrackerLinePool.GetNextLine()
         if (not line) then
+            _SizeLines()
             return
         end
 
@@ -107,6 +118,5 @@ function ScenarioSection.Draw(isChallengeMode)
         _ShowLine(line, 1)
     end
 
-    TrackerLayout.UpdateWidth(TrackerLayout.GetLineWidth())
-    TrackerLayout.UpdateHeight()
+    _SizeLines()
 end

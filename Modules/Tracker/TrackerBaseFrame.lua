@@ -372,9 +372,7 @@ local function _UpdateTrackerPosition()
     end
 
     C_Timer.After(0.12, function()
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end)
 end
 
@@ -495,9 +493,7 @@ function TrackerBaseFrame.OnResizeStop(frame, button)
             if button == "RightButton" then
                 Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerBaseFrame:OnResizeStop] - Sizer mode reset. Updating Tracker.")
 
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
                 return
             end
         end
@@ -542,9 +538,7 @@ function TrackerBaseFrame:OnProfileChange()
         baseFrame:SetPoint(QuestieTrackerLoc[1], QuestieTrackerLoc[2], QuestieTrackerLoc[3], QuestieTrackerLoc[4], QuestieTrackerLoc[5])
 
         C_Timer.After(0.12, function()
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
     else
         _UpdateTrackerPosition()

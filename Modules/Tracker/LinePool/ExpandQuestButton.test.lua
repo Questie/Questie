@@ -36,6 +36,22 @@ describe("ExpandQuestButton", function()
         _G.CreateFrame = originalCreateFrame
     end)
 
+    it("expands a single quest in a minimized zone and requests a redraw", function()
+        local tracker = QuestieLoader:ImportModule("QuestieTracker")
+        tracker.QueueUpdate = spy.new(function() end)
+        Questie.db.char.collapsedQuests = {[11] = true, [112] = true}
+        Questie.db.char.minAllQuestsInZone = {Elwynn = {[11] = true, [112] = true}}
+        local button = _Button()
+        button.questId, button.zoneId = 11, "Elwynn"
+        button:SetMode(0)
+
+        button.scripts.OnClick(button)
+
+        assert.are_same({[112] = true}, Questie.db.char.collapsedQuests)
+        assert.are_same({[112] = true}, Questie.db.char.minAllQuestsInZone.Elwynn)
+        assert.spy(tracker.QueueUpdate).was.called_with()
+    end)
+
     it("should highlight the minus icon itself on hover", function()
         local button = _Button()
 

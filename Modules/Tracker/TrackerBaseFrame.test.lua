@@ -9,6 +9,16 @@ dofile("Modules/Tracker/TrackerBaseFrame.lua")
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 
 describe("TrackerBaseFrame", function()
+    it("requests a redraw only for a size reset when no resize is in progress", function()
+        QuestieTracker.QueueUpdate = spy.new(function() end)
+
+        TrackerBaseFrame.OnResizeStop(nil, "LeftButton")
+        assert.spy(QuestieTracker.QueueUpdate).was.not_called()
+
+        TrackerBaseFrame.OnResizeStop(nil, "RightButton")
+        assert.spy(QuestieTracker.QueueUpdate).was.called_with()
+    end)
+
     describe("OnProfileChange", function()
         before_each(function()
             QuestieTracker.Enable:clear()
