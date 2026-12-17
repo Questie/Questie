@@ -5,8 +5,6 @@ local ExpandQuestButton = QuestieLoader:CreateModule("ExpandQuestButton")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker") -- TODO: Remove this explicit dependency
 ---@type TrackerFadeTicker
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
 
@@ -71,9 +69,7 @@ function ExpandQuestButton.New(index, parent)
                 Questie.db.char.minAllQuestsInZone[self.zoneId][self.questId] = true
             end
         end
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end)
 
     if Expansions.Current >= Expansions.Wotlk then

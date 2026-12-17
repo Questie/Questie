@@ -15,8 +15,6 @@ local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type CommsVisibility
 local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
 ---@type QuestLogCache
@@ -89,9 +87,7 @@ function QuestLifecycle:AcceptQuest(questId)
         Questie.db.char.collapsedQuests[questId] = nil
         Questie.db.char.AutoUntrackedQuests[questId] = nil
         CommsVisibility:ScheduleSnapshot("ACCEPT_QUEST")
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
         return
     end
 
@@ -245,9 +241,7 @@ function QuestLifecycle:CompleteQuest(questId)
     end
 
     QuestieTracker:RemoveQuest(questId)
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 
     -- Removing the quest from our snapshot clears any previous false visibility entry on peers.
     CommsVisibility:ScheduleSnapshot("COMPLETE_QUEST")
@@ -264,9 +258,7 @@ function QuestLifecycle:AbandonQuest(questId)
     local acceptance = ActiveQuests.Remove(questId)
     -- Unknown quests have tracker state without an entry in the enriched map quest log.
     QuestieTracker:RemoveQuest(questId)
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 
     if (not acceptance) then
         return

@@ -5,8 +5,6 @@ local ExpandZoneButton = QuestieLoader:CreateModule("ExpandZoneButton")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker") -- TODO: Remove this explicit dependency
 ---@type TrackerFadeTicker
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 
@@ -42,9 +40,7 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
                         -- This flag prevents repopulating QuestID's where we don't want them.
                         Questie.db.char.minAllQuestsInZone[self.zoneId].isTrue = true
 
-                        QuestieCombatQueue:Queue(function()
-                            QuestieTracker:Update()
-                        end)
+                        QuestieTracker.QueueUpdate()
                     end
                 end
             end
@@ -83,9 +79,7 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
                             Questie.db.char.minAllQuestsInZone[self.zoneId] = nil
                         end
 
-                        QuestieCombatQueue:Queue(function()
-                            QuestieTracker:Update()
-                        end)
+                        QuestieTracker.QueueUpdate()
                     end)
                 end
             else
@@ -103,9 +97,7 @@ function ExpandZoneButton.New(index, parent, OnEnter, OnLeave)
                     Questie.db.char.collapsedZones[self.zoneId] = true
                 end
 
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
             end
         end
     end)

@@ -22,8 +22,7 @@ describe("TrackerSuperTrack", function()
         MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
         MapIconVisibility.ToggleQuestNotes = spy.new(function() end)
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
-        QuestieTracker.Update = spy.new(function() end)
-        QuestieLoader:ImportModule("QuestieCombatQueue").Queue = function(_, callback) callback() end
+        QuestieTracker.QueueUpdate = spy.new(function() end)
 
         dofile("Modules/Tracker/TrackerSuperTrack.lua")
         TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
@@ -67,7 +66,7 @@ describe("TrackerSuperTrack", function()
             assert.spy(TrackerUtils.FocusQuest).was.not_called()
             assert.spy(TrackerUtils.UnFocus).was.not_called()
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
-            assert.spy(QuestieTracker.Update).was.not_called()
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
         end)
 
         it("should focus a quest super tracked by Blizzard", function()
@@ -77,7 +76,7 @@ describe("TrackerSuperTrack", function()
 
             assert.spy(TrackerUtils.FocusQuest).was.called_with(TrackerUtils, 123)
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should only redraw the tracker when the super tracked quest is already focused", function()
@@ -88,7 +87,7 @@ describe("TrackerSuperTrack", function()
 
             assert.spy(TrackerUtils.FocusQuest).was.not_called()
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should unfocus the focused quest when Blizzard super tracks a quest Questie can not focus", function()
@@ -100,7 +99,7 @@ describe("TrackerSuperTrack", function()
 
             assert.spy(TrackerUtils.UnFocus).was.called()
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should redraw the tracker when Blizzard super tracks a quest Questie can not focus without a focus", function()
@@ -110,7 +109,7 @@ describe("TrackerSuperTrack", function()
             TrackerSuperTrack.OnSuperTrackingChanged()
 
             assert.spy(TrackerUtils.UnFocus).was.not_called()
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should unfocus the focused quest when Blizzard clears super tracking", function()
@@ -120,14 +119,14 @@ describe("TrackerSuperTrack", function()
 
             assert.spy(TrackerUtils.UnFocus).was.called()
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should redraw the tracker when super tracking is cleared without a focus", function()
             TrackerSuperTrack.OnSuperTrackingChanged()
 
             assert.spy(TrackerUtils.UnFocus).was.not_called()
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
     end)
 end)

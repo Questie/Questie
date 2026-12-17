@@ -9,6 +9,7 @@ describe("EventHandler event dispatch", function()
     local bucketEvents
     local scheduledTimers
     local QuestEventHandler
+    local QuestieTracker, originalQueueUpdate
     local Expansions
     local QuestieProfessions
     local ProfessionStations
@@ -54,6 +55,9 @@ describe("EventHandler event dispatch", function()
         end
 
         QuestEventHandler = QuestieLoader:ImportModule("QuestEventHandler")
+        QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+        originalQueueUpdate = QuestieTracker.QueueUpdate
+        QuestieTracker.QueueUpdate = spy.new(function() end)
         originalQuestAccepted = QuestEventHandler.QuestAccepted
         QuestEventHandler.QuestAccepted = spy.new(function() end)
         Expansions = QuestieLoader:ImportModule("Expansions")
@@ -92,6 +96,7 @@ describe("EventHandler event dispatch", function()
         Questie.RegisterBucketMessage = savedQuestieFields.RegisterBucketMessage
         Questie.SendMessage = savedQuestieFields.SendMessage
         Questie.ScheduleTimer = savedQuestieFields.ScheduleTimer
+        QuestieTracker.QueueUpdate = originalQueueUpdate
         QuestEventHandler.QuestAccepted = originalQuestAccepted
         Expansions.Current = originalExpansion
         QuestieProfessions.Update = savedSkillCallbacks.Update
@@ -140,16 +145,10 @@ describe("EventHandler event dispatch", function()
     end)
 
     describe("recipe tracking", function()
-        local QuestieTracker, QuestieCombatQueue, originalUpdate, originalQueue, originalCurrencyDisplayUpdate
+        local originalCurrencyDisplayUpdate
 
         before_each(function()
-            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
-            QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
-            originalUpdate, originalQueue = QuestieTracker.Update, QuestieCombatQueue.Queue
             originalCurrencyDisplayUpdate = QuestEventHandler.CurrencyDisplayUpdate
-            QuestieTracker.Update = spy.new(function() end)
-            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
-            QuestieCombatQueue.Queue = function(_, callback) callback() end
             Questie.db.profile.trackerEnabled = true
             TrackerRecipes.IsSupported = function() return true end
             TrackerRecipes.HasTrackedRecipes = function() return true end
@@ -160,20 +159,19 @@ describe("EventHandler event dispatch", function()
         end)
 
         after_each(function()
-            QuestieTracker.Update, QuestieCombatQueue.Queue = originalUpdate, originalQueue
             QuestEventHandler.CurrencyDisplayUpdate = originalCurrencyDisplayUpdate
         end)
 
         it("should update the tracker when a recipe is tracked or untracked", function()
             callbacks.TRACKED_RECIPE_UPDATE("TRACKED_RECIPE_UPDATE", 2538, true)
 
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
         end)
 
         it("should update the tracker on bag changes while recipes are tracked", function()
             bucketEvents.BAG_UPDATE_DELAYED.callback()
 
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
         end)
 
         it("should not update the tracker on bag changes without tracked recipes", function()
@@ -181,21 +179,21 @@ describe("EventHandler event dispatch", function()
 
             bucketEvents.BAG_UPDATE_DELAYED.callback()
 
-            assert.spy(QuestieTracker.Update).was.not_called()
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
         end)
 
         it("should update the tracker only for item data requested for recipes", function()
             callbacks.ITEM_DATA_LOAD_RESULT("ITEM_DATA_LOAD_RESULT", 11, true)
-            assert.spy(QuestieTracker.Update).was.not_called()
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
 
             callbacks.ITEM_DATA_LOAD_RESULT("ITEM_DATA_LOAD_RESULT", 10, true)
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
         end)
 
         it("should not update the tracker when loading requested item data failed", function()
             callbacks.ITEM_DATA_LOAD_RESULT("ITEM_DATA_LOAD_RESULT", 10, false)
 
-            assert.spy(QuestieTracker.Update).was.not_called()
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
         end)
 
         it("should update the tracker on currency changes while a tracked recipe needs a currency", function()
@@ -205,7 +203,7 @@ describe("EventHandler event dispatch", function()
             callbacks.CURRENCY_DISPLAY_UPDATE("CURRENCY_DISPLAY_UPDATE")
 
             assert.spy(QuestEventHandler.CurrencyDisplayUpdate).was.called(1)
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
         end)
 
         it("should not update the tracker on currency changes when no tracked recipe needs a currency", function()
@@ -215,7 +213,7 @@ describe("EventHandler event dispatch", function()
             callbacks.CURRENCY_DISPLAY_UPDATE("CURRENCY_DISPLAY_UPDATE")
 
             assert.spy(QuestEventHandler.CurrencyDisplayUpdate).was.called(1)
-            assert.spy(QuestieTracker.Update).was.not_called()
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
         end)
 
         it("should not register recipe events when recipe tracking is not supported", function()
@@ -321,7 +319,6 @@ describe("EventHandler event dispatch", function()
             local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
             local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
             local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
-            local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
             originals = {
                 RefreshPlayerVendors = QuestieMenu.RefreshPlayerVendors,
                 RegisterEvents = PetFood.RegisterEvents,
@@ -339,7 +336,6 @@ describe("EventHandler event dispatch", function()
             QuestiePlayer.SetPlayerLevel = function() end
             QuestieJourney.PlayerLevelUp = function() end
             QuestieTracker.Update = function() end
-            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
             AvailableQuests.ResetLevelRequirementCache = function() end
             queued = {}
             QuestieCombatQueue.Queue = function(_, callback) table.insert(queued, callback) end
@@ -352,7 +348,7 @@ describe("EventHandler event dispatch", function()
             QuestieLoader:ImportModule("QuestieCombatQueue").Queue = originals.Queue
             QuestieLoader:ImportModule("QuestiePlayer").SetPlayerLevel = originals.SetPlayerLevel
             QuestieLoader:ImportModule("QuestieJourney").PlayerLevelUp = originals.PlayerLevelUp
-            QuestieLoader:ImportModule("QuestieTracker").Update = originals.Update
+            QuestieTracker.Update = originals.Update
             AvailableQuests.ResetLevelRequirementCache = originals.ResetLevelRequirementCache
         end)
 
@@ -399,7 +395,7 @@ describe("EventHandler event dispatch", function()
     end)
 
     describe("combat", function()
-        local isJourneyShown, QuestieTracker, savedTracker, savedTimer
+        local isJourneyShown, savedTracker, savedTimer
 
         before_each(function()
             isJourneyShown = true
@@ -407,7 +403,6 @@ describe("EventHandler event dispatch", function()
             JourneyWindow.IsShown = function() return isJourneyShown end
             JourneyWindow.Hide = function() isJourneyShown = false end
             JourneyWindow.ShowAgain = function() isJourneyShown = true end
-            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
             savedTracker = {HandleCombatStarted = QuestieTracker.HandleCombatStarted, HandleCombatEnded = QuestieTracker.HandleCombatEnded}
             QuestieTracker.HandleCombatStarted, QuestieTracker.HandleCombatEnded = function() end, function() end
             savedTimer = _G.C_Timer
@@ -449,33 +444,24 @@ describe("EventHandler event dispatch", function()
     end)
 
     describe("loading screens", function()
-        local savedGetCVar, savedQueue, savedUpdate
-        local QuestieCombatQueue, QuestieTracker
+        local savedGetCVar
 
         before_each(function()
             savedGetCVar = _G.GetCVar
             _G.GetCVar = function() return "1" end
-            QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
-            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
-            savedQueue, savedUpdate = QuestieCombatQueue.Queue, QuestieTracker.Update
-            QuestieCombatQueue.Queue = function(_, callback) callback() end
-            QuestieTracker.Update = spy.new(function() end)
-            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
 
             QuestieLoader:ImportModule("EventHandler"):RegisterEarlyEvents()
         end)
 
         after_each(function()
             _G.GetCVar = savedGetCVar
-            QuestieCombatQueue.Queue = savedQueue
-            QuestieTracker.Update = savedUpdate
         end)
 
         -- Quest-log checks skip unchanged quests, but leaving an instance must still restart the proximity sort.
         it("lays out the tracker before MoP too", function()
             callbacks.PLAYER_ENTERING_WORLD("PLAYER_ENTERING_WORLD", false, false)
 
-            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker)
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
     end)
 
@@ -484,8 +470,6 @@ describe("EventHandler event dispatch", function()
         local savedSystemCallbacks
         local MinimapIcon
         local QuestieReputation
-        local QuestieCombatQueue
-        local QuestieTracker
         local QuestieInit
         local secretMessage
 
@@ -505,21 +489,14 @@ describe("EventHandler event dispatch", function()
 
             MinimapIcon = QuestieLoader:ImportModule("MinimapIcon")
             QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
-            QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
-            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
             QuestieInit = QuestieLoader:ImportModule("QuestieInit")
             savedSystemCallbacks = {
                 UpdateText = MinimapIcon.UpdateText,
                 UpdateReputation = QuestieReputation.Update,
-                Queue = QuestieCombatQueue.Queue,
-                UpdateTracker = QuestieTracker.Update,
                 Init = QuestieInit.Init,
             }
             MinimapIcon.UpdateText = spy.new(function() end)
             QuestieReputation.Update = spy.new(function() return false, false end)
-            QuestieCombatQueue.Queue = spy.new(function(_, callback) callback() end)
-            QuestieTracker.Update = spy.new(function() end)
-            QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
             QuestieInit.Init = function() end
             savedSystemCallbacks.ReputationChange = QuestEventHandler.ReputationChange
             QuestEventHandler.ReputationChange = spy.new(function() end)
@@ -536,8 +513,6 @@ describe("EventHandler event dispatch", function()
             _G.issecretvalue = savedSystemGlobals.issecretvalue
             MinimapIcon.UpdateText = savedSystemCallbacks.UpdateText
             QuestieReputation.Update = savedSystemCallbacks.UpdateReputation
-            QuestieCombatQueue.Queue = savedSystemCallbacks.Queue
-            QuestieTracker.Update = savedSystemCallbacks.UpdateTracker
             QuestieInit.Init = savedSystemCallbacks.Init
         end)
 
@@ -566,8 +541,8 @@ describe("EventHandler event dispatch", function()
             callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Friendly with Stormwind.")
 
             assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
-            assert.spy(QuestieCombatQueue.Queue).was.called(1)
-            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
             assert.spy(MinimapIcon.UpdateText).was.not_called()
         end)
@@ -578,8 +553,7 @@ describe("EventHandler event dispatch", function()
             callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Neutral with Stormwind.")
 
             assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
-            assert.spy(QuestieCombatQueue.Queue).was.called(1)
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
         end)
 
@@ -587,7 +561,7 @@ describe("EventHandler event dispatch", function()
             callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "You are now Friendly with Stormwind.")
 
             assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
-            assert.spy(QuestieCombatQueue.Queue).was.not_called()
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
         end)
 
@@ -604,7 +578,7 @@ describe("EventHandler event dispatch", function()
 
             assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
             assert.spy(MinimapIcon.UpdateText).was.not_called()
-            assert.spy(QuestieCombatQueue.Queue).was.not_called()
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.not_called()
 
             callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", "Quest accepted: Test quest")
@@ -618,8 +592,7 @@ describe("EventHandler event dispatch", function()
             callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", secretMessage)
 
             assert.spy(QuestieReputation.Update).was.called_with(QuestieReputation, false)
-            assert.spy(QuestieCombatQueue.Queue).was.called(1)
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
             assert.spy(MinimapIcon.UpdateText).was.not_called()
         end)
@@ -655,8 +628,7 @@ describe("EventHandler event dispatch", function()
 
             callbacks.CHAT_MSG_SYSTEM("CHAT_MSG_SYSTEM", secretMessage)
 
-            assert.spy(QuestieCombatQueue.Queue).was.called(1)
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
         end)
     end)

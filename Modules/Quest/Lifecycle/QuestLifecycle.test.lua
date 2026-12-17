@@ -13,8 +13,6 @@ describe("QuestLifecycle", function()
     local QuestieTooltips
     ---@type QuestieTracker
     local QuestieTracker
-    ---@type QuestieCombatQueue
-    local QuestieCombatQueue
     ---@type CommsVisibility
     local CommsVisibility
     ---@type QuestLogCache
@@ -51,10 +49,7 @@ describe("QuestLifecycle", function()
 
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
         QuestieTracker.RemoveQuest = spy.new(function() end)
-        QuestieTracker.Update = spy.new(function() end)
-
-        QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
-        QuestieCombatQueue.Queue = function(_, callback) callback() end
+        QuestieTracker.QueueUpdate = spy.new(function() end)
 
         CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
         CommsVisibility.ScheduleSnapshot = spy.new(function() end)
@@ -82,7 +77,7 @@ describe("QuestLifecycle", function()
 
             assert.is_nil(Questie.db.char.collapsedQuests[999])
             assert.is_nil(Questie.db.char.AutoUntrackedQuests[999])
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
             assert.spy(AvailableQuests.RemoveQuest).was.not_called()
             assert.spy(QuestieDB.QueryQuestSingle).was.not_called()
             assert.is_nil(ActiveQuests.Get(999))
@@ -586,6 +581,7 @@ describe("QuestLifecycle", function()
             QuestLifecycle:CompleteQuest(questId)
 
             assert.spy(QuestieTracker.RemoveQuest).was.called_with(QuestieTracker, questId)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
         end)
 
         it("should schedule snapshot for comms visibility", function()
@@ -625,7 +621,7 @@ describe("QuestLifecycle", function()
             QuestLifecycle:AbandonQuest(999)
 
             assert.spy(QuestieTracker.RemoveQuest).was.called_with(QuestieTracker, 999)
-            assert.spy(QuestieTracker.Update).was.called(1)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
             assert.spy(QuestieDB.GetQuest).was.not_called()
             assert.spy(AvailableQuests.RemoveQuest).was.not_called()
         end)

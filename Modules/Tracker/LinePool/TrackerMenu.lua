@@ -107,9 +107,7 @@ TrackerMenu.minMaxQuestOption = function(menu, quest)
             func = function()
                 Questie.db.char.collapsedQuests[quest.Id] = false
 
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
             end
         })
     else
@@ -118,9 +116,7 @@ TrackerMenu.minMaxQuestOption = function(menu, quest)
             func = function()
                 Questie.db.char.collapsedQuests[quest.Id] = true
 
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
             end
         })
     end
@@ -621,9 +617,7 @@ TrackerMenu.addUntrackAchieveOption = function(menu, achieve)
 
             QuestieCompat.AchievementFrameAchievements_ForceUpdate()
 
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end
     })
 end

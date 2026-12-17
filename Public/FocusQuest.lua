@@ -4,14 +4,6 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
-
-local function _UpdateTracker()
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
-end
 
 --- Focuses the given quest, the same way as the focus button in the tracker.
 --- The quest must be in the quest log and pass the same checks as the focus button, e.g. it needs objective or finisher locations.
@@ -35,7 +27,7 @@ function Questie.API.SetFocusQuest(questId)
     end
 
     MapIconVisibility.ToggleQuestNotes(false)
-    _UpdateTracker()
+    QuestieTracker.QueueUpdate()
     return true
 end
 
@@ -48,6 +40,6 @@ function Questie.API.ClearFocusQuest()
 
     TrackerUtils:UnFocus()
     MapIconVisibility.ToggleQuestNotes(true)
-    _UpdateTracker()
+    QuestieTracker.QueueUpdate()
     return true
 end
