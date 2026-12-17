@@ -362,6 +362,7 @@ Public\FocusQuest.lua
 Public\GetActiveQuestIds.lua
 Public\GetAvailableQuests.lua
 Public\GetQuestObjectiveIconForUnit.lua
+Public\GetTooltip.lua
 Public\RegisterForQuestUpdates.lua
 Public\RegisterOnReady.lua
 Public\WorldMapIcons.lua
