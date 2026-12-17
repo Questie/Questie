@@ -248,7 +248,7 @@ dofile("setupTests.lua")
 describe("ModuleToTest", function()
     ---@type ModuleToTest
     local ModuleToTest
-    
+
     ---@type MockedModule
     local MockedModule
 
@@ -256,7 +256,7 @@ describe("ModuleToTest", function()
         MockedModule = QuestieLoader:ImportModule("MockedModule")
         -- Mock some default functions on the mocked module if needed
         MockedModule.SomeFunction = function() return "mocked value" end
-    
+
         dofile("Modules/ModuleToTest.lua")
         ModuleToTest = QuestieLoader:ImportModule("ModuleToTest")
     end)
@@ -265,7 +265,7 @@ describe("ModuleToTest", function()
         it("should do something specific", function()
             -- Mock WoW globals as needed
             _G.SomeWoWAPI = function() return "value" end
-            
+
             -- Override the mocked module's functions if needed for this test case
             MockedModule.SomeFunction = function() return "different mocked value" end
 
@@ -276,8 +276,9 @@ describe("ModuleToTest", function()
 end)
 ```
 
-- Tests live alongside source files as `*.test.lua`
+- Tests live alongside source files as `*.test.lua`.
 - Integration tests go in `cli/integrationTests/` named by issue number
+- Public API tests go in `Public/tests/` as `*.test.lua`.
 - Mocking: override `_G.*` globals; use `spy.new()` for call verification
 - Use `dofile` to load the module under test, not `require` any file
 - Use `QuestieLoader` to stub modules, then mock functions called by the module under test. Exceptions are:
@@ -304,7 +305,7 @@ Any change to a module that already has a `*.test.lua` file **must** include cor
 
 - Adding a new public function → add tests for it in the existing test file
 - Changing the behaviour of an existing function → update the affected tests
-- Adding a new module → create a matching `ModuleName.test.lua` alongside it
+- Adding a new module → create a matching `ModuleName.test.lua` alongside it or in `Public/tests/` for public APIs
 
 Run the full suite before considering a change done:
 
