@@ -8,6 +8,8 @@ local MapIconFlash = QuestieLoader:CreateModule("MapIconFlash")
 
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type HBDPins
+local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 
@@ -168,6 +170,25 @@ function MapIconFlash.Flash(frames)
         end
     end)
     flashTicker = ticker
+end
+
+---Only pulse icons already placed on the visible map. Journey can also flash while a new map is opening.
+---@param questId QuestId
+---@return boolean @True when the flash started.
+function MapIconFlash.FlashVisibleQuest(questId)
+    local _, placed = HBDPins.EnumerateWorldMapIcons()
+    local frames = {}
+    for _, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
+        local layer = placed[frame]
+        -- A previous flash temporarily hides other quests until Flash restores them.
+        if layer and layer:IsVisible() and MapIconFlash.IsFlashable(frame) and (frame:IsShown() or frame._hidden_by_flash) then
+            tinsert(frames, frame)
+        end
+    end
+    if #frames == 0 then return false end
+
+    MapIconFlash.Flash(frames)
+    return true
 end
 
 ---Flashes the world map icons of a quest. Nothing happens without any.

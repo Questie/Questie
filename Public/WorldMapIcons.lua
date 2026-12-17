@@ -6,6 +6,8 @@ local QuestieLoader = addon.QuestieLoader
 local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type MapIconFlash
+local MapIconFlash = QuestieLoader:ImportModule("MapIconFlash")
 
 ---Check for secret values before comparing them. The strict bounds also reject NaN and both infinities.
 ---@param value any
@@ -15,10 +17,10 @@ local function _IsFinite(value)
         and value > -math.huge and value < math.huge
 end
 
----Validate the ID format here. HBD checks whether it has map data for this client.
+---Validate the ID format here. HBD checks map availability for this client.
 ---@param value any
 ---@return boolean
-local function _IsMapId(value)
+local function _IsPositiveInteger(value)
     return _IsFinite(value) and value > 0 and value % 1 == 0
 end
 
@@ -32,7 +34,7 @@ end
 ---@return boolean @False before Questie is ready or for unknown maps. Existing icons on the active destination update next frame.
 function Questie.API.SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)
     if not Questie.API.isReady then return false end
-    if not _IsMapId(sourceMapId) or not _IsMapId(destinationMapId) then
+    if not _IsPositiveInteger(sourceMapId) or not _IsPositiveInteger(destinationMapId) then
         error("Questie.API.SetWorldMapZoneTransform: map IDs must be positive integers", 2)
     end
     if not _IsFinite(left) or not _IsFinite(top) then
@@ -50,7 +52,7 @@ end
 ---@return boolean @True if a transform was removed.
 function Questie.API.ClearWorldMapZoneTransform(sourceMapId, destinationMapId)
     if not Questie.API.isReady then return false end
-    if not _IsMapId(sourceMapId) or not _IsMapId(destinationMapId) then
+    if not _IsPositiveInteger(sourceMapId) or not _IsPositiveInteger(destinationMapId) then
         error("Questie.API.ClearWorldMapZoneTransform: map IDs must be positive integers", 2)
     end
     return HBDPins.SetWorldMapZoneTransform(sourceMapId, destinationMapId)
@@ -66,7 +68,7 @@ end
 ---@return boolean @False before Questie is ready or when the destination map is unknown.
 function Questie.API.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
     if not Questie.API.isReady then return false end
-    if not _IsMapId(mapId) then
+    if not _IsPositiveInteger(mapId) then
         error("Questie.API.SetWorldMapViewport: map ID must be a positive integer", 2)
     end
     if not (_IsFinite(minX) and _IsFinite(minY) and _IsFinite(maxX) and _IsFinite(maxY)) then
@@ -83,7 +85,7 @@ end
 ---@return boolean @True if a viewport was removed.
 function Questie.API.ClearWorldMapViewport(mapId)
     if not Questie.API.isReady then return false end
-    if not _IsMapId(mapId) then
+    if not _IsPositiveInteger(mapId) then
         error("Questie.API.ClearWorldMapViewport: map ID must be a positive integer", 2)
     end
     return HBDPins.SetWorldMapViewport(mapId)
@@ -112,4 +114,15 @@ end
 ---@return boolean @True if an override was removed.
 function Questie.API.ClearWorldMapIconBaseFrameLevel()
     return Questie.API.SetWorldMapIconBaseFrameLevel(nil)
+end
+
+---Pulse this quest's visible world map icons without changing the map or the player's focus.
+---@param questId QuestId
+---@return boolean @False before Questie is ready or when no matching icon is visible.
+function Questie.API.HighlightQuestOnMap(questId)
+    if not Questie.API.isReady then return false end
+    if not _IsPositiveInteger(questId) then
+        error("Questie.API.HighlightQuestOnMap: questId must be a positive integer", 2)
+    end
+    return MapIconFlash.FlashVisibleQuest(questId)
 end

@@ -17,10 +17,25 @@ describe("World map icons", function()
         assert.is_false(api.SetWorldMapZoneTransform())
         assert.is_false(api.ClearWorldMapZoneTransform())
         assert.is_false(api.SetWorldMapViewport())
+        assert.is_false(api.HighlightQuestOnMap())
         assert.is_false(api.ClearWorldMapViewport())
         assert.is_false(api.SetWorldMapIconBaseFrameLevel("invalid"))
         assert.is_false(api.ClearWorldMapIconBaseFrameLevel())
         assert.spy(setTransform).was.not_called()
+    end)
+
+    it("requires a positive integer quest ID to highlight", function()
+        for _, invalid in ipairs({"42", 0, -1, 1.5, math.huge, 0 / 0}) do
+            assert.has_error(function() api.HighlightQuestOnMap(invalid) end,
+                "Questie.API.HighlightQuestOnMap: questId must be a positive integer")
+        end
+    end)
+
+    it("reports whether the requested quest could be flashed", function()
+        local flash = QuestieLoader:ImportModule("MapIconFlash")
+        flash.FlashVisibleQuest = function(questId) return questId == 42 end
+        assert.is_true(api.HighlightQuestOnMap(42))
+        assert.is_false(api.HighlightQuestOnMap(43))
     end)
 
     it("rejects empty, reversed and non-finite viewports", function()

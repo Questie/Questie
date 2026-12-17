@@ -152,6 +152,16 @@ Two limited compatibility tables remain for existing integrations.
   icon enumerators. They return live frames and indexes. Treat the indexes as read-only and
   never keep a frame after Questie removes it. New integrations should use the [world map API](#world-map-icons).
 
+## Highlight a quest on the world map
+
+`Questie.API.HighlightQuestOnMap(questId)` briefly pulses a quest's visible world map icons
+and hides other Questie world map icons during the animation. It leaves the map selection,
+minimap and tracker focus unchanged.
+
+Call it after opening the desired map and allowing the icons to appear. It returns `true`
+when the animation starts and `false` before Questie is ready, while the map is closed or
+when there are no matching visible icons. A successful call replaces any running flash.
+
 ## World map icons
 
 Map addons can change where Questie places icons, which icon centers it draws and how high the
