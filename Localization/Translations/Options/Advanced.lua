@@ -262,7 +262,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des quêtes sera affichée dans les infobulles.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 퀘스트의 ID를 툴팁에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID de missões será mostrada nas dicas de ferramentas.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID заданий будут отображаться во всплывающих подсказках", -- AI 🤖
+        ["ruRU"] = "Если включено, ID заданий будут показываться в подсказке",
         ["zhCN"] = "启用时，任务 ID 将显示在鼠标提示中", -- AI 🤖
         ["zhTW"] = "啟用時，會在浮動提示資訊中顯示任務 ID", -- AI 🤖
     },
@@ -274,7 +274,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des quêtes sera affichée dans le voyage.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 퀘스트의 ID를 여정에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID de missões será mostrada na viagem.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID заданий будут отображаться в путешествии", -- AI 🤖
+        ["ruRU"] = "Если включено, ID заданий будут показываться в Путешествии",
         ["zhCN"] = "启用时，任务 ID 将显示在旅程中", -- AI 🤖
         ["zhTW"] = "啟用時，會在冒險日記中顯示任務 ID", -- AI 🤖
     },
@@ -286,7 +286,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des quêtes sera affichée dans le suivi des quêtes.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 퀘스트의 ID를 추적기에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID de missões será mostrada no rastreador.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID заданий будут отображаться в трекере", -- AI 🤖
+        ["ruRU"] = "Если включено, ID заданий будут показываться в Трекере",
         ["zhCN"] = "启用时，任务 ID 将显示在追踪器中", -- AI 🤖
         ["zhTW"] = "啟用時，會在任務追蹤清單內顯示任務 ID", -- AI 🤖
     },
@@ -298,7 +298,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des PNJ sera affichée dans les infobulles.",
         ["koKR"] = "이 옵션을 선택하면 NPC ID가 툴팁에 표시됩니다.",
         ["ptBR"] = "Se marcado, a ID dos NPCs será mostrada nas dicas de ferramentas.",
-        ["ruRU"] = "Когда включено, в подсказках будут отображаться ID NPC",
+        ["ruRU"] = "Если включено, ID NPC будут показываться в подсказке",
         ["zhCN"] = "启用时，NPC ID会在悬浮窗中显示",
         ["zhTW"] = "啟用時，會在浮動提示資訊中顯示 NPC ID",
     },
@@ -310,7 +310,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des PNJ sera affichée dans le voyage.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 NPC ID를 여정에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID dos NPCs será mostrada na viagem.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID NPC будут отображаться в путешествии", -- AI 🤖
+        ["ruRU"] = "Если включено, ID NPC будут показываться в Путешествии",
         ["zhCN"] = "启用时，NPC ID 将显示在旅程中", -- AI 🤖
         ["zhTW"] = "啟用時，會在冒險日記中顯示NPC ID", -- AI 🤖
     },
@@ -322,7 +322,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des PNJ sera affichée dans le suivi des quêtes.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 NPC ID를 추적기에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID dos NPCs será mostrada no rastreador.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID NPC будут отображаться в трекере", -- AI 🤖
+        ["ruRU"] = "Если включено, ID NPC будут показываться в Трекере",
         ["zhCN"] = "启用时，NPC ID 将显示在追踪器中", -- AI 🤖
         ["zhTW"] = "啟用時，會在任務追蹤清單內顯示NPC ID", -- AI 🤖
     },
@@ -334,7 +334,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des objets sera affichée dans les infobulles. Ce ne sont que des suppositions et ne montrent que le premier ID correspondant dans la base de données de Questie.",
         ["koKR"] = "이 옵션을 선택하면 오브젝트 ID가 툴팁에 표시됩니다. 이는 예측값이며 QuestieDB에서 첫 번째로 일치하는 ID만 표시됩니다.",
         ["ptBR"] = "Se marcado, a ID dos objetos será mostrada nas dicas de ferramentas. Esses são palpites e mostram apenas a primeira ID correspondente no QuestieDB.",
-        ["ruRU"] = "Когда включено, в подсказках будут отображаться ID объектов. Эти данные являются предполагаемыми, отображается только первый совпадающий ID в БД Questie",
+        ["ruRU"] = "Если включено, ID объектов будут показываться в подсказке. Это предположения: показывается только первый совпадающий ID из QuestieDB",
         ["zhCN"] = "启用时，物体的 ID 会显示在提示中。这些仅为猜测，并且只显示 QuestieDB 中第一个匹配的 ID",
         ["zhTW"] = "啟用時，物體的 ID 將顯示在提示中。這些僅為猜測，且只會顯示 QuestieDB 中第一個符合的 ID",
     },
@@ -346,7 +346,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des objets du monde sera affichée dans le voyage.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 오브젝트 ID를 여정에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID dos objetos será mostrada na viagem.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID объектов будут отображаться в путешествии", -- AI 🤖
+        ["ruRU"] = "Если включено, ID объектов будут показываться в Путешествии",
         ["zhCN"] = "启用时，物体 ID 将显示在旅程中", -- AI 🤖
         ["zhTW"] = "啟用時，會在冒險日記中顯示物體 ID", -- AI 🤖
     },
@@ -358,7 +358,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des objets du monde sera affichée dans le suivi des quêtes.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 오브젝트 ID를 추적기에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID dos objetos será mostrada no rastreador.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID объектов будут отображаться в трекере", -- AI 🤖
+        ["ruRU"] = "Если включено, ID объектов будут показываться в Трекере",
         ["zhCN"] = "启用时，物体 ID 将显示在追踪器中", -- AI 🤖
         ["zhTW"] = "啟用時，會在任務追蹤清單內顯示物體 ID", -- AI 🤖
     },
@@ -370,7 +370,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des objets sera affiché dans les infobulles.",
         ["koKR"] = "이 옵션을 선택하면 아이템 ID가 툴팁에 표시됩니다.",
         ["ptBR"] = "Se marcado, a ID dos itens será mostrada nas dicas.",
-        ["ruRU"] = "Когда включено, в подсказках будут отображаться ID предметов",
+        ["ruRU"] = "Если включено, ID предметов будут показываться в подсказке",
         ["zhCN"] = "启用时，物品ID会在悬浮窗中显示",
         ["zhTW"] = "啟用時，會在浮動提示資訊中顯示物品 ID",
     },
@@ -382,7 +382,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des objets sera affiché dans le voyage.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 아이템 ID를 여정에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID dos itens será mostrada na viagem.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID предметов будут отображаться в путешествии", -- AI 🤖
+        ["ruRU"] = "Если включено, ID предметов будут показываться в Путешествии",
         ["zhCN"] = "启用时，物品 ID 将显示在旅程中", -- AI 🤖
         ["zhTW"] = "啟用時，會在冒險日記中顯示物品 ID", -- AI 🤖
     },
@@ -394,7 +394,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des objets sera affiché dans le suivi des quêtes.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 아이템 ID를 추적기에 표시합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID dos itens será mostrada no rastreador.", -- AI 🤖
-        ["ruRU"] = "Когда включено, ID предметов будут отображаться в трекере", -- AI 🤖
+        ["ruRU"] = "Если включено, ID предметов будут показываться в Трекере",
         ["zhCN"] = "启用时，物品 ID 将显示在追踪器中", -- AI 🤖
         ["zhTW"] = "啟用時，會在任務追蹤清單內顯示物品 ID", -- AI 🤖
     },
@@ -406,7 +406,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'ID des sorts sera affichée dans les infobulles.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 주문 ID가 툴팁에 표시됩니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, a ID dos feitiços será mostrada nas dicas de ferramentas.", -- AI 🤖
-        ["ruRU"] = "Когда включено, в подсказках будут отображаться ID заклинаний", -- AI 🤖
+        ["ruRU"] = "Если включено, ID заклинаний будут показываться в подсказке",
         ["zhCN"] = "启用时，法术ID会在悬浮窗中显示", -- AI 🤖
         ["zhTW"] = "啟用時，會在浮動提示資訊中顯示法術 ID", -- AI 🤖
     },
@@ -718,7 +718,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Afficher la zone de survol des points de route", -- AI 🤖
         ["koKR"] = "웨이포인트 마우스오버 영역 표시", -- AI 🤖
         ["ptBR"] = "Mostrar a área sensível ao cursor dos pontos de rota", -- AI 🤖
-        ["ruRU"] = "Показывать область наведения маршрутов", -- AI 🤖
+        ["ruRU"] = "Область наведения маршрутов",
         ["zhCN"] = "显示航点悬停区域", -- AI 🤖
         ["zhTW"] = "顯示航點懸停區域", -- AI 🤖
     },
@@ -730,7 +730,7 @@ local advancedOptionsLocales = {
         ["frFR"] = "Dessine sur la carte du monde la zone autour de chaque trajet de patrouille où le survol affiche son PNJ.", -- AI 🤖
         ["koKR"] = "세계 지도에서 마우스를 올리면 해당 NPC가 표시되는 각 순찰 경로 주변 영역을 그립니다.", -- AI 🤖
         ["ptBR"] = "Desenha no mapa-múndi a área ao redor de cada rota de patrulha onde passar o cursor mostra seu NPC.", -- AI 🤖
-        ["ruRU"] = "Рисует на карте мира область вокруг каждого маршрута патрулирования, при наведении на которую показывается его NPC.", -- AI 🤖
+        ["ruRU"] = "Рисует на карте мира вокруг каждого маршрута область, при наведении на которую показывается соответствующий NPC",
         ["zhCN"] = "在大地图上绘制每条巡逻路线周围的区域，鼠标悬停在该区域时会显示其NPC。", -- AI 🤖
         ["zhTW"] = "在大地圖上繪製每條巡邏路線周圍的區域，滑鼠懸停在該區域時會顯示其NPC。", -- AI 🤖
     },
