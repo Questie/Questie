@@ -26,24 +26,92 @@ All functions in `Questie.API` follow the same rules:
 
 `Questie.API.RegisterOnReady` and `Questie.API.RegisterForQuestUpdates` are exempt from the "not ready" rule. They can be called at any time.
 
+## Active quests
+
+`Questie.API.GetActiveQuestIds()` returns a fresh array of the player's logged quest IDs in
+ascending order, including untracked quests and quests missing from QuestieDB. It returns
+`nil` before Questie is ready and an empty array when the log is empty. Call it again after
+the log changes to get a new snapshot.
+
+## Nameplate objectives
+
+`Questie.API.GetQuestObjectiveForUnit(guid)` returns the icon and progress of the same
+unfinished objective Questie selects for a creature or vehicle. If several objectives match,
+the result describes only the one selected for the marker.
+
+```lua
+local icon, collected, needed = Questie.API.GetQuestObjectiveForUnit(guid)
+if icon and needed then
+    local progress = collected .. "/" .. needed
+    local remaining = needed - collected
+end
+```
+
+`needed` is the total required. Both counts are `nil` when the objective has no counter.
+The icon is `nil` before Questie is ready or when no marker applies.
+`Questie.API.GetQuestObjectiveIconForUnit(guid)` still returns just the icon.
+
+## Available quests by starter
+
+Use `Questie.API.GetAvailableQuestsForNpc(npcId)` or `Questie.API.GetAvailableQuestsForObject(objectId)`
+with a positive integer ID. Both return the quests Questie currently shows as available from that
+source, including those started by an item it drops. Turn-ins and objectives are excluded.
+These queries work even when Questie's tooltip display is disabled.
+
+Each call returns a fresh array of unique quest IDs in ascending order, an empty array for no
+matches, or `nil` before Questie is ready. Questie updates availability over several frames,
+including just after startup. Query again when showing a tooltip instead of caching the first result.
+
+```lua
+local questIds = Questie.API.GetAvailableQuestsForNpc(npcId)
+for _, questId in ipairs(questIds or {}) do
+    -- Add a pickup line for this quest.
+end
+```
+
+## Quest tooltip lines
+
+`Questie.API.GetTooltip(key, areaId)` returns Questie's formatted quest lines in display order.
+Use `m_<npcId>` for NPCs, `i_<itemId>` for items and `o_<objectId>` for world objects.
+For objects, pass an area ID to limit matches to that area and its parent. Omit it or pass `0`
+to search all areas. The result can be `nil` or empty when there are no lines to show.
+
+Addons that read `QuestieLoader._modules.QuestieTooltips.GetTooltip` can keep their existing keys
+and switch to the public function directly.
+
+```lua
+local api = Questie and Questie.API
+local lines = api and api.GetTooltip and api.GetTooltip("m_" .. npcId)
+for _, line in ipairs(lines or {}) do
+    tooltip:AddLine(line)
+end
+```
+
+Lines may contain WoW color codes, icons and localized text. Their wording and formatting depend
+on the player's settings and locale.
+
 ## Legacy module access
 
 The global `QuestieLoader` is an **unsupported compatibility loader** for existing addons. Detect
 features on `Questie.API` directly. The loader's presence says nothing about API readiness.
 
-When Questie's files finish loading, `QuestieLoader:ImportModule(name)` can look up a fixed set of
-module names. It returns the actual module table, so changes to it affect Questie and other addons.
-These internals can change or disappear without notice. There is no module registry or registration
-interface on the global loader.
+When Questie's files finish loading, `QuestieLoader:ImportModule(name)` and the legacy `_modules`
+table expose a filtered set of modules. Unrestricted modules are shared with Questie. Unknown
+imports return `nil`. These internals can change or disappear without notice.
 
-Unknown names and the following restricted modules return `nil`, even when profiling is active.
-Debug globals follow the same restrictions.
+Questie keeps the following modules private, including when debugging or profiling is active.
 
-- Map rendering includes `HBD`, `HBDPins`, `QuestieFrame`, `QuestieFramePool` and `QuestieMap`.
-- Profiling includes `Profiler`, `ProfilerPreHook`, `ProfilerReport` and `ProfilerUI`.
+- Quest state, tooltips and communication — `ActiveQuests`, `QuestieTooltips` and `QuestieComms`.
+- Map rendering — `HBD`, `HBDPins`, `QuestieFrame`, `QuestieFramePool` and `QuestieMap`.
+- Profiling — `Profiler`, `ProfilerPreHook`, `ProfilerReport` and `ProfilerUI`.
 
-For map integrations, use the [world map API](#world-map-icons). Leave Questie's pooled buttons
-and their parent frames under Questie's control.
+Two limited compatibility tables remain for existing integrations.
+
+- `_modules.QuestieTooltips` contains only the [public tooltip getter](#quest-tooltip-lines).
+  Importing `QuestieTooltips` returns `nil`.
+- Both lookups for `HBDPins` retain the world map provider, pin template and the two world map
+  icon enumerators. They return live frames and indexes. Treat the indexes as read-only and
+  never keep a frame after Questie removes it. New integrations should use the [world map API](#world-map-icons).
 
 ## World map icons
 
