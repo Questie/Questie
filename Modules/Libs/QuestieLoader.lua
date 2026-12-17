@@ -227,10 +227,15 @@ end
 -- Access outside the addon
 ------------------------------
 
--- Compatibility imports and debug globals share these restrictions.
+-- These module tables stay private, including when debug globals are enabled.
 ---@type table<string, true>
 local EXCLUDED_MODULES = {
-    -- Map integrations go through Questie.API so Questie retains ownership of pooled icons.
+    -- Live acceptances, tooltip handlers and party logs.
+    ActiveQuests = true,
+    QuestieTooltips = true,
+    QuestieComms = true,
+
+    -- Map rendering and frame ownership.
     HBD = true,
     HBDPins = true,
     QuestieFrame = true,
@@ -253,18 +258,36 @@ local function _CopyVisibleModules(destination)
     end
 end
 
----Called once from Questie.lua after all module files have run. Snapshot the names, keeping the live
----module references. Only the private loader creates forward references and resolves provided libraries.
+---Called once from Questie.lua after all module files have run. Only the private loader
+---creates forward references and resolves provided libraries.
 function QuestieLoader.PublishCompatibilityLoader()
-    ---@type table<string, QuestieModule>
     local visibleModules = {}
     _CopyVisibleModules(visibleModules)
 
-    local compatibilityLoader = {}
+    -- Alternate maps use the live provider to take icons off the shared layer and return them.
+    -- Keep the original iterators: callers also use their second return value as a live index.
+    local pins = modules.HBDPins
+    if pins then
+        visibleModules.HBDPins = {
+            worldmapPinTemplate = pins.worldmapPinTemplate,
+            worldmapProvider = pins.worldmapProvider,
+            EnumerateRegisteredWorldMapIcons = pins.EnumerateRegisteredWorldMapIcons,
+            EnumerateWorldMapIcons = pins.EnumerateWorldMapIcons,
+        }
+    end
+
+    -- Legacy registry writes must not change what ImportModule resolves.
+    local registry = {}
+    for name, module in pairs(visibleModules) do
+        registry[name] = module
+    end
+    -- Older nameplate addons look up the getter directly through _modules.
+    registry.QuestieTooltips = {GetTooltip = Questie.API.GetTooltip}
+    local compatibilityLoader = {_modules = registry}
 
     ---Unsupported compatibility for existing addons. New integrations should use Questie.API.
     ---@param name string
-    ---@return QuestieModule? module Nil for restricted or unknown names.
+    ---@return table? module Nil for unavailable or unknown names.
     function compatibilityLoader:ImportModule(name)
         return visibleModules[name]
     end

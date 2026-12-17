@@ -82,6 +82,26 @@ describe("QuestieLoader", function()
             assert.is_nil(_G.QuestieLoader)
         end)
 
+        it("keeps the tooltip registry and handlers private behind the legacy getter", function()
+            local tooltips = loader:CreateModule("QuestieTooltips")
+            local render = function() return {"Wolves"} end
+            tooltips.GetTooltip = render
+            tooltips.lookupByKey = {}
+            local api = Questie.API
+            local original = api.GetTooltip
+            local getter = function() return render() end
+            api.GetTooltip = getter
+            loader.PublishCompatibilityLoader()
+
+            local legacy = _G.QuestieLoader._modules.QuestieTooltips
+            assert.are_same({GetTooltip = getter}, legacy)
+            assert.is_nil(_G.QuestieLoader:ImportModule("QuestieTooltips"))
+            legacy.GetTooltip = function() end
+            assert.are_equal(render, tooltips.GetTooltip)
+            assert.are_equal(getter, api.GetTooltip)
+            api.GetTooltip = original
+        end)
+
         it("shares the original modules but never consults the registry or observer after publication", function()
             local module = loader:CreateModule("Available")
             loader:ProvideModule("LibQuestieDB", {})
@@ -92,6 +112,12 @@ describe("QuestieLoader", function()
 
             local public = _G.QuestieLoader
             assert.are_equal(module, public:ImportModule("Available"))
+            assert.are_equal(module, public._modules.Available)
+            assert.is_nil(public._modules.Late)
+            assert.is_nil(public._modules.LibQuestieDB)
+            public._modules.Available = {}
+            assert.are_equal(module, public:ImportModule("Available"))
+            assert.are_equal(module, loader._modules.Available)
             assert.is_nil(public:ImportModule("Late"))
             assert.is_nil(public:ImportModule("LibQuestieDB"))
             assert.is_nil(public:ImportModule("Unknown"))
@@ -100,7 +126,8 @@ describe("QuestieLoader", function()
         end)
 
         for _, name in ipairs({
-            "HBD", "HBDPins", "QuestieFrame", "QuestieFramePool", "QuestieMap",
+            "HBD", "QuestieFrame", "QuestieFramePool", "QuestieMap",
+            "ActiveQuests", "QuestieComms",
             "Profiler", "ProfilerPreHook", "ProfilerReport", "ProfilerUI",
         }) do
             it("keeps " .. name .. " private through compatibility imports and debug globals", function()
@@ -108,6 +135,7 @@ describe("QuestieLoader", function()
                 loader.PublishCompatibilityLoader()
                 local public = _G.QuestieLoader
                 assert.is_nil(public:ImportModule(name))
+                assert.is_nil(public._modules[name])
 
                 local original = _G[name]
                 loader:PopulateGlobals()
@@ -120,6 +148,18 @@ describe("QuestieLoader", function()
                 assert.are_equal(module, loader:ImportModule(name))
             end)
         end
+
+        it("keeps both full modules out of debug globals even when a legacy view exists", function()
+            loader:CreateModule("QuestieTooltips")
+            loader:CreateModule("HBDPins")
+            loader.PublishCompatibilityLoader()
+            local oldPins, oldTooltips = _G.HBDPins, _G.QuestieTooltips
+            loader:PopulateGlobals()
+            local pins, tooltips = _G.HBDPins, _G.QuestieTooltips
+            _G.HBDPins, _G.QuestieTooltips = oldPins, oldTooltips
+            assert.are_equal(oldPins, pins)
+            assert.are_equal(oldTooltips, tooltips)
+        end)
 
         it("publishes unrestricted debug globals without replacing the compatibility loader", function()
             local visible = loader:CreateModule("DebugGlobalsProbe")

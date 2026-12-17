@@ -148,6 +148,36 @@ describe("HereBeDragons-Pins", function()
             end
         end)
 
+        it("lets a legacy map take and return a placed icon without exposing the full pins module", function()
+            local loader = QuestieLoader
+            loader.PublishCompatibilityLoader()
+            local public = _G.QuestieLoader
+            _G.QuestieLoader = loader
+
+            local view = rawget(public._modules, "HBDPins")
+            assert.are_equal(view, public:ImportModule("HBDPins"))
+            assert.are_same({
+                worldmapPinTemplate = pins.worldmapPinTemplate,
+                worldmapProvider = pins.worldmapProvider,
+                EnumerateRegisteredWorldMapIcons = pins.EnumerateRegisteredWorldMapIcons,
+                EnumerateWorldMapIcons = pins.EnumerateWorldMapIcons,
+            }, view)
+
+            local icon = CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.1, 0.2)
+            -- Legacy consumers use the second iterator result as a live index.
+            local _, registered = view.EnumerateRegisteredWorldMapIcons()
+            local _, placed = view.EnumerateWorldMapIcons()
+            assert.are_equal(1, registered[icon].uiMapID)
+            assert.are_equal(icon.parent, placed[icon])
+            view.worldmapProvider:RemovePinByIcon(icon)
+            assert.is_nil(placed[icon])
+            assert.is_not_nil(registered[icon])
+            view.worldmapProvider.forceUpdate = true
+            view.worldmapProvider:RefreshAllData()
+            assert.is_true(IsPlaced(icon))
+        end)
+
         it("uses one layer even when another map addon is enabled", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)

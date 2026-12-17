@@ -53,15 +53,24 @@ describe("Questie", function()
         Questie.Print = originalQuestiePrint
     end)
 
-    it("publishes only a compatibility import when the final file loads, before API readiness", function()
+    it("publishes filtered legacy lookups and the tooltip getter before API readiness", function()
         _G.QuestieProfilerEnabled = nil
         local pins = QuestieLoader:CreateModule("HBDPins")
         QuestieLoader:CreateModule("QuestieMap")
+        local tooltips = QuestieLoader:CreateModule("QuestieTooltips")
+        tooltips.GetTooltip = function(key)
+            if key == "m_123" then return {"Wolves", "   3/8 Wolves slain"} end
+        end
+        dofile("Public/GetTooltip.lua")
         dofile("Questie.lua")
 
         local public = _G.QuestieLoader
         assert.is_false(Questie.API.isReady)
-        assert.is_nil(public:ImportModule("HBDPins"))
+        assert.are_equal(public._modules.HBDPins, public:ImportModule("HBDPins"))
+        assert.are_not_equal(pins, public._modules.HBDPins)
+        assert.are_equal(QuestieCompat, public._modules.QuestieCompat)
+        assert.is_nil(public._modules.QuestieMap)
+        assert.is_nil(public._modules.Profiler)
         assert.is_nil(public:ImportModule("QuestieLoader"))
         assert.is_nil(public:ImportModule("_modules"))
         assert.is_nil(public:ImportModule("QuestieMap"))
@@ -70,7 +79,14 @@ describe("Questie", function()
         assert.are_equal(QuestieCompat, public:ImportModule("QuestieCompat"))
         assert.are_equal(pins, QuestieLoader:ImportModule("HBDPins"))
         assert.is_nil(getmetatable(public))
-        assert.are_same({ImportModule = public.ImportModule}, public)
+        assert.are_same({ImportModule = public.ImportModule, _modules = public._modules}, public)
+
+        local plater = public._modules["QuestieTooltips"]
+        assert.are_same({GetTooltip = Questie.API.GetTooltip}, plater)
+        assert.is_nil(plater.GetTooltip("m_123"))
+        Questie.API.isReady = true
+        assert.are_same({"Wolves", "   3/8 Wolves slain"}, plater.GetTooltip("m_123"))
+        Questie.API.isReady = false
     end)
 
     it("keeps the map API connected to both private modules when another addon replaces the loader", function()
