@@ -124,7 +124,8 @@ describe("QuestieAnnounce", function()
             assert.spy(_G.SendChatMessage).was.not_called()
             assert.spy(QuestieLoader:ImportModule("Sounds").PlayQuestItemLooted).was.called(1)
             assert.spy(Questie.Print).was.called(1)
-            assert.spy(Questie.Print).was.called_with(Questie, "Picked up |Hitem:123|h[A Letter]|h which starts |Hquestie:91899:guid|h[Quest Name]|h!")
+            assert.spy(Questie.Print).was.called_with(Questie,
+                "Picked up |Hitem:123|h[A Letter]|h which starts |Hquestie:91899:guid|h[Quest Name]|h!")
         end)
 
         for _, case in ipairs({
@@ -153,6 +154,31 @@ describe("QuestieAnnounce", function()
                 end
             end)
         end
+    end)
+
+    it("does not replay a skipped acceptance when chat unlocks, but can announce completion", function()
+        local locked = true
+        _G.C_ChatInfo = {InChatMessagingLockdown = function() return locked end}
+        _G.IsInGroup = function() return true end
+        Questie.db.profile.questAnnounceAccepted = true
+        Questie.db.profile.questAnnounceCompleted = true
+        Questie.db.profile.questAnnounceLocally = true
+        Questie.Print = spy.new(function() end)
+        QuestieLink.GetNativeQuestLinkStringById = function() return "[Quest]" end
+        QuestieLink.GetQuestHyperLink = function() return "[Local]" end
+
+        QuestieAnnounce:AcceptedQuest(1)
+        assert.spy(SendChatMessage).was.not_called()
+        assert.spy(Questie.Print).was.called_with(Questie, "Quest Accepted: [Local]")
+
+        locked = false
+        QuestieAnnounce:AcceptedQuest(1)
+        QuestieAnnounce:CompletedQuest(1)
+
+        assert.spy(Questie.Print).was.called(2)
+        assert.spy(Questie.Print).was.called_with(Questie, "Quest Completed: [Local]")
+        assert.spy(SendChatMessage).was.called(1)
+        assert.spy(SendChatMessage).was.called_with("{rt1} Questie: Quest Completed: [Quest]", "INSTANCE_CHAT")
     end)
 
     describe("ObjectiveChanged", function()

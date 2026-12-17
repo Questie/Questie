@@ -7,9 +7,8 @@ local _TaintWatch = TaintWatch.private
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 
--- Forever blocks Blizzard code that runs with Questie's taint, often long after the Questie call that caused it.
--- TaintWatch records Questie's risky calls and checks Blizzard state for taint, so a report of the first taint
--- and the later blocked action shows what led to it. It only reads Blizzard state and never calls protected code.
+-- On Forever, a blocked action can follow a tainted write by several minutes. Keep the first observed
+-- taint and the actions leading up to it alongside recent calls, hooks and events. TaintWatch only observes.
 
 -- Debug can be enabled later. All frame headings are relative to addon load.
 local START_TIME = GetTime()
@@ -34,8 +33,21 @@ local BREADCRUMB_EVENTS = {
     EDIT_MODE_LAYOUTS_UPDATED = true,
 }
 
+---@alias TaintWatchNoteKind "func"|"skip"|"hook"|"event"
+
+---@class TaintWatchNote
+---@field time number Frame time in GetTime() seconds.
+---@field offset number Milliseconds since the first observation in this frame.
+---@field kind TaintWatchNoteKind
+---@field label string
+---@field detail? any
+---@field combat boolean
+---@field count number
+---@field context? TaintWatchChatContext
+
+---@type TaintWatchNote[]
 _TaintWatch.notes = {}
--- The first time of each Questie action, as the taint it caused often shows long after the last notes dropped it
+---@type TaintWatchNote[]
 _TaintWatch.firstActions = {}
 local seenActions = {}
 _TaintWatch.captures = {}
@@ -51,10 +63,14 @@ function _TaintWatch.IsEnabled()
     return _TaintWatch.active and Questie.db ~= nil and Questie.db.profile.debugEnabled == true
 end
 
--- On Forever 71427, encounter end and chat release shared a GetTime() value. The clocks have different origins,
--- so measure offsets from TaintWatch's first precise reading in each frame, shared across all report sections.
+-- Recording the timeline
+
 local lastFrame, firstReading
 
+---On Forever 71427, encounter end and chat release shared a GetTime() value. The clocks have different
+---origins, so all report sections measure offsets from the same first precise reading in each frame.
+---@return number frameTime GetTime() in seconds.
+---@return number offsetMs Zero when the precise clock is unavailable.
 local function _Timestamp()
     local frame = GetTime()
     local precise = GetTimePreciseSec and GetTimePreciseSec() or frame
@@ -64,44 +80,59 @@ local function _Timestamp()
     return frame, (precise - firstReading) * 1000
 end
 
----Count repeated calls together so bulk pin updates do not push older actions out.
----@param label string
----@param detail any?
----@param kind? "func"|"skip"|"hook"|"event" Only calls Questie attempts belong in the first-action history.
----@param context table? Restriction state sampled at the time of this note.
+---Look back a few entries because pin operations often alternate between acquiring and removing pins.
+---@return integer? index Matching note within the coalescing window.
+local function _FindRecentNote(label, detail, kind, combat, frameTime)
+    local notes = _TaintWatch.notes
+    for i = #notes, math.max(1, #notes - NOTE_COALESCE_DEPTH + 1), -1 do
+        local note = notes[i]
+        if note.kind == kind and note.label == label and note.detail == detail and note.combat == combat
+            and frameTime - note.time < NOTE_COALESCE_SECONDS then
+            return i
+        end
+    end
+end
+
+---Record a call just before Questie makes it. Only attempted calls enter the first-action history.
+---@param label string Stable action or event name.
+---@param detail any? Public diagnostic value, such as a quest ID or frame name.
+---@param kind TaintWatchNoteKind? Defaults to "func" for calls made by Questie.
+---@param context TaintWatchChatContext? Chat restrictions sampled with this note.
 function TaintWatch.Note(label, detail, kind, context)
     if not _TaintWatch.IsEnabled() then
         return
     end
-    local now, offset = _Timestamp()
-    local notes = _TaintWatch.notes
+    local frameTime, offsetMs = _Timestamp()
     local combat = InCombatLockdown()
     kind = kind or "func"
+
+    -- Keep a separate copy. Coalescing updates the most recent time, and the note can later be evicted.
     if kind == "func" and not seenActions[label] then
         seenActions[label] = true
-        table.insert(_TaintWatch.firstActions, {time = now, offset = offset, label = label, detail = detail, combat = combat})
+        table.insert(_TaintWatch.firstActions, {
+            time = frameTime, offset = offsetMs, kind = kind, label = label, detail = detail, combat = combat, count = 1,
+        })
     end
+
     -- Preserve individual chat decisions, restriction samples and blocked actions.
-    if not context and (kind ~= "event" or BREADCRUMB_EVENTS[label]) then
-        for i = #notes, math.max(1, #notes - NOTE_COALESCE_DEPTH + 1), -1 do
-            local note = notes[i]
-            if note.kind == kind and note.label == label and note.detail == detail and note.combat == combat
-                and (now - note.time) < NOTE_COALESCE_SECONDS then
-                note.count = note.count + 1
-                note.time, note.offset = now, offset
-                -- A repeated note represents its latest occurrence. Keep insertion order even when both clocks tie.
-                if i ~= #notes then
-                    table.remove(notes, i)
-                    table.insert(notes, note)
-                end
-                return
-            end
+    local notes = _TaintWatch.notes
+    local canCoalesce = not context and (kind ~= "event" or BREADCRUMB_EVENTS[label])
+    local index = canCoalesce and _FindRecentNote(label, detail, kind, combat, frameTime)
+    if index then
+        local note = notes[index]
+        note.count = note.count + 1
+        note.time, note.offset = frameTime, offsetMs
+        -- Keep the order of the latest occurrences even when both clocks tie.
+        if index ~= #notes then
+            table.remove(notes, index)
+            table.insert(notes, note)
         end
+        return
     end
 
     table.insert(notes, {
-        time = now,
-        offset = offset,
+        time = frameTime,
+        offset = offsetMs,
         kind = kind,
         label = label,
         detail = detail,
@@ -114,6 +145,92 @@ function TaintWatch.Note(label, detail, kind, context)
     end
 end
 
+-- Chat restriction samples
+
+local CHAT_EVENTS = {ADDON_RESTRICTION_STATE_CHANGED = true, ENCOUNTER_START = true, ENCOUNTER_END = true}
+
+---@class TaintWatchChatContext
+---@field locked string Chat lockdown at the event or send, or "unavailable" when the client lacks the query.
+---@field Chat? Enum.AddOnRestrictionState
+---@field Map? Enum.AddOnRestrictionState
+---@field Encounter? Enum.AddOnRestrictionState
+---@field Combat? Enum.AddOnRestrictionState
+---@field instance? string
+---@field group? string
+---@field realmRestricted? string Realm policy is recorded for diagnosis only.
+
+local function _ReadChatContext()
+    local types = Enum.AddOnRestrictionType
+    local getState = C_RestrictedActions.GetAddOnRestrictionState
+    local _, instance = IsInInstance()
+    local group = "solo"
+    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+        group = "instance"
+    elseif IsInGroup() then
+        group = "home"
+    end
+    local realmCheck = C_ChatInfo and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted
+    return {
+        Chat = getState(types.Chat),
+        Map = getState(types.Map),
+        Encounter = getState(types.Encounter),
+        Combat = getState(types.Combat),
+        instance = instance,
+        group = group,
+        realmRestricted = realmCheck and tostring(realmCheck()) or "unavailable",
+    }
+end
+
+---Keep the lockdown reading even if another diagnostic query fails. Debugging must never prevent a send.
+---@param locked boolean?
+---@return TaintWatchChatContext
+local function _ChatSnapshot(locked)
+    local ok, result = pcall(_ReadChatContext)
+    local context = ok and result or {}
+    context.locked = locked == nil and "unavailable" or tostring(locked)
+    return context
+end
+
+local function _SampleTransition(label)
+    local inChatLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    local locked = inChatLockdown and inChatLockdown()
+    TaintWatch.Note(label, nil, "event", _ChatSnapshot(locked))
+end
+
+local function _TraceTransition(event, restriction, state)
+    if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        event = ("%s(%d,%d)"):format(event, restriction, state)
+    end
+    -- On Forever 71427 the Chat Activating event fired before lockdown took effect. No Active event
+    -- followed, so sample again on the next update. Neither sample controls later sends.
+    _SampleTransition(event)
+    C_Timer.After(0, function()
+        if _TaintWatch.IsEnabled() then
+            _SampleTransition(event .. " (next update)")
+        end
+    end)
+end
+
+---Record the guard's decision without querying lockdown again or retaining the message.
+---@param trigger string Short diagnostic label for the action that triggered the send.
+---@param channel string
+---@param locked boolean? Nil when the client has no chat lockdown query.
+function TaintWatch.TraceChatSend(trigger, channel, locked)
+    if not _TaintWatch.IsEnabled() then
+        return
+    end
+    local status = "unlocked"
+    if locked then
+        status = "skipped, locked"
+    elseif locked == nil then
+        status = "lockdown unavailable"
+    end
+    local detail = ("%s %s (%s)"):format(channel, trigger, status)
+    TaintWatch.Note("SendChatMessage", detail, locked and "skip" or "func", _ChatSnapshot(locked))
+end
+
+-- Formatting the timeline
+
 local function _TimingLegend()
     if not GetTimePreciseSec then
         return "Only frame time is available. All offsets are zero."
@@ -121,14 +238,20 @@ local function _TimingLegend()
     return "Frames are seconds since addon load. Offsets start at the first observation in each frame."
 end
 
-local function _FormatFrame(frame, now)
-    local age = now and frame ~= now and (" (-%.3fs)"):format(now - frame) or ""
-    return ("Frame %.3fs%s"):format(frame - START_TIME, age)
+local function _FormatFrame(frameTime, referenceTime)
+    local heading = ("Frame %.3fs"):format(frameTime - START_TIME)
+    if referenceTime and frameTime ~= referenceTime then
+        return heading .. (" (-%.3fs)"):format(referenceTime - frameTime)
+    end
+    return heading
 end
 
 local CONTEXT_FIELDS = {"Chat", "Map", "Encounter", "Combat", "instance", "group", "realmRestricted"}
 
-local function _FormatContext(context, previous)
+---@param context TaintWatchChatContext
+---@param previous TaintWatchChatContext? The preceding sample in this frame.
+---@param kind TaintWatchNoteKind
+local function _FormatRestrictionChanges(context, previous, kind)
     local fields = {}
     if context.Chat == nil and (not previous or previous.Chat ~= nil) then
         fields[1] = "context unavailable"
@@ -139,7 +262,7 @@ local function _FormatContext(context, previous)
         end
     end
     -- SendChatMessage already shows its own reading beside the channel and trigger.
-    if not context.send and (not previous or context.locked ~= previous.locked) then
+    if kind == "event" and (not previous or context.locked ~= previous.locked) then
         fields[#fields + 1] = "locked=" .. context.locked
     end
     return table.concat(fields, " ")
@@ -147,96 +270,59 @@ end
 
 local NOTE_TAGS = {func = "[func]  ", skip = "[func]  ", hook = "[hook]  ", event = "[event] "}
 
-local function _FormatTimeline(entries, now)
-    if #entries == 0 then
+---@param note TaintWatchNote
+local function _FormatNote(note)
+    local line = ("    +%.3f ms %s%s"):format(note.offset, NOTE_TAGS[note.kind], note.label)
+    if note.detail ~= nil then
+        line = line .. " " .. tostring(note.detail)
+    end
+    if note.count > 1 then
+        line = line .. " x" .. note.count
+    end
+    return line
+end
+
+---Group notes in recording order. Combat and chat restrictions can both change within a frame.
+---@param notes TaintWatchNote[]
+---@param referenceTime number Frame time of the capture or report, in seconds.
+local function _FormatTimeline(notes, referenceTime)
+    if #notes == 0 then
         return "  none"
     end
     local lines = {}
-    local frame, header, combat, context
-    for _, entry in ipairs(entries) do
-        if entry.time ~= frame then
-            frame, combat, context = entry.time, entry.combat, nil
-            header = #lines + 1
-            lines[header] = "  " .. _FormatFrame(frame, now) .. (combat and " (combat)" or "")
+    local frameTime, headerIndex, combat, previousSample
+    for _, note in ipairs(notes) do
+        if note.time ~= frameTime then
+            frameTime = note.time
+            combat = note.combat
+            previousSample = nil
+            headerIndex = #lines + 1
+            lines[headerIndex] = "  " .. _FormatFrame(frameTime, referenceTime) .. (combat and " (combat)" or "")
         end
-        local line = ("    +%.3f ms %s%s"):format(entry.offset, NOTE_TAGS[entry.kind or "func"], entry.label)
-        if entry.detail ~= nil then line = line .. " " .. tostring(entry.detail) end
-        if entry.count and entry.count > 1 then line = line .. " x" .. entry.count end
-        if entry.combat ~= combat then
-            combat = entry.combat
+
+        local line = _FormatNote(note)
+        if note.combat ~= combat then
+            combat = note.combat
             line = line .. (combat and " (combat)" or " (out of combat)")
         end
-        -- Encounter and chat can unlock in the same frame. Show the first sample once, then only changed fields.
-        if entry.context then
-            local changes = _FormatContext(entry.context, context)
-            if not context then
-                -- A chat sample can follow other actions in this frame. Its state is only known from that point.
-                local sampledAt = #lines > header and ("At +%.3f ms  "):format(entry.offset) or ""
-                lines[header] = lines[header] .. "\n    " .. sampledAt .. changes
+
+        -- Put the first sample in the heading. If earlier actions lack a reading, say when the sample was taken.
+        if note.context then
+            local changes = _FormatRestrictionChanges(note.context, previousSample, note.kind)
+            if not previousSample then
+                local sampledAt = #lines > headerIndex and ("At +%.3f ms  "):format(note.offset) or ""
+                lines[headerIndex] = lines[headerIndex] .. "\n    " .. sampledAt .. changes
             elseif changes ~= "" then
                 line = line .. " " .. changes
             end
-            context = entry.context
+            previousSample = note.context
         end
         lines[#lines + 1] = line
     end
     return table.concat(lines, "\n")
 end
 
-local CHAT_EVENTS = {ADDON_RESTRICTION_STATE_CHANGED = true, ENCOUNTER_START = true, ENCOUNTER_END = true}
-
-local function _ChatContext()
-    local types = Enum.AddOnRestrictionType
-    local state = C_RestrictedActions.GetAddOnRestrictionState
-    local _, instance = IsInInstance()
-    local group = IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and "instance" or IsInGroup() and "home" or "solo"
-    local realmCheck = C_ChatInfo and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted
-    return {
-        Chat = state(types.Chat), Map = state(types.Map), Encounter = state(types.Encounter), Combat = state(types.Combat),
-        instance = instance, group = group, realmRestricted = realmCheck and tostring(realmCheck()) or "unavailable",
-    }
-end
-
-local function _ChatSnapshot(locked)
-    -- An optional diagnostic query must never prevent an otherwise eligible send.
-    local ok, result = pcall(_ChatContext)
-    local context = ok and result or {}
-    context.locked = locked == nil and "unavailable" or tostring(locked)
-    return context
-end
-
-local function _SampleTransition(label)
-    local check = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    TaintWatch.Note(label, nil, "event", _ChatSnapshot(check and check()))
-end
-
-local function _TraceTransition(event, restriction, state)
-    if event == "ADDON_RESTRICTION_STATE_CHANGED" then
-        event = ("%s(%d,%d)"):format(event, restriction, state)
-    end
-    -- Forever 71427 reported Chat Activating with lockdown still false. No Active event followed.
-    _SampleTransition(event)
-    C_Timer.After(0, function()
-        if _TaintWatch.IsEnabled() then
-            _SampleTransition(event .. " (next update)")
-        end
-    end)
-end
-
----Use the guard's reading so diagnostics describe the exact decision. Never collect the message.
----@param trigger string Short diagnostic label for the action that triggered the send.
----@param channel string
----@param locked boolean? Nil when the client has no chat lockdown query.
-function TaintWatch.TraceChatSend(trigger, channel, locked)
-    if not _TaintWatch.IsEnabled() then
-        return
-    end
-    local status = locked and "skipped, locked" or (locked == nil and "lockdown unavailable" or "unlocked")
-    local detail = ("%s %s (%s)"):format(channel, trigger, status)
-    local context = _ChatSnapshot(locked)
-    context.send = true
-    TaintWatch.Note("SendChatMessage", detail, locked and "skip" or "func", context)
-end
+-- Taint captures
 
 ---@param tbl any
 ---@param key any
@@ -452,11 +538,12 @@ function _TaintWatch.OnEvent(_, event, ...)
         TaintWatch.Note(event, type(detail) == "number" and detail or nil, "event")
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         local addonName, func = ...
-        if addonName == "Questie" then
-            local title = event .. " " .. tostring(func)
-            -- Record even repeated refusals. Timing alone cannot identify the call that WoW blocked.
-            TaintWatch.Note(event, tostring(func), "event")
-            _TaintWatch.Report(event .. ":" .. tostring(func), title)
+        if addonName == QUESTIE then
+            -- Keep every refusal in the timeline, even when UNKNOWN() already produced a report.
+            -- Use the stack to identify the call. Nearby timestamps alone cannot establish the cause.
+            local action = tostring(func)
+            TaintWatch.Note(event, action, "event")
+            _TaintWatch.Report(event .. ":" .. action, event .. " " .. action)
         end
     elseif event == "LUA_WARNING" then
         for i = 1, select("#", ...) do

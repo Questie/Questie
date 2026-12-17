@@ -17,7 +17,6 @@ local Sounds = QuestieLoader:ImportModule("Sounds")
 local GetItemInfo = QuestieCompat.GetItemInfo
 
 local itemCache = {} -- cache data since this happens on item looted it could happen a lot with auto loot
-local alreadySentBandaid = {} -- TODO: rewrite the entire thing its a lost cause
 
 -- === Below code borrowed from ShutUp to implement Questie logo swapping for chat messages ===
 
@@ -140,8 +139,8 @@ local function _ResolveGrammarEscapes(text, count)
     end))
 end
 
-local _has_seen_incomplete = {}
-local _has_sent_announce = {}
+local seenIncomplete = {}
+local handledObjectives = {}
 
 ---@param questId QuestId
 ---@param objectiveIndex ObjectiveIndex @Original native index, not a dense display-row index.
@@ -149,20 +148,21 @@ local _has_sent_announce = {}
 ---@param numFulfilled number
 ---@param numRequired number
 function QuestieAnnounce:ObjectiveChanged(questId, objectiveIndex, text, numFulfilled, numRequired)
-    -- Native text changes with progress and can be identical across quests or objective slots.
-    -- Keep the existing count-based trigger and once-announced policy, keyed by stable identity instead.
+    -- Native wording changes with progress and can be shared by multiple objectives.
+    -- Announce only the first incomplete-to-complete transition for each quest and objective slot.
     local objectiveKey = questId .. ":" .. objectiveIndex
-    if (numRequired ~= numFulfilled) then
-        _has_seen_incomplete[objectiveKey] = true
-    elseif _has_seen_incomplete[objectiveKey] and not _has_sent_announce[objectiveKey] then
-        _has_seen_incomplete[objectiveKey] = nil
-        _has_sent_announce[objectiveKey] = true
+    if numRequired ~= numFulfilled then
+        seenIncomplete[objectiveKey] = true
+    elseif seenIncomplete[objectiveKey] and not handledObjectives[objectiveKey] then
+        seenIncomplete[objectiveKey] = nil
+        handledObjectives[objectiveKey] = true
         QuestieAnnounce:AnnounceObjectiveToChannel(questId, _ResolveGrammarEscapes(text, numRequired))
     end
 end
 
 ---@param questId QuestId
 ---@param itemId ItemId
+---@return boolean handled True when the caller should skip its local fallback, even if chat was locked.
 function QuestieAnnounce:AnnounceQuestItemLootedToChannel(questId, itemId)
     if _QuestieAnnounce:AnnounceEnabledAndPlayerInChannel() and Questie.db.profile.questAnnounceItems then
         local questLink = QuestieLink.GetNativeQuestLinkStringById(questId);
@@ -175,7 +175,6 @@ function QuestieAnnounce:AnnounceQuestItemLootedToChannel(questId, itemId)
         end
 
         _QuestieAnnounce:AnnounceToChannel(message, localMessage, "item")
-        -- Loot handling is complete even if chat was locked. A fallback would print the item twice.
         return true
     else
         return false
@@ -217,6 +216,7 @@ function _QuestieAnnounce:AnnounceEnabledAndPlayerInChannel()
     return _ShouldAnnounceToGroup()
 end
 
+---@return "PARTY"|"INSTANCE_CHAT"|"RAID"
 function _QuestieAnnounce.GetChatMessageChannel()
     if IsInRaid() then
         return "RAID"
@@ -227,22 +227,26 @@ function _QuestieAnnounce.GetChatMessageChannel()
     end
 end
 
----@param message string
----@param localMessage string?
----@param trigger string Short diagnostic label for the action that triggered the send.
+local handledMessages = {}
+
+---@param message string Group text with native links, before adding the Questie marker.
+---@param localMessage string? Text with Questie links when local announcements are enabled.
+---@param trigger string Diagnostic label forwarded to the chat sender.
 function _QuestieAnnounce:AnnounceToChannel(message, localMessage, trigger)
-    if (not message) or alreadySentBandaid[message] or Questie.db.profile.questieShutUp then
+    if not message or handledMessages[message] or Questie.db.profile.questieShutUp then
         return
     end
 
-    alreadySentBandaid[message] = true
+    -- Mark the message handled before either output so a repeated update cannot replay it after lockdown.
+    handledMessages[message] = true
 
     if Questie.db.profile.questAnnounceLocally == true then
         Questie:Print(localMessage)
     end
 
     if _ShouldAnnounceToGroup() then
-        QuestieCompat.SendPlayerChat(_GetAnnounceMarker() .. message, _QuestieAnnounce.GetChatMessageChannel(), trigger)
+        local groupMessage = _GetAnnounceMarker() .. message
+        QuestieCompat.SendPlayerChat(groupMessage, _QuestieAnnounce.GetChatMessageChannel(), trigger)
     end
 end
 

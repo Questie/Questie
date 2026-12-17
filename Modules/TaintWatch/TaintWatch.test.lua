@@ -348,6 +348,8 @@ describe("TaintWatch", function()
     describe("player chat", function()
         ---@type QuestieCompat
         local QuestieCompat
+        local restriction = {Combat = 0, Encounter = 1, Map = 4, Chat = 5}
+        local INACTIVE, ACTIVATING, ACTIVE = 0, 1, 2
         local locked, states, updates
 
         local function _Fire(event, ...)
@@ -362,8 +364,8 @@ describe("TaintWatch", function()
 
         before_each(function()
             locked, states, updates = false, {}, {}
-            _G.Enum = {AddOnRestrictionType = {Combat = 0, Encounter = 1, Map = 4, Chat = 5}}
-            _G.C_RestrictedActions = {GetAddOnRestrictionState = function(kind) return states[kind] or 0 end}
+            _G.Enum = {AddOnRestrictionType = restriction}
+            _G.C_RestrictedActions = {GetAddOnRestrictionState = function(kind) return states[kind] or INACTIVE end}
             _G.C_ChatInfo = {
                 InChatMessagingLockdown = function() return locked end,
                 AreOutgoingAddonChatMessagesRestricted = function() return true end,
@@ -377,10 +379,16 @@ describe("TaintWatch", function()
             TaintWatch.Initialize()
         end)
 
+        -- Forever announces activation before enforcement and sends no second event for Active.
         local function _Activate(kind)
-            states[kind] = 1
-            _Fire("ADDON_RESTRICTION_STATE_CHANGED", kind, 1)
-            states[kind] = 2
+            states[kind] = ACTIVATING
+            _Fire("ADDON_RESTRICTION_STATE_CHANGED", kind, ACTIVATING)
+            states[kind] = ACTIVE
+        end
+
+        local function _Deactivate(kind)
+            states[kind] = INACTIVE
+            _Fire("ADDON_RESTRICTION_STATE_CHANGED", kind, INACTIVE)
         end
 
         for _, combatFirst in ipairs({true, false}) do
@@ -388,14 +396,15 @@ describe("TaintWatch", function()
             it("observes Chat activation when Combat starts " .. order .. " Chat, without an Active event", function()
                 local inCombat = false
                 _G.InCombatLockdown = function() return inCombat end
-                if combatFirst then _Activate(0) end
+                if combatFirst then _Activate(restriction.Combat) end
                 _Fire("ENCOUNTER_START", 3493, "unused boss name")
-                _Activate(1)
-                _Activate(5)
+                _Activate(restriction.Encounter)
+                _Activate(restriction.Chat)
+
                 locked, inCombat = true, combatFirst
                 now, preciseTime = 100.021, 7.021
                 for _, callback in ipairs(updates) do callback() end
-                if not combatFirst then _Activate(0) end
+                if not combatFirst then _Activate(restriction.Combat) end
                 QuestieCompat.SendPlayerChat("private", "INSTANCE_CHAT", "objective")
 
                 local trace = _RecentNotes()
@@ -403,12 +412,12 @@ describe("TaintWatch", function()
                 local start = assert(trace:find("ENCOUNTER_START", 1, true))
                 local encounter = assert(trace:find("ADDON_RESTRICTION_STATE_CHANGED(1,1)", 1, true))
                 local chat = assert(trace:find("ADDON_RESTRICTION_STATE_CHANGED(5,1)", 1, true))
-                assert.is_true(start < encounter and encounter < chat)
+                assert.is_true(start < encounter and encounter < chat, trace)
                 if combatFirst then
-                    assert.is_true(combat < start)
+                    assert.is_true(combat < start, trace)
                     assert.matches("Frame 0.021s (combat)\n    Chat=2 Map=0 Encounter=2 Combat=2", trace, 1, true)
                 else
-                    assert.is_true(chat < combat)
+                    assert.is_true(chat < combat, trace)
                     assert.matches("Frame 0.021s\n    Chat=2 Map=0 Encounter=2 Combat=0", trace, 1, true)
                     assert.matches("ADDON_RESTRICTION_STATE_CHANGED(0,1) Combat=1", trace, 1, true)
                 end
@@ -441,14 +450,18 @@ describe("TaintWatch", function()
 
         it("orders skips and attempts around chat release within one frame", function()
             _G.InCombatLockdown = function() return true end
-            locked, states[5], states[4], states[1], states[0] = true, 2, 2, 2, 2
+            locked = true
+            states = {
+                [restriction.Chat] = ACTIVE, [restriction.Map] = ACTIVE,
+                [restriction.Encounter] = ACTIVE, [restriction.Combat] = ACTIVE,
+            }
+
             _Fire("ENCOUNTER_END")
             QuestieCompat.SendPlayerChat("first", "PARTY", "objective")
-            states[1] = 0
-            _Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
+            _Deactivate(restriction.Encounter)
             QuestieCompat.SendPlayerChat("second", "PARTY", "completed")
-            locked, states[5] = false, 0
-            _Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
+            locked = false
+            _Deactivate(restriction.Chat)
             QuestieCompat.SendPlayerChat("third", "PARTY", "item")
 
             local trace = _RecentNotes()
@@ -497,7 +510,7 @@ describe("TaintWatch", function()
 
         it("preserves identical chat decisions and transitions around other actions in the same frame", function()
             local function _Announce()
-                _Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
+                _Fire("ADDON_RESTRICTION_STATE_CHANGED", restriction.Chat, INACTIVE)
                 QuestieCompat.SendPlayerChat("private", "PARTY", "objective")
             end
 
@@ -523,7 +536,7 @@ describe("TaintWatch", function()
         end)
 
         it("stops sampling on debug disable while the send guard stays active", function()
-            _Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 1)
+            _Fire("ADDON_RESTRICTION_STATE_CHANGED", restriction.Chat, ACTIVATING)
             local before = _RecentNotes()
             Questie.db.profile.debugEnabled = false
             locked = true

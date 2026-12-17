@@ -1412,17 +1412,18 @@ function QuestieCompat.GetAddOnMetadata(addon, field)
     return GetAddOnMetadata(addon, field)
 end
 
----Drop restricted messages. The group may have changed by the time chat unlocks.
----ChatInfoDocumentation declares the check on Era, Anniversary, Titan, Mists and Forever, but not Cata 4.4.2.
----On Forever 71427 chat locked before combat and cleared while combat continued.
----@param message string
+---Send immediately or drop the message during chat lockdown. A retry could reach a different group.
+---@param message string Final text, including any announcement marker.
 ---@param channel "PARTY"|"INSTANCE_CHAT"|"RAID"|"EMOTE"
----@param trigger string Short diagnostic label for the action that triggered the send.
----@return boolean attempted False when suppressed. A normal send does not confirm delivery.
+---@param trigger string Diagnostic label for the action that requested the send.
+---@return boolean attempted False when suppressed. True does not confirm delivery.
 function QuestieCompat.SendPlayerChat(message, channel, trigger)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieCompat.SendPlayerChat]", trigger, message)
-    local check = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    local locked = check and check()
+
+    -- On Forever 71427 chat locked before combat and cleared while combat continued.
+    -- ChatInfoDocumentation lists the query on Era, Anniversary, Titan, Mists and Forever. Cata 4.4.2 lacks it.
+    local inChatLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    local locked = inChatLockdown and inChatLockdown()
     TaintWatch.TraceChatSend(trigger, channel, locked)
     if locked then
         return false
