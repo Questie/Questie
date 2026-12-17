@@ -7,9 +7,13 @@ local LineBuilder = QuestieLoader:CreateModule("LineBuilder")
 local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
 
 ---@class HeaderLineOptions
----@field key string The collapsedZones key, e.g. "Elwynn Forest", "Achievements" or "Recipes"
+---@field key string The group's name in TrackerCollapse, e.g. "Elwynn Forest", "Achievements" or "Recipes"
 ---@field text string The shown text, e.g. "Achievements: 3/10"
 ---@field collapsedText string? Defaults to text .. " +"
 
@@ -17,7 +21,7 @@ local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 ---@param key string
 local function _CleanUpMinAllQuestsInZone(key)
     local minAllQuests = Questie.db.char.minAllQuestsInZone[key]
-    if minAllQuests == nil or minAllQuests.isTrue or Questie.db.char.collapsedZones[key] then
+    if minAllQuests == nil or minAllQuests.isTrue or TrackerCollapse.IsGroupCollapsed(key) then
         return
     end
 
@@ -55,7 +59,7 @@ function LineBuilder.AddHeader(options)
     end
 
     local margins = TrackerLayout.GetMargins()
-    local collapsed = Questie.db.char.collapsedZones[options.key] and true or false
+    local collapsed = TrackerCollapse.IsGroupCollapsed(options.key)
 
     line:SetMode("zone")
     line:SetZone(options.key)
@@ -99,13 +103,71 @@ function LineBuilder.AddHeader(options)
     return line, collapsed
 end
 
+---@class TrackerBarRows
+---@field kind "rows"
+---@field key string Group name in TrackerCollapse.
+---@field dividerPosition "above"|"below"|"none"
+---@field questColors TrackerBarColor[] All distant quests in order, including overflow.
+---@field questNames string[] Formatted titles for just the visible rows.
+
+---@class TrackerBarDots
+---@field kind "dots"
+---@field key string Group name in TrackerCollapse.
+---@field dividerPosition "above"|"below"|"none"
+---@field questColors TrackerBarColor[] All distant quests in order, including overflow.
+
+---@class TrackerBarExpanded
+---@field kind "expanded"
+---@field key string Group name in TrackerCollapse.
+---@field dividerPosition "above"|"below" The divider holds the collapse button.
+
+---@alias BarLineOptions TrackerBarRows|TrackerBarDots|TrackerBarExpanded
+
+-- The bar reaches at least this far on both sides of what it shows.
+local BAR_MIN_SIDE_WIDTH = 30
+
+---Adds the clickable summary or expanded divider of a distant quest group.
+---@param options BarLineOptions
+---@return TrackerLineFrame|nil
+function LineBuilder.AddBar(options)
+    local line = TrackerLinePool.GetNextLine()
+    if (not line) then
+        return nil
+    end
+
+    local margins = TrackerLayout.GetMargins()
+
+    line:SetMode("bar")
+    line:SetOnClick("bar")
+    line.barGroupName = options.key
+    line.expandZone:Hide()
+    line.expandQuest:Hide()
+    line.criteriaMark:Hide()
+    line.playButton:Hide()
+    line.Quest = nil
+    line.Objective = nil
+    line.Recipe = nil
+
+    local contentWidth, height = TrackerBar.Draw(line, options, margins.quest)
+    local minimumWidth = margins.quest + contentWidth + 2 * BAR_MIN_SIDE_WIDTH
+    TrackerLayout.UpdateWidth(minimumWidth + margins.right)
+    line:SetWidth(TrackerLayout.GetBaseFrameWidth() - margins.right)
+    line:SetHeight(height)
+    TrackerLayout.TrackLineWidth(minimumWidth)
+
+    line:Show()
+    line.label:Show()
+
+    return line
+end
+
 ---@class TitleLineOptions
 ---@field text string The shown text, it is colored yellow unless colored is set
 ---@field colored boolean? The text already carries its color
 ---@field clickMode LineClickMode
 ---@field target table The quest, achievement or recipe stored on the line
----@field collapseId number? Shows the expand button and uses collapsedQuests[collapseId]
----@field zoneKey string? The collapsedZones key of the header above, for the minAllQuestsInZone bookkeeping
+---@field collapseId number? Shows the expand button; the quest or achievement ID that TrackerCollapse knows the entry by
+---@field zoneKey string? The key of the header above, for the minAllQuestsInZone bookkeeping
 
 ---@param options TitleLineOptions
 ---@return TrackerLineFrame|nil line, boolean collapsed
@@ -117,7 +179,14 @@ function LineBuilder.AddTitle(options)
 
     local margins = TrackerLayout.GetMargins()
     local collapseId = options.collapseId
-    local collapsed = collapseId ~= nil and Questie.db.char.collapsedQuests[collapseId] and true or false
+    local collapsed = false
+    if collapseId ~= nil then
+        if options.clickMode == "achieve" then
+            collapsed = TrackerCollapse.IsAchievementCollapsed(collapseId)
+        else
+            collapsed = TrackerCollapse.IsQuestCollapsed(collapseId)
+        end
+    end
 
     -- Achievement titles must not be mistaken for quest titles by TrackerLinePool.ForEachQuestTitleLine
     line:SetMode(options.clickMode == "achieve" and "achieve" or "quest")

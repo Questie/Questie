@@ -50,6 +50,23 @@ describe("TrackerLayout", function()
         _G.GetScreenWidth = originalGetScreenWidth
     end)
 
+    it("places the distant quest summary above the rows and the collapse control after the expanded quests", function()
+        local appearance = TrackerLayout.GetBarAppearance()
+        assert.are.equal("above", appearance.dividerPosition)
+        assert.are.equal("below", appearance.expandedDividerPosition)
+        assert.are.equal(10, appearance.maxRows)
+    end)
+
+    it("uses the current profile and keeps the collapse control available for older prototypes", function()
+        Questie.db.profile.trackerRowsProto = {expandedDividerPosition = "none", barOffset = -12}
+        assert.are.equal("below", TrackerLayout.GetBarAppearance().expandedDividerPosition)
+        assert.are.equal(-12, TrackerLayout.GetBarAppearance().barOffset)
+        assert.are.equal("none", Questie.db.profile.trackerRowsProto.expandedDividerPosition)
+
+        Questie.db.profile.trackerRowsProto = {expandedDividerPosition = "above"}
+        assert.are.equal("above", TrackerLayout.GetBarAppearance().expandedDividerPosition)
+    end)
+
     describe("GetMargins", function()
         local function _Margins(values)
             local margins = {left = 14, right = 30, buttonSize = 15, playButtonSize = 17, itemButtonSize = 24}

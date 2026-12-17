@@ -19,6 +19,8 @@ local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
 ---@type TrackerQuestTooltip
 local TrackerQuestTooltip = QuestieLoader:ImportModule("TrackerQuestTooltip")
 ---@type QuestMapHover
@@ -113,6 +115,8 @@ function TrackerLinePool.ResetLinesForChange()
         if line.questFocus then
             line.questFocus:Hide()
         end
+        -- A line that was the bar of a group keeps what the bar drew, which only bars show.
+        TrackerBar.Hide(line)
     end
 
     lineIndex = 0
@@ -145,6 +149,15 @@ end
 function TrackerLinePool.UpdateObjectiveLines(callback)
     for _, line in pairs(linePool) do
         if line.mode == "objective" then
+            callback(line)
+        end
+    end
+end
+
+---@param callback function
+function TrackerLinePool.ForEachBarLine(callback)
+    for _, line in pairs(linePool) do
+        if line.mode == "bar" then
             callback(line)
         end
     end
@@ -347,7 +360,8 @@ TrackerLinePool.OnHighlightEnter = function(self)
         local line = linePool[i]
         line:SetAlpha(0.5)
 
-        if (line.Quest ~= nil and line.Quest == self.Quest) or (line.Recipe ~= nil and line.Recipe == self.Recipe)
+        -- A line without a quest, like the bar of a group, stays bright itself
+        if line == self or (line.Quest ~= nil and line.Quest == self.Quest) or (line.Recipe ~= nil and line.Recipe == self.Recipe)
             or (line.expandZone ~= nil and self:GetParent().expandZone ~= nil and line.expandZone.zoneId == self:GetParent().expandZone.zoneId) then
             line:SetAlpha(1)
         end
@@ -398,6 +412,10 @@ function TrackerLinePool.RefreshHighlight()
                 TrackerLinePool.OnHighlightEnter(expandZone)
             else
                 TrackerLinePool.OnHighlightEnter(line)
+            end
+            -- A redraw resets bar colors even when the pointer never left the line.
+            if line.mode == "bar" then
+                TrackerBar.SetHovered(line, true)
             end
             if not _IsButtonHovered(line) then
                 TrackerQuestTooltip.Show(line)

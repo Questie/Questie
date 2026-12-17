@@ -1050,6 +1050,8 @@ describe("QuestieOptionsEngine", function()
         local function LoadRealTabs()
             QuestieOptionsEngine.tabs = {}
             dofile("Modules/Expansions.lua")
+            dofile("Modules/Tracker/TrackerLayout.lua")
+            dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
             dofile("Modules/Options/QuestieOptionsDefaults.lua")
             local defaults = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load()
             Questie.db = {
@@ -1071,9 +1073,10 @@ describe("QuestieOptionsEngine", function()
             trackerUtils.IsSpokenLoaded = function() return false end
             trackerUtils.IsTomTomAvailable = function() return false end
             QuestieLoader:ImportModule("QuestiePopup").Dialogs = {}
-            -- The tracker tab offers to reverse only the sorts that can be
+            -- The tracker tab offers to reverse only the sorts that can be, and the order behind the bar only with one
             dofile("Modules/Tracker/Sorter/QuestSort.lua")
             dofile("Modules/Tracker/Sorter/ZoneSort.lua")
+            dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
             dofile("Modules/Expansions.lua")
 
             for _, tabFile in ipairs(TAB_FILES) do
