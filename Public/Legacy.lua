@@ -38,6 +38,7 @@ local EXCLUDED_MODULES = {
     -- Map rendering and frame ownership.
     HBD = true,
     HBDPins = true,
+    MapDrawQueue = true,
     QuestieFrame = true,
     QuestieFramePool = true,
     QuestieMap = true,

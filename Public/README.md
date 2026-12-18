@@ -259,7 +259,7 @@ Questie keeps the following modules private, including when debugging or profili
 
 - Quest processing and logs — `ActiveQuests`, `QuestieQuest`, `QuestLogCache` and `QuestieComms`.
 - Tooltip generation and rendering — `QuestieTooltips`, `MapIconTooltip` and `TooltipLayout`.
-- Map rendering — `HBD`, `HBDPins`, `QuestieFrame`, `QuestieFramePool` and `QuestieMap`.
+- Map rendering — `HBD`, `HBDPins`, `MapDrawQueue`, `QuestieFrame`, `QuestieFramePool` and `QuestieMap`.
 - Profiling — `Profiler`, `ProfilerPreHook`, `ProfilerReport` and `ProfilerUI`.
 
 Existing integrations retain the following limited lookups.

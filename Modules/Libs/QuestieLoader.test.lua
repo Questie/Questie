@@ -127,7 +127,7 @@ describe("QuestieLoader", function()
         end)
 
         for _, name in ipairs({
-            "HBD", "QuestieFrame", "QuestieFramePool", "QuestieMap",
+            "HBD", "MapDrawQueue", "QuestieFrame", "QuestieFramePool", "QuestieMap",
             "ActiveQuests", "QuestieComms",
             "Profiler", "ProfilerPreHook", "ProfilerReport", "ProfilerUI",
         }) do
