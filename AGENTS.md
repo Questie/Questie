@@ -298,6 +298,7 @@ Localization files are in `Localization/`.
 
 - The `lookups` directory contains generated lookup tables for quests, NPCs, items, and objects. These are used at runtime to map IDs to localized names.
 - The `Translations` directory contains the actual translation files for each supported locale
+- Append `-- AI 🤖` after the comma on every AI-generated translation, e.g. `["deDE"] = "Quest ausblenden", -- AI 🤖`.
 - Each translation entry is keyed by the English name and contains the localized string, e.g.:
 
 ```lua
