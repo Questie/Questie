@@ -191,6 +191,19 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
+    it("classifies only the visible prerequisites for Bodley's Unfortunate Fate", function()
+        fields[8960] = {preQuestSingle = {84185, 84186, 84194}}
+        fields[84185] = {requiredClasses = 256}
+        fields[84186] = {requiredClasses = 1, exclusiveTo = {84194}}
+        fields[84194] = {requiredClasses = 1, exclusiveTo = {84186}}
+        player.HasRequiredClass = function(mask) return mask == 1 end
+        local graph = diagram.Build(8960, {}, {})
+        assert.is_nil(graph.byId[84185])
+        local choice = graph.byId[8960].incoming[1].from
+        assert.are.equal("XOR", choice.operator)
+        assert.are.equal(2, #choice.incoming)
+    end)
+
     it("uses OR when alternative prerequisites also point forward to the target", function()
         fields[5048] = {nextQuestInChain = 5050}
         fields[5049] = {nextQuestInChain = 5050}

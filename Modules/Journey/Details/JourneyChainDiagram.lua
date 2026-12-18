@@ -355,11 +355,12 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         local destination = target
         if #sources > 1 then
+            local sourceIds = {}
+            for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
+            operator = _GetOperator(sourceIds, operator)
             local key
             -- Keep a group separate when filtering removed an input.
             if #sources == #ids then
-                local sourceIds = {}
-                for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
                 table.sort(sourceIds)
                 key = kind .. operator .. ":" .. table.concat(sourceIds, ",")
                 local shared = junctions[key]
@@ -388,14 +389,14 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         local seen = {}
         explicit[id] = seen
         local allOf = JourneyPrerequisites.GetAllOf(id)
-        AddRequirements(allOf, target, _GetOperator(allOf, "AND"), seen)
+        AddRequirements(allOf, target, "AND", seen)
         local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true)
         local covered = false
         for _, alternative in ipairs(alternatives) do
             if seen[alternative] then covered = true end
         end
         if not covered then
-            local destination = AddRequirements(alternatives, target, _GetOperator(alternatives, "OR"), seen)
+            local destination = AddRequirements(alternatives, target, "OR", seen)
             if destination.operator and factions then
                 for _, edge in ipairs(destination.incoming) do
                     edge.from.faction = factions[edge.from.id]
@@ -411,7 +412,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             seen[breadcrumbId] = true
         end
         if #breadcrumbIds > 0 then
-            AddRequirements(breadcrumbIds, target, _GetOperator(breadcrumbIds, "OR"), {}, "breadcrumb")
+            AddRequirements(breadcrumbIds, target, "OR", {}, "breadcrumb")
         end
         for _, parent in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do AddQuest(parent) end
         for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
