@@ -18,6 +18,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type CompletedQuests
 local CompletedQuests = QuestieLoader:ImportModule("CompletedQuests")
 ---@type QuestieJourneyFactions
@@ -263,4 +265,5 @@ function QuestieJourney:CompleteQuest(questId)
     }
 
     _AddEntry(entry)
+    JourneyChainDiagram.RefreshCompletion(questId)
 end

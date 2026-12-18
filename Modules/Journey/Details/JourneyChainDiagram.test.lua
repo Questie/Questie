@@ -567,7 +567,10 @@ describe("JourneyChainDiagram", function()
             following.border.SetColorTexture = CaptureColor
 
             Questie.db.char.complete[1] = true
-            diagram.Show(1, {}, {2}, MakeStep)
+            local x, y = popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()
+            diagram.RefreshCompletion(1)
+            assert.are.equal(x, popup.scroll:GetHorizontalScroll())
+            assert.are.equal(y, popup.scroll:GetVerticalScroll())
             assert.are.same({0.35, 0.82, 0.38, 1}, selected.border.color)
             assert.are.same({0.32, 0.41, 0.51, 1}, following.border.color)
             local _, _, _, selectedInset = selected.fill:GetPoint(1)

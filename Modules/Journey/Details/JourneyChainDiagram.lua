@@ -594,6 +594,26 @@ local function _DrawJunction(canvas, node)
     _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[node.outgoing[1].kind], LINE_PATTERNS[node.operator])
 end
 
+local function _UpdateBoxBorder(box)
+    local completed = _IsCompletedQuest(box.questId)
+    local color = completed and GREEN or (box.breadcrumb and BLUE or (box.isCurrent and GOLD or SLATE))
+    local borderWidth = completed and box.isCurrent and 2 or 1
+    box.border:SetColorTexture(color[1], color[2], color[3], 1)
+    box.fill:ClearAllPoints()
+    box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", borderWidth, -borderWidth)
+    box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -borderWidth, borderWidth)
+end
+
+function JourneyChainDiagram.RefreshCompletion(questId)
+    if not window or not window:IsShown() then return end
+    for _, box in ipairs(window.canvas.boxes) do
+        if box.questId == questId and box:IsShown() then
+            _UpdateBoxBorder(box)
+            return
+        end
+    end
+end
+
 local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     local box = canvas.boxes[index]
     if not box then
@@ -635,19 +655,14 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     box:SetSize(node.width, BOX_HEIGHT)
     box.step = node.step
     box.questId = node.id
+    box.isCurrent = isCurrent
     box.selectQuest = not isCurrent and onSelectQuest or nil
     box.breadcrumb = node.breadcrumb
     local factionIcon = node.factionIcon
     box.icon:SetShown(node.breadcrumb == true)
     box.factionIcon:SetShown(factionIcon ~= nil)
     if factionIcon then box.factionIcon:SetTexture(factionIcon) end
-    local completed = _IsCompletedQuest(node.id)
-    local color = completed and GREEN or (node.breadcrumb and BLUE or (isCurrent and GOLD or SLATE))
-    local borderWidth = completed and isCurrent and 2 or 1
-    box.border:SetColorTexture(color[1], color[2], color[3], 1)
-    box.fill:ClearAllPoints()
-    box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", borderWidth, -borderWidth)
-    box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -borderWidth, borderWidth)
+    _UpdateBoxBorder(box)
     box.fill:SetColorTexture(0.09, 0.13, 0.18, 1)
     box.label:ClearAllPoints()
     box.label:SetPoint("TOPLEFT", node.breadcrumb and 29 or 8, -5)

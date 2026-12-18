@@ -236,6 +236,7 @@ describe("QuestieJourney", function()
             Questie.db.char.journey = {}
             QuestieLoader:ImportModule("QuestiePlayer").GetPlayerLevel = function() return 10 end
             entriesAtRefresh = {}
+            QuestieLoader:ImportModule("JourneyChainDiagram").RefreshCompletion = spy.new(function() end)
             JourneyWindow.Refresh = function()
                 local entry = Questie.db.char.journey[#Questie.db.char.journey]
                 table.insert(entriesAtRefresh, entry.SubType or entry.Event)
@@ -249,6 +250,7 @@ describe("QuestieJourney", function()
             QuestieJourney:PlayerLevelUp(11)
 
             assert.are_same({"Accept", "Abandon", "Complete", "Level"}, entriesAtRefresh)
+            assert.spy(QuestieLoader:ImportModule("JourneyChainDiagram").RefreshCompletion).was.called_with(7)
         end)
     end)
 
