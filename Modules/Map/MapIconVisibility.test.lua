@@ -27,32 +27,21 @@ describe("MapIconVisibility", function()
     end)
 
     describe("ShowQuestIcons", function()
-        it("should hide icons that should be hidden and show the others", function()
-            local function newIcon(hidden, shouldHide)
-                return {
-                    data = {Type = "monster", QuestData = {}},
-                    hidden = hidden,
-                    ShouldBeHidden = function() return shouldHide end,
-                    FakeShow = spy.new(function(self) self.hidden = false end),
-                    FakeHide = spy.new(function(self) self.hidden = true end),
-                    FadeIn = function() end,
-                    FadeOut = function() end,
-                }
-            end
-            local toHide, toShow = newIcon(false, true), newIcon(true, false)
-            _G.FocusTestHide, _G.FocusTestShow = toHide, toShow
-            QuestieMap.questIdFrames = {[1] = {"FocusTestHide"}, [2] = {"FocusTestShow"}}
-            Questie.db.char.TrackerHiddenQuests = nil
-            Questie.db.char.TrackerHiddenObjectives = nil
+        it("should reapply visibility to the registered quest icons when showing or hiding them", function()
+            local mapIcon = {data = {ObjectiveIndex = 1}, ApplyQuestVisibility = spy.new(function() end)}
+            local minimapIcon = {data = {ObjectiveIndex = 1}, ApplyQuestVisibility = spy.new(function() end)}
+            _G.FocusTestMapIcon, _G.FocusTestMinimapIcon = mapIcon, minimapIcon
+            QuestieMap.questIdFrames = {[1] = {"FocusTestMapIcon", "FocusTestMinimapIcon"}}
 
-            for _, fn in ipairs({"ShowQuestIcons", "HideQuestIcons"}) do
-                toHide.hidden, toShow.hidden = false, true
-                local co = coroutine.create(function() MapIconVisibility[fn]() end)
-                assert.is_true(coroutine.resume(co))
-                assert.is_true(toHide.hidden)
-                assert.is_false(toShow.hidden)
-            end
-            _G.FocusTestHide, _G.FocusTestShow = nil, nil
+            coroutine.wrap(MapIconVisibility.ShowQuestIcons)()
+            assert.spy(mapIcon.ApplyQuestVisibility).was.called(1)
+            assert.spy(minimapIcon.ApplyQuestVisibility).was.called(1)
+
+            coroutine.wrap(MapIconVisibility.HideQuestIcons)()
+
+            _G.FocusTestMapIcon, _G.FocusTestMinimapIcon = nil, nil
+            assert.spy(mapIcon.ApplyQuestVisibility).was.called(2)
+            assert.spy(minimapIcon.ApplyQuestVisibility).was.called(2)
         end)
 
         it("should not throw an error when called from a coroutine", function()

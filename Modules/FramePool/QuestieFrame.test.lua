@@ -521,6 +521,57 @@ describe("QuestieFrame", function()
         end)
     end)
 
+    describe("ApplyQuestVisibility", function()
+        local function newIcon(questData, iconType, shouldHide)
+            return {
+                data = {Type = iconType, QuestData = questData},
+                ApplyQuestVisibility = QuestieFrame.private.ApplyQuestVisibility,
+                ShouldBeHidden = function() return shouldHide end,
+                FakeShow = spy.new(function() end),
+                FakeHide = spy.new(function() end),
+                FadeIn = spy.new(function() end),
+                FadeOut = spy.new(function() end),
+            }
+        end
+
+        it("should fade the icon of a quest that fades while another quest is focused", function()
+            local icon = newIcon({FadeIcons = true}, "monster", false)
+
+            icon:ApplyQuestVisibility()
+
+            assert.spy(icon.FadeOut).was.called(1)
+            assert.spy(icon.FadeIn).was.not_called()
+            assert.spy(icon.FakeShow).was.called(1)
+        end)
+
+        it("should keep the icon of a quest without fade at full alpha", function()
+            local icon = newIcon({}, "monster", false)
+
+            icon:ApplyQuestVisibility()
+
+            assert.spy(icon.FadeIn).was.called(1)
+            assert.spy(icon.FadeOut).was.not_called()
+        end)
+
+        it("should not fade turn-in icons", function()
+            local icon = newIcon({FadeIcons = true}, "complete", false)
+
+            icon:ApplyQuestVisibility()
+
+            assert.spy(icon.FadeIn).was.called(1)
+            assert.spy(icon.FadeOut).was.not_called()
+        end)
+
+        it("should hide icons that should be hidden", function()
+            local icon = newIcon({}, "monster", true)
+
+            icon:ApplyQuestVisibility()
+
+            assert.spy(icon.FakeHide).was.called(1)
+            assert.spy(icon.FakeShow).was.not_called()
+        end)
+    end)
+
     describe("ShouldBeHidden", function()
         it("should return true when all icons are disabled", function()
             Questie.db.profile.enabled = false
