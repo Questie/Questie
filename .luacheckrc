@@ -2990,6 +2990,7 @@ globals = {
     "TooltipDataProcessor.AddTooltipPostCall",
     "TooltipUtil.GetDisplayedUnit",
     "SOUNDKIT",
+    "BOSS",
     -----------------------------------------------------> External Addons
     "AtlasToggleFromWorldMap",
     "Krowi_WorldMapButtons1",
