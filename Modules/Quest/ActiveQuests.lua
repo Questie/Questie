@@ -47,6 +47,18 @@ function ActiveQuests.IsRetained(acceptance)
     return acceptances[questId] == acceptance or previous[questId] == acceptance
 end
 
+---Clears the progress Questie derived for a quest, so the next population starts from the quest log.
+---@param quest Quest
+function ActiveQuests.ResetProgress(quest)
+    quest.Objectives = {}
+    -- Specials survive the reset. A cancelled draw can leave a spawn record without a frame to unload.
+    for _, special in pairs(quest.SpecialObjectives or {}) do
+        special.AlreadySpawned = {}
+    end
+    quest.WasComplete = nil
+    quest.isComplete = nil
+end
+
 ---Logs a new acceptance of the quest. Any earlier acceptance of it is no longer current.
 ---@param questId QuestId
 ---@param quest Quest?

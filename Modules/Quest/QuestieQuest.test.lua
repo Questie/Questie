@@ -232,7 +232,7 @@ describe("QuestieQuest", function()
                 quest.WasComplete = true
                 quest.isComplete = true
 
-                assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
+                assert.is_true(QuestieQuest.HasLostCompletion(quest))
             end)
 
             it("does not restore stale turn-in readiness on a log rebuild", function()
@@ -457,22 +457,24 @@ describe("QuestieQuest", function()
 
         it("requires every native row to remain finished even when the mapped objective still looks complete", function()
             compat.IsQuestSequenced = function() return false end
+            quest.isComplete = true
             local rows = {{finished = true}}
             QuestLogCache.TryGetQuest = function() return {objectives = rows} end
 
-            assert.is_true(QuestieQuest.CanStillInferCompletion(quest))
+            assert.is_false(QuestieQuest.HasLostCompletion(quest))
             rows[2] = {finished = false}
-            assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
         end)
 
         it("resets if native completion loses its evidence or starts a sequenced stage", function()
+            quest.WasComplete = true
             QuestLogCache.TryGetQuest = function() return {objectives = {{finished = true}}} end
-            assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
             compat.IsQuestSequenced = function() return false end
             QuestLogCache.TryGetQuest = function() return {objectives = {}} end
-            assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
             QuestLogCache.TryGetQuest = function() end
-            assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
         end)
 
         for _, completion in ipairs({"native", "inferred"}) do
@@ -569,6 +571,7 @@ describe("QuestieQuest", function()
                 it("keeps " .. completion .. " cleanup when the log rebuild yields before restoring this quest", function()
                     compat.IsQuestSequenced = function() return false end
                     quest.IsComplete = function() return completion == "native" and 1 or 0 end
+                    QuestLogCache.TryGetQuest = function() return {objectives = {{finished = true}}} end
                     quest.sourceItemId = nil
                     quest.Color = {1, 1, 1}
                     QuestieQuest.CheckQuestSourceItem = function() return true end
@@ -1973,6 +1976,59 @@ describe("QuestieQuest", function()
                     assert.is_true(coroutine.resume(co))
                 end
             end
+
+            local function rebuildIncompleteQuest(rows)
+                Questie.db.char.TrackerHiddenQuests = {}
+                Questie.db.char.TrackerHiddenObjectives = {}
+                local entry = {isComplete = 0, objectives = rows}
+                QuestLogCache.GetQuest = function() return entry end
+                QuestLogCache.TryGetQuest = QuestLogCache.GetQuest
+                QuestieQuest.GetAllLeaderBoardDetails = function() return rows end
+                QuestieQuest.ShouldShowQuestNotes = function() return true end
+                QuestieQuest.CheckQuestSourceItem = function() return true end
+                replace(QuestieLoader:ImportModule("QuestieLib"), "GetFullObjectiveText", function(text) return text end)
+                replace(QuestieLoader:ImportModule("QuestieLib"), "ColorWheel", function() return {1, 1, 1} end)
+                replace(QuestieLoader:ImportModule("ThreadLib"), "ThreadCallbackInstant", function(work, finish)
+                    local co = coroutine.create(work)
+                    repeat
+                        local ok, err = coroutine.resume(co)
+                        assert.is_true(ok, err)
+                    until coroutine.status(co) == "dead"
+                    finish()
+                end)
+                quest.IsComplete = function() return entry.isComplete end
+                quest.isComplete = true
+                quest.WasComplete = true
+                ActiveQuests.Reset()
+                QuestieQuest:AddToQuestLog(quest)
+            end
+
+            it("draws the unfinished legacy objective when a completed quest reopens during a rebuild", function()
+                replace(Questie, "IsForever", false)
+                objective.questId = quest.Id
+                objective.Update = QuestieQuest.private.ObjectiveUpdate
+                quest.Objectives = {objective}
+                quest.SpecialObjectives = {}
+
+                rebuildIncompleteQuest({{text = "Wolf: 0/1", type = "monster", finished = false, numFulfilled = 0, numRequired = 1}})
+
+                assert.are.equal(100, #draws)
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+            end)
+
+            it("redraws a special reserved before completion interrupted a draw on Forever", function()
+                replace(Questie, "IsForever", true)
+                quest.Objectives = {}
+                quest.ObjectiveData = {}
+                quest.SpecialObjectives = {objective}
+                populateUntilDone(function() quest.WasComplete = true end)
+                assert.are.equal(0, #draws)
+
+                rebuildIncompleteQuest({{text = "Visit the shrine", type = "log", finished = true}})
+
+                assert.are.equal(100, #draws)
+                assert.is_false(ActiveQuests.IsRetained(acceptance))
+            end)
 
             it("should draw the objective while its acceptance is current", function()
                 populateUntilDone(function() end)

@@ -74,7 +74,9 @@ The completion fix excludes positively classified sequenced quests from visible-
 
 Focused cases live in [QuestLogCache.test.lua](../Modules/Quest/QuestLogCache.test.lua), [QuestieQuest.test.lua](../Modules/Quest/QuestieQuest.test.lua), and [QuestieCompat.test.lua](../Modules/QuestieCompat.test.lua). They cover intermediate stages, final completion, missing mappings, empty/sparse rows, source items, recovery, and classification availability.
 
-For unclassified quests on Forever, `QuestLogCache` uses the quest-wide flag when every row has text. The last visible row of No Honor Among Thieves (79242) finished 37 seconds before the quest. Banking the bramble for Screecher Spirits (3520) cleared the quest flag while the row stayed at 3/3. The map follows the cache in both cases.
+For unclassified quests on Forever, `QuestLogCache` uses the quest-wide flag when every row has text. The last visible row of No Honor Among Thieves (79242) finished 37 seconds before the quest. Banking the bramble for Screecher Spirits (3520) cleared the quest flag while the row stayed at 3/3. The map follows the cache in both cases. While the local quest is incomplete, it still draws unlinked special objectives. Party members can add objectives they need without duplicating those specials.
+
+When a quest reopens, the cache restores the native progress of any row it displayed as complete. During loading, a previously visible row that goes blank on Forever must recover before the empty-row workaround can apply.
 
 The [legacy workaround](https://github.com/Questie/Questie/commit/2c0e402a817493e8a8d1a04ead454b4483a1c708) still covers deliveries with no rows and completed objectives alongside empty rows. A quest with only empty rows waits for the client. Era through MoP retain their previous inference rules. The fix was not deployed during this live observation.
 

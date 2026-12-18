@@ -98,7 +98,7 @@ QuestLogCache.questLog_DO_NOT_MODIFY = cache
 ---@param oldObjectives QuestLogCacheObjectiveData[]
 ---@param oldNumRows number @The client's rows when the quest was cached, empty ones included; 0 when not cached
 ---@param isCompleteAccordingToBlizzard number @ -1 = failed, nil = not complete, 1 = complete
----@param suppressRegressions boolean @ when true, treat numFulfilled decreases and vanished unfinished rows as cache misses (zone transition)
+---@param suppressRegressions boolean @ when true, retry stale counts and missing objective data during loading
 ---@return table? newObjectives, ObjectiveIndex[] changedObjIds, isComplete, boolean needsRetry, number numRows @Nil objectives or retained placeholder rows need another scan.
 local function GetNewObjectives(questId, oldObjectives, oldNumRows, isCompleteAccordingToBlizzard, suppressRegressions)
     local newObjectives = {} -- creating a fresh one to be able revert to old easily in case of missing data
@@ -144,7 +144,7 @@ local function GetNewObjectives(questId, oldObjectives, oldNumRows, isCompleteAc
                 if oldObj and oldObj.raw_numFulfilled == newObj.numFulfilled and oldObj.text == newObj.text and oldObj.raw_finished == newObj.finished and oldObj.numRequired == newObj.numRequired and oldObj.type == newObj.type then
                     -- Not changed
                     newObjectives[objIndex] = oldObj
-                    allObjectivesFinished = allObjectivesFinished and oldObj.finished -- if any objective is not finished, whole quest is not complete
+                    allObjectivesFinished = allObjectivesFinished and oldObj.raw_finished
                 else
                     -- Detect a regression: numFulfilled went down from what we had cached.
                     -- During zone transitions Blizzard temporarily returns stale (lower) objective counts
@@ -198,7 +198,7 @@ local function GetNewObjectives(questId, oldObjectives, oldNumRows, isCompleteAc
                 -- Extremely unlikely that the objective has changed from cached version as a change SHOULD trigger fetching data into game cache.
                 -- Possible bug point if there comes desync issues.
                 newObjectives[objIndex] = oldObj
-                allObjectivesFinished = allObjectivesFinished and oldObj.finished -- if any objective is not finished, whole quest is not complete
+                allObjectivesFinished = allObjectivesFinished and oldObj.raw_finished
             else
                 Questie.Debug(Questie.DEBUG_INFO, "[GetNewObjectives] \"WARNING\" objective not in game's cache nor addon's cache. questID, objIndex:", questId,
                     objIndex)
@@ -215,13 +215,13 @@ local function GetNewObjectives(questId, oldObjectives, oldNumRows, isCompleteAc
         -- A finished visible stage is not a finished sequenced quest. Premature completion would also
         -- make the recovery guard reject the next stage. Keep the legacy empty-row workaround otherwise.
         local allFinished = canInferCompletion and allObjectivesFinished and not QuestieCompat.IsQuestSequenced(questId)
-        -- Loading screens can return rows empty or without text. A vanished unfinished row is then missing data, also
-        -- beside rows still unfinished: such a snapshot would end the recovery, and a later blank one would infer
-        -- completion. A sequenced quest's rows change with its stage, and it infers no completion, so it is not held
-        -- back. Outside loading screens a blank row is trusted, as the empty-row workaround always did.
+        -- A missing unfinished row can hide progress during loading. On Forever even a finished row going
+        -- blank can enable the empty-row workaround and announce a false completion. New empty rows are fine.
+        -- Sequenced quests can legitimately lose rows as their stage changes.
         if suppressRegressions and not QuestieCompat.IsQuestSequenced(questId) then
             for index, oldObj in pairs(oldObjectives) do
-                if (not oldObj.finished) and (not newObjectives[index]) then
+                local wentBlank = Questie.IsForever and objectives[index] and objectives[index].text == ""
+                if not newObjectives[index] and (not oldObj.raw_finished or wentBlank) then
                     return nil, nil, isCompleteAccordingToBlizzard, true
                 end
             end
@@ -246,6 +246,24 @@ end
 
 -- For profiling
 QuestLogCache._GetNewObjectives = GetNewObjectives
+
+---An event row can remain unfinished when its quest completes. Reopening must undo that display
+---override even when the native row is unchanged. Unchanged rows still belong to the previous snapshot.
+---@param objective QuestLogCacheObjectiveData
+---@param isComplete -1|0|1
+---@return QuestLogCacheObjectiveData
+local function _WithQuestCompletion(objective, isComplete)
+    local finished = isComplete == 1 or objective.raw_finished
+    local count = isComplete == 1 and objective.numRequired or objective.raw_numFulfilled
+    if objective.finished == finished and objective.numFulfilled == count then
+        return objective
+    end
+
+    local updated = CopyTable(objective, true)
+    updated.finished = finished
+    updated.numFulfilled = count
+    return updated
+end
 
 --- Updates questlogcache.
 --- Remember to handle returned changes table even when cacheMiss == true. Returned changes are still valid. There may just be more changes that we couldn't get yet.
@@ -305,11 +323,7 @@ function QuestLogCache.CheckForChanges(questIdsToCheck)
                             -- Empty native rows are omitted. Preserve sparse indices in ordered notifications.
                             for index, objective in pairs(newObjectives) do
                                 changedObjIds[#changedObjIds + 1] = index
-                                if isComplete == 1 then
-                                    -- Event objectives can remain unfinished when the whole quest is complete.
-                                    objective.finished = true
-                                    objective.numFulfilled = objective.numRequired
-                                end
+                                newObjectives[index] = _WithQuestCompletion(objective, isComplete)
                             end
                             table.sort(changedObjIds)
                         end

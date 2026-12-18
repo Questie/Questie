@@ -389,7 +389,7 @@ describe("QuestLifecycle", function()
             quest = {Id = questId, sourceItemId = 0, Objectives = {{}}, IsComplete = function() return 0 end}
             QuestieDB.GetQuest = spy.new(function() return quest end)
             ActiveQuests.Add(questId, quest)
-            QuestieQuest.CanStillInferCompletion = function() return false end
+            QuestieQuest.HasLostCompletion = function(q) return q.WasComplete end
             QuestieQuest.UpdateQuest = spy.new(function() end)
             QuestieQuest.CheckQuestSourceItem = spy.new(function() return true end)
             AvailableQuests.RemoveQuest = spy.new(function(_, callback) unloaded = callback end)
@@ -415,7 +415,7 @@ describe("QuestLifecycle", function()
             quest.isComplete = true
             local acceptance = ActiveQuests.Get(questId)
             local finished = true
-            QuestieQuest.CanStillInferCompletion = function() return finished end
+            QuestieQuest.HasLostCompletion = function() return not finished end
 
             QuestLifecycle:UpdateQuest(questId)
             assert.is_true(ActiveQuests.IsCurrent(acceptance))
@@ -465,7 +465,7 @@ describe("QuestLifecycle", function()
         it("resets a quest that lost its source item even if all native objectives are finished", function()
             quest.WasComplete = true
             quest.sourceItemId = 254871
-            QuestieQuest.CanStillInferCompletion = function() return true end
+            QuestieQuest.HasLostCompletion = function() return false end
             QuestieQuest.CheckQuestSourceItem = function() return false end
 
             QuestLifecycle:UpdateQuest(questId)

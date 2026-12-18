@@ -46,6 +46,31 @@ describe("QuestLogCache", function()
         _G.HaveQuestData, _G.GetQuestLogTitle, _G.C_QuestLog = originalHaveQuestData, originalGetQuestLogTitle, originalQuestLog
     end)
 
+    local function checkReopenedProgress()
+        questLogTitles[1] = {"Visit the shrine", 10, nil, false, false, 1, nil, QUEST_ID}
+        questObjectives[QUEST_ID] = {
+            {text = "Visit the shrine", type = "event", numFulfilled = 0, numRequired = 1, finished = false},
+        }
+        QuestLogCache.CheckForChanges(nil)
+        local completed = QuestLogCache.GetQuest(QUEST_ID).objectives[1]
+        assert.is_true(completed.finished)
+        assert.are.equal(1, completed.numFulfilled)
+
+        questLogTitles[1][6] = nil
+        local cacheMiss, changes = QuestLogCache.CheckForChanges(nil)
+        local reopened = QuestLogCache.GetQuest(QUEST_ID)
+
+        assert.is_false(cacheMiss)
+        assert.are.same({[QUEST_ID] = {1}}, changes)
+        assert.are.equal(0, reopened.isComplete)
+        assert.is_false(reopened.objectives[1].finished)
+        assert.are.equal(0, reopened.objectives[1].numFulfilled)
+        assert.is_true(completed.finished)
+        assert.spy(Sounds.PlayObjectiveComplete).was.not_called()
+    end
+
+    it("does not infer legacy completion from the cache's own progress override", checkReopenedProgress)
+
     describe("Forever quest completion", function()
         local originalIsForever
 
@@ -91,6 +116,32 @@ describe("QuestLogCache", function()
             assert.are.same({[3520] = {1}}, changes)
             assert.are.equal(0, QuestLogCache.GetQuest(3520).isComplete)
             assert.is_true(QuestLogCache.GetQuest(3520).objectives[1].finished)
+        end)
+
+        it("restores unchanged native progress when only the quest flag clears", checkReopenedProgress)
+
+        it("waits for a finished row that goes blank during loading before inferring completion", function()
+            questLogTitles[1] = {"Two goals", 10, nil, false, false, nil, nil, QUEST_ID}
+            local rows = {
+                {text = "Visit the shrine", type = "event", numFulfilled = 1, numRequired = 1, finished = true},
+                {text = "Return to camp", type = "event", numFulfilled = 1, numRequired = 1, finished = true},
+            }
+            questObjectives[QUEST_ID] = rows
+            QuestLogCache.CheckForChanges(nil)
+            QuestLogCache.OnLoadingScreenEnabled()
+
+            rows[2].text = ""
+            local cacheMiss, changes = QuestLogCache.CheckForChanges(nil)
+            assert.is_true(cacheMiss)
+            assert.are.same({}, changes)
+            assert.are.equal("Return to camp", QuestLogCache.GetQuest(QUEST_ID).objectives[2].text)
+
+            rows[2].text = "Return to camp"
+            cacheMiss, changes = QuestLogCache.CheckForChanges(nil)
+            assert.is_false(cacheMiss)
+            assert.are.same({}, changes)
+            assert.are.equal(0, QuestLogCache.GetQuest(QUEST_ID).isComplete)
+            assert.spy(Sounds.PlayQuestComplete).was.not_called()
         end)
 
         it("preserves delivery and empty-row workarounds", function()

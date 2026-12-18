@@ -9,6 +9,20 @@ describe("ActiveQuests", function()
         ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
     end)
 
+    it("resets derived progress without losing the special objective's spawn list", function()
+        local spawns = {{Id = 7}}
+        local special = {AlreadySpawned = {{mapRefs = {}, minimapRefs = {}}}, spawnList = spawns}
+        local quest = {WasComplete = true, isComplete = true, Objectives = {{Completed = true}}, SpecialObjectives = {special}}
+
+        ActiveQuests.ResetProgress(quest)
+
+        assert.is_nil(quest.WasComplete)
+        assert.is_nil(quest.isComplete)
+        assert.are.same({}, quest.Objectives)
+        assert.are.same({}, special.AlreadySpawned)
+        assert.are.equal(spawns, quest.SpecialObjectives[1].spawnList)
+    end)
+
     describe("Add", function()
         it("should log the quest with a current acceptance", function()
             local quest = {Id = 1}

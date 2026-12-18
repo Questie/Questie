@@ -515,15 +515,17 @@ local function _AreAllObjectivesFinished(quest, questLogEntry)
     return not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives), numCompleteObjectives
 end
 
----Check whether a previously complete quest can keep its finisher while the game reports it as incomplete.
----Require native evidence on this update. Cached objective flags alone could conceal a loss of progress.
+---When the quest flag is 0, keep an earlier turn-in only while the native rows still justify it.
+---A hidden quest can have turn-in readiness without having started its completion cleanup.
 ---@param quest Quest
 ---@return boolean
-function QuestieQuest.CanStillInferCompletion(quest)
+function QuestieQuest.HasLostCompletion(quest)
+    if not (quest.WasComplete or quest.isComplete) then return false end
+
     local entry = QuestLogCache.TryGetQuest(quest.Id)
-    if not (entry and entry.objectives and next(entry.objectives)) then return false end
+    if not (entry and entry.objectives and next(entry.objectives)) then return true end
     local finished = _AreAllObjectivesFinished(quest, entry)
-    return finished
+    return not finished
 end
 
 ---On the first completion remove local icons, keeping the tooltips and party icons. Further updates wait for that unload.
@@ -659,7 +661,14 @@ function QuestieQuest:AddToQuestLog(quest)
     local questId = quest.Id
     local complete = quest:IsComplete()
 
-    ActiveQuests.Restore(questId, quest)
+    -- A log rebuild can see lost progress before QuestLifecycle:UpdateQuest does. Retire the pending
+    -- completion work and its spawn reservations before drawing the reopened quest.
+    if complete == 0 and QuestieQuest.HasLostCompletion(quest) then
+        ActiveQuests.ResetProgress(quest)
+        ActiveQuests.Add(questId, quest)
+    else
+        ActiveQuests.Restore(questId, quest)
+    end
 
     if complete == -1 then
         QuestieQuest:UpdateQuest(questId)
@@ -1521,10 +1530,6 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
 
     if questLogEntry.isComplete == 1 then
         quest.isComplete = true
-    elseif Questie.IsForever then
-        -- A log rebuild can reuse a previously complete quest. Its next completion needs fresh cleanup.
-        quest.isComplete = nil
-        quest.WasComplete = nil
     end
 
     --Uses the category order to draw the quests and trusts the database order.
