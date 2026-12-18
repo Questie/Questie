@@ -641,7 +641,8 @@ function _QuestieJourney.quests.Build(canvas)
     end)
     JourneyHints.Register("plus", function() return tabBar.findTab.Plus end)
     JourneyHints.Register("zone", function() return tabBar.buttons[1] end)
-    JourneyHints.Register("categories", function() return JourneyOverviewRows.GetHintTile("dungeons") end)
+    -- A hint in the tile would be clipped by the list the tile is in, so the canvas has it
+    JourneyHints.Register("categories", function() return JourneyOverviewRows.GetHintTile("dungeons"), canvas end)
     -- The categories are in the overview, which is opened by the plus as well
     JourneyHints.SetGotItAction("plus", _ResetOverview)
     -- So the dungeons the hint talks about are shown

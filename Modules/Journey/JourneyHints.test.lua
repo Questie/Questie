@@ -36,8 +36,8 @@ describe("JourneyHints", function()
         _G.HelpTip = {
             ButtonStyle = {GotIt = 4},
             Point = {BottomEdgeCenter = 5, LeftEdgeCenter = 11, RightEdgeCenter = 8},
-            Show = function(_, anchor, info) table.insert(shown, {anchor = anchor, info = info}) end,
-            Hide = function(_, anchor, text) table.insert(hidden, {anchor = anchor, text = text}) end,
+            Show = function(_, parent, info, anchor) table.insert(shown, {parent = parent, anchor = anchor or parent, info = info}) end,
+            Hide = function(_, anchor, text) table.insert(hidden, {anchor = anchor, parent = anchor, text = text}) end,
         }
 
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -158,6 +158,41 @@ describe("JourneyHints", function()
             Register("categories", Anchor(true))
             JourneyHints.Update()
             assert.are.equal(anchors.categories, shown[#shown].anchor)
+        end)
+    end)
+
+    describe("a hint that is a child of another frame than the one it points at", function()
+        local parent
+
+        before_each(function()
+            parent = Anchor(true)
+            JourneyHints.Register("categories", function() return anchors.categories, parent end)
+            Acknowledge({"entry", "zone", "plus"})
+        end)
+
+        it("should be a child of the parent and point at the anchor", function()
+            assert.are.equal(parent, shown[#shown].parent)
+            assert.are.equal(anchors.categories, shown[#shown].anchor)
+        end)
+
+        it("should hide with its anchor", function()
+            assert.is_true(LastShown().autoHideWhenTargetHides)
+        end)
+
+        it("should be hidden through its parent when its step ends", function()
+            JourneyHints.Acknowledge("categories")
+
+            assert.are.equal(parent, hidden[#hidden].parent)
+        end)
+
+        it("should wait while the anchor isn't visible, although the parent is", function()
+            local count = #shown
+            Register("categories", Anchor(false))
+            JourneyHints.Register("categories", function() return anchors.categories, parent end)
+
+            JourneyHints.Update()
+
+            assert.are.equal(count, #shown)
         end)
     end)
 

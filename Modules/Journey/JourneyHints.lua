@@ -44,18 +44,19 @@ local anchorGetters = {}
 ---@type table<string, fun()> What "Got it" does besides ending the step, by key of the step
 local gotItActions = {}
 
----@type {anchor: Frame, text: string}?
+---@type {anchor: Frame, parent: Frame, text: string}?
 local shown
 
 local function _HideShown()
     if shown then
-        HelpTip:Hide(shown.anchor, shown.text)
+        HelpTip:Hide(shown.parent, shown.text)
         shown = nil
     end
 end
 
 ---@param key string
----@param getAnchor fun(): Frame? The frame the hint of the step points at. Nil or hidden while it can't be shown.
+---@param getAnchor fun(): Frame?, Frame? The frame the hint of the step points at, nil or hidden while it can't be shown. And the
+--- frame the hint is a child of, which is the anchor without one. It must not be clipped, like what is in a scroll box is.
 ---@param variant string? Of a step that can point at different frames
 function JourneyHints.Register(key, getAnchor, variant)
     anchorGetters[key] = anchorGetters[key] or {}
@@ -72,12 +73,16 @@ end
 ---@param step JourneyHints.Step
 ---@return Frame? anchor
 ---@return JourneyHints.Look? look
+---@return Frame? parent
 local function _FindAnchor(step)
     for _, variant in ipairs(step.order or DEFAULT_ORDER) do
         local getAnchor = anchorGetters[step.key] and anchorGetters[step.key][variant]
-        local anchor = getAnchor and getAnchor()
+        local anchor, parent = nil, nil
+        if getAnchor then
+            anchor, parent = getAnchor()
+        end
         if anchor and anchor:IsVisible() then
-            return anchor, step.variants and step.variants[variant] or step
+            return anchor, step.variants and step.variants[variant] or step, parent or anchor
         end
     end
 end
@@ -88,7 +93,7 @@ function JourneyHints.Update()
     if (not step) then
         return
     end
-    local anchor, look = _FindAnchor(step)
+    local anchor, look, parent = _FindAnchor(step)
     if (not anchor) then
         return
     end
@@ -97,21 +102,23 @@ function JourneyHints.Update()
     end
 
     local text = l10n(look.text)
-    HelpTip:Show(anchor, {
+    HelpTip:Show(parent, {
         text = text,
         buttonStyle = HelpTip.ButtonStyle.GotIt,
         targetPoint = HelpTip.Point[look.point],
         autoEdgeFlipping = true,
         autoHorizontalSlide = true,
         useParentStrata = look.useParentStrata,
+        -- It isn't a child of what it points at, so it doesn't hide with it
+        autoHideWhenTargetHides = parent ~= anchor,
         onAcknowledgeCallback = function()
             JourneyHints.Acknowledge(step.key)
             if gotItActions[step.key] then
                 gotItActions[step.key]()
             end
         end,
-    })
-    shown = {anchor = anchor, text = text}
+    }, anchor)
+    shown = {anchor = anchor, parent = parent, text = text}
 end
 
 ---Ends a step, and shows the next one. Steps that aren't up are left alone, so what the player did before a hint was up doesn't
