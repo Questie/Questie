@@ -286,7 +286,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         if #quests >= MAX_QUESTS then
             graph.limited = true
-            return
+            return nil, true
         end
         local faction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
         local node = {id = id, incoming = {}, outgoing = {}, requiredFaction = faction}
@@ -335,10 +335,11 @@ function JourneyChainDiagram.Build(currentId, previous, following)
 
     local function AddRequirements(ids, target, operator, seen, edgeKind)
         local kind = edgeKind or "required"
-        local sources = {}
+        local sources, capped = {}, false
         for _, id in ipairs(ids) do
             if not seen[id] then
-                local source = AddQuest(id)
+                local source, omitted = AddQuest(id)
+                capped = capped or omitted
                 if source and source ~= target and not _CanReach(target, source, {}) then
                     sources[#sources + 1] = source
                     seen[id] = true
@@ -347,10 +348,15 @@ function JourneyChainDiagram.Build(currentId, previous, following)
                 end
             end
         end
+        if capped then
+            -- Suppress fallback next links too. A partial group would show the wrong unlock.
+            for _, id in ipairs(ids) do seen[id] = true end
+            return target
+        end
         local destination = target
         if #sources > 1 then
             local key
-            -- Keep partial groups separate when filtering or the quest cap removed an input.
+            -- Keep a group separate when filtering removed an input.
             if #sources == #ids then
                 local sourceIds = {}
                 for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end

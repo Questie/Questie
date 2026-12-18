@@ -173,6 +173,24 @@ describe("JourneyChainDiagram", function()
         assert.are.equal("XOR", graph.byId[990].incoming[1].from.operator)
     end)
 
+    it("does not draw half of a capped AND or OR group as a single prerequisite", function()
+        for _, field in ipairs({"preQuestGroup", "preQuestSingle"}) do
+            local following = {}
+            fields[1] = {[field] = {2, 65}}
+            fields[2] = {nextQuestInChain = 1}
+            for id = 2, 64 do
+                fields[id] = fields[id] or {}
+                following[#following + 1] = id
+            end
+            fields[65] = {}
+            local graph = diagram.Build(1, {}, following)
+            assert.is_true(graph.limited)
+            assert.is_not_nil(graph.byId[2])
+            assert.is_nil(graph.byId[65])
+            assert.are.equal(0, #graph.byId[1].incoming)
+        end
+    end)
+
     it("uses OR when alternative prerequisites also point forward to the target", function()
         fields[5048] = {nextQuestInChain = 5050}
         fields[5049] = {nextQuestInChain = 5050}
