@@ -91,6 +91,9 @@ describe("QuestMapHover", function()
         assert.spy(second.SetHoverHighlight).was.not_called()
         QuestMapHover.ClearQuest(QuestMapHover.SOURCE_GAMEPAD)
         assert.is_true(WasCleared(first))
+
+        QuestMapHover.HighlightQuest(1, QuestMapHover.SOURCE_GAMEPAD)
+        assert.spy(second.SetHoverHighlight).was.called_with(second, true)
     end)
 
     it("leaves the icons of other quests alone", function()

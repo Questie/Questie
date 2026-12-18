@@ -1,9 +1,6 @@
 ---@class QuestSection
 local QuestSection = QuestieLoader:CreateModule("QuestSection")
 
--- A temporary view of the whole log. Watches, user filters and saved folds stay untouched.
-QuestSection.showAll = false
-
 ---@type TrackerLayout
 local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type LineBuilder
@@ -22,6 +19,31 @@ local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type ZoneDB
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+
+local showAll = false
+---@type fun()
+local requestRedraw
+
+---Keep the tracker's queued redraw for view changes, including restoration on combat entry.
+---@param queueUpdate fun()
+function QuestSection.Initialize(queueUpdate)
+    requestRedraw = queueUpdate
+end
+
+---Whether the temporary view bypasses the saved quest filters and zone folds.
+---@return boolean
+function QuestSection.IsShowingAll()
+    return showAll
+end
+
+---Preview the whole log without changing watches, filters or saved folds. Call with false on exit.
+---The current rows still reflect the previous view until the queued layout runs.
+---@param enabled boolean
+function QuestSection.SetShowAll(enabled)
+    if enabled == showAll then return end
+    showAll = enabled
+    requestRedraw()
+end
 
 ---The zone "Only Show Quests In Current Zone" limits the tracker to.
 ---@return AreaId? @nil when the setting is off or the current zone is unknown, then every zone is shown
@@ -135,7 +157,7 @@ end
 ---@param shownZoneId AreaId? @From GetShownZoneId. When set, only quests of this zone are shown
 ---@return boolean
 function QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
-    if QuestSection.showAll then return true end
+    if showAll then return true end
     local timedQuest = quest.trackTimedQuest
     return ((complete ~= 1 and (not quest.isComplete)) or Questie.db.profile.trackerShowCompleteQuests or timedQuest)
         and ((Questie.db.profile.autoTrackQuests and (not Questie.db.char.AutoUntrackedQuests[questId]))
@@ -153,7 +175,7 @@ function QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails)
         local quest = questDetails[questId].quest
         local complete = quest:IsComplete()
         if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
-            and (QuestSection.showAll or not Questie.db.char.collapsedZones[questDetails[questId].zoneName])
+            and (showAll or not Questie.db.char.collapsedZones[questDetails[questId].zoneName])
             and (not Questie.db.char.collapsedQuests[questId]) then
             local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
             local timedQuest = quest.trackTimedQuest
@@ -199,7 +221,7 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
         if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId) then
             -- Add Quest Zones
             if zoneCheck ~= zoneName then
-                line, zoneCollapsed = LineBuilder.AddHeader({key = zoneName, text = zoneName, forceExpanded = QuestSection.showAll})
+                line, zoneCollapsed = LineBuilder.AddHeader({key = zoneName, text = zoneName, forceExpanded = showAll})
                 if (not line) then
                     break
                 end
@@ -233,7 +255,7 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
                 local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
 
                 -- Handles the collapseCompletedQuests option from the Questie Config --> Tracker options.
-                if not QuestSection.showAll and Questie.db.profile.collapseCompletedQuests and isMinimizable and not timedQuest then
+                if not showAll and Questie.db.profile.collapseCompletedQuests and isMinimizable and not timedQuest then
                     Questie.db.char.collapsedQuests[quest.Id] = true
                 end
 

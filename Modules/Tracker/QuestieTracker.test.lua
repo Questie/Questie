@@ -665,6 +665,7 @@ describe("QuestieTracker", function()
             AchievementSection = QuestieLoader:ImportModule("AchievementSection")
             AchievementSection.Draw = spy.new(function() table.insert(drawnSections, "achievements") end)
             QuestSection = QuestieLoader:ImportModule("QuestSection")
+            QuestSection.Initialize = function() end
             QuestSection.Draw = spy.new(function() table.insert(drawnSections, "quests") end)
             QuestSection.HasVisibleQuestItems = function() return false end
             drawnSections = {}

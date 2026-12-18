@@ -111,6 +111,7 @@ describe("QuestSection", function()
         dofile("Modules/Tracker/LinePool/LineBuilder.lua")
         dofile("Modules/Tracker/Sections/QuestSection.lua")
         QuestSection = QuestieLoader:ImportModule("QuestSection")
+        QuestSection.Initialize(function() end)
     end)
 
     it("should draw the zone header, the quest and its objectives", function()
@@ -122,6 +123,19 @@ describe("QuestSection", function()
         assert.spy(TrackerUtils.AddQuestItemButtons).was.called(1)
     end)
 
+    it("requests one layout per view change, including restoration after browsing", function()
+        local redraw = spy.new(function() end)
+        QuestSection.Initialize(redraw)
+
+        QuestSection.SetShowAll(true)
+        assert.is_true(QuestSection.IsShowingAll())
+        QuestSection.SetShowAll(true)
+        assert.spy(redraw).was.called(1)
+        QuestSection.SetShowAll(false)
+        assert.is_false(QuestSection.IsShowingAll())
+        assert.spy(redraw).was.called(2)
+    end)
+
     it("can preview all logged quests without changing watches, filters or collapsed zones", function()
         Questie.db.profile.autoTrackQuests = false
         Questie.db.profile.trackerShowCompleteQuests = false
@@ -129,10 +143,10 @@ describe("QuestSection", function()
         local quest = _Quest(1, 0)
         local list = {{quest = quest, zoneName = "Elwynn Forest"}}
 
-        QuestSection.showAll = true
+        QuestSection.SetShowAll(true)
         QuestSection.Draw(_Details(list))
         local completeShown = QuestSection.IsQuestShown(2, _Quest(2, 1), 1, 40)
-        QuestSection.showAll = false
+        QuestSection.SetShowAll(false)
 
         assert.is_true(completeShown)
         assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1"}, texts)
@@ -144,9 +158,9 @@ describe("QuestSection", function()
     it("does not save a new fold while previewing a completed, untracked quest", function()
         Questie.db.profile.collapseCompletedQuests = true
         Questie.db.profile.autoTrackQuests = false
-        QuestSection.showAll = true
+        QuestSection.SetShowAll(true)
         QuestSection.Draw(_Details({{quest = _Quest(1, 1), zoneName = "Westfall"}}))
-        QuestSection.showAll = false
+        QuestSection.SetShowAll(false)
         assert.is_nil(Questie.db.char.collapsedQuests[1])
     end)
 

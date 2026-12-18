@@ -1,6 +1,8 @@
 ---@class TrackerLinePool
 local TrackerLinePool = QuestieLoader:CreateModule("TrackerLinePool")
--- Every redraw reuses the same frames, even if the quest data did not change.
+-- ResetLinesForChange invalidates every row reference, even if TrackerData's revision stayed
+-- the same. A sort change alone can assign a pooled line to a different quest.
+---@type integer
 TrackerLinePool.layoutRevision = 0
 -------------------------
 --Import QuestieTracker modules.

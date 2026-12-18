@@ -336,7 +336,7 @@ describe("TrackerLinePool", function()
         local previous = TrackerLinePool.layoutRevision
         TrackerLinePool.ResetLinesForChange()
         Questie.db.profile.trackerEnabled = enabled
-        assert.are_not.equal(previous, TrackerLinePool.layoutRevision)
+        assert.are.equal(previous + 1, TrackerLinePool.layoutRevision)
         assert.spy(TrackerQuestTooltip.Hide).was.called(1)
     end)
 

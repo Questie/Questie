@@ -66,9 +66,10 @@ end
 ---@field showAll boolean
 ---@field primary string
 ---@field hasObjectives boolean
----@field menu MenuBuilderEntry[]?
+---@field menu TrackerMenuAction[]?
 ---@field actionIndex integer?
 
+---Scroll the selected line into view and anchor both overlays to its visible position.
 ---@param scroll ScrollFrame
 ---@param display GamepadTrackerDisplay
 function GamepadTrackerView.Show(scroll, display)
@@ -101,6 +102,7 @@ function GamepadTrackerView.Show(scroll, display)
     tooltip:Show()
 end
 
+---Release both overlays on exit, including while the underlying tracker is protected in combat.
 function GamepadTrackerView.Hide()
     if tooltip then tooltip:Hide() end
     if highlight then highlight:Hide() end
