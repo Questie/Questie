@@ -413,6 +413,30 @@ local raidLocales = {
         ["zhCN"] = "决战奥格瑞玛",
         ["zhTW"] = "圍攻奧格瑪",
     },
+    ["Karazhan Crypts"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Karazhangruften",
+        ["esES"] = "Criptas de Karazhan",
+        ["esMX"] = "Criptas de Karazhan",
+        ["frFR"] = "Cryptes de Karazhan",
+        ["koKR"] = "카라잔 납골당",
+        ["ptBR"] = "Criptas de Karazhan",
+        ["ruRU"] = "Склепы Каражана",
+        ["zhCN"] = "卡拉赞墓穴",
+        ["zhTW"] = "卡拉贊墓穴",
+    },
+    ["The Barrow Deeps"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Die Tiefengrabhügel",
+        ["esES"] = "Cavernas del Túmulo",
+        ["esMX"] = "Las Cavernas del Túmulo",
+        ["frFR"] = "Les profondeurs des Saisons",
+        ["koKR"] = "지하굴",
+        ["ptBR"] = "Profundezas Tumulares",
+        ["ruRU"] = "Обитель",
+        ["zhCN"] = "深穴",
+        ["zhTW"] = "地深獸穴",
+    },
 }
 
 for k, v in pairs(raidLocales) do

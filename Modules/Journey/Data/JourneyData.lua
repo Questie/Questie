@@ -39,6 +39,16 @@ local RAIDS = {
     [6297] = true, -- Heart of Fear (MoP)
     [6622] = true, -- Throne of Thunder (MoP)
     [6738] = true, -- Siege of Orgrimmar (MoP)
+    [16236] = true, -- Scarlet Enclave (SoD, Forever)
+    [16597] = true, -- Hyjal Summit (Forever)
+    [16871] = true, -- The Barrow Deeps (Forever)
+}
+-- Season of Discovery turned these dungeons into raids
+local SOD_RAIDS = {
+    [719] = true, -- Blackfathom Deeps
+    [721] = true, -- Gnomeregan
+    [1417] = true, -- Sunken Temple
+    [1477] = true, -- Sunken Temple
 }
 -- Zul'Gurub and Zul'Aman are raids until Cataclysm made them dungeons
 local RAIDS_BEFORE_CATA = {[1977] = true, [3805] = true}
@@ -46,7 +56,7 @@ local RAIDS_BEFORE_CATA = {[1977] = true, [3805] = true}
 ---@param areaId AreaId
 ---@return boolean
 local function _IsRaid(areaId)
-    return RAIDS[areaId] == true or (RAIDS_BEFORE_CATA[areaId] == true and Expansions.Current < Expansions.Cata)
+    return RAIDS[areaId] == true or (Questie.IsSoD and SOD_RAIDS[areaId] == true) or (RAIDS_BEFORE_CATA[areaId] == true and Expansions.Current < Expansions.Cata)
 end
 
 ---Moves the raids out of the dungeon choices into their own group.
