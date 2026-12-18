@@ -1,4 +1,4 @@
----Pulses map icons so the player finds them, hiding all other icons while it runs.
+---Pulses map icons for focus or isolates them during map navigation.
 ---@class MapIconFlash
 local MapIconFlash = QuestieLoader:CreateModule("MapIconFlash")
 
@@ -9,25 +9,28 @@ local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 
 local tinsert = table.insert
 
+---@type Ticker? @Delayed callbacks check this handle before ending an animation that may have been replaced.
 local flashTicker
+---@type boolean? @Only an isolating flash has other icons and patrol paths to restore.
+local soloFlash
 ---@type Ticker? Waits for icons that are queued for drawing, before they are flashed
 local loadTicker
 -- Time between two steps of the map icon flash animation.
 local FLASH_STEP_SECONDS = 0.065
 -- Time between two checks whether the icons to flash are drawn.
 local LOAD_CHECK_SECONDS = 0.05
----@type table<number, table> Icons of the running flash, to restore their size when a new flash starts.
-local flashingIcons = {}
+---@type table<IconFrame, boolean>? @Buttons whose original size must be restored on completion or interruption.
+local flashingIcons
 
 ---Whether flashing the frame can be seen: a world map icon that isn't hidden, like by hiding its quest.
----@param frame table?
+---@param frame IconFrame?
 ---@return boolean
 function MapIconFlash.IsFlashable(frame)
     return frame ~= nil and (not frame.miniMapIcon) and (not frame.hidden)
 end
 
 ---Calls the callback for every world map icon, including townsfolk icons, but skips minimap icons.
----@param callback fun(icon: table)
+---@param callback fun(icon: IconFrame) @Runs synchronously for each registered world map button.
 local function _ForEachFlashableIcon(callback)
     for _, framelist in pairs(QuestieMap.questIdFrames) do
         for _, frameName in pairs(framelist) do
@@ -49,6 +52,18 @@ local function _ForEachFlashableIcon(callback)
     end
 end
 
+---An unload clears _size. A button can still be in the set after the pool lends it to another quest.
+---@param frames table<IconFrame, boolean>
+local function _RestoreSizes(frames)
+    for frame in pairs(frames) do
+        if frame._size then
+            frame:SetWidth(frame._size)
+            frame:SetHeight(frame._size)
+            frame._size = nil
+        end
+    end
+end
+
 ---Ends a running flash right away, so a new flash starts from the icons' real sizes and visibility.
 local function _StopFlash()
     if (not flashTicker) then
@@ -56,14 +71,11 @@ local function _StopFlash()
     end
     flashTicker:Cancel()
     flashTicker = nil
-    for _, frame in pairs(flashingIcons) do
-        if frame._size then
-            frame:SetWidth(frame._size)
-            frame:SetHeight(frame._size)
-            frame._size = nil
-        end
-    end
-    flashingIcons = {}
+    _RestoreSizes(flashingIcons)
+    flashingIcons = nil
+    if not soloFlash then return end
+    soloFlash = nil
+    ---@param icon IconFrame
     _ForEachFlashableIcon(function(icon)
         if icon._hidden_by_flash then
             icon._hidden_by_flash = nil
@@ -81,10 +93,12 @@ local function _CancelLoadWait()
     end
 end
 
----Pulses the given frames twice and hides every other world map icon meanwhile. A running flash is stopped first.
----@param frames table[] World map icons, not minimap icons
-function MapIconFlash.Flash(frames)
+---Cancel a pending manual note request. Only replace the running animation if the selection has a flashable icon.
+---@param frames table<string|number, IconFrame> @A list or the name lookup returned by GetFramesForQuest.
+---@param solo boolean @Hide unrelated icons and paths for explicit navigation. Tracker focus skips both full-map scans.
+local function _Play(frames, solo)
     _CancelLoadWait()
+    ---@type table<IconFrame, boolean>
     local isFlashed = {}
     for _, frame in pairs(frames) do
         if MapIconFlash.IsFlashable(frame) then
@@ -97,36 +111,44 @@ function MapIconFlash.Flash(frames)
     end
     _StopFlash()
 
-    _ForEachFlashableIcon(function(icon)
-        -- todo: move into frame.session
-        if (not isFlashed[icon]) and icon:IsShown() then
-            icon._hidden_by_flash = true
-            icon:Hide()
-        end
-    end)
+    -- TODO Move _hidden_by_flash and _size into frame.session together. Until then QuestieFrame.Unload
+    -- must clear both so a delayed restore cannot affect a different icon using the same button.
+    soloFlash = solo
+    if solo then
+        ---@param icon IconFrame
+        _ForEachFlashableIcon(function(icon)
+            if (not isFlashed[icon]) and icon:IsShown() then
+                icon._hidden_by_flash = true
+                icon:Hide()
+            end
+        end)
+    end
 
-    -- Only the flashed icons' patrol paths show during the flash.
-    local flashedData = {}
-    local toFlash = {}
+    -- Patrols follow the selected icons by their data. Focus leaves all patrol paths alone.
+    ---@type table<IconData, boolean>?
+    local flashedData = solo and {} or nil
     for frame in pairs(isFlashed) do
-        tinsert(toFlash, frame)
-        -- todo: move into frame.session
         frame._size = frame:GetWidth()
-        if frame.data then
+        if flashedData and frame.data then
             flashedData[frame.data] = true
         end
     end
-    QuestieWaypoints.SetSolo(flashedData)
+    if flashedData then
+        QuestieWaypoints.SetSolo(flashedData)
+    end
 
     local flashW = 1
     local flashB = true
     local flashDone = 0
-    flashingIcons = toFlash
+    flashingIcons = isFlashed
     local ticker
     ticker = C_Timer.NewTicker(FLASH_STEP_SECONDS, function()
-        for _, frame in pairs(toFlash) do
-            frame:SetWidth(frame._size + flashW)
-            frame:SetHeight(frame._size + flashW)
+        for frame in pairs(isFlashed) do
+            -- Unloading a pooled button clears its saved size.
+            if frame._size then
+                frame:SetWidth(frame._size + flashW)
+                frame:SetHeight(frame._size + flashW)
+            end
         end
         if flashB then
             if flashW < 10 then
@@ -141,16 +163,13 @@ function MapIconFlash.Flash(frames)
                 if flashW < 1 then
                     flashB = true
                     if flashDone > 0 then
+                        -- Restore size before revealing the other icons. Neither timer may end a newer flash.
                         C_Timer.After(0.1, function()
                             if flashTicker ~= ticker then
                                 return
                             end
                             ticker:Cancel()
-                            for _, frame in pairs(toFlash) do
-                                frame:SetWidth(frame._size)
-                                frame:SetHeight(frame._size)
-                                frame._size = nil
-                            end
+                            _RestoreSizes(isFlashed)
                         end)
                         C_Timer.After(0.5, function()
                             if flashTicker == ticker then
@@ -164,6 +183,20 @@ function MapIconFlash.Flash(frames)
         end
     end)
     flashTicker = ticker
+end
+
+---Pulse the selected world map icons twice without hiding other icons or patrol paths.
+---A flashable selection ends any earlier flash and restores what it hid.
+---@param frames table<string|number, IconFrame>
+function MapIconFlash.Pulse(frames)
+    _Play(frames, false)
+end
+
+---Pulse the selected world map icons twice, temporarily hiding other icons and their patrol paths.
+---A flashable selection replaces any running animation. An empty selection still cancels a pending note request.
+---@param frames IconFrame[]
+function MapIconFlash.Flash(frames)
+    _Play(frames, true)
 end
 
 ---Flashes the world map icons of a quest. Nothing happens without any.

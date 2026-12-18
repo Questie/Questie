@@ -116,6 +116,25 @@ describe("MapIconFlash", function()
         assert.is_nil(icon._size)
     end)
 
+    it("leaves a recycled button alone for the rest of the animation and its delayed restore", function()
+        local other = _AddOtherIcon()
+        other:SetWidth(20)
+        MapIconFlash.Pulse({icon, other})
+        tickers[1].callback()
+
+        -- Unload discards the flash size before the pool reuses this button.
+        icon._size = nil
+        icon:SetWidth(32)
+        icon:SetHeight(32)
+        tickers[1].callback()
+        assert.are.equal(32, icon:GetWidth())
+        _RunToEnd()
+
+        assert.are.equal(32, icon:GetWidth())
+        assert.are.equal(32, icon:GetHeight())
+        assert.are.equal(20, other:GetWidth())
+    end)
+
     it("should hide other icons only while the flash runs", function()
         local other = _AddOtherIcon()
 
@@ -127,6 +146,37 @@ describe("MapIconFlash", function()
         assert.is_true(hiddenDuringFlash)
         assert.is_true(flashedStaysVisible)
         assert.is_true(other:IsVisible())
+        assert.spy(QuestieWaypoints.SetSolo).was.called_with(nil)
+    end)
+
+    it("pulses a focus selection without hiding other icons or changing patrol visibility", function()
+        local other = _AddOtherIcon()
+        QuestieMap.manualFrames = {Vendor = {[1] = {"QuestieFlashTestTownsfolk"}}}
+        local vendor = CreateFrame("Button")
+        vendor:Show()
+        _G.QuestieFlashTestTownsfolk = vendor
+
+        local mini = {miniMapIcon = true}
+        MapIconFlash.Pulse({WorldButton = icon, MinimapButton = mini})
+        tickers[1].callback()
+
+        assert.are.equal(17, icon:GetWidth())
+        assert.is_true(other:IsVisible())
+        assert.is_true(vendor:IsVisible())
+        _RunToEnd()
+        assert.are.equal(16, icon:GetWidth())
+        assert.spy(QuestieWaypoints.SetSolo).was.not_called()
+    end)
+
+    it("ends an earlier solo flash before pulsing the focus selection", function()
+        local other = _AddOtherIcon()
+        MapIconFlash.Flash({icon})
+        assert.is_false(other:IsVisible())
+
+        MapIconFlash.Pulse({other})
+
+        assert.is_true(other:IsVisible())
+        assert.is_true(icon:IsVisible())
         assert.spy(QuestieWaypoints.SetSolo).was.called_with(nil)
     end)
 

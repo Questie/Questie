@@ -172,10 +172,11 @@ function TrackerUtils.SetQuestTomTomTarget(questId, expectedQuest)
     return true
 end
 
----Opens the world map on the zone of the quest's nearest objective or finisher and flashes the quest's icons.
+---Open the zone of the nearest objective or finisher. Focus pulses all of this quest's world icons,
+---leaving the rest of the map visible. Explicit finisher navigation still isolates its selection.
 ---@param questId QuestId
----@param expectedQuest Quest? Original quest captured by the initiating row.
----@return boolean
+---@param expectedQuest? Quest @Original quest captured by the initiating row.
+---@return boolean @False if navigation is unavailable, no spawn was found or the map could not open.
 function TrackerUtils.ShowQuestOnMap(questId, expectedQuest)
     local quest, capabilities = TrackerMapEligibility.RefreshAndGetCapabilities(questId, expectedQuest)
     if not (capabilities and capabilities.canNavigateQuest) then
@@ -186,11 +187,9 @@ function TrackerUtils.ShowQuestOnMap(questId, expectedQuest)
         return false
     end
     if (not QuestieCompat.OpenWorldMap(ZoneDB:GetUiMapIdByAreaId(zone))) then
-        -- Flashing hides all other icons, which must not happen on a map that did not switch.
         return false
     end
-    -- FlashFinisher flashes all map icons of a quest, not only its finisher.
-    TrackerUtils:FlashFinisher(capabilities.quest)
+    MapIconFlash.Pulse(QuestieMap:GetFramesForQuest(questId))
     return true
 end
 

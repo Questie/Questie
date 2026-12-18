@@ -53,14 +53,6 @@ local xiaoFollowUpQuests = {[29577] = true, [29981] = true, [30079] = true}
 local allianceChampionMarkerQuests = {[13699] = true, [13713] = true, [13723] = true, [13724] = true, [13725] = true}
 local hordeChampionMarkerQuests = {[13726] = true, [13727] = true, [13728] = true, [13729] = true, [13731] = true}
 
----Clears the progress Questie derived for a quest, so the next population starts from the quest log.
----@param quest Quest
-local function _ResetProgress(quest)
-    quest.Objectives = {}
-    quest.WasComplete = nil
-    quest.isComplete = nil
-end
-
 ---Draws a logged quest from scratch: its objectives or finisher replace its starter/finisher frames.
 ---@param questId QuestId
 ---@param quest Quest
@@ -97,7 +89,7 @@ function QuestLifecycle:AcceptQuest(questId)
     if ActiveQuests.Get(questId) then
         Questie.Debug(Questie.DEBUG_INFO, "[QuestLifecycle:AcceptQuest] Quest", questId, " was accepted before and needs to be reset.")
 
-        _ResetProgress(quest)
+        ActiveQuests.ResetProgress(quest)
 
         -- Reset tooltips
         QuestieTooltips:RemoveQuest(questId)
@@ -168,16 +160,26 @@ end
 ---@param onComplete function
 function QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
     local acceptance = ActiveQuests.Get(questId)
+    if not acceptance then
+        AvailableQuests.RemoveQuest(questId)
+        return
+    end
+
+    acceptance.redrawPending = true
+    local function _ReleaseRedraw()
+        acceptance.redrawPending = nil
+    end
     AvailableQuests.RemoveQuest(questId, function()
+        _ReleaseRedraw()
         if (not ActiveQuests.IsCurrent(acceptance)) or (not QuestLogCache.TryGetQuest(questId)) then
             return
         end
         onComplete()
-    end)
+    end, _ReleaseRedraw)
 end
 
----Updates a logged quest after its quest log entry changed. A quest that fell back to incomplete after it was complete,
----or lost the item it starts with, is reset and drawn again; any other quest is drawn for its current state.
+---Update a logged quest. If the game reports 0 after completion, keep the finisher while the objective rows still justify it.
+---Lost progress or a missing source item requires a fresh acceptance and redraw, even if a previous unload is pending.
 ---@param questId QuestId
 function QuestLifecycle:UpdateQuest(questId)
     local quest = QuestieDB.GetQuest(questId)
@@ -185,11 +187,11 @@ function QuestLifecycle:UpdateQuest(questId)
         return
     end
 
-    if quest:IsComplete() == 0 and (quest.WasComplete or
+    if quest:IsComplete() == 0 and (QuestieQuest.HasLostCompletion(quest) or
         (quest.sourceItemId > 0 and QuestieQuest:CheckQuestSourceItem(questId, false) == false)) then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestLifecycle:UpdateQuest] Quest was once complete or Quest Item(s) were removed. Resetting quest.")
 
-        _ResetProgress(quest)
+        ActiveQuests.ResetProgress(quest)
         -- Work still pending from before the reset must not draw over the redraw below
         ActiveQuests.Add(questId, quest)
         QuestieQuest:CheckQuestSourceItem(questId, true)
@@ -201,13 +203,13 @@ function QuestLifecycle:UpdateQuest(questId)
     QuestieQuest:UpdateQuest(questId)
 end
 
----@param questId number
+---Retire this acceptance and clear its cached progress before turn-in cleanup. Repeatable quests can reuse the same quest object.
+---@param questId QuestId
 function QuestLifecycle:CompleteQuest(questId)
     local acceptance = ActiveQuests.Remove(questId)
     -- Quests which are turn in only were never added to the quest log
     if acceptance and acceptance.quest then
-        acceptance.quest.WasComplete = nil
-        acceptance.quest.isComplete = nil
+        ActiveQuests.ResetProgress(acceptance.quest)
     end
 
     -- Only quests that are daily quests or aren't repeatable should be marked complete,
@@ -270,7 +272,7 @@ function QuestLifecycle:AbandonQuest(questId)
         return
     end
 
-    _ResetProgress(quest)
+    ActiveQuests.ResetProgress(quest)
 
     if allianceTournamentMarkerQuests[questId] then
         Questie.db.char.complete[13686] = false -- Alliance Tournament Eligibility Marker

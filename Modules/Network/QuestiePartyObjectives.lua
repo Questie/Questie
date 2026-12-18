@@ -11,6 +11,8 @@ local QuestieComms = QuestieLoader:ImportModule("QuestieComms")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieDBMIntegration
+local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestiePlayer
@@ -49,26 +51,77 @@ local typeCharToFull = {
     ["e"] = "event",
 }
 
--- drawnByQuest[questId] = { objectives = { synthetic objective tables }, iconCount = number }
--- Tracked per quest so we can clear/redraw a single quest incrementally and account for the
--- icon budget.
+---One attempt to draw a quest. The entry itself identifies the attempt across yields.
+---Clearing or replacing it invalidates callbacks that still hold the previous entry, even for the same quest ID.
+---@class PartyQuestDraw
+---@field objectives QuestObjective[] @Only adopted objectives. A queued draw still owns its uncommitted buttons.
+---@field signature string? @Nil when the next update must redraw this quest
+---@field iconCount number @One slot per adopted map button. Its minimap twin costs no extra slot.
+---@field reserved number @Slots held from the previous draw until its replacement finishes
+---@field pending number @Outstanding setup, text load and objective draws
+
+---@type table<QuestId, PartyQuestDraw>
 local drawnByQuest = {}
 -- spawnListCache[questId][objectiveIndex] = spawnList. Spawn data is static (DB + the
 -- objective's icon, both constant per questId+objectiveIndex), so it is built once and reused.
+---@type table<QuestId, table<ObjectiveIndex, table<number|string, SpawnListBase>>>
 local spawnListCache = {}
--- Running total of party map-icons currently drawn, compared against the party icon limit
--- (Questie.db.profile.partyIconLimit): a total ceiling independent of the per-objective icon limit,
--- so a crowded zone with a full group can't flood the map.
-local drawnIconCount = 0
+-- The party limit covers all quests, separately from the per-objective limit. Each draw contributes iconCount + reserved.
+-- Only this quest can spend its reserved slots while a replacement waits for text or yields between spawns.
+local usedSlots = 0
+---@type table<QuestId, number> @Smallest rejected objective size, or one when drawing couldn't start
+local waiting = {}
+
+---Remember the smallest rejected request. A whole objective may exceed the remaining space even below the limit.
+---@param questId QuestId @Must already have an entry in drawnByQuest.
+---@param count number @One to start a draw, then the actual map icon count before adoption.
+---@return boolean @True queues the quest for reconsideration when capacity returns.
+local function _ShouldWaitForSlots(questId, count)
+    local entry = drawnByQuest[questId]
+    if usedSlots - entry.reserved + count <= Questie.db.profile.partyIconLimit then return false end
+    waiting[questId] = math.min(waiting[questId] or count, count)
+    return true
+end
 
 -- Scheduling state.
+---@type table<QuestId, boolean> @Changes awaiting the next batch, including arrivals during the current pass.
 local dirtyQuests = {}
-local fullRefreshPending = false
+---@type ("refresh"|"rebuild")? @A rebuild discards old draws. A refresh checks their signatures and ownership.
+local pendingRefresh
 local updateScheduled = false
 local processing = false
 
 -- Forward declarations (these reference each other).
-local _ScheduleProcessing, _ProcessScheduled, _ProcessQueue
+local _ScheduleProcessing, _ProcessQueue
+
+---A queued retry reserves no slots. Check again before releasing any accepted buttons, since another
+---draw may have claimed the space during the debounce. _ClearQuest removes the wait with its entry.
+---@param questId QuestId
+---@return boolean
+local function _CanRetry(questId)
+    local count = waiting[questId]
+    return count ~= nil and drawnByQuest[questId].pending == 0 and usedSlots + count <= Questie.db.profile.partyIconLimit
+end
+
+-- A visibility swap can reject the incoming quest before the outgoing quest releases its slots.
+-- Keep the wait count and signature until the queue decides whether a redraw is still needed.
+local function _RetryWaiting()
+    if processing or pendingRefresh or not next(waiting) then return end
+    if usedSlots >= Questie.db.profile.partyIconLimit then return end
+    for id in pairs(waiting) do
+        if _CanRetry(id) then
+            dirtyQuests[id] = true
+        end
+    end
+    if next(dirtyQuests) then _ScheduleProcessing() end
+end
+
+-- On success or error, let queued packets and blocked quests schedule the next pass.
+local function _FinishProcessing()
+    processing = false
+    _RetryWaiting()
+    if pendingRefresh or next(dirtyQuests) then _ScheduleProcessing() end
+end
 
 -- The objective needs a non-nil Description or the map icon tooltip skips it entirely
 -- (see MapIconTooltip "iconData.ObjectiveData.Description" check). Provider objective text
@@ -103,23 +156,34 @@ local function _IsPlayerOnline(name)
     return UnitIsConnected(name)
 end
 
----@param objective table
----@return number @the number of map-icons this objective drew
-local function _CountIcons(objective)
+-- PopulateObjective records map and minimap pairs together. A local unload can recycle either while drawing yields.
+---@param objective QuestObjective
+---@return number? @Number of map icons, or nil if any pair has lost ownership.
+local function _CountOwnedIcons(objective)
     local count = 0
     for _, spawn in pairs(objective.AlreadySpawned) do
-        count = count + #spawn.mapRefs
+        for index, icon in pairs(spawn.mapRefs) do
+            local twin = spawn.minimapRefs[index]
+            if icon.data ~= spawn.data or not twin or twin.data ~= spawn.data then
+                return nil
+            end
+            count = count + 1
+        end
     end
     return count
 end
 
--- Unload an objective's icons. We only unload an icon if it still holds the exact data table
--- we drew it with: party icons are keyed by questId in QuestieMap.questIdFrames, the same key
--- the local player's own quest uses, so an icon may have already been unloaded and recycled.
--- _Qframe.Unload sets `data = nil` on unload, so unloaded/reused frames are skipped.
----@param objective table
-local function _UnloadObjective(objective)
-    for _, spawn in pairs(objective.AlreadySpawned) do
+---Local and party draws share QuestieMap.questIdFrames[questId]. A full unload can therefore release either button.
+---QuestieFrame.Unload clears data. After reuse only the exact IconData table identifies the original spawn.
+---@class PartyObjectiveSpawn
+---@field data IconData @Both buttons must still reference this exact table before either is adopted.
+---@field mapRefs IconFrame[]
+---@field minimapRefs IconFrame[] @Paired by index with mapRefs.
+
+---Release only buttons still owned by the rejected draw. The objective may now point to a different spawn table.
+---@param spawns table<number|string, PartyObjectiveSpawn> @Original AlreadySpawned captured before PopulateObjective yielded.
+local function _UnloadSpawns(spawns)
+    for _, spawn in pairs(spawns) do
         for _, mapIcon in pairs(spawn.mapRefs) do
             if mapIcon.data == spawn.data then
                 QuestieFramePool:UnloadFrame(mapIcon)
@@ -134,6 +198,7 @@ local function _UnloadObjective(objective)
 end
 
 -- Icons waiting to be unloaded, as {icon, data} pairs in the order they were queued.
+---@type {[1]: IconFrame, [2]: IconData}[]
 local pendingUnloads = {}
 local pendingUnloadCount = 0
 local nextPendingUnload = 1
@@ -169,8 +234,8 @@ _UnloadPendingIcons = function()
     end
 end
 
--- Like _UnloadObjective, but spread over the next frames
----@param objective table
+-- Remove previously accepted icons in batches so a large roster change cannot stall one frame.
+---@param objective QuestObjective
 local function _UnloadObjectiveLater(objective)
     for _, spawn in pairs(objective.AlreadySpawned) do
         for _, mapIcon in pairs(spawn.mapRefs) do
@@ -188,33 +253,23 @@ local function _UnloadObjectiveLater(objective)
     end
 end
 
--- Whether every icon the entry adopted is still shown for it. The local player's own quest unloads all icons
--- of its quest id (QuestieMap:UnloadQuestFrames), party icons included, and empties their AlreadySpawned.
--- So the icons still shown are counted against the adopted count, like _CountIcons counted them.
----@param entry table
+-- A quest-wide unload may also have emptied AlreadySpawned. Compare against what was originally adopted.
+---@param entry PartyQuestDraw
 ---@return boolean
 local function _HasAllIcons(entry)
     local shownCount = 0
     for _, objective in pairs(entry.objectives) do
-        for _, spawn in pairs(objective.AlreadySpawned) do
-            for _, mapIcon in pairs(spawn.mapRefs) do
-                if mapIcon.data ~= spawn.data then
-                    return false
-                end
-                shownCount = shownCount + 1
-            end
-            for _, minimapIcon in pairs(spawn.minimapRefs) do
-                if minimapIcon.data ~= spawn.data then
-                    return false
-                end
-            end
-        end
+        local count = _CountOwnedIcons(objective)
+        if not count then return false end
+        shownCount = shownCount + count
     end
     return shownCount == entry.iconCount
 end
 
----@param questId number
+---Free this draw's slots immediately. Removing its entry invalidates late callbacks before the buttons unload.
+---@param questId QuestId
 local function _ClearQuest(questId)
+    waiting[questId] = nil
     local entry = drawnByQuest[questId]
     if not entry then
         return
@@ -222,7 +277,7 @@ local function _ClearQuest(questId)
     for _, objective in pairs(entry.objectives) do
         _UnloadObjectiveLater(objective)
     end
-    drawnIconCount = drawnIconCount - entry.iconCount
+    usedSlots = usedSlots - entry.iconCount - entry.reserved
     drawnByQuest[questId] = nil
 end
 
@@ -240,11 +295,17 @@ local function _AllFinished(objectives)
     return true
 end
 
--- Indices of the objectives online, visible party members reported, or nil if there is nothing to draw.
--- needed holds the unfinished ones, known every reported one (see the SpecialObjectives loop in _DrawQuest).
--- drawSpecials is false while the local player's own quest still draws the special objectives.
----@param questId number
----@return table? needed, table? known, boolean drawSpecials
+---The fields of a party member's reported objective used for drawing. Progress counters remain in the remote log.
+---@class PartyDrawObjective
+---@field type string @Single-character type sent by QuestieComms.
+---@field id number? @Fallback target when this client has no matching objective row.
+---@field finished boolean
+
+---Collect visible online members' needs. Return nil, nil, false if no party objective needs drawing.
+---@param questId QuestId
+---@return table<ObjectiveIndex, PartyDrawObjective>? needed @Unfinished rows not drawn by the local quest.
+---@return table<ObjectiveIndex, boolean>? known @All reported indices, including finished rows that control linked extras.
+---@return boolean drawSpecials @False while the local quest still draws unlinked special objectives.
 local function _CollectIndices(questId)
     local players = QuestieComms.remoteQuestLogs[questId]
     if not players then
@@ -255,11 +316,10 @@ local function _CollectIndices(questId)
     -- finished already. Once their quest is complete it draws none of them anymore.
     local localEntry = QuestLogCache.questLog_DO_NOT_MODIFY[questId] -- DO NOT MODIFY THE RETURNED TABLE
     local localObjectives = localEntry and localEntry.objectives or {}
-    -- A failed quest draws its quest giver instead, and Questie shows the finisher once every objective is finished,
-    -- even before the game reports the quest complete. A sequenced quest shows its next stage instead (as in
-    -- QuestieQuest:UpdateQuest), so all its visible objectives being finished does not end its own drawing.
+    -- As in QuestieQuest:UpdateQuest, Forever and sequenced quests keep drawing unlinked specials
+    -- until the quest itself is complete, even when every visible objective is finished.
     local localDrawsNothing = localEntry and (localEntry.isComplete == 1 or localEntry.isComplete == -1
-        or ((not QuestieCompat.IsQuestSequenced(questId)) and _AllFinished(localObjectives)))
+        or (not Questie.IsForever and not QuestieCompat.IsQuestSequenced(questId) and _AllFinished(localObjectives)))
     -- Only objectives with ObjectiveData have a runtime objective, which the local quest draws icons for
     local localQuest = localEntry and (not localDrawsNothing) and QuestieDB.GetQuest(questId)
     local localMapped = localQuest and localQuest.Objectives or {}
@@ -269,7 +329,9 @@ local function _CollectIndices(questId)
     -- who hid or untracked the quest locally. knownIndices records every index online members
     -- reported (needed or not), so an extraObjective's hide-index can be told apart from a
     -- loose/out-of-range one (see the SpecialObjectives loop in _DrawQuest).
+    ---@type table<ObjectiveIndex, PartyDrawObjective>
     local neededIndices = {}
+    ---@type table<ObjectiveIndex, boolean>
     local knownIndices = {}
     for playerName, objectives in pairs(players) do
         if _IsPlayerOnline(playerName) and CommsVisibility:ShouldShowPartyObjective(playerName, questId) then
@@ -293,8 +355,8 @@ end
 
 -- Everything a quest's party icons depend on. Progress counts are left out on purpose: tooltips read them from
 -- QuestieComms when they are shown, so a changed count needs no redraw, only a refresh of open tooltips.
----@param neededIndices table?
----@param knownIndices table?
+---@param neededIndices table<ObjectiveIndex, PartyDrawObjective>?
+---@param knownIndices table<ObjectiveIndex, boolean>?
 ---@param drawSpecials boolean
 ---@return string?
 local function _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
@@ -319,17 +381,14 @@ local function _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
     return table.concat(parts, ",")
 end
 
--- Draw a single party quest's objectives (assumes it has already been cleared).
----@param questId number
----@param neededIndices table
----@param knownIndices table
----@param drawSpecials boolean
----@param signature string
-local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, signature)
-    if drawnIconCount >= Questie.db.profile.partyIconLimit then
-        return
-    end
-
+---Start a replacement after _ClearQuest. Standard objectives wait for client text while specials can draw immediately.
+---@param questId QuestId
+---@param neededIndices table<ObjectiveIndex, PartyDrawObjective> @Objectives a visible party member needs and the player does not draw.
+---@param knownIndices table<ObjectiveIndex, boolean> @Includes finished rows so linked extras can follow their real objective.
+---@param drawSpecials boolean @Draw unlinked extras only if the local quest does not draw them.
+---@param signature string @Identifies the requested icons independently of progress counters.
+---@param reserved number @Slots carried over from this quest's previous draw.
+local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, signature, reserved)
     local quest = QuestieDB.GetQuest(questId)
     if not (quest and quest.ObjectiveData) then
         return
@@ -338,50 +397,71 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
         quest.Color = QuestieLib:ColorWheel()
     end
 
-    -- Register the entry before scheduling any drawing. PopulateObjective runs inside a coroutine
-    -- whose first resume happens on a later frame, so the icons it draws must already be reachable
-    -- from drawnByQuest by the time they appear, otherwise _ClearQuest/Clear can never unload them
-    -- and the icons survive leaving a group.
-    local entry = {objectives = {}, iconCount = 0, signature = signature}
+    -- ThreadLib starts draws on a later frame. Publish first so leaving the group invalidates even a draw
+    -- that has not started yet. Otherwise it can leave buttons behind after Clear has finished.
+    -- Setup and text loading each hold one pending task. Both can schedule more draws.
+    ---@type PartyQuestDraw
+    local entry = {objectives = {}, iconCount = 0, signature = signature, pending = 2, reserved = reserved}
     drawnByQuest[questId] = entry
+    usedSlots = usedSlots + reserved
+    if _ShouldWaitForSlots(questId, 1) then
+        entry.pending = 0
+        return
+    end
+
+    -- Only the last task releases unused reservations. A superseded draw already returned its slots in _ClearQuest.
+    local function _FinishTask()
+        entry.pending = entry.pending - 1
+        if entry.pending > 0 or drawnByQuest[questId] ~= entry then return end
+        if entry.reserved > 0 or waiting[questId] then
+            usedSlots = usedSlots - entry.reserved
+            entry.reserved = 0
+            _RetryWaiting()
+        end
+    end
 
     -- The quest may be cleared (or the group left) while a coroutine is queued or yielding.
     local function _IsStale()
         return drawnByQuest[questId] ~= entry or (not _ShouldDraw())
     end
 
-    -- Draw one objective and adopt the icons it produced. The body is queued, not run here: it
-    -- first resumes on a later frame, so everything it depends on is revalidated inside it.
-    ---@param objective table @Synthetic party objective; PopulateObjective fills its AlreadySpawned
-    ---@param objectiveIndex number @Index handed to PopulateObjective
-    ---@param cacheSpawnListAt number? @Objective index to cache the built spawn list under; nil skips caching
-    local function _ScheduleObjectiveDraw(objective, objectiveIndex, cacheSpawnListAt)
-        ThreadLib.Thread(function()
-            -- Nothing has been drawn yet, so an already-cleared quest can bail without cleanup.
+    ---Queue a synthetic objective. Until adoption this task owns any buttons PopulateObjective creates across yields.
+    ---@param objective QuestObjective @Its Index selects the standard or special row passed to PopulateObjective.
+    ---@param cacheSpawnListAt? ObjectiveIndex @Only cache a standard spawn list built by this draw.
+    local function _ScheduleObjectiveDraw(objective, cacheSpawnListAt)
+        entry.pending = entry.pending + 1
+        local spawned = objective.AlreadySpawned
+
+        local function _DrawAndAdopt()
             if _IsStale() then
                 -- Dropped while still current (e.g. the group was briefly too large), so it must not be skipped later
                 entry.signature = nil
                 return
             end
 
-            QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, true)
+            QuestieQuest:PopulateObjective(quest, objective.Index, objective, true)
 
-            -- PopulateObjective yields, so re-check before adopting the icons it drew.
-            if _IsStale() then
+            -- PopulateObjective yields. A local unload can replace AlreadySpawned or recycle either button in a pair.
+            -- Reject the entire draw before publishing even one marker to HudMap, or it can flash and disappear.
+            local objectiveIconCount = _CountOwnedIcons(objective)
+            if _IsStale() or objective.AlreadySpawned ~= spawned or not objectiveIconCount then
                 entry.signature = nil
-                _UnloadObjective(objective)
+                _UnloadSpawns(spawned)
                 return
             end
 
-            -- The budget is global and only grows as objectives are adopted, so the check in the
-            -- scheduling loop is already out of date by now and has to be repeated against the
-            -- count this objective actually produced.
-            local objectiveIconCount = _CountIcons(objective)
-            if drawnIconCount + objectiveIconCount > Questie.db.profile.partyIconLimit then
-                _UnloadObjective(objective)
-                -- Drawn incompletely, so the next update must not skip it
-                entry.signature = nil
+            -- Another draw may have consumed the remaining slots while PopulateObjective yielded.
+            if _ShouldWaitForSlots(questId, objectiveIconCount) then
+                _UnloadSpawns(spawned)
                 return
+            end
+
+            if QuestieDBMIntegration.private.hudEnabled then
+                for _, spawn in pairs(spawned) do
+                    for index, icon in pairs(spawn.mapRefs) do
+                        QuestieDBMIntegration.RegisterMapIcon(icon, spawn.minimapRefs[index])
+                    end
+                end
             end
 
             -- Only standard objectives build a spawn list worth caching (see spawnListCache).
@@ -392,25 +472,39 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 spawnListCache[questId][cacheSpawnListAt] = objective.spawnList
             end
 
-            -- Commit point: past here the icons belong to the entry and count against the budget,
-            -- so _ClearQuest/Clear can find and release them.
+            -- Adoption transfers cleanup to _ClearQuest. Spend this quest's reserved slots before charging the shared budget.
             entry.objectives[#entry.objectives + 1] = objective
             entry.iconCount = entry.iconCount + objectiveIconCount
-            drawnIconCount = drawnIconCount + objectiveIconCount
+            local claimed = math.min(objectiveIconCount, entry.reserved)
+            entry.reserved = entry.reserved - claimed
+            usedSlots = usedSlots + objectiveIconCount - claimed
+        end
+
+        -- Settle even rejected draws on this tick. ThreadLib's success callback runs a tick later.
+        ThreadLib.Thread(function()
+            _DrawAndAdopt()
+            _FinishTask()
         end, 0, nil, nil, function()
-            -- Left incomplete, so a later update must draw the quest again, however releasing what it drew so far goes
+            _FinishTask()
+            -- Invalidate before unloading in case releasing a frame also fails.
             entry.signature = nil
-            _UnloadObjective(objective)
+            _UnloadSpawns(spawned)
         end)
     end
 
-    -- Draw standard objectives using API wording, or database fallbacks if loading failed.
-    -- Invoked from the loading callbacks only while entry is still the current draw.
-    ---@param apiObjectives table?
+    ---Matching objective types can have different wording. Load native text for every standard row.
+    ---@param apiObjectives? table<ObjectiveIndex, QuestObjectiveInfo> @Omitted on timeout. Use fallback text until the next update.
     local function _DrawObjectives(apiObjectives)
+        if _IsStale() then
+            entry.signature = nil
+            _FinishTask()
+            return
+        end
+        -- A timeout draws with fallback wording. Invalidate the signature so a later update can retry native text.
+        if not apiObjectives then entry.signature = nil end
+
         for objectiveIndex, remoteObjective in pairs(neededIndices) do
-            if drawnIconCount >= Questie.db.profile.partyIconLimit then
-                entry.signature = nil
+            if _ShouldWaitForSlots(questId, 1) then
                 break
             end
 
@@ -467,43 +561,25 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 }
 
                 -- Only ask for caching when this objective had no cached or described spawn list to start with.
-                _ScheduleObjectiveDraw(objective, objectiveIndex, (not cachedSpawnList) and objectiveIndex or nil)
+                _ScheduleObjectiveDraw(objective, not cachedSpawnList and objectiveIndex or nil)
             end
         end
+        _FinishTask()
     end
 
-    ---@param apiObjectives table?
-    local function _DrawObjectivesOrInvalidate(apiObjectives)
-        local ok, err = pcall(_DrawObjectives, apiObjectives)
-        if not ok then
-            -- Left incomplete, so a later update must draw the quest again
-            entry.signature = nil
-            error(err, 0)
-        end
-    end
-
-    -- Matching types do not imply matching wording. Load API text for every objective,
-    -- but never revive a draw that became stale while waiting.
-    QuestieLib.ContinueOnQuestObjectivesLoad(questId, function(loadedObjectives)
-        if _IsStale() then
-            -- Dropped while still current (e.g. the group was too large), so a later update must draw it
-            entry.signature = nil
-            return
-        end
-        _DrawObjectivesOrInvalidate(loadedObjectives)
-    end, function()
-        -- Drawn with fallback wording or not at all, so the next update retries loading the API wording
+    -- ThreadLib reports exceptions from both the read and its callback. Unlike a timeout, neither can safely
+    -- start another set of draws here. Release the text task and let the next update retry.
+    local function _OnLoadError()
         entry.signature = nil
-        if not _IsStale() then
-            _DrawObjectivesOrInvalidate(nil)
-        end
-    end)
+        _FinishTask()
+    end
+
+    QuestieLib.ContinueOnQuestObjectivesLoad(questId, _DrawObjectives, _DrawObjectives, nil, _OnLoadError)
 
     -- Also draw the quest's extra/special objectives (DB-defined, e.g. "use item" custom spawns
     -- and required source items). These come from QuestieDB.GetQuest, independent of comms data.
     for specialIndex, special in pairs(quest.SpecialObjectives or {}) do
-        if drawnIconCount >= Questie.db.profile.partyIconLimit then
-            entry.signature = nil
+        if _ShouldWaitForSlots(questId, 1) then
             break
         end
 
@@ -543,14 +619,16 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             }
 
             -- Special objectives reuse the DB-built spawn list, so there is nothing to cache.
-            _ScheduleObjectiveDraw(objective, objective.Index, nil)
+            _ScheduleObjectiveDraw(objective)
         end
     end
+
+    _FinishTask()
 end
 
 -- Process a queue of questIds in chunks, one chunk per frame, to avoid a single large hitch.
----@param queue number[]
----@param index number
+---@param queue QuestId[]
+---@param index number @First quest to process this frame.
 _ProcessQueue = function(queue, index)
     local stop = math.min(index + CHUNK_SIZE - 1, #queue)
     for i = index, stop do
@@ -558,16 +636,20 @@ _ProcessQueue = function(queue, index)
         local neededIndices, knownIndices, drawSpecials = _CollectIndices(questId)
         local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
         local entry = drawnByQuest[questId]
-        -- Most updates only change progress counts, which leaves the icons as they are
-        if not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
+        -- A progress update or a retry that no longer fits can keep the existing icons.
+        if _CanRetry(questId) or not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
             _ClearQuest(questId)
             if signature then
-                local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature)
+                -- A second change can replace a draw that is still loading. Carry its unused reservation forward too.
+                local reserved = entry and entry.iconCount + entry.reserved or 0
+                local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature, reserved)
                 if not ok then
                     -- Left incomplete, so a later update must draw the quest again
                     local failed = drawnByQuest[questId]
                     if failed then
                         failed.signature = nil
+                        usedSlots = usedSlots - failed.reserved
+                        failed.reserved = 0
                     end
                     error(err, 0)
                 end
@@ -587,19 +669,15 @@ _ProcessQueue = function(queue, index)
                 _ProcessQueue(queue, stop + 1)
             end, CallErrorHandler)
             if not ok then
-                processing = false
+                _FinishProcessing()
             end
         end)
     else
-        processing = false
-        -- Work that arrived while we were processing.
-        if fullRefreshPending or next(dirtyQuests) then
-            _ScheduleProcessing()
-        end
+        _FinishProcessing()
     end
 end
 
-_ProcessScheduled = function()
+local function _ProcessScheduled()
     if processing then
         _ScheduleProcessing()
         return
@@ -608,30 +686,37 @@ _ProcessScheduled = function()
     if not _ShouldDraw() then
         QuestiePartyObjectives:Clear()
         dirtyQuests = {}
-        fullRefreshPending = false
+        pendingRefresh = nil
         return
     end
 
-    local queue = {}
-    if fullRefreshPending then
-        fullRefreshPending = false
-        dirtyQuests = {}
-        QuestiePartyObjectives:Clear()
-        for questId in pairs(QuestieComms.remoteQuestLogs) do
-            queue[#queue + 1] = questId
-        end
-    else
-        for questId in pairs(dirtyQuests) do
-            queue[#queue + 1] = questId
-        end
-        dirtyQuests = {}
+    if pendingRefresh then
+        -- Settings can change how every icon looks. Roster changes only require rechecking old and new IDs.
+        if pendingRefresh == "rebuild" then QuestiePartyObjectives:Clear() end
+        pendingRefresh = nil
+        for id in pairs(drawnByQuest) do dirtyQuests[id] = true end
+        for id in pairs(QuestieComms.remoteQuestLogs) do dirtyQuests[id] = true end
     end
+    ---@type QuestId[]
+    local queue = {}
+    for questId in pairs(dirtyQuests) do
+        queue[#queue + 1] = questId
+    end
+    dirtyQuests = {}
 
     if #queue == 0 then
         return
     end
     processing = true
     _ProcessQueue(queue, 1)
+end
+
+-- Immediate rebuilds and timer callbacks both start the first chunk here. A setup error must
+-- release the processing flag or every later update will keep rescheduling itself.
+local function _RunScheduledSafely()
+    if not xpcall(_ProcessScheduled, CallErrorHandler) then
+        _FinishProcessing()
+    end
 end
 
 -- Debounce: coalesce bursts of incoming packets into a single processing pass.
@@ -641,18 +726,12 @@ _ScheduleProcessing = function()
     end
     updateScheduled = true
     C_Timer.After(1.5, function()
-        local ok = xpcall(function()
-            updateScheduled = false
-            _ProcessScheduled()
-        end, CallErrorHandler)
-        if not ok then
-            updateScheduled = false
-            processing = false
-        end
+        updateScheduled = false
+        _RunScheduledSafely()
     end)
 end
 
--- Unload all party objective icons and forget them.
+---Forget the current party draws and budget immediately. Their buttons unload in batches.
 function QuestiePartyObjectives:Clear()
     for _, entry in pairs(drawnByQuest) do
         for _, objective in pairs(entry.objectives) do
@@ -660,18 +739,27 @@ function QuestiePartyObjectives:Clear()
         end
     end
     drawnByQuest = {}
-    drawnIconCount = 0
+    usedSlots = 0
+    waiting = {}
 end
 
--- Immediate full refresh, used by the options toggle.
+---Rebuild all party icons after settings change, including quests previously blocked by the limit.
+---Start immediately when idle. An active batch finishes first, and a pending rebuild supersedes a roster refresh.
 function QuestiePartyObjectives:Update()
-    fullRefreshPending = true
-    _ProcessScheduled()
+    pendingRefresh = "rebuild"
+    _RunScheduledSafely()
 end
 
--- Schedule a debounced redraw. Pass a questId to redraw only that quest (incremental); pass
--- nothing to request a full refresh (e.g. a player left the group).
----@param questId number?
+---Coalesce settings changes into one rebuild after 1.5 seconds, even if the setting returns to its
+---original value. A draw between toggles can have the right signature but no icons.
+function QuestiePartyObjectives:ScheduleRebuild()
+    if not Questie.db.profile.showPartyQuestObjectives then return end
+    pendingRefresh = "rebuild"
+    _ScheduleProcessing()
+end
+
+---Coalesce requests for 1.5 seconds while party objectives are enabled. Keep unchanged icons and refresh their tooltips.
+---@param questId? QuestId @Omit after a roster change to check both existing draws and newly reported quests.
 function QuestiePartyObjectives:ScheduleUpdate(questId)
     if not Questie.db.profile.showPartyQuestObjectives then
         return
@@ -679,7 +767,7 @@ function QuestiePartyObjectives:ScheduleUpdate(questId)
     if questId then
         dirtyQuests[questId] = true
     else
-        fullRefreshPending = true
+        pendingRefresh = pendingRefresh or "refresh"
     end
     _ScheduleProcessing()
 end

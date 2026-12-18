@@ -837,9 +837,15 @@ end
 function _MapIconTooltip.GetLevelString(creatureLevels, name)
     local levelString = name
     if creatureLevels[name] then
+        local rank = creatureLevels[name][3]
+        -- Handle Boss case
+        if rank and rank == 3 then
+            return levelString .. " " .. l10n("(") .. "??" .. l10n(")") .. l10n(" ") .. l10n("(") .. l10n("Boss") .. l10n(")")
+        end
+        
+        -- Handle regular case
         local minLevel = creatureLevels[name][1]
         local maxLevel = creatureLevels[name][2]
-        local rank = creatureLevels[name][3]
         if minLevel == maxLevel then
             levelString = name .. " " .. l10n("(") .. minLevel
         else

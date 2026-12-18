@@ -59,9 +59,12 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@return IconFrame
 function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     ---@class IconFrame : Button
+    ---@field poolGeneration number? @Assigned on first checkout and incremented on every reuse, even for the same quest.
     ---@field isManualIcon boolean
     ---@field data IconData
     ---@field minimapTwin IconFrame? A world map icon's minimap icon; its waypoint paths follow it on the minimap.
+    ---@field _size number? @Width saved by MapIconFlash until the animation ends or the button unloads.
+    ---@field _hidden_by_flash boolean? @Only the solo flash that hid this button should reveal it.
     local newFrame = CreateFrame("Button", "QuestieFrame" .. frameId)
     newFrame.frameId = frameId
 
@@ -524,6 +527,7 @@ function _QuestieFrame.Unload(self)
     self.shouldBeShowing = nil
     self.faded = nil
     self._hidden_by_flash = nil
+    self._size = nil -- Stop any running flash from resizing this button after reuse.
     if self.questLogHovered then
         self.questLogHovered = nil
         _RestoreIconTextures(self)

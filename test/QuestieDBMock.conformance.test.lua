@@ -373,25 +373,37 @@ describe("QuestieDBMock conformance with LibQuestieDB", function()
         -- Questie reaches QuestieDB only through GetLibQuestieDB (VersionCheckDB).
         it("hands out the library through GetLibQuestieDB for Questie's contract", function()
             local required = RequiredContract()
-            local unsupported = required + 1000
             local getters = {[mock.lib] = mockGetLibQuestieDB, [provider] = providerGetLibQuestieDB}
+            ---@param lib LibQuestieDB
             local seen = Conform(function(lib)
                 local GetLibQuestieDB = getters[lib]
                 local handed = GetLibQuestieDB(required, "Questie")
-                local refused, message = GetLibQuestieDB(unsupported, "Questie")
                 local nameless = pcall(GetLibQuestieDB, required)
-                -- The mock and provider can advertise different compatible versions.
-                local advertised = lib == mock.lib and mock.contractVersion or lib.contractVersion
-                local diagnostic = ("QuestieDB contract mismatch: this consumer needs version %d, the installed QuestieDB provides %d ")
-                    :format(unsupported, advertised)
-                assert.matches(diagnostic, message, 1, true)
                 -- QuestieDB may hand out a view instead of the library itself once something Questie's
                 -- contract may use is deprecated, so compare what the library publishes.
                 local library = handed ~= nil and handed.contractVersion == lib.contractVersion
                     and handed.Quest.Get ~= nil
-                return {library = library, refused = refused, nameless = nameless}
+                return {library = library, nameless = nameless}
             end)
             assert.are_same({library = true, nameless = false}, seen)
+        end)
+
+        it("reports the requested and installed versions when refusing a newer contract", function()
+            -- CI pairs this branch's mock with QuestieDB master. An additive release can change the
+            -- installed version in one diagnostic while both still support Questie's required contract.
+            local unsupported = math.max(mock.contractVersion, provider.contractVersion) + 1
+
+            ---@param getLibrary fun(contract: integer, addonName: string): LibQuestieDB?, string?
+            ---@param installed integer
+            local function checkRefusal(getLibrary, installed)
+                local refused, message = getLibrary(unsupported, "Questie")
+                assert.is_nil(refused)
+                assert.matches("QuestieDB contract mismatch: this consumer needs version " .. unsupported .. ",", message, 1, true)
+                assert.matches("QuestieDB provides " .. installed .. " ", message, 1, true)
+            end
+
+            checkRefusal(mockGetLibQuestieDB, mock.contractVersion)
+            checkRefusal(providerGetLibQuestieDB, provider.contractVersion)
         end)
     end)
 

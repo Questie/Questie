@@ -494,6 +494,18 @@ local genericsLocales = {
         ["zhCN"] = "……",
         ["zhTW"] = "……",
     },
+    [" "] = {
+        ["enUS"] = true,
+        ["deDE"] = true,
+        ["esES"] = true,
+        ["esMX"] = true,
+        ["frFR"] = true,
+        ["koKR"] = true,
+        ["ptBR"] = true,
+        ["ruRU"] = true,
+        ["zhCN"] = "",
+        ["zhTW"] = "",
+    },
     ["ID"] = {
         ["enUS"] = true,
         ["deDE"] = true,
@@ -541,6 +553,18 @@ local genericsLocales = {
         ["ruRU"] = "Подходящих параметров нет", -- 🤖
         ["zhCN"] = "没有匹配的选项", -- 🤖
         ["zhTW"] = "沒有符合的選項", -- 🤖
+    },
+    ["Boss"] = {
+        ["enUS"] = true,
+        ["deDE"] = true,
+        ["esES"] = "Jefe",
+        ["esMX"] = "Jefe",
+        ["frFR"] = true,
+        ["koKR"] = "우두머리",
+        ["ptBR"] = "Chefe",
+        ["ruRU"] = "Босс",
+        ["zhCN"] = "首领",
+        ["zhTW"] = "首領",
     },
 }
 

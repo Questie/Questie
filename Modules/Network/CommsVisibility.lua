@@ -167,6 +167,8 @@ local function _ValidateSnapshot(payload)
 end
 
 ---Validates a complete V1 snapshot before atomically replacing the sender's prior state.
+---Ignore malformed messages and non-group senders. A valid snapshot updates visibility now and queues affected draws.
+---Only a change into or out of the visible set matters after the sender's first snapshot.
 ---@param prefix string
 ---@param message string
 ---@param distribution string
@@ -188,8 +190,28 @@ function CommsVisibility.OnCommReceived(prefix, message, distribution, sender)
 
     -- Commit only after validating the complete payload. QuestieV1 is full-state only;
     -- omission suppresses that player's party pins and never edits remoteQuestLogs.
+    local previous = CommsVisibility.remoteQuestVisibility[sender]
     CommsVisibility.remoteQuestVisibility[sender] = snapshot
-    QuestiePartyObjectives:ScheduleUpdate()
+
+    -- Before the first snapshot even omitted quests were visible. Later changes can be targeted because the
+    -- party renderer retries blocked quests when another quest releases its slots, regardless of processing order.
+    if not previous then
+        QuestiePartyObjectives:ScheduleUpdate()
+        return
+    end
+
+    -- A quest can disappear by omission or an explicit false. Both stop this sender's contribution.
+    for questId, visible in pairs(previous) do
+        if visible and not snapshot[questId] then
+            QuestiePartyObjectives:ScheduleUpdate(questId)
+        end
+    end
+    -- The reverse difference adds new and newly tracked quests without scheduling any quest twice.
+    for questId, visible in pairs(snapshot) do
+        if visible and not previous[questId] then
+            QuestiePartyObjectives:ScheduleUpdate(questId)
+        end
+    end
 end
 
 ---Returns the remote player's display intent for party objective pin rendering.

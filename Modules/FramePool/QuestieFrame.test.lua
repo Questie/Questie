@@ -302,7 +302,7 @@ describe("QuestieFrame", function()
             QuestieMap.questIdFrames = {}
             QuestieWaypoints.RemoveOwner = spy.new(function() end)
             local function Region() return {Hide = function() end, SetVertexColor = function() end} end
-            local icon = {_loaded = true, data = {Id = 123}, minimapTwin = {}, texture = Region(), glowTexture = Region(),
+            local icon = {_loaded = true, poolGeneration = 2, data = {Id = 123}, minimapTwin = {}, texture = Region(), glowTexture = Region(),
                 overlayTexture = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
                 Hide = function() end, SetFlattensRenderLayers = function() end}
 
@@ -312,9 +312,10 @@ describe("QuestieFrame", function()
             assert.spy(QuestieWaypoints.RemoveOwner).was.called(1)
             assert.are.equal(icon, QuestieWaypoints.RemoveOwner.calls[1].refs[1])
             assert.is_nil(icon.minimapTwin)
+            assert.are.equal(2, icon.poolGeneration)
         end)
 
-        it("should forget that a flash hid the icon when it unloads", function()
+        it("forgets both hidden state and flash size when an icon unloads", function()
             local HBDPins = QuestieLoader:ImportModule("HBDPins")
             HBDPins.RemoveMinimapIcon = function() end
             HBDPins.RemoveWorldMapIcon = function() end
@@ -323,13 +324,14 @@ describe("QuestieFrame", function()
             QuestieMap.questIdFrames = {}
             QuestieWaypoints.RemoveOwner = function() end
             local function Region() return {Hide = function() end, SetVertexColor = function() end} end
-            local icon = {_loaded = true, _hidden_by_flash = true, data = {Id = 123}, texture = Region(), glowTexture = Region(),
+            local icon = {_loaded = true, _hidden_by_flash = true, _size = 16, data = {Id = 123}, texture = Region(), glowTexture = Region(),
                 overlayTexture = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
                 Hide = function() end, SetFlattensRenderLayers = function() end}
 
             QuestieFrame.private.Unload(icon)
 
             assert.is_nil(icon._hidden_by_flash)
+            assert.is_nil(icon._size)
         end)
 
         it("should release the icon's paths when it unloads while still waiting in the draw queue", function()

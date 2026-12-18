@@ -3042,7 +3042,6 @@ globals = {
     "Questie_Toggle",
     "QuestieConfig",
     "QuestieProfilerEnabled",
-    "ReloadUI",
     "SLASH_QUESTIEPROFILER1",
     "SlashCmdList",
     "QuestieJourneyMapButtonMixin",

@@ -1809,6 +1809,7 @@ describe("QuestieCompat skill lines", function()
             GetNumSkillLines = _G.GetNumSkillLines,
             GetSkillLineInfo = _G.GetSkillLineInfo,
             ExpandSkillHeader = _G.ExpandSkillHeader,
+            CollapseSkillHeader = _G.CollapseSkillHeader,
         }
         dofile("Modules/QuestieCompat.lua")
         QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
@@ -1833,6 +1834,7 @@ describe("QuestieCompat skill lines", function()
                 GetNumSkillLines = function() return #skillLines end,
                 GetSkillLineInfo = function(index) return skillLines[index] end,
                 ExpandSkillHeader = spy.new(function(index) skillLines[index].isCollapsed = false end),
+                CollapseSkillHeader = spy.new(function(index) skillLines[index].isCollapsed = true end),
             }
         end)
 
@@ -1854,6 +1856,35 @@ describe("QuestieCompat skill lines", function()
             assert.spy(C_SkillInfo.ExpandSkillHeader).was.called(1)
             assert.spy(C_SkillInfo.ExpandSkillHeader).was.called_with(1)
         end)
+
+        it("should collapse the headers that were expanded again", function()
+            local collapsedHeaders = QuestieCompat.ExpandAllSkillHeaders()
+
+            QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
+
+            assert.spy(C_SkillInfo.CollapseSkillHeader).was.called(1)
+            assert.spy(C_SkillInfo.CollapseSkillHeader).was.called_with(1)
+            assert.is_true(skillLines[1].isCollapsed)
+        end)
+
+        it("should not scan the skill lines when there is nothing to collapse", function()
+            local getNumSkillLines = spy.new(function() return #skillLines end)
+            C_SkillInfo.GetNumSkillLines = getNumSkillLines
+
+            QuestieCompat.CollapseSkillHeaders({})
+
+            assert.spy(getNumSkillLines).was.not_called()
+            assert.spy(C_SkillInfo.CollapseSkillHeader).was.not_called()
+        end)
+
+        it("should leave headers that were expanded before expanding alone", function()
+            skillLines[1].isCollapsed = false
+
+            QuestieCompat.CollapseSkillHeaders(QuestieCompat.ExpandAllSkillHeaders())
+
+            assert.spy(C_SkillInfo.ExpandSkillHeader).was.not_called()
+            assert.spy(C_SkillInfo.CollapseSkillHeader).was.not_called()
+        end)
     end)
 
     describe("with the Classic skill line API", function()
@@ -1862,6 +1893,7 @@ describe("QuestieCompat skill lines", function()
             _G.GetNumSkillLines = function() return 3 end
             _G.GetSkillLineInfo = function() return "Riding", false, nil, 75 end
             _G.ExpandSkillHeader = spy.new(function() end)
+            _G.CollapseSkillHeader = spy.new(function() end)
         end)
 
         it("should return the skill line without a skill line ID", function()
@@ -1879,6 +1911,29 @@ describe("QuestieCompat skill lines", function()
 
             assert.spy(ExpandSkillHeader).was.called(1)
             assert.spy(ExpandSkillHeader).was.called_with(0)
+        end)
+
+        it("should collapse only the headers that were collapsed before expanding", function()
+            local headers = {"Class Skills", "Professions", "Weapon Skills"}
+            _G.GetNumSkillLines = function() return 3 end
+            _G.GetSkillLineInfo = function(index) return headers[index], true, index ~= 2 end
+
+            local collapsedHeaders = QuestieCompat.ExpandAllSkillHeaders()
+            _G.GetSkillLineInfo = function(index) return headers[index], true, true end
+            QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
+
+            assert.spy(CollapseSkillHeader).was.called(1)
+            assert.spy(CollapseSkillHeader).was.called_with(2)
+        end)
+
+        it("should use the global collapse when C_SkillInfo lacks CollapseSkillHeader", function()
+            _G.C_SkillInfo = {}
+            _G.GetNumSkillLines = function() return 1 end
+            _G.GetSkillLineInfo = function() return "Professions", true, true end
+
+            QuestieCompat.CollapseSkillHeaders({Professions = true})
+
+            assert.spy(CollapseSkillHeader).was.called_with(1)
         end)
 
         it("should not expand headers when all headers are expanded", function()

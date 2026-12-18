@@ -150,6 +150,51 @@ describe("JourneyData", function()
             assert.are_same({[MOLTEN_CORE] = "Molten Core"}, zones[keys.RAIDS])
         end)
 
+        it("should list the Forever raids with the raids", function()
+            local HYJAL_SUMMIT, BARROW_DEEPS = 16597, 16871
+            QuestieLoader:ImportModule("l10n").zoneCategoryLookup[9][HYJAL_SUMMIT] = "Hyjal Summit"
+            QuestieLoader:ImportModule("l10n").zoneCategoryLookup[9][BARROW_DEEPS] = "The Barrow Deeps"
+            quests[108] = {zoneOrSort = HYJAL_SUMMIT}
+            quests[109] = {zoneOrSort = BARROW_DEEPS}
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+
+            local zones = BuildFor(Expansions.Tbc)
+
+            assert.are_equal("Hyjal Summit", zones[keys.RAIDS][HYJAL_SUMMIT])
+            assert.are_equal("The Barrow Deeps", zones[keys.RAIDS][BARROW_DEEPS])
+        end)
+
+        it("should list Gnomeregan with the raids only in Season of Discovery", function()
+            local GNOMEREGAN = 721
+            QuestieLoader:ImportModule("l10n").zoneCategoryLookup[9][GNOMEREGAN] = "Gnomeregan"
+            quests[110] = {zoneOrSort = GNOMEREGAN}
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+
+            local zones = BuildFor(Expansions.Tbc)
+            assert.are_equal("Gnomeregan", zones[keys.DUNGEONS][GNOMEREGAN])
+
+            _G.Questie.IsSoD = true
+            zones = BuildFor(Expansions.Tbc)
+            _G.Questie.IsSoD = nil
+            assert.is_nil(zones[keys.DUNGEONS][GNOMEREGAN])
+            assert.are_equal("Gnomeregan", zones[keys.RAIDS][GNOMEREGAN])
+        end)
+
+        it("should list the Scarlet Enclave with the raids and Karazhan Crypts with the dungeons", function()
+            local KARAZHAN_CRYPTS, SCARLET_ENCLAVE = 16074, 16236
+            QuestieLoader:ImportModule("l10n").zoneCategoryLookup[9][KARAZHAN_CRYPTS] = "Karazhan Crypts"
+            QuestieLoader:ImportModule("l10n").zoneCategoryLookup[9][SCARLET_ENCLAVE] = "Scarlet Enclave"
+            quests[111] = {zoneOrSort = KARAZHAN_CRYPTS}
+            quests[112] = {zoneOrSort = SCARLET_ENCLAVE}
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+
+            local zones = BuildFor(Expansions.Tbc)
+
+            assert.are_equal("Karazhan Crypts", zones[keys.DUNGEONS][KARAZHAN_CRYPTS])
+            assert.are_equal("Scarlet Enclave", zones[keys.RAIDS][SCARLET_ENCLAVE])
+            assert.is_nil(zones[keys.RAIDS][KARAZHAN_CRYPTS])
+        end)
+
         it("should have no raid group when there are no raids", function()
             quests[106], quests[107] = nil, nil
             local Expansions = QuestieLoader:ImportModule("Expansions")

@@ -9,6 +9,20 @@ describe("ActiveQuests", function()
         ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
     end)
 
+    it("resets derived progress without losing the special objective's spawn list", function()
+        local spawns = {{Id = 7}}
+        local special = {AlreadySpawned = {{mapRefs = {}, minimapRefs = {}}}, spawnList = spawns}
+        local quest = {WasComplete = true, isComplete = true, Objectives = {{Completed = true}}, SpecialObjectives = {special}}
+
+        ActiveQuests.ResetProgress(quest)
+
+        assert.is_nil(quest.WasComplete)
+        assert.is_nil(quest.isComplete)
+        assert.are.same({}, quest.Objectives)
+        assert.are.same({}, special.AlreadySpawned)
+        assert.are.equal(spawns, quest.SpecialObjectives[1].spawnList)
+    end)
+
     describe("Add", function()
         it("should log the quest with a current acceptance", function()
             local quest = {Id = 1}
@@ -110,12 +124,57 @@ describe("ActiveQuests", function()
 
             assert.are.equal(acceptance, ActiveQuests.Restore(1, {}))
         end)
+
+        it("keeps a special objective's pending draw on restore but releases it on adoption", function()
+            local pending = {mapRefs = {}, minimapRefs = {}}
+            local special = {AlreadySpawned = {[7] = pending}}
+            local quest = {SpecialObjectives = {special}}
+            ActiveQuests.Add(1, quest)
+            ActiveQuests.Reset()
+            ActiveQuests.Restore(1, quest)
+            assert.are.equal(pending, special.AlreadySpawned[7])
+
+            ActiveQuests.Reset()
+            ActiveQuests.Add(1, quest)
+            assert.is_nil(special.AlreadySpawned[7])
+        end)
+
+        it("retains cleanup ownership through a rebuild but retires it on replacement or removal", function()
+            local first = ActiveQuests.Add(1, {})
+            ActiveQuests.Reset()
+            assert.is_false(ActiveQuests.IsCurrent(first))
+            assert.is_true(ActiveQuests.IsRetained(first))
+
+            local second = ActiveQuests.Add(1, {})
+            assert.is_false(ActiveQuests.IsRetained(first))
+            assert.is_true(ActiveQuests.IsRetained(second))
+            ActiveQuests.Reset()
+            ActiveQuests.Remove(1)
+            assert.is_false(ActiveQuests.IsRetained(second))
+        end)
+
         it("should not let Restore bring back an acceptance removed after a Reset", function()
             local acceptance = ActiveQuests.Add(1, {})
             ActiveQuests.Reset()
-            ActiveQuests.Remove(1)
-
+            assert.are.equal(acceptance, ActiveQuests.Remove(1))
+            assert.is_nil(ActiveQuests.Remove(1))
             assert.are_not.equal(acceptance, ActiveQuests.Restore(1, {}))
+        end)
+
+        it("keeps a pending redraw current through overlapping resets until it finishes", function()
+            local pending = ActiveQuests.Add(1, {})
+            local other = ActiveQuests.Add(2, {})
+            pending.redrawPending = true
+
+            ActiveQuests.Reset()
+            ActiveQuests.Reset()
+            assert.is_true(ActiveQuests.IsCurrent(pending))
+            assert.is_false(ActiveQuests.IsCurrent(other))
+
+            pending.redrawPending = nil
+            ActiveQuests.Reset()
+            assert.is_false(ActiveQuests.IsCurrent(pending))
+            assert.are.equal(pending, ActiveQuests.Restore(1, {}))
         end)
 
         it("should unlog every quest on Reset", function()

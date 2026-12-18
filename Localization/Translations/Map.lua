@@ -25,7 +25,7 @@ local mapLocales = {
         ["ruRU"] = "Неизвестная зона",
         ["zhCN"] = "未知区域",
         ["zhTW"] = "未知區域",
-    }
+    },
 }
 
 for k, v in pairs(mapLocales) do

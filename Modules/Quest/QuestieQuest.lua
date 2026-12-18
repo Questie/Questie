@@ -77,12 +77,20 @@ local _UnloadAlreadySpawnedIcons
 local _RegisterObjectiveTooltips, _DetermineIconsToDraw, _GetIconsSortedByDistance
 local _DrawObjectiveIcons, _DrawObjectiveWaypoints
 
----Whether drawing for the acceptance must stop: the quest left the quest log or was accepted again while it yielded.
----Drawing without an acceptance (party objectives) never stops here.
+---A row can finish and reopen while the same quest is still active. Its new draw owns a different spawn record.
+---Party draws have their own objective and do not depend on the local quest's completion.
 ---@param acceptance Acceptance?
+---@param objective QuestObjective
+---@param data QuestObjectiveIconData?
 ---@return boolean
-local function _HasEnded(acceptance)
-    return acceptance ~= nil and (not ActiveQuests.IsCurrent(acceptance))
+local function _ShouldStopDrawing(acceptance, objective, data)
+    if objective.Completed then return true end
+    if data then
+        local spawn = objective.AlreadySpawned[data.AlreadySpawnedId]
+        if not spawn or spawn.data ~= data then return true end
+    end
+    if not acceptance then return false end
+    return not ActiveQuests.IsRetained(acceptance) or (acceptance.quest ~= nil and acceptance.quest.WasComplete == true)
 end
 
 ---@type HBD
@@ -260,6 +268,7 @@ local function _UpdateSpecials(questId)
     end
 end
 
+---Rebuild notes and coalesce repeated reset requests. Rebuild party draws after the final pass drains the map draw queue.
 function QuestieQuest:SmoothReset()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:SmoothReset]")
     if QuestieQuest._isResetting then
@@ -366,8 +375,8 @@ function QuestieQuest:SmoothReset()
                 QuestieQuest._resetAgain = nil
                 QuestieQuest:SmoothReset()
             else
-                -- The reset unloaded the icons of the party members' objectives too
-                QuestiePartyObjectives:ScheduleUpdate()
+                -- The reset unloaded party icons too. Changed settings may now let a previously blocked objective fit.
+                QuestiePartyObjectives:Update()
             end
             return true
         end
@@ -420,8 +429,7 @@ function QuestieQuest:ShouldShowQuestNotes(questId)
     return QuestieQuest:IsQuestTracked(questId)
 end
 
----Whether a quest is ready to turn in, as UpdateQuest draws its finisher: the game flags it complete, or all its
----objectives are done while the flag is still 0. A failed quest is not, even with a stale completion flag.
+---Whether a quest is ready to turn in, including legacy objective-based completion. A failed quest is never ready.
 ---@param quest Quest
 ---@return boolean
 function QuestieQuest.IsReadyToTurnIn(quest)
@@ -456,9 +464,9 @@ end
 ---@param questId QuestId
 function QuestieQuest:HideQuest(questId)
     Questie.db.char.hidden[questId] = true
-    if ActiveQuests.Get(questId) then
-        _UpdateIconVisibility(questId)
-    else
+    -- Removing an available quest leaves party markers in place. Apply the hidden flag to those too.
+    _UpdateIconVisibility(questId)
+    if not ActiveQuests.Get(questId) then
         AvailableQuests.RemoveQuest(questId)
     end
     CommsVisibility:ScheduleSnapshot("HIDE_QUEST")
@@ -490,13 +498,13 @@ local function _HasUnfinishedNativeObjective(objectives)
     return false
 end
 
----Whether all of a quest's objectives are finished while the game still flags it 0, so UpdateQuest simulates its
----completion. Sequenced quests can finish a visible stage before the next objectives appear. Only mapped objectives
----are counted, so a client row the database does not map must be finished too.
+---Whether mapped objectives can supply a missing completion flag on legacy clients. On Forever the cache
+---already handles the empty-row exceptions, so the map must respect its incomplete result.
 ---@param quest Quest
----@return boolean allFinished
----@return number numCompleteObjectives
-local function _AreAllObjectivesFinished(quest)
+---@param questLogEntry? QuestLogCacheData @Borrowed, read-only snapshot. Omit to look up the latest entry.
+---@return boolean allFinished @False with no mapped objectives, a sequenced quest or any unfinished native row.
+---@return number numCompleteObjectives @Finished mapped objectives, even when a native row prevents completion.
+local function _AreAllObjectivesFinished(quest, questLogEntry)
     local numCompleteObjectives = 0
     if (not quest.Objectives) or #quest.Objectives == 0 then
         return false, numCompleteObjectives
@@ -508,10 +516,82 @@ local function _AreAllObjectivesFinished(quest)
         end
     end
 
-    local questLogEntry = QuestLogCache.TryGetQuest(quest.Id) -- DO NOT MODIFY THE RETURNED TABLE
-    local allFinished = numCompleteObjectives == #quest.Objectives and not QuestieCompat.IsQuestSequenced(quest.Id)
-        and not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives)
-    return allFinished, numCompleteObjectives
+    if Questie.IsForever or numCompleteObjectives ~= #quest.Objectives or QuestieCompat.IsQuestSequenced(quest.Id) then
+        return false, numCompleteObjectives
+    end
+    questLogEntry = questLogEntry or QuestLogCache.TryGetQuest(quest.Id)
+    return not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives), numCompleteObjectives
+end
+
+---When the quest flag is 0, keep an earlier turn-in only while the native rows still justify it.
+---A hidden quest can have turn-in readiness without having started its completion cleanup.
+---@param quest Quest
+---@return boolean
+function QuestieQuest.HasLostCompletion(quest)
+    if not (quest.WasComplete or quest.isComplete) then return false end
+
+    local entry = QuestLogCache.TryGetQuest(quest.Id)
+    if not (entry and entry.objectives and next(entry.objectives)) then return true end
+    local finished = _AreAllObjectivesFinished(quest, entry)
+    return not finished
+end
+
+---Tracking can change during cleanup. Only restore tooltips for turn-ins that should still be visible.
+---@param quest Quest
+local function _AddVisibleFinisher(quest)
+    if QuestieQuest:ShouldShowQuestNotes(quest.Id) or QuestieQuest.KeepsUntrackedTurnIn(quest.Id) then
+        QuestFinisher.AddFinisher(quest)
+    end
+end
+
+---On the first completion remove local icons, keeping the tooltips and party icons. Further updates wait for that unload.
+---Once it finishes, AddFinisher can restore a missing turn-in without another cleanup.
+---@param quest Quest
+---@param wasComplete boolean? @Completion state captured before refreshing the quest from the log.
+local function _ShowFinisher(quest, wasComplete)
+    local questId = quest.Id
+    local acceptance = ActiveQuests.Get(questId)
+    if not acceptance or acceptance.removingObjectives then return end
+    if wasComplete then
+        _AddVisibleFinisher(quest)
+        return
+    end
+
+    -- The quest can be accepted again before either the unload or its callback runs.
+    ---@param failed? boolean @ThreadLib passes no arguments on success. A failed unload must retry on the next quest update.
+    local function _Finish(failed)
+        acceptance.removingObjectives = nil
+        if not ActiveQuests.IsRetained(acceptance) then return end
+        QuestiePartyObjectives:ScheduleUpdate(questId)
+        if failed then
+            -- A later incomplete update skips the lifecycle reset once WasComplete is gone.
+            quest.WasComplete = nil
+            quest.isComplete = nil
+        elseif quest.WasComplete and ActiveQuests.IsCurrent(acceptance) then
+            _AddVisibleFinisher(quest)
+        end
+    end
+
+    local function _UnloadLocalObjectives()
+        if ActiveQuests.IsRetained(acceptance) then
+            QuestieMap.UnloadLocalQuestFrames(questId)
+        end
+    end
+
+    -- The quest object can be reused on re-acceptance. Keep the pending flag on this acceptance alone.
+    acceptance.removingObjectives = true
+    ThreadLib.Thread(_UnloadLocalObjectives, 0, nil, _Finish, function() _Finish(true) end)
+end
+
+---Untracked quests skip PopulateObjective. A row can finish mid-draw and reopen before retracking,
+---so release its buttons and any targets reserved before the draw yielded.
+---@param objectives table<ObjectiveIndex, QuestObjective>
+local function _UnloadFinishedObjectives(objectives)
+    for _, objective in pairs(objectives) do
+        if objective.Completed and objective.AlreadySpawned and next(objective.AlreadySpawned) then
+            _UnloadAlreadySpawnedIcons(objective)
+        end
+    end
 end
 
 ---Draws a logged quest for its current state: its finisher once complete, as available again once failed, else its
@@ -523,6 +603,7 @@ function QuestieQuest:UpdateQuest(questId)
     local quest = QuestieDB.GetQuest(questId)
 
     if quest and (not Questie.db.char.complete[questId]) then
+        local wasComplete = quest.WasComplete
         QuestieQuest:PopulateQuestLogInfo(quest)
         -- Secret unit tooltips prepare progress text ahead of the hover.
         SecretUnitTooltipCache.Invalidate()
@@ -542,15 +623,7 @@ function QuestieQuest:UpdateQuest(questId)
             -- Synchronous too: the broadcast reads QuestLogCache, which a quick turn-in empties before the unload below finishes
             Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
 
-            -- Only remove the map icons, but keep the tooltips
-            ThreadLib.ThreadCallbackInstant(function()
-                QuestieMap:UnloadQuestFrames(questId)
-            end, function()
-                -- Abandoning or accepting the quest again during the unload clears WasComplete: no finisher then
-                if quest.WasComplete then
-                    QuestFinisher.AddFinisher(quest)
-                end
-            end)
+            _ShowFinisher(quest, wasComplete)
         elseif isComplete == -1 then
             -- Failed quests should be shown as available again
             Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] Quest has: Failed!")
@@ -562,9 +635,7 @@ function QuestieQuest:UpdateQuest(questId)
                 Questie.db.char.collapsedQuests[questId] = nil
             end
         elseif isComplete == 0 then
-            -- Sometimes objective(s) are all complete but the quest doesn't get flagged as "1". So far the only
-            -- quests I've found that does this are quests involving an item(s). Checks all objective(s) and if they
-            -- are all complete, simulate a "Complete Quest" so the quest finisher appears on the map.
+            -- Legacy clients can leave the quest flag unset after all items have been collected.
             if quest.Objectives and #quest.Objectives > 0 then
                 local allObjectivesFinished, numCompleteObjectives = _AreAllObjectivesFinished(quest)
 
@@ -581,14 +652,7 @@ function QuestieQuest:UpdateQuest(questId)
                     -- Sent before the unload, as for a complete quest above
                     Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
 
-                    -- Only remove the map icons, but keep the tooltips
-                    ThreadLib.ThreadCallbackInstant(function()
-                        QuestieMap:UnloadQuestFrames(questId)
-                    end, function()
-                        if quest.WasComplete then
-                            QuestFinisher.AddFinisher(quest)
-                        end
-                    end)
+                    _ShowFinisher(quest, wasComplete)
                 else
                     Questie.Debug(Questie.DEBUG_DEVELOP,
                         "[QuestieQuest:UpdateQuest] Quest Objective Status is: " ..
@@ -597,6 +661,9 @@ function QuestieQuest:UpdateQuest(questId)
                     -- Keep in-progress notes current, including a finished stage of an incomplete sequenced quest.
                     if QuestieQuest:ShouldShowQuestNotes(questId) then
                         QuestieQuest:UpdateObjectiveNotes(quest)
+                    else
+                        _UnloadFinishedObjectives(quest.Objectives)
+                        _UnloadFinishedObjectives(quest.SpecialObjectives)
                     end
                     Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
                 end
@@ -624,7 +691,14 @@ function QuestieQuest:AddToQuestLog(quest)
     local questId = quest.Id
     local complete = quest:IsComplete()
 
-    ActiveQuests.Restore(questId, quest)
+    -- A log rebuild can see lost progress before QuestLifecycle:UpdateQuest does. Retire the pending
+    -- completion work and its spawn reservations before drawing the reopened quest.
+    if complete == 0 and QuestieQuest.HasLostCompletion(quest) then
+        ActiveQuests.ResetProgress(quest)
+        ActiveQuests.Add(questId, quest)
+    else
+        ActiveQuests.Restore(questId, quest)
+    end
 
     if complete == -1 then
         QuestieQuest:UpdateQuest(questId)
@@ -652,8 +726,7 @@ function QuestieQuest:AddToQuestLog(quest)
         end
     end
 
-    -- At login the game can still flag a quest 0 after all its objectives finish. Derive its completion as
-    -- UpdateQuest does, so the selectors below treat it as ready to turn in.
+    -- Apply the same legacy completion rule at login as in UpdateQuest.
     if complete == 0 and _AreAllObjectivesFinished(quest) then
         quest.isComplete = true
     end
@@ -676,8 +749,7 @@ function QuestieQuest:GetAllQuestIds()
 
     ActiveQuests.Reset()
 
-    -- We store a snapshot to be save against unexpected changes to QuestLogCache.questLog_DO_NOT_MODIFY
-    -- which can cause problems because we are yielding
+    -- The log can change between batches. Recheck membership before restoring each quest.
     local questTitles = {}
     for questId, data in pairs(QuestLogCache.questLog_DO_NOT_MODIFY) do
         questTitles[questId] = data.title
@@ -688,6 +760,9 @@ function QuestieQuest:GetAllQuestIds()
         if (not QuestLogCache.questLog_DO_NOT_MODIFY[questId]) then
             -- Turned in or abandoned while the rebuild yielded; the removal already unlogged it
             Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest] Skipping the quest which left the quest log", questId)
+        elseif ActiveQuests.Get(questId) then
+            -- An accept or adoption during the yield owns the redraw and broadcast after its unload.
+            Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest] Quest already logged during rebuild", questId)
         elseif (not QuestieDB.QuestPointers[questId]) then
             if Questie.db.profile.debugEnabled and not Questie._sessionWarnings[questId] then
                 if not Questie.IsSoD then
@@ -971,7 +1046,7 @@ end
 ---@param objectiveIndex ObjectiveIndex
 ---@param objective QuestObjective
 ---@param blockItemTooltips any
----@param acceptance Acceptance? @Stops drawing after a yield once this acceptance ended
+---@param acceptance? Acceptance @Local draws stop after a yield if the quest completed or left the log. Party draws omit it.
 function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockItemTooltips, acceptance)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:PopulateObjective]", objective.Description)
 
@@ -995,8 +1070,9 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
     -- For completed and uncompleted objectives
     _RegisterObjectiveTooltips(objective, quest.Id, blockItemTooltips)
 
-    -- A local special objective such as a required source item can outlast quest completion.
-    if completed or (objective.isSpecial and quest.WasComplete) then
+    -- A draw queued before completion can start afterward. Even a required source item can outlast the quest.
+    -- Other party members can still need that objective, regardless of our own completion flag.
+    if completed or (quest.WasComplete and not objective.IsPartyObjective) then
         _UnloadAlreadySpawnedIcons(objective)
         return
     end
@@ -1009,6 +1085,7 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
         local maxPerType = Questie.db.profile.enableIconLimit and Questie.db.profile.iconLimit or 1500
 
         local zoneCount = 0
+        ---@type table<AreaId, boolean>
         local zones = {}
         local objectiveZone
 
@@ -1080,16 +1157,22 @@ _RegisterObjectiveTooltips = function(objective, questId, blockItemTooltips)
     end
 end
 
+---Release only buttons still carrying the spawn's own IconData. Map and minimap buttons can be recycled independently.
+---@param objective QuestObjective
 _UnloadAlreadySpawnedIcons = function(objective)
     if objective.spawnList and next(objective.spawnList) then
         for id, _ in pairs(objective.spawnList) do
             local spawn = objective.AlreadySpawned[id]
             if spawn then
                 for _, mapIcon in pairs(spawn.mapRefs) do
-                    QuestieFramePool:UnloadFrame(mapIcon)
+                    if mapIcon.data == spawn.data then
+                        QuestieFramePool:UnloadFrame(mapIcon)
+                    end
                 end
                 for _, minimapIcon in pairs(spawn.minimapRefs) do
-                    QuestieFramePool:UnloadFrame(minimapIcon)
+                    if minimapIcon.data == spawn.data then
+                        QuestieFramePool:UnloadFrame(minimapIcon)
+                    end
                 end
                 spawn.mapRefs = {}
                 spawn.minimapRefs = {}
@@ -1099,13 +1182,35 @@ _UnloadAlreadySpawnedIcons = function(objective)
     end
 end
 
+---@class QuestObjectiveIconData : IconData
+---@field AlreadySpawnedId number|string @Spawn key, which can differ from the target ID when creature and object IDs collide.
+---@field ObjectiveData QuestObjective
+
+---A spawn considered for clustering. Dungeon entrances can replace the destination zone during drawing.
+---@class QuestDrawCandidate
+---@field data QuestObjectiveIconData
+---@field zone AreaId @Current drawing area.
+---@field AreaID AreaId @Original spawn area.
+---@field UiMapID UiMapId? @Some dungeons only have an entrance on another map.
+---@field x number @Zone percentage, or -1 with y for a dungeon entrance.
+---@field y number @Zone percentage, or -1 with x for a dungeon entrance.
+---@field worldX number @World X in yards, falling back to zero when conversion fails.
+---@field worldY number @World Y in yards, falling back to zero when conversion fails.
+---@field distance number @Distance to the objective center in yards.
+
+---@alias QuestPatrolAnchors table<AreaId, {[1]: IconFrame, [2]: number, [3]: number}> Zone to map button and local x/y percentages.
+
 ---@param quest Quest
 ---@param objective QuestObjective
 ---@param objectiveIndex ObjectiveIndex
----@param objectiveCenter {x:X, y:Y}
+---@param objectiveCenter {x:X, y:Y} @World coordinates in yards used for distance ordering.
+---@param acceptance Acceptance? @Nil for party draws, whose owner checks for stale work after PopulateObjective returns.
+---@return table<number, QuestDrawCandidate[]>? byDistance @Equal distances share a bucket. Nil stops a superseded draw.
+---@return ItemId? spawnItemId @Item associated with a spawn, if present.
 _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCenter, acceptance)
     Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:_DetermineIconsToDraw]")
 
+    ---@type table<number, QuestDrawCandidate[]>
     local iconsToDraw = {}
     local spawnItemId
 
@@ -1131,7 +1236,8 @@ _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCent
                 IconScale = spawnData.GetIconScale(),
                 Name = spawnData.Name,
                 Type = objective.Type,
-                ObjectiveTargetId = spawnData.Id
+                ObjectiveTargetId = spawnData.Id,
+                AlreadySpawnedId = id,
             }
 
             objective.AlreadySpawned[id] = {
@@ -1145,7 +1251,6 @@ _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCent
                 for _, spawn in pairs(spawns) do
                     if spawn[1] and spawn[2] and Phasing.IsSpawnVisible(spawn[3]) then
                         local drawIcon = {
-                            AlreadySpawnedId = id,
                             data = data,
                             zone = zone,
                             AreaID = zone,
@@ -1180,7 +1285,7 @@ _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCent
                         if yieldCount >= TICKS_PER_YIELD then
                             yieldCount = 0
                             coYield()
-                            if _HasEnded(acceptance) then
+                            if _ShouldStopDrawing(acceptance, objective, data) then
                                 return nil
                             end
                         end
@@ -1210,6 +1315,14 @@ local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed, minDi
     return true
 end
 
+---Draw nearby candidates first and retain an anchor for each zone's patrols. A stale local draw must skip the patrol pass.
+---@param questId QuestId
+---@param iconsToDraw table<number, QuestDrawCandidate[]> @Candidates grouped by distance.
+---@param objective QuestObjective
+---@param maxPerType number @Per-objective icon limit.
+---@param acceptance Acceptance? @Checked after each yield for local draws.
+---@return QuestDrawCandidate? icon @Last candidate visited, if any.
+---@return QuestPatrolAnchors? iconPerZone @Nil together with icon on cancellation. An empty table still permits patrols.
 _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acceptance)
     Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:_DrawObjectiveIcons] Adding Icons for quest:", questId)
 
@@ -1219,10 +1332,12 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
 
     local spawnedIconCount = 0
     local icon
+    ---@type QuestPatrolAnchors
     local iconPerZone = {}
 
     local iconCount, orderedList = _GetIconsSortedByDistance(iconsToDraw)
 
+    ---@type table<UiMapId, CoordPair[]>
     local alreadyPlacedByZone = {}
     ---@param zoneKey number?
     ---@param coords CoordPair
@@ -1260,8 +1375,9 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
 
         local coords = {icon.x, icon.y}
         if zoneKey and _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey], minDist) then
-            local spawnsMapRefs = objective.AlreadySpawned[icon.AlreadySpawnedId].mapRefs
-            local spawnsMinimapRefs = objective.AlreadySpawned[icon.AlreadySpawnedId].minimapRefs
+            local spawn = objective.AlreadySpawned[icon.data.AlreadySpawnedId]
+            if not spawn or spawn.data ~= icon.data then return nil, nil end
+            local spawnsMapRefs, spawnsMinimapRefs = spawn.mapRefs, spawn.minimapRefs
 
             local x, y = icon.x, icon.y
 
@@ -1307,7 +1423,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
         if yieldCount >= (TICKS_PER_YIELD * 2) then
             yieldCount = 0
             coYield()
-            if _HasEnded(acceptance) then
+            if _ShouldStopDrawing(acceptance, objective, icon.data) then
                 return nil, nil
             end
         end
@@ -1356,6 +1472,11 @@ local function _HasCommonTargetToShow(spawnList)
     return false
 end
 
+---Attach patrols to existing zone icons, creating a button at the first waypoint where a patrol has no anchor.
+---@param objective QuestObjective
+---@param icon QuestDrawCandidate? @Supplies the spawn record for new patrol buttons.
+---@param iconPerZone QuestPatrolAnchors @Updated as new anchors are drawn.
+---@param acceptance Acceptance? @A local quest can complete between patrol batches.
 _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
     -- A rare might not be there, so its patrol shows only when no other target marks where to go. todo: option for this
     local hideRarePatrols = _HasCommonTargetToShow(objective.spawnList)
@@ -1371,8 +1492,9 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
 
                     if iconMap and iconMini then
                         iconPerZone[zone] = {iconMap, firstWaypoint[1], firstWaypoint[2]}
-                        tinsert(objective.AlreadySpawned[icon.AlreadySpawnedId].mapRefs, iconMap);
-                        tinsert(objective.AlreadySpawned[icon.AlreadySpawnedId].minimapRefs, iconMini);
+                        local spawn = objective.AlreadySpawned[icon.data.AlreadySpawnedId]
+                        tinsert(spawn.mapRefs, iconMap)
+                        tinsert(spawn.minimapRefs, iconMini)
                     end
                 end
 
@@ -1385,7 +1507,7 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
                 if yieldCount >= TICKS_PER_YIELD then
                     yieldCount = 0
                     coYield() -- We declare the yieldCount at the top level, but increment it every time we try to draw a point, because otherwise we could draw 29x 29-point paths and never call a coYield when TICKS_PER_YIELD is 30.
-                    if _HasEnded(acceptance) then
+                    if _ShouldStopDrawing(acceptance, objective, icon and icon.data) then
                         return
                     end
                 end
@@ -1402,7 +1524,8 @@ function QuestieQuest:PopulateObjectiveNotes(quest) -- this should be renamed to
         return
     end
 
-    if quest:IsComplete() == 1 then
+    local complete = quest:IsComplete()
+    if complete == 1 then
         Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:PopulateObjectiveNotes] Quest Complete! Adding Finisher for:", quest.Id)
 
         QuestieQuest:UpdateQuest(quest.Id)
@@ -1411,6 +1534,11 @@ function QuestieQuest:PopulateObjectiveNotes(quest) -- this should be renamed to
         _AddSpellItemObjective(quest)
 
         return
+    end
+
+    -- Rebuilding and retracking also restore inferred turn-ins, whose native flag is still 0.
+    if complete == 0 and quest.isComplete and quest.WasComplete then
+        _ShowFinisher(quest, true)
     end
 
     if (not quest.Color) then
@@ -1437,7 +1565,7 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
 
     if (not questLogEntry) then return end
 
-    if questLogEntry.isComplete ~= nil and questLogEntry.isComplete == 1 then
+    if questLogEntry.isComplete == 1 then
         quest.isComplete = true
     end
 
