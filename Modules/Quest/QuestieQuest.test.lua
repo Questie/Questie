@@ -1262,14 +1262,16 @@ describe("QuestieQuest", function()
     end)
 
     describe("GetAllQuestIds", function()
-        local originalQuestPointers, originalQuestLog
+        local originalQuestPointers, originalQuestLog, originalSendMessage
 
         before_each(function()
+            originalSendMessage = Questie.SendMessage
             originalQuestPointers = QuestieDB.QuestPointers
             originalQuestLog = QuestLogCache.questLog_DO_NOT_MODIFY
         end)
 
         after_each(function()
+            Questie.SendMessage = originalSendMessage
             QuestieDB.QuestPointers = originalQuestPointers
             QuestLogCache.questLog_DO_NOT_MODIFY = originalQuestLog
         end)
@@ -1290,7 +1292,7 @@ describe("QuestieQuest", function()
             end, "GetAllQuestIds must be called from a coroutine")
         end)
 
-        it("should not log a quest that left the quest log while the rebuild was yielding", function()
+        local function startRebuild()
             QuestieDB.QuestPointers = {}
             local questLog = {}
             for questId = 1, 20 do
@@ -1305,23 +1307,58 @@ describe("QuestieQuest", function()
                 QuestieQuest:GetAllQuestIds()
             end)
             assert.is_true(coroutine.resume(co))
-            local logged = {}
-            for questId in ActiveQuests.Iterate() do
-                logged[questId] = true
-            end
-            local removedQuestId
+            assert.are.equal("suspended", coroutine.status(co))
             for questId in pairs(questLog) do
-                if (not logged[questId]) then
-                    removedQuestId = questId
-                    break
+                if not ActiveQuests.Get(questId) then
+                    return co, questId
                 end
             end
-            questLog[removedQuestId] = nil
+            error("Expected a quest still waiting to be restored")
+        end
+
+        local function finishRebuild(co)
             while coroutine.status(co) ~= "dead" do
-                assert.is_true(coroutine.resume(co))
+                local ok, err = coroutine.resume(co)
+                assert.is_true(ok, err)
             end
+        end
+
+        it("should not log a quest that left the quest log while the rebuild was yielding", function()
+            local co, removedQuestId = startRebuild()
+            QuestLogCache.questLog_DO_NOT_MODIFY[removedQuestId] = nil
+            finishRebuild(co)
 
             assert.is_nil(ActiveQuests.Get(removedQuestId))
+        end)
+
+        it("lets a quest adopted during the rebuild finish unloading before drawing and broadcasting", function()
+            local co, questId = startRebuild()
+            local quest = {
+                Id = questId, WasComplete = true, isComplete = true, IsComplete = function() return 0 end,
+                Objectives = {}, SpecialObjectives = {}, sourceItemId = 0,
+            }
+            QuestieDB.GetQuest = function(id) if id == questId then return quest end end
+            QuestLogCache.TryGetQuest = function() return {isComplete = 0, objectives = {{finished = false}}} end
+            Questie.db.char.TrackerHiddenQuests = {}
+            Questie.db.char.TrackerHiddenObjectives = {}
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.ShouldShowQuestNotes = function() return true end
+            QuestieQuest.PopulateObjectiveNotes = spy.new(function() end)
+            local unloaded
+            AvailableQuests.RemoveQuest = function(_, callback) unloaded = callback end
+            dofile("Modules/Quest/Lifecycle/QuestLifecycle.lua")
+            QuestieLoader:ImportModule("QuestLifecycle"):AdoptQuest(questId)
+
+            finishRebuild(co)
+            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
+
+            Questie.SendMessage = spy.new(function() end)
+            unloaded()
+
+            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called(1)
+            assert.spy(Questie.SendMessage).was.called(1)
+            assert.spy(Questie.SendMessage).was.called_with(Questie, "QC_ID_BROADCAST_QUEST_UPDATE", questId)
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
         end)
     end)
 
@@ -1908,11 +1945,11 @@ describe("QuestieQuest", function()
             end
         end)
 
-        local function populate()
+        local function populate(spawnKey)
             local objective = {
                 Id = 673474, Index = 1, Type = "object", Description = "Treaty of Understanding",
                 Update = function() end, Color = {}, AlreadySpawned = {},
-                spawnList = {[673474] = {
+                spawnList = {[spawnKey or 673474] = {
                     Id = 673474, Name = "Treaty of Understanding", Spawns = {[16919] = {{-1, -1}}},
                     GetIconScale = function() return 1 end,
                 }},
@@ -1923,10 +1960,12 @@ describe("QuestieQuest", function()
         end
 
         it("draws the entrance without a dungeon UiMap or a 0 override", function()
-            local objective = populate()
+            -- A creature with the same numeric ID can already own the numeric spawn key.
+            local objective = populate("o_673474")
 
             assert.are.same({{1537, 27.63, 47.83, 673474}}, draws)
-            assert.are.equal(1, #objective.AlreadySpawned[673474].mapRefs)
+            assert.are.equal("o_673474", objective.AlreadySpawned["o_673474"].data.AlreadySpawnedId)
+            assert.are.equal(1, #objective.AlreadySpawned["o_673474"].mapRefs)
             assert.spy(Questie.Warning).was.not_called()
         end)
 

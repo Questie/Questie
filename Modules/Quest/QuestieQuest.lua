@@ -725,8 +725,7 @@ function QuestieQuest:GetAllQuestIds()
 
     ActiveQuests.Reset()
 
-    -- We store a snapshot to be save against unexpected changes to QuestLogCache.questLog_DO_NOT_MODIFY
-    -- which can cause problems because we are yielding
+    -- The log can change between batches. Recheck membership before restoring each quest.
     local questTitles = {}
     for questId, data in pairs(QuestLogCache.questLog_DO_NOT_MODIFY) do
         questTitles[questId] = data.title
@@ -737,6 +736,9 @@ function QuestieQuest:GetAllQuestIds()
         if (not QuestLogCache.questLog_DO_NOT_MODIFY[questId]) then
             -- Turned in or abandoned while the rebuild yielded; the removal already unlogged it
             Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest] Skipping the quest which left the quest log", questId)
+        elseif ActiveQuests.Get(questId) then
+            -- An accept or adoption during the yield owns the redraw and broadcast after its unload.
+            Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest] Quest already logged during rebuild", questId)
         elseif (not QuestieDB.QuestPointers[questId]) then
             if Questie.db.profile.debugEnabled and not Questie._sessionWarnings[questId] then
                 if not Questie.IsSoD then
@@ -1156,10 +1158,13 @@ _UnloadAlreadySpawnedIcons = function(objective)
     end
 end
 
+---@class QuestObjectiveIconData : IconData
+---@field AlreadySpawnedId number|string @Spawn key, which can differ from the target ID when creature and object IDs collide.
+---@field ObjectiveData QuestObjective
+
 ---A spawn considered for clustering. Dungeon entrances can replace the destination zone during drawing.
 ---@class QuestDrawCandidate
----@field AlreadySpawnedId number|string @Key of the objective's spawn record, shared by both buttons.
----@field data IconData
+---@field data QuestObjectiveIconData
 ---@field zone AreaId @Current drawing area.
 ---@field AreaID AreaId @Original spawn area.
 ---@field UiMapID UiMapId? @Some dungeons only have an entrance on another map.
@@ -1207,7 +1212,8 @@ _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCent
                 IconScale = spawnData.GetIconScale(),
                 Name = spawnData.Name,
                 Type = objective.Type,
-                ObjectiveTargetId = spawnData.Id
+                ObjectiveTargetId = spawnData.Id,
+                AlreadySpawnedId = id,
             }
 
             objective.AlreadySpawned[id] = {
@@ -1221,7 +1227,6 @@ _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCent
                 for _, spawn in pairs(spawns) do
                     if spawn[1] and spawn[2] and Phasing.IsSpawnVisible(spawn[3]) then
                         local drawIcon = {
-                            AlreadySpawnedId = id,
                             data = data,
                             zone = zone,
                             AreaID = zone,
@@ -1346,8 +1351,8 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
 
         local coords = {icon.x, icon.y}
         if zoneKey and _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey], minDist) then
-            local spawnsMapRefs = objective.AlreadySpawned[icon.AlreadySpawnedId].mapRefs
-            local spawnsMinimapRefs = objective.AlreadySpawned[icon.AlreadySpawnedId].minimapRefs
+            local spawn = objective.AlreadySpawned[icon.data.AlreadySpawnedId]
+            local spawnsMapRefs, spawnsMinimapRefs = spawn.mapRefs, spawn.minimapRefs
 
             local x, y = icon.x, icon.y
 
@@ -1462,8 +1467,9 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
 
                     if iconMap and iconMini then
                         iconPerZone[zone] = {iconMap, firstWaypoint[1], firstWaypoint[2]}
-                        tinsert(objective.AlreadySpawned[icon.AlreadySpawnedId].mapRefs, iconMap);
-                        tinsert(objective.AlreadySpawned[icon.AlreadySpawnedId].minimapRefs, iconMini);
+                        local spawn = objective.AlreadySpawned[icon.data.AlreadySpawnedId]
+                        tinsert(spawn.mapRefs, iconMap)
+                        tinsert(spawn.minimapRefs, iconMini)
                     end
                 end
 

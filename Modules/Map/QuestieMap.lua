@@ -131,13 +131,17 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
         if QuestieMap.questIdFrames[questId] ~= names then break end
         local frame = _G[name]
         if names[name] and frame and frame.poolGeneration == generation then
-            -- Unload clears frame.data, so capture the objective before returning the button to the pool.
-            local objective = frame.data and frame.data.ObjectiveData
+            -- Unload clears frame.data. A special objective can already have a new draw for this same key.
+            local data = frame.data
             QuestieFramePool:UnloadFrame(frame)
             -- Remove each name before yielding. Clearing the entire set later would also erase new registrations.
             names[name] = nil
-            if not iconType and objective then
-                objective.AlreadySpawned = {}
+            if not iconType and data and data.AlreadySpawnedId then
+                local spawns = data.ObjectiveData.AlreadySpawned
+                local spawn = spawns[data.AlreadySpawnedId]
+                if spawn and spawn.data == data then
+                    spawns[data.AlreadySpawnedId] = nil
+                end
             end
 
             yieldCount = yieldCount + 1
