@@ -554,6 +554,18 @@ local genericsLocales = {
         ["zhCN"] = "没有匹配的选项", -- 🤖
         ["zhTW"] = "沒有符合的選項", -- 🤖
     },
+    ["Boss"] = {
+        ["enUS"] = true,
+        ["deDE"] = true,
+        ["esES"] = "Jefe",
+        ["esMX"] = "Jefe",
+        ["frFR"] = true,
+        ["koKR"] = "우두머리",
+        ["ptBR"] = "Chefe",
+        ["ruRU"] = "Босс",
+        ["zhCN"] = "首领",
+        ["zhTW"] = "首領",
+    },
 }
 
 for k, v in pairs(genericsLocales) do
