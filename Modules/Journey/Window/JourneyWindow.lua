@@ -34,7 +34,7 @@ local CANVAS_TOP = 44
 JourneyWindow.ICON = 136797
 JourneyWindow.ICON_CROP = 0.1875
 
-JourneyWindow.MAP_ICON = 137195 -- Interface\WorldMap\WorldMap-Icon
+local QUESTS_ICON = [[Interface\AddOns\Questie\Icons\available.blp]]
 local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 
 ---@class JourneyTab
@@ -60,14 +60,16 @@ local SETTINGS_ICON = 134063 -- Interface\Icons\INV_Misc_Gear_01
 ---@field module string Where its JourneyTab is in the private table of QuestieJourney
 ---@field title string
 ---@field titleIsTranslated boolean? When the title is Blizzard's text, which the client translated already
----@field icon number
+---@field icon number|string
 ---@field iconCrop number?
+---@field iconSize number? In pixels, for icons that are smaller than the tab. Questie's are 32 pixels.
+---@field iconOffsetX number? Pixels from the center of the tab on Forever, where the center of the icon art isn't the center of the tab
 
 
 ---In display order
 ---@type JourneyTabInfo[]
 local TABS = {
-    {key = "quests", module = "quests", title = "Quests", icon = JourneyWindow.MAP_ICON},
+    {key = "quests", module = "quests", title = "Quests", icon = QUESTS_ICON, iconSize = 32, iconOffsetX = -5},
     {key = "history", module = "myJourney", title = HISTORY, titleIsTranslated = true, icon = JourneyWindow.ICON, iconCrop = JourneyWindow.ICON_CROP},
 }
 

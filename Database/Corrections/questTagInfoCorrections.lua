@@ -2724,6 +2724,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [93422] = {1, l10n("Elite")}, -- Blackthorne Blackout
         [93444] = {1, l10n("Elite")}, -- Bait the Beast
         [93604] = {81, l10n("Dungeon")}, -- Agamaggan's Blood
+        [94401] = {1, l10n("Elite")}, -- Stomping Giants
         [94533] = {1, l10n("Elite")}, -- Snargl's Snout
         [94670] = {1, l10n("Elite")}, -- Bloodmaster's Ring
         [94679] = {1, l10n("Elite")}, -- Snargl's Snout
@@ -2832,6 +2833,8 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [96913] = {41, l10n("PvP")}, -- Field of Honor: Week 2
         [96914] = {41, l10n("PvP")}, -- Field of Honor: Week 3
         [96915] = {41, l10n("PvP")}, -- Field of Honor: Week 4
+        [96916] = {41, l10n("PvP")}, -- Field of Honor: Week 5
+        [96917] = {41, l10n("PvP")}, -- Field of Honor: Week 6
         [96983] = {1, l10n("Elite")}, -- Yashiro's Windwalk
         [96984] = {81, l10n("Dungeon")}, -- Heart of Disruption
         [96986] = {81, l10n("Dungeon")}, -- The Grave Knight
@@ -2904,6 +2907,8 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [98906] = {41, l10n("PvP")}, -- The Battle for Darkspear Islands!
         [98907] = {41, l10n("PvP")}, -- The Battle for Darkspear Islands!
         [98908] = {41, l10n("PvP")}, -- The Battle for Darkspear Islands!
+        [98916] = {41, l10n("PvP")}, -- Take Full Control
+        [98917] = {41, l10n("PvP")}, -- Darkspear Island Domination
         [98918] = {41, l10n("PvP")}, -- Conquering the Isles
         [98919] = {41, l10n("PvP")}, -- Conquering the Island
         [99052] = {1, l10n("Elite")}, -- Threat from Below

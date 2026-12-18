@@ -123,3 +123,7 @@ tinsert(eventQuests, {"Lunar Festival", 29739}) -- Windsong the Elder
 tinsert(eventQuests, {"Lunar Festival", 29740}) -- Evershade the Elder
 tinsert(eventQuests, {"Lunar Festival", 29741}) -- Sekhemi the Elder
 tinsert(eventQuests, {"Lunar Festival", 29742}) -- Menkhaf the Elder
+
+-- Forever quests
+tinsert(eventQuests, {"Lunar Festival", 98977}) -- Mossheart the Elder
+tinsert(eventQuests, {"Lunar Festival", 98983}) -- Frostleaf the Elder

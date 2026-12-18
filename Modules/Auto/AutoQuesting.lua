@@ -7,12 +7,92 @@ local AutoQuesting = QuestieLoader:CreateModule("AutoQuesting")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieLib
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type QuestieLink
+local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
-local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial
+local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
 local shouldRunAuto = true
+local indexedQuestPointers
+local questsByTurnIn = {}
+
+--- The database stores the relationship on the quest that becomes unavailable.
+--- Build the reverse lookup on first use and rebuild if Questie refreshes its quest IDs.
+local function _GetQuestsLockedByTurnIn(questId)
+    local questPointers = QuestieDB.QuestPointers
+    if questPointers ~= indexedQuestPointers then
+        indexedQuestPointers = questPointers
+        questsByTurnIn = {}
+        for protectedId in pairs(questPointers or {}) do
+            local turnInId = QuestieDB.QueryQuestSingle(protectedId, "availableUntilCompleted")
+            if turnInId and turnInId > 0 and protectedId ~= turnInId then
+                questsByTurnIn[turnInId] = questsByTurnIn[turnInId] or {}
+                table.insert(questsByTurnIn[turnInId], protectedId)
+            end
+        end
+    end
+    return questsByTurnIn[questId]
+end
+
+local function _GetProtectedQuestName(questId)
+    if QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId)
+        or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
+        or not QuestieDB.IsDoable(questId, false, true) then
+        return
+    end
+
+    local playerLevel = QuestiePlayer.GetPlayerLevel()
+    local _, minLevel, maxLevel = QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
+    if (minLevel and playerLevel < minLevel) or (maxLevel and maxLevel > 0 and playerLevel > maxLevel) then
+        return
+    end
+
+    return QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+end
+
+local function _GetQuestLabel(questId, fallback)
+    return QuestieLink:GetQuestHyperLink(questId) or fallback or tostring(questId)
+end
+
+local function _ProtectQuestTurnIn()
+    local questId = GetQuestID()
+    if not questId or questId <= 0 then
+        return false
+    end
+
+    local candidates = _GetQuestsLockedByTurnIn(questId)
+    if not candidates then
+        return false
+    end
+
+    local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+    local turnInLabel = _GetQuestLabel(questId, turnInName)
+    local protectedNames = {}
+    for _, candidate in ipairs(candidates) do
+        local name = _GetProtectedQuestName(candidate)
+        if name then
+            table.insert(protectedNames, _GetQuestLabel(candidate, name))
+        end
+    end
+    if #protectedNames == 0 then
+        return false
+    end
+    table.sort(protectedNames)
+
+    -- Close the reward interaction itself, so the player cannot click through the warning.
+    -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
+    TaintWatch.Note("CloseQuest")
+    CloseQuest()
+    Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
+        turnInLabel, table.concat(protectedNames, ", ")))
+    return true
+end
 
 function AutoQuesting.OnQuestDetail()
     if (not shouldRunAuto) or AutoQuesting.IsModifierHeld() or (not _IsAllowedNPC("questnpc")) then
@@ -52,6 +132,9 @@ function AutoQuesting.OnQuestDetail()
     if (not Questie.db.profile.autoAccept.pvp) then
         doAcceptQuest = doAcceptQuest and (not QuestieDB.IsPvPQuest(questId))
     end
+    if (not Questie.db.profile.autoAccept.dungeon) then
+        doAcceptQuest = doAcceptQuest and (not _IsDungeonOrRaidQuest(questId))
+    end
 
     if doAcceptQuest then
         TaintWatch.Note("AcceptQuest")
@@ -82,13 +165,24 @@ function AutoQuesting.OnQuestGreeting()
             -- It is correct to use SelectAvailableQuest, instead of QuestieCompat.SelectAvailableQuest
             -- TODO: Do we want to call SelectAvailableQuest in QuestieCompat.SelectAvailableQuest when C_GossipInfo.GetAvailableQuests() is an empty table?
             local indexToAccept = 1
-            if not Questie.db.profile.autoAccept.trivial then
+            local filterTrivial = (not Questie.db.profile.autoAccept.trivial)
+            local filterDungeon = (not Questie.db.profile.autoAccept.dungeon)
+            if filterTrivial or filterDungeon then
                 indexToAccept = 0
                 local npcGuid = UnitGUID("npc")
                 for i = 1, availableQuestsCount do
                     local questId = QuestieCompat.GetQuestGreetingQuestID(i, false, npcGuid)
-                    local questLevel = questId > 0 and QuestieDB.QueryQuestSingle(questId, "questLevel") or nil
-                    if not QuestieDB.IsTrivial(questLevel) then
+                    local shouldAccept = true
+                    if filterTrivial then
+                        local questLevel = questId > 0 and QuestieDB.QueryQuestSingle(questId, "questLevel") or nil
+                        if QuestieDB.IsTrivial(questLevel) then
+                            shouldAccept = false
+                        end
+                    end
+                    if shouldAccept and filterDungeon and questId > 0 and _IsDungeonOrRaidQuest(questId) then
+                        shouldAccept = false
+                    end
+                    if shouldAccept then
                         indexToAccept = i
                         break
                     end
@@ -135,7 +229,8 @@ function AutoQuesting.OnGossipShow()
             local indexToAccept = 0
 
             -- Skip per-quest filtering only when all Auto Accept variants are allowed.
-            if Questie.db.profile.autoAccept.trivial and Questie.db.profile.autoAccept.repeatable and Questie.db.profile.autoAccept.pvp then
+            if Questie.db.profile.autoAccept.trivial and Questie.db.profile.autoAccept.repeatable
+                and Questie.db.profile.autoAccept.pvp and Questie.db.profile.autoAccept.dungeon then
                 indexToAccept = 1
             else
                 for i = 1, #availableQuests do
@@ -154,6 +249,12 @@ function AutoQuesting.OnGossipShow()
                     if (not Questie.db.profile.autoAccept.pvp) then
                         local isPvP = QuestieDB.IsPvPQuest(availableQuests[i].questID)
                         if isPvP then
+                            shouldAccept = false
+                        end
+                    end
+
+                    if (not Questie.db.profile.autoAccept.dungeon) then
+                        if _IsDungeonOrRaidQuest(availableQuests[i].questID) then
                             shouldAccept = false
                         end
                     end
@@ -201,6 +302,11 @@ function AutoQuesting.OnQuestAcceptConfirm()
 end
 
 function AutoQuesting.OnQuestComplete()
+    -- QUEST_COMPLETE opens the reward pane, including for turn-ins that skip QUEST_PROGRESS.
+    if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup and _ProtectQuestTurnIn() then
+        return
+    end
+
     if (not shouldRunAuto) or (not Questie.db.profile.autocomplete) or AutoQuesting.IsModifierHeld()
         or GetNumQuestChoices() > 1 or (not _IsQuestAllowedToTurnIn()) or (not _IsAllowedNPC("questnpc")) then
         return
@@ -281,6 +387,21 @@ _IsGossipQuestTrivial = function(quest)
     end
 
     return QuestieDB.IsTrivial(questLevel)
+end
+
+--- Dungeon, raid and heroic quests are filtered. A quest whose data is not loaded yet can't be classified
+--- (a missing tag looks like an untagged quest), so it is filtered too and left for the player to accept manually.
+---@param questId number?
+---@return boolean
+_IsDungeonOrRaidQuest = function(questId)
+    if (not questId) or questId == 0 then
+        return false
+    end
+    if (not HaveQuestData(questId)) then
+        return true
+    end
+
+    return QuestieDB.IsDungeonQuest(questId) or QuestieDB.IsRaidQuest(questId) or QuestieDB.IsHeroicQuest(questId)
 end
 
 _IsQuestAllowedToAccept = function()

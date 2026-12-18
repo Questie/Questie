@@ -41,7 +41,7 @@ l10n.zoneLookup = {
         [12]="Elwynn Forest",
         [13]="The World Tree",
         [18]="Crystal Lake",
-        --[19]="Zul'Gurub",
+        [19]="Zul'Gurub",
         [20]="Moonbrook",
         [21]="Kul Tiras",
         [23]="Northshire River",
@@ -2902,6 +2902,9 @@ l10n.zoneLookup = {
     [2974]={
         [16554]="Blackmaw Hold",
     },
+    [2981]={
+        [16597]="Hyjal Summit",
+    },
     [2994]={
         [16620]="Alcaz Prison",
     },
@@ -2916,6 +2919,9 @@ l10n.zoneLookup = {
     },
     [3039]={
         [16842]="Krol'dok Stronghold",
+    },
+    [3052]={
+        [16871]="The Barrow Deeps",
     },
     [3065]={
         [16919]="The Hall of Thanes",

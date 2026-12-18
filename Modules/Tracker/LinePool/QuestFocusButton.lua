@@ -11,8 +11,6 @@ local TrackerMapEligibility = QuestieLoader:ImportModule("TrackerMapEligibility"
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 ---@type MapIconVisibility
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
@@ -81,9 +79,7 @@ local function _OnClick(self)
             end
         end
     end
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 local function _OnEnter()

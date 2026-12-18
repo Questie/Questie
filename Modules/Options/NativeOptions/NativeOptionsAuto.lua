@@ -103,10 +103,10 @@ function QuestieOptionsEngine.tabs.auto:Initialize()
                                 title = "Dungeon/Raid Quests",
                                 tooltip = "Automatically accept dungeon and raid quests from NPCs.",
                                 width = "half",
-                                enabled = false,
-                                get = function() return true end,
+                                enabled = function() return Questie.db.profile.autoAccept.enabled end,
+                                get = function() return Questie.db.profile.autoAccept.dungeon end,
                                 set = function(_, value)
-                                    Questie.db.profile.autoaccept_npc_dungeon = value
+                                    Questie.db.profile.autoAccept.dungeon = value
                                     Questie.Debug(Questie.DEBUG_DEVELOP, "Auto Accept NPC Dungeon toggled to:", value)
                                 end,
                             },
@@ -271,8 +271,8 @@ function QuestieOptionsEngine.tabs.auto:Initialize()
                     autoreject_breadcrumb = {
                         type = "checkbox",
                         order = 3.3,
-                        title = "Abandon quest if breadcrumb is not completed",
-                        tooltip = "Automatically abandon a quest if you accept it before completing its breadcrumb quest.",
+                        title = "Protect breadcrumb and missable quests",
+                        tooltip = "Automatically abandon a quest if you accept it before completing its breadcrumb or if accepting it would lock you out of another quest you could do first. Block turn-ins that would make another available quest impossible to accept. Repeatable quests are excluded from turn-in protection.",
                         width = "full",
                         get = function() return Questie.db.profile.autoAccept.abandonBreadcrumbFollowup end,
                         set = function(_, value)

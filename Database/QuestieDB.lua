@@ -558,6 +558,22 @@ local questTagInfoCache = {}
 local questTagRetryQueue = {}
 local questTagRetryTimer = false
 
+-- A nil tag only means "untagged" once the quest data is loaded, otherwise it must be fetched again later.
+---@param questId QuestId
+---@param questTagId number|nil
+---@param questTagName string|nil
+local function CacheQuestTag(questId, questTagId, questTagName)
+    if questTagId == nil and questTagName == nil and (not HaveQuestData(questId)) then
+        questTagInfoCache[questId] = nil
+        return
+    end
+
+    questTagInfoCache[questId] = {
+        questTagId,
+        questTagName,
+    }
+end
+
 local function ProcessQuestTagRetry()
     questTagRetryTimer = false
 
@@ -566,11 +582,7 @@ local function ProcessQuestTagRetry()
 
     for questId in pairs(queue) do
         local questTagId, questTagName = QuestieCompat.GetQuestTagInfo(questId)
-
-        questTagInfoCache[questId] = {
-            questTagId,
-            questTagName,
-        }
+        CacheQuestTag(questId, questTagId, questTagName)
     end
 end
 
@@ -605,11 +617,7 @@ function QuestieDB.GetQuestTagInfo(questId)
     end
 
     local questTagId, questTagName = QuestieCompat.GetQuestTagInfo(questId)
-
-    questTagInfoCache[questId] = {
-        questTagId,
-        questTagName,
-    }
+    CacheQuestTag(questId, questTagId, questTagName)
 
     if questTagId == nil and questTagName == nil then
         ScheduleQuestTagRetry(questId)
@@ -729,8 +737,9 @@ end
 
 ---@param questId number
 ---@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
+---@param ignoreManuallyHidden boolean? -- check eligibility even when the player has hidden the quest in Questie
 ---@return boolean
-function QuestieDB.IsDoable(questId, debugPrint)
+function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden)
 
     --!  Before changing any logic in QuestieDB.IsDoable, make sure
     --!  to mirror the same logic to QuestieDB.IsDoableVerbose!
@@ -763,7 +772,7 @@ function QuestieDB.IsDoable(questId, debugPrint)
     end
 
     -- Only present in IsDoable, not IsDoableVerbose
-    if Questiedbcharhidden[questId] then
+    if not ignoreManuallyHidden and Questiedbcharhidden[questId] then
         if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Quest " .. questId .. " is hidden manually!") end
         return false
     end

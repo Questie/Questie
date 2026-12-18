@@ -404,7 +404,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 tooltip = "How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header.",
                                 width = "full",
                                 options = _GetZoneSortOptions,
-                                sortOrder = {"none", "alphabetical", "proximity"},
+                                sortOrder = {"none", "alphabetical", "level", "proximity"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerZoneSort end,
                                 set = function(key)
@@ -1141,10 +1141,15 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                         title = "Outline for Zones, Titles, and Objectives",
                         tooltip = "The outline used for Quest Zones, Titles, and Objectives in the Questie Tracker.",
                         width = "half",
-                        options = {
-                            [""] = NONE,
-                            ["OUTLINE"] = SELF_HIGHLIGHT_MODE_OUTLINE,
-                        },
+                        options = function()
+                            return {
+                                [""] = NONE,
+                                ["OUTLINE"] = SELF_HIGHLIGHT_MODE_OUTLINE,
+                                ["OUTLINE, SLUG"] = l10n("Slug Outline"),
+                                ["THICKOUTLINE, SLUG"] = l10n("Slug Thick Outline"),
+                            }
+                        end,
+                        sortOrder = {"", "OUTLINE", "OUTLINE, SLUG", "THICKOUTLINE, SLUG"},
                         enabled = function() return Questie.db.profile.trackerEnabled end,
                         get = function() return Questie.db.profile.trackerFontOutline end,
                         set = function(val)
@@ -1177,6 +1182,7 @@ _GetZoneSortOptions = function()
     return {
         ["none"] = l10n("None"),
         ["alphabetical"] = l10n("By Name"),
+        ["level"] = l10n("By Level"),
         ["proximity"] = l10n("By Proximity"),
     }
 end

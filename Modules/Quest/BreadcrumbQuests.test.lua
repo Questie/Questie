@@ -1,7 +1,10 @@
 dofile("setupTests.lua")
+dofile("Database/Corrections/QuestieQuestBlacklist.lua")
 dofile("Modules/Quest/ActiveQuests.lua")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
+---@type QuestieQuestBlacklist
+local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 dofile("Localization/l10n.lua")
 
 local QUEST_ID = 123
@@ -15,20 +18,164 @@ describe("BreadcrumbQuests", function()
     local QuestieAnnounce
     ---@type BreadcrumbQuests
     local BreadcrumbQuests
+    local playerLevel
 
     before_each(function()
         Questie.db.profile.questAnnounceIncompleteBreadcrumb = false
         Questie.db.profile.autoAccept = {enabled = false, abandonBreadcrumbFollowup = false}
         Questie.db.char.complete = {}
+        Questie.db.char.hidden = {}
+        QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {}
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QueryQuestSingle = function() return nil end
+        QuestieDB.QuestPointers = {}
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+        playerLevel = 1
+        QuestiePlayer.GetPlayerLevel = function() return playerLevel end
         ActiveQuests.Reset()
         QuestieAnnounce = QuestieLoader:ImportModule("QuestieAnnounce")
 
         dofile("Modules/Quest/BreadcrumbQuests.lua")
         BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
+    end)
+
+    describe("one-way exclusive quests", function()
+        local questFields, questLogIndexes
+
+        before_each(function()
+            Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
+            questFields = {
+                [218] = {name = "The Stolen Journal"},
+                [282] = {name = "Senir's Observations", exclusiveTo = {287}, preQuestSingle = {218}},
+                [287] = {name = "Frostmane Hold", disabledByQuest = 420},
+                [420] = {name = "Senir's Observations", preQuestSingle = {282}},
+                [994] = {exclusiveTo = {995}},
+                [995] = {exclusiveTo = {994}},
+            }
+            QuestieDB.QuestPointers = questFields
+            QuestieDB.QueryQuestSingle = function(questId, key) return questFields[questId][key] end
+            QuestiePlayer.HasRequiredRace = function(mask) return not mask end
+            QuestiePlayer.HasRequiredClass = function(mask) return not mask end
+            QuestieLoader:ImportModule("QuestieLink").GetQuestHyperLink = function() return nil end
+            Questie.Print = spy.new(function() end)
+            questLogIndexes = {[287] = 4}
+            _G.GetQuestLogIndexByID = function(questId) return questLogIndexes[questId] or 0 end
+            _G.SelectQuestLogEntry = spy.new(function() end)
+            _G.SetAbandonQuest = function() end
+            _G.AbandonQuest = spy.new(function() end)
+        end)
+
+        it("abandons Frostmane Hold and names quest 282 even with a prerequisite pending", function()
+            ActiveQuests.Add(287, {})
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.SelectQuestLogEntry).was.called_with(4)
+            assert.spy(_G.AbandonQuest).was.called(1)
+            assert.spy(Questie.Print).was.called_with(Questie,
+                "Automatically abandoned quest Frostmane Hold because accepting it would make Senir's Observations unavailable.")
+        end)
+
+        it("allows acceptance in the safe order", function()
+            ActiveQuests.Add(282, {})
+            BreadcrumbQuests.CheckQuestAcceptance(282)
+            ActiveQuests.Reset()
+            Questie.db.char.complete[282] = true
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows either member of a reciprocal pair", function()
+            questLogIndexes = {[994] = 1}
+            BreadcrumbQuests.CheckQuestAcceptance(994)
+            questLogIndexes = {[995] = 1}
+            BreadcrumbQuests.CheckQuestAcceptance(995)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("protects a one-way quest even when the accepted quest has a separate reciprocal exclusion", function()
+            questFields[287].exclusiveTo = {994}
+            questFields[994].exclusiveTo = {995, 287}
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.called(1)
+            assert.spy(Questie.Print).was.called_with(Questie,
+                "Automatically abandoned quest Frostmane Hold because accepting it would make Senir's Observations unavailable.")
+        end)
+
+        it("allows acceptance when the blocked quest is already active or belongs to another race", function()
+            ActiveQuests.Add(282, {})
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+            ActiveQuests.Reset()
+            questFields[282].requiredRaces = 1
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows acceptance when the blocked quest is in the native log but still waiting for objectives", function()
+            questLogIndexes[282] = 2
+            assert.is_nil(ActiveQuests.Get(282))
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows acceptance when the blocked quest is above its required maximum level", function()
+            questFields[282].requiredMaxLevel = 77
+            playerLevel = 80
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows accepting Warchief's Command: Ashenvale when To the Mor'shan Rampart is unavailable", function()
+            questFields[28493] = {name = "Warchief's Command: Ashenvale!"}
+            questFields[28876] = {name = "To the Mor'shan Rampart", exclusiveTo = {28493}}
+            questLogIndexes[28493] = 1
+            QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests[28876] = true
+
+            BreadcrumbQuests.CheckQuestAcceptance(28493)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("still protects a blocked quest hidden only on the map", function()
+            QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests[282] = QuestieQuestBlacklist.HIDE_ON_MAP
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.called(1)
+        end)
+
+        it("still protects a blocked quest hidden by the player", function()
+            Questie.db.char.hidden[282] = true
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.called(1)
+        end)
+
+        it("allows acceptance when the protection option is off", function()
+            Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = false
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
     end)
 
     it("should do nothing for quests without breadcrumbs", function()
@@ -62,7 +209,7 @@ describe("BreadcrumbQuests", function()
 
         assert.is_true(result)
         assert.spy(Questie.Print).was.called_with(Questie,
-            "Automatically abandoned quest no quest name because breadcrumb quest no quest name is not completed.")
+            "Automatically abandoned quest no quest name because accepting it would make no quest name unavailable.")
     end)
 
     it("should do nothing when all breadcrumbs are completed", function()

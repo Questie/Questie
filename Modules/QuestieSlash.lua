@@ -26,6 +26,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieCombatQueue
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+---@type QuestieCompat
+local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type MinimapIcon
 local MinimapIcon = QuestieLoader:ImportModule("MinimapIcon")
 
@@ -216,7 +218,10 @@ function QuestieSlash.HandleCommands(input)
         if GetDailyQuestsCompleted then
             questCount = questCount - GetDailyQuestsCompleted() -- We don't care about daily quests
         end
-        SendChatMessage(l10n("has completed a total of %d quests", questCount) .. "!", "EMOTE")
+        local message = l10n("has completed a total of %d quests", questCount) .. "!"
+        if not QuestieCompat.SendPlayerChat(message, "EMOTE", "flex") then
+            Questie:Print(l10n("Chat is currently restricted."))
+        end
         return
     end
 

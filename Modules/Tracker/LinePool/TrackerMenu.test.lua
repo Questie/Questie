@@ -123,6 +123,25 @@ describe("TrackerMenu", function()
             }, labels)
         end)
 
+        it("requests a redraw after minimizing and restoring a quest from the menu", function()
+            local tracker = QuestieLoader:ImportModule("QuestieTracker")
+            tracker.QueueUpdate = spy.new(function() end)
+            local quest = {Id = 11}
+            local menu = {}
+            TrackerMenu.minMaxQuestOption(menu, quest)
+            menu[1].func()
+
+            assert.is_true(Questie.db.char.collapsedQuests[11])
+            assert.spy(tracker.QueueUpdate).was.called(1)
+
+            menu = {}
+            TrackerMenu.minMaxQuestOption(menu, quest)
+            menu[1].func()
+
+            assert.is_falsy(Questie.db.char.collapsedQuests[11])
+            assert.spy(tracker.QueueUpdate).was.called(2)
+        end)
+
         it("should offer sharing the quest between the objectives and focusing it when it can be shared", function()
             TrackerUtils.CanShareQuest = spy.new(function() return true end)
             local originalObjective = {Index = 1, spawnList = {{Spawns = {}}}}

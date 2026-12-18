@@ -32,8 +32,6 @@ local ExpandQuestButton = QuestieLoader:ImportModule("ExpandQuestButton")
 local QuestFocusButton = QuestieLoader:ImportModule("QuestFocusButton")
 ---@type ExpandZoneButton
 local ExpandZoneButton = QuestieLoader:ImportModule("ExpandZoneButton")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerQuestTooltip
@@ -300,9 +298,7 @@ _OnClickAchieve = function(self, button)
 
             QuestieCompat.AchievementFrameAchievements_ForceUpdate()
 
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         else
             -- Assume this is an Objective of an Achievement
             UIErrorsFrame:AddMessage(format(l10n("You can't untrack an objective of an achievement.")), 1.0, 0.1, 0.1, 1.0)

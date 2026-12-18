@@ -47,6 +47,7 @@ local questCategoryKeys = {
     EVENTS = 13,
     PET_BATTLES = 14,
     SCENARIOS = 15,
+    RAIDS = 16, -- Not in l10n.continentLookup: its areas are split off the dungeons in JourneyData
 }
 QuestieJourney.questCategoryKeys = questCategoryKeys
 
@@ -82,6 +83,7 @@ function QuestieJourney:Initialize()
     coroutine.yield()
     -- Like the professions, not the player's class. Blizzard's text, which every supported client has (checked in GlobalStrings).
     continents[questCategoryKeys.CLASS] = CLASS
+    continents[questCategoryKeys.RAIDS] = l10n("Raids")
 
     checkForCharacterRecreation()
 

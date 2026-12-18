@@ -4,8 +4,6 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local Questie = _G.Questie
 ---@class QuestieAnnounce
 local QuestieAnnounce = QuestieLoader:CreateModule("QuestieAnnounce")
----@type TaintWatch
-local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 local _QuestieAnnounce = {}
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
@@ -19,7 +17,6 @@ local Sounds = QuestieLoader:ImportModule("Sounds")
 local GetItemInfo = QuestieCompat.GetItemInfo
 
 local itemCache = {} -- cache data since this happens on item looted it could happen a lot with auto loot
-local alreadySentBandaid = {} -- TODO: rewrite the entire thing its a lost cause
 
 -- === Below code borrowed from ShutUp to implement Questie logo swapping for chat messages ===
 
@@ -102,7 +99,7 @@ function QuestieAnnounce:AnnounceObjectiveToChannel(questId, objectiveText)
             localMessage = l10n("%s for %s!", objectiveText, QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "objective")
     end
 end
 
@@ -142,8 +139,8 @@ local function _ResolveGrammarEscapes(text, count)
     end))
 end
 
-local _has_seen_incomplete = {}
-local _has_sent_announce = {}
+local seenIncomplete = {}
+local handledObjectives = {}
 
 ---@param questId QuestId
 ---@param objectiveIndex ObjectiveIndex @Original native index, not a dense display-row index.
@@ -151,20 +148,21 @@ local _has_sent_announce = {}
 ---@param numFulfilled number
 ---@param numRequired number
 function QuestieAnnounce:ObjectiveChanged(questId, objectiveIndex, text, numFulfilled, numRequired)
-    -- Native text changes with progress and can be identical across quests or objective slots.
-    -- Keep the existing count-based trigger and once-announced policy, keyed by stable identity instead.
+    -- Native wording changes with progress and can be shared by multiple objectives.
+    -- Announce only the first incomplete-to-complete transition for each quest and objective slot.
     local objectiveKey = questId .. ":" .. objectiveIndex
-    if (numRequired ~= numFulfilled) then
-        _has_seen_incomplete[objectiveKey] = true
-    elseif _has_seen_incomplete[objectiveKey] and not _has_sent_announce[objectiveKey] then
-        _has_seen_incomplete[objectiveKey] = nil
-        _has_sent_announce[objectiveKey] = true
+    if numRequired ~= numFulfilled then
+        seenIncomplete[objectiveKey] = true
+    elseif seenIncomplete[objectiveKey] and not handledObjectives[objectiveKey] then
+        seenIncomplete[objectiveKey] = nil
+        handledObjectives[objectiveKey] = true
         QuestieAnnounce:AnnounceObjectiveToChannel(questId, _ResolveGrammarEscapes(text, numRequired))
     end
 end
 
 ---@param questId QuestId
 ---@param itemId ItemId
+---@return boolean handled True when the caller should skip its local fallback, even if chat was locked.
 function QuestieAnnounce:AnnounceQuestItemLootedToChannel(questId, itemId)
     if _QuestieAnnounce:AnnounceEnabledAndPlayerInChannel() and Questie.db.profile.questAnnounceItems then
         local questLink = QuestieLink.GetNativeQuestLinkStringById(questId);
@@ -176,7 +174,7 @@ function QuestieAnnounce:AnnounceQuestItemLootedToChannel(questId, itemId)
             localMessage = l10n("Picked up %s which starts %s!", itemLink, QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "item")
         return true
     else
         return false
@@ -218,6 +216,7 @@ function _QuestieAnnounce:AnnounceEnabledAndPlayerInChannel()
     return _ShouldAnnounceToGroup()
 end
 
+---@return "PARTY"|"INSTANCE_CHAT"|"RAID"
 function _QuestieAnnounce.GetChatMessageChannel()
     if IsInRaid() then
         return "RAID"
@@ -228,23 +227,26 @@ function _QuestieAnnounce.GetChatMessageChannel()
     end
 end
 
----@param message string
----@param localMessage? string
-function _QuestieAnnounce:AnnounceToChannel(message, localMessage)
-    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieAnnounce] raw msg: ", message)
-    if (not message) or alreadySentBandaid[message] or Questie.db.profile.questieShutUp then
+local handledMessages = {}
+
+---@param message string Group text with native links, before adding the Questie marker.
+---@param localMessage string? Text with Questie links when local announcements are enabled.
+---@param trigger string Diagnostic label forwarded to the chat sender.
+function _QuestieAnnounce:AnnounceToChannel(message, localMessage, trigger)
+    if not message or handledMessages[message] or Questie.db.profile.questieShutUp then
         return
     end
 
-    alreadySentBandaid[message] = true
+    -- Mark the message handled before either output so a repeated update cannot replay it after lockdown.
+    handledMessages[message] = true
 
     if Questie.db.profile.questAnnounceLocally == true then
         Questie:Print(localMessage)
     end
 
     if _ShouldAnnounceToGroup() then
-        TaintWatch.Note("SendChatMessage")
-        SendChatMessage(_GetAnnounceMarker() .. message, _QuestieAnnounce.GetChatMessageChannel())
+        local groupMessage = _GetAnnounceMarker() .. message
+        QuestieCompat.SendPlayerChat(groupMessage, _QuestieAnnounce.GetChatMessageChannel(), trigger)
     end
 end
 
@@ -293,7 +295,7 @@ function QuestieAnnounce:AcceptedQuest(questId)
             localMessage = l10n("Quest %s: %s", l10n('Accepted'), QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "accepted")
     end
 end
 
@@ -308,7 +310,7 @@ function QuestieAnnounce:AbandonedQuest(questId)
             localMessage = l10n("Quest %s: %s", l10n('Abandoned'), QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "abandoned")
     end
 end
 
@@ -323,7 +325,7 @@ function QuestieAnnounce:CompletedQuest(questId)
             localMessage = l10n("Quest %s: %s", l10n('Completed'), QuestieLink:GetQuestHyperLink(questId) or "no quest name")
         end
 
-        _QuestieAnnounce:AnnounceToChannel(message, localMessage)
+        _QuestieAnnounce:AnnounceToChannel(message, localMessage, "completed")
     end
 end
 

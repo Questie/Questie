@@ -357,6 +357,18 @@ describe("QuestLogCache", function()
     end)
 
     describe("CheckForChanges", function()
+        it("caches the final space in Smith Mathiel's log instruction without requesting a retry", function()
+            local text = "Bring the Case of Elunite to Smith Mathiel. "
+            questLogTitles[1] = {"Smith Mathiel", 10, nil, false, false, 1, nil, 1692}
+            questObjectives[1692] = {{text = text, type = "log", numFulfilled = 1, numRequired = 1, finished = true}}
+
+            local cacheMiss = QuestLogCache.CheckForChanges(nil)
+
+            assert.is_false(cacheMiss)
+            assert.are.equal(text, QuestLogCache.GetQuest(1692).objectives[1].text)
+            assert.is_true(QuestLogCache.TestGameCache())
+        end)
+
         it("retries a nil objective response without publishing an empty completed quest", function()
             questLogTitles[1] = {"Return the book", 2, nil, false, false, nil, nil, QUEST_ID}
 

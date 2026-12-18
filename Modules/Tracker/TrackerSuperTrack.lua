@@ -9,8 +9,6 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 
 ---Blizzard super tracks a newly accepted quest when no quest is super tracked, which moves the minimap arrow.
 ---It is already super tracked when QUEST_ACCEPTED fires, so it can be cleared right away.
@@ -52,7 +50,5 @@ function TrackerSuperTrack.OnSuperTrackingChanged()
     end
 
     -- The focus buttons also show Blizzard's super tracked quest, so every change needs a redraw.
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end

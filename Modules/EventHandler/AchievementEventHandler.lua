@@ -3,17 +3,13 @@ local AchievementEventHandler = QuestieLoader:CreateModule("AchievementEventHand
 
 ---@type AchievementTracking
 local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 
 -- Earned Achievement update. The game removes an earned achievement from its tracked list itself
 function AchievementEventHandler.AchievementEarned()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] ACHIEVEMENT_EARNED")
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 -- Track/Untrack Achievement updates
@@ -27,50 +23,38 @@ function AchievementEventHandler.TrackedAchievementListChanged(achievementId)
         Questie.db.char.collapsedZones["Achievements"] = nil
     end
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 -- Timed based Achievement updates
 -- TODO: Fired when a timed event for an achievement begins or ends. The achievement does not have to be actively tracked for this to trigger.
 function AchievementEventHandler.TrackedAchievementUpdate()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] TRACKED_ACHIEVEMENT_UPDATE")
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 function AchievementEventHandler.CriteriaUpdate()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CRITERIA_UPDATE")
 
     if next(AchievementTracking.GetTrackedIds()) then
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end
 end
 
 -- Money based Achievement updates
 function AchievementEventHandler.ChatMsgMoney()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHAT_MSG_MONEY")
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 -- Emote based Achievement updates
 function AchievementEventHandler.ChatMsgTextEmote()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHAT_MSG_TEXT_EMOTE")
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 -- Player equipment changed based Achievement updates
 function AchievementEventHandler.PlayerEquipmentChanged()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] PLAYER_EQUIPMENT_CHANGED")
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end

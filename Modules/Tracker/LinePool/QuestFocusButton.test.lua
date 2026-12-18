@@ -11,8 +11,6 @@ describe("QuestFocusButton", function()
     local MapIconVisibility
     ---@type QuestieTracker
     local QuestieTracker
-    ---@type QuestieCombatQueue
-    local QuestieCombatQueue
 
     local canFocusQuest
     local enrichedQuest
@@ -41,9 +39,7 @@ describe("QuestFocusButton", function()
         MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
         MapIconVisibility.ToggleQuestNotes = spy.new(function() end)
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
-        QuestieTracker.Update = spy.new(function() end)
-        QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
-        QuestieCombatQueue.Queue = function(_, callback) callback() end
+        QuestieTracker.QueueUpdate = spy.new(function() end)
         superTrackingSupported = false
         superTrackedQuestId = nil
         QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
@@ -229,7 +225,7 @@ describe("QuestFocusButton", function()
 
             assert.spy(QuestieCompat.SetSuperTrackedQuestID).was.called_with(123)
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should open the world map on Blizzard's map of a quest Questie can not focus", function()
@@ -287,7 +283,7 @@ describe("QuestFocusButton", function()
             assert.spy(QuestieCompat.ClearSuperTrackedQuest).was.called()
             assert.spy(TrackerUtils.UnFocus).was.not_called()
             assert.spy(TrackerUtils.FocusQuest).was.not_called()
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should not clear super tracking of a super tracked quest when following is disabled", function()
@@ -351,7 +347,7 @@ describe("QuestFocusButton", function()
 
             assert.spy(TrackerUtils.FocusQuest).was.called_with(TrackerUtils, 123, enrichedQuest)
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
 
         it("should show the focused quest on the open world map", function()
@@ -394,7 +390,7 @@ describe("QuestFocusButton", function()
             assert.spy(TrackerUtils.UnFocus).was.called()
             assert.spy(TrackerUtils.FocusQuest).was.not_called()
             assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
-            assert.spy(QuestieTracker.Update).was.called()
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with()
         end)
     end)
 end)

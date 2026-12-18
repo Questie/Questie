@@ -5,19 +5,22 @@ describe("ScenarioSection", function()
     local ScenarioSection
     local TrackerLinePool, TrackerLayout, ChallengeModeTimer
 
-    local texts, criteria, availableLines, originals
+    local texts, criteria, availableLines, originals, lines, baseFrame
+    local updateWidth, updateHeight, widthLimit
 
-    local function _FakeLine()
+    local function _FakeLine(textWidth)
         local label = {
             SetText = function(_, text) texts[#texts + 1] = text end,
-            GetUnboundedStringWidth = function() return 10 end,
-            GetWidth = function() return 10 end,
+            GetUnboundedStringWidth = function() return textWidth end,
+            SetWidth = function(self, width) self.width = width end,
+            GetWidth = function(self) return self.width end,
             GetHeight = function() return 10 end,
         }
         setmetatable(label, {__index = function() return function() end end})
         local button = {}
         setmetatable(button, {__index = function() return function() end end})
         local line = {label = label, expandZone = button, expandQuest = button, criteriaMark = button, playButton = button}
+        line.SetWidth = function(self, width) self.width = width end
         line.SetScenarioCriteria = spy.new(function() end)
         setmetatable(line, {__index = function() return function() end end})
         return line
@@ -27,6 +30,7 @@ describe("ScenarioSection", function()
         texts = {}
         criteria = {}
         availableLines = 100
+        lines = {}
         originals = {
             GetInstanceInfo = _G.GetInstanceInfo,
             C_Scenario = _G.C_Scenario,
@@ -40,21 +44,27 @@ describe("ScenarioSection", function()
         Questie.db.profile.trackerFontSizeQuest = 12
         Questie.db.profile.trackerFontSizeObjective = 12
 
+        dofile("Modules/Tracker/TrackerLayout.lua")
         TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
-        TrackerLayout.GetBaseFrameWidth = function() return 200 end
-        TrackerLayout.TrackLineWidth = function() end
-        TrackerLayout.GetLineWidth = function() return 10 end
-        TrackerLayout.UpdateWidth = spy.new(function() end)
-        TrackerLayout.UpdateHeight = spy.new(function() end)
+        baseFrame = CreateFrame("Frame")
+        baseFrame:SetWidth(180)
+        widthLimit = math.huge
+        updateWidth = spy.new(function(width) baseFrame:SetWidth(math.min(width, widthLimit)) end)
+        updateHeight = spy.new(function() end)
+        TrackerLayout.Initialize(baseFrame, updateWidth, updateHeight, function() return false end, function() return false end)
 
         TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+        local index = 0
         TrackerLinePool.GetNextLine = spy.new(function()
-            if availableLines == 0 then
+            if index >= availableLines then
                 return nil
             end
-            availableLines = availableLines - 1
-            return _FakeLine()
+            index = index + 1
+            lines[index] = lines[index] or _FakeLine(100)
+            return lines[index]
         end)
+        TrackerLinePool.GetHighestIndex = function() return index end
+        TrackerLinePool.GetLine = function(i) return lines[i] end
 
         ChallengeModeTimer = QuestieLoader:ImportModule("ChallengeModeTimer")
         ChallengeModeTimer.GetTimerString = function() return "12:34" end
@@ -81,8 +91,37 @@ describe("ScenarioSection", function()
         assert.is_truthy(texts[2]:find("Defeat the boss: 0/1", 1, true))
         assert.are_same(2, #texts)
         assert.spy(ChallengeModeTimer.SetTimerLabel).was.not_called()
-        assert.spy(TrackerLayout.UpdateWidth).was.called_with(10)
-        assert.spy(TrackerLayout.UpdateHeight).was.called(1)
+        assert.spy(updateWidth).was.called_with(130)
+        assert.spy(updateHeight).was.called(1)
+    end)
+
+    it("fits the header, timer and criteria to a wider last criterion in one draw", function()
+        criteria = {
+            {criteriaID = 1, description = "Enemies", quantity = 5, totalQuantity = 10},
+            {criteriaID = 2, description = "Defeat the last boss before time runs out", quantity = 0, totalQuantity = 1},
+        }
+        lines[4] = _FakeLine(320)
+
+        ScenarioSection.Draw(true)
+
+        -- Scenario rows use the full frame width, including the 30 units added by UpdateFormatting.
+        assert.are.equal(350, baseFrame:GetWidth())
+        for i = 1, 4 do
+            assert.are.equal(350, lines[i].width)
+            assert.are.equal(350, lines[i].label:GetWidth())
+        end
+    end)
+
+    it("sizes scenario rows to the actual frame width when the requested width is capped", function()
+        widthLimit = 250
+        criteria = {{criteriaID = 1, description = "Defeat the last boss before time runs out", quantity = 0, totalQuantity = 1}}
+        lines[2] = _FakeLine(320)
+
+        ScenarioSection.Draw(false)
+
+        assert.are.equal(250, lines[1].label:GetWidth())
+        assert.are.equal(250, lines[2].width)
+        assert.are.equal(250, lines[2].label:GetWidth())
     end)
 
     it("should draw the Challenge Mode header and timer", function()
@@ -106,7 +145,7 @@ describe("ScenarioSection", function()
         ScenarioSection.Draw(false)
 
         assert.are_same(2, #texts)
-        assert.spy(TrackerLayout.UpdateWidth).was.called(1)
+        assert.spy(updateWidth).was.called(1)
     end)
 
     it("should draw nothing when no line is available", function()
@@ -115,6 +154,6 @@ describe("ScenarioSection", function()
         ScenarioSection.Draw(true)
 
         assert.are_same({}, texts)
-        assert.spy(TrackerLayout.UpdateWidth).was.not_called()
+        assert.spy(updateWidth).was.not_called()
     end)
 end)

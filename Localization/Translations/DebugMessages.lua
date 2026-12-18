@@ -86,6 +86,18 @@ local debugMessagesLocales = {
         ["zhCN"] = "总共完成了 %d 个任务",
         ["zhTW"] = "總共完成了 %d 個任務",
     },
+    ["Chat is currently restricted."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Der Chat ist derzeit eingeschränkt.", -- AI 🤖
+        ["esES"] = "El chat está restringido en este momento.", -- AI 🤖
+        ["esMX"] = "El chat está restringido en este momento.", -- AI 🤖
+        ["frFR"] = "Le chat est actuellement restreint.", -- AI 🤖
+        ["koKR"] = "현재 채팅이 제한되어 있습니다.", -- AI 🤖
+        ["ptBR"] = "O bate-papo está restrito no momento.", -- AI 🤖
+        ["ruRU"] = "Сейчас общение в чате ограничено.", -- AI 🤖
+        ["zhCN"] = "聊天功能目前受限。", -- AI 🤖
+        ["zhTW"] = "聊天功能目前受到限制。", -- AI 🤖
+    },
     ["Toggles the Minimap Button for Questie"] = {
         ["enUS"] = true,
         ["deDE"] = "Zeigen/Verstecken des Minimap-Buttons für Questie",

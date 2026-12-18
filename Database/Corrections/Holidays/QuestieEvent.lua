@@ -736,6 +736,14 @@ QuestieEvent.eventDateCorrections = {
             endHour = 23,
             endMinute = 59,
         },
+        ["Winter Veil"] = {
+            startDate = "15/12",
+            startHour = 6,
+            startMinute = 0,
+            endDate = "2/1",
+            endHour = 6,
+            endMinute = 0,
+        },
     },
     ["TBC"] = {
         ["Day of the Dead"] = false,

@@ -1,4 +1,5 @@
 dofile("Modules/Libs/QuestieLoader.lua")
+_G.GetTime = function() return 0 end
 dofile("Modules/TaintWatch/TaintWatch.lua")
 _G.GetBuildInfo = function() return "5.5.3", "0", "", 50503 end
 _G.WOW_PROJECT_CAMELOT = 18
@@ -64,7 +65,6 @@ end
 _G.strlen = string.len
 _G.strmatch = string.match
 _G.hooksecurefunc = EMTPY_FUNC
-_G.GetTime = function() return 0 end
 _G.GetServerTime = function() return 0 end
 _G.GetQuestResetTime = function() return 86400 end
 _G.GetCurrentRegion = function() return 3 end

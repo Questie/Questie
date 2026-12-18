@@ -436,6 +436,18 @@ local kalimdorLocales = {
         ["zhCN"] = "辛德拉",
         ["zhTW"] = "申德拉斯",
     },
+    ["Azeroth"] = {
+        ["enUS"] = true,
+        ["deDE"] = true,
+        ["esES"] = true,
+        ["esMX"] = true,
+        ["frFR"] = true,
+        ["koKR"] = "아제로스",
+        ["ptBR"] = true,
+        ["ruRU"] = "Азерот",
+        ["zhCN"] = "艾泽拉斯",
+        ["zhTW"] = "艾澤拉斯",
+    },
 }
 
 for k, v in pairs(kalimdorLocales) do

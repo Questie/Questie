@@ -72,7 +72,7 @@ describe("QuestEventHandler", function()
         QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
         QuestieCombatQueue.Queue = function(_, callback) callback() end
         BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
-        BreadcrumbQuests.CheckQuestBreadcrumbs = spy.new(function() end)
+        BreadcrumbQuests.CheckQuestAcceptance = spy.new(function() end)
         QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
         QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
         QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
@@ -84,6 +84,7 @@ describe("QuestEventHandler", function()
         ActiveQuests.Reset()
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
         QuestieTracker.Update = spy.new(function() end)
+        QuestieTracker.QueueUpdate = function(onlyIfChanged) QuestieTracker:Update(onlyIfChanged and true or false) end
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieNameplate = QuestieLoader:ImportModule("QuestieNameplate")
         WatchFrameHook = QuestieLoader:ImportModule("WatchFrameHook")
@@ -236,8 +237,8 @@ describe("QuestEventHandler", function()
         assert.spy(QuestieJourney.AcceptQuest).was.called_with(QuestieJourney, QUEST_ID)
         assert.spy(QuestieAnnounce.AcceptedQuest).was.called_with(QuestieAnnounce, QUEST_ID)
         assert.spy(QuestLifecycle.AcceptQuest).was.called_with(QuestLifecycle, QUEST_ID)
-        assert.spy(BreadcrumbQuests.CheckQuestBreadcrumbs).was.called(1)
-        assert.spy(BreadcrumbQuests.CheckQuestBreadcrumbs).was.called_with(QUEST_ID)
+        assert.spy(BreadcrumbQuests.CheckQuestAcceptance).was.called(1)
+        assert.spy(BreadcrumbQuests.CheckQuestAcceptance).was.called_with(QUEST_ID)
         assert.spy(QuestieLib.RepairMissingItemNames).was.called(1)
         assert.spy(QuestieLib.RepairMissingItemNames).was.called_with(QUEST_ID)
     end)
@@ -646,6 +647,73 @@ describe("QuestEventHandler", function()
         assert.spy(QuestLifecycle.UpdateQuest).was.called_with(QuestLifecycle, QUEST_ID)
         assert.spy(QuestieTracker.UpdateQuestLines).was.called_with(QUEST_ID)
         assert.spy(QuestieTracker.Update).was.called()
+    end)
+
+    describe("tracker update after objective changes", function()
+        local queued, timers, queueResult
+
+        local function ChangeObjective()
+            QuestEventHandler.QuestWatchUpdate(QUEST_ID)
+            QuestEventHandler.QuestLogUpdate()
+        end
+
+        before_each(function()
+            queued, timers, queueResult = {}, {}, true
+            QuestieCombatQueue.Queue = function(_, callback)
+                table.insert(queued, callback)
+                return queueResult
+            end
+            _G.C_Timer = {After = function(_, callback) table.insert(timers, callback) end, NewTimer = newTimerMock}
+            QuestLogCache.CheckForChanges = function() return false, {[QUEST_ID] = {}} end
+            ActiveQuests.Add(QUEST_ID, {})
+            QuestieQuest.SetObjectivesDirty = function() end
+            QuestieNameplate.UpdateNameplate = function() end
+            QuestLifecycle.UpdateQuest = function() end
+            QuestieTracker.UpdateQuestLines = function() end
+            QuestieTracker.QueueUpdate = spy.new(function() end)
+        end)
+
+        it("should queue only one combat queue entry for objective changes during combat", function()
+            ChangeObjective()
+            ChangeObjective()
+            ChangeObjective()
+
+            assert.are.equal(1, #queued)
+        end)
+
+        it("should request one tracker update after the combat queue drained", function()
+            ChangeObjective()
+            ChangeObjective()
+            ChangeObjective()
+
+            -- Quest log events request their own updates; only the delayed request is of interest here
+            QuestieTracker.QueueUpdate = spy.new(function() end)
+            for _, callback in ipairs(queued) do callback() end
+            assert.are.equal(1, #timers)
+            assert.spy(QuestieTracker.QueueUpdate).was.not_called()
+            for _, callback in ipairs(timers) do callback() end
+
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
+        end)
+
+        it("should queue the next tracker update once the pending one ran", function()
+            ChangeObjective()
+            queued[1]()
+            timers[1]()
+
+            ChangeObjective()
+
+            assert.are.equal(2, #queued)
+        end)
+
+        it("should queue again while the combat queue is not initialized", function()
+            queueResult = false
+
+            ChangeObjective()
+            ChangeObjective()
+
+            assert.are.equal(2, #queued)
+        end)
     end)
 
     it("should show in the Journey what changed about a quest, e.g. that it is ready to turn in", function()
@@ -1272,26 +1340,23 @@ describe("QuestEventHandler", function()
             assert.spy(QuestieTracker.Update).was.called(1)
         end)
 
-        it("keeps one tracker update queued while the combat queue is paused", function()
-            local queued = {}
-            QuestieCombatQueue.Queue = function(_, callback) queued[#queued + 1] = callback end
+        it("requests a tracker update that is skipped when the quest log is unchanged", function()
             QuestLogCache.CheckForChanges = spy.new(function() return false, {} end)
-            QuestieTracker.Update:clear()
+            QuestieTracker.QueueUpdate = spy.new(function() end)
 
             QuestEventHandler.QuestLogUpdate()
-            QuestEventHandler.QuestLogUpdate()
+
+            assert.spy(QuestieTracker.QueueUpdate).was.called_with(true)
+        end)
+
+        it("requests a forced tracker update when a quest is accepted", function()
+            QuestLogCache.CheckForChanges = spy.new(function() return false, {} end)
+            QuestieTracker.QueueUpdate = spy.new(function() end)
+
             QuestEventHandler.QuestAccepted(2, QUEST_ID + 1)
 
-            assert.are.equal(1, #queued)
-            queued[1]()
-            assert.spy(QuestieTracker.Update).was.called(1)
-            -- The acceptance shares the queued update, so it must not be skipped as an unchanged quest-log check.
-            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, false)
-
-            QuestEventHandler.QuestLogUpdate()
-            assert.are.equal(2, #queued)
-            queued[2]()
-            assert.spy(QuestieTracker.Update).was.called_with(QuestieTracker, true)
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
+            assert.is_nil(QuestieTracker.QueueUpdate.calls[1].vals[1])
         end)
     end)
 

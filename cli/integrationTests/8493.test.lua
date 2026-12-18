@@ -21,7 +21,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
     local events, questLog
 
     local WOLVES, KOBOLDS = 7, 8 -- Only one of them can be done
-    local NOTE_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
+    local NOTE_ICON = "Interface\\Icons\\INV_Misc_Note_03"
     local ELWYNN = 12
     local GLOBALS = {
         "Questie", "GetUnitName", "UnitLevel", "UnitClassBase", "date", "time", "YES", "NO", "IsModifiedClick",
@@ -316,6 +316,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
         Import("QuestLifecycle").UpdateQuest = function() end
         Import("QuestieNameplate").UpdateNameplate = function() end
         Import("QuestieTracker").UpdateQuestLines = function() end
+        Import("QuestieTracker").QueueUpdate = function() end
         Import("QuestiePartyObjectives").ScheduleUpdate = function() end
         Import("QuestieAPI").Enums = {QuestUpdateTriggerReason = {}}
         Import("QuestieAPI").PropagateQuestUpdate = function() end

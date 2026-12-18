@@ -3,7 +3,7 @@ dofile("setupTests.lua")
 describe("JourneyNameColors", function()
     ---@type JourneyNameColors
     local JourneyNameColors
-    local npcs, items, originals
+    local npcs, items, itemNames, originals
 
     ---@param name string
     ---@return table color Like Blizzard's colors, which wrap text in their color code
@@ -20,12 +20,12 @@ describe("JourneyNameColors", function()
         _G.NORMAL_FONT_COLOR = Color("gold")
         _G.ITEM_QUALITY_COLORS = {[1] = {color = Color("white")}, [4] = {color = Color("epic")}}
 
-        npcs, items = {}, {}
+        npcs, items, itemNames = {}, {}, {}
         QuestieLoader:ImportModule("QuestieDB").QueryNPCSingle = function(id, key)
             return npcs[id] and npcs[id][key]
         end
         QuestieLoader:ImportModule("QuestieCompat").GetItemInfo = function(id)
-            if items[id] then return "Item", "link", items[id] end
+            if items[id] then return itemNames[id], "link", items[id] end
         end
         QuestieLoader:ImportModule("QuestiePlayer").faction = "Alliance"
 
@@ -78,6 +78,12 @@ describe("JourneyNameColors", function()
 
             assert.are.equal("<epic>Thunderfury", JourneyNameColors.Item(1, "Thunderfury"))
             assert.are.equal("<white>Linen Cloth", JourneyNameColors.Item(2, "Linen Cloth"))
+        end)
+
+        it("should have the name of the client instead of the untranslated one of the database", function()
+            items[1], itemNames[1] = 4, "Trueno furioso"
+
+            assert.are.equal("<epic>Trueno furioso", JourneyNameColors.Item(1, "Thunderfury"))
         end)
 
         it("should be as it is while the client doesn't know it yet", function()

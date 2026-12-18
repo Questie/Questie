@@ -14,7 +14,7 @@ describe("The Quests tab", function()
     local playerZone, barWidth, factions, loads, searchedNow
     local keys, places
 
-    local ELWYNN, WESTFALL, STORMWIND_CITY, DEADMINES, WARSONG = 12, 40, 1519, 1581, 3277
+    local ELWYNN, WESTFALL, STORMWIND_CITY, DEADMINES, WARSONG, MOLTEN_CORE = 12, 40, 1519, 1581, 3277, 2717
     local STORMWIND = 72
     local WOLVES, KOBOLDS, BOARS, DEFIAS, VANCLEEF = 7, 8, 9, 10, 11
     local NAMES = {[WOLVES] = "Wolves", [KOBOLDS] = "Kobolds", [BOARS] = "Boars", [DEFIAS] = "Defias", [VANCLEEF] = "VanCleef"}
@@ -168,6 +168,7 @@ describe("The Quests tab", function()
             ["zone:" .. WESTFALL] = {name = "Westfall", group = keys.EASTERN_KINGDOMS, quests = {[DEFIAS] = "available"}},
             ["zone:" .. STORMWIND_CITY] = {name = "Stormwind City", group = keys.EASTERN_KINGDOMS},
             ["zone:" .. DEADMINES] = {name = "The Deadmines", group = keys.DUNGEONS, quests = {[VANCLEEF] = "available"}},
+            ["zone:" .. MOLTEN_CORE] = {name = "Molten Core", group = keys.RAIDS},
             ["zone:" .. WARSONG] = {name = "Warsong Gulch", group = keys.BATTLEGROUNDS},
             ["zone:" .. sorts.MAGE] = {name = "Mage", group = keys.CLASS},
             ["zone:" .. sorts.ALCHEMY] = {name = "Alchemy", group = keys.PROFESSIONS},
@@ -448,6 +449,7 @@ describe("The Quests tab", function()
             {place = "a zone", source = "zone:" .. WESTFALL, label = "Zone", picture = "picture of group 1"},
             {place = "a capital city", source = "zone:" .. STORMWIND_CITY, label = "Zone", picture = 135763}, -- Its teleport
             {place = "a dungeon", source = "zone:" .. DEADMINES, label = "Dungeon", picture = "picture of group 9"},
+            {place = "a raid", source = "zone:" .. MOLTEN_CORE, label = "Raid", picture = "picture of group 16"},
             {place = "a battleground", source = "zone:" .. WARSONG, label = "Battleground", picture = "picture of group 10"},
             {place = "a class", sort = "MAGE", label = "Class", picture = "classicon-mage"},
             {place = "a profession", sort = "ALCHEMY", label = "Professions", picture = 136240}, -- Trade_Alchemy

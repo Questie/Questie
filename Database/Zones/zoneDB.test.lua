@@ -428,6 +428,24 @@ describe("ZoneDB", function()
         end)
     end)
 
+    describe("GetCategoryName", function()
+        before_each(function()
+            dofile("Localization/l10n.lua")
+            local l10n = QuestieLoader:ImportModule("l10n")
+            l10n.questCategoryLookup = {[-161] = "Mage"}
+            l10n.translations = {["Mage"] = {enUS = true}}
+        end)
+
+        it("should return the name of a quest sort", function()
+            assert.are_equal("Mage", ZoneDB.GetCategoryName(-161))
+        end)
+
+        it("should return Unknown Category for an ID without a name", function()
+            assert.are_equal("Unknown Category", ZoneDB.GetCategoryName(-9999))
+            assert.are_equal("Unknown Category", ZoneDB.GetCategoryName(12))
+        end)
+    end)
+
     describe("GetZoneName", function()
         local l10n
 
@@ -452,6 +470,36 @@ describe("ZoneDB", function()
 
         it("should return the dungeon name when the client does not know the area", function()
             assert.are_equal("Dire Maul", ZoneDB.GetZoneName(ZoneDB.zoneIDs.DIRE_MAUL))
+        end)
+
+        describe("with a non-English UI locale", function()
+            before_each(function()
+                l10n.translations["Dire Maul"] = {enUS = true, esES = "La Masacre"}
+                l10n.translations["Hall of Legends"] = {enUS = true, esES = "Sala de las Leyendas"}
+                l10n:SetUILocale("esES")
+            end)
+
+            after_each(function()
+                l10n:SetUILocale("enUS")
+            end)
+
+            it("should translate a zone name found in the zone lookup (control)", function()
+                assert.are_equal("Sala de las Leyendas", ZoneDB.GetZoneName(2917))
+            end)
+
+            it("should translate the dungeon name when the client does not know the area", function()
+                assert.are_equal("La Masacre", ZoneDB.GetZoneName(ZoneDB.zoneIDs.DIRE_MAUL))
+            end)
+
+            it("should translate the localized dungeon name when the client does not know the area", function()
+                assert.are_equal("La Masacre", ZoneDB:GetLocalizedDungeonName(ZoneDB.zoneIDs.DIRE_MAUL))
+            end)
+
+            it("should prefer the client name over the translation for a dungeon", function()
+                _G.C_Map.GetAreaInfo = function() return "Maraudon-Client" end
+
+                assert.are_equal("Maraudon-Client", ZoneDB:GetLocalizedDungeonName(ZoneDB.zoneIDs.DIRE_MAUL))
+            end)
         end)
 
         it("should return the dungeon name for an alternative dungeon area", function()

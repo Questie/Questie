@@ -344,12 +344,28 @@ describe("TrackerLine untrack click", function()
             achievements = QuestieLoader:ImportModule("AchievementTracking")
             achievements.IsTracked = function() return true end
             achievements.Untrack = spy.new(function() end)
+            originals.AchievementFrame = _G.AchievementFrame
+            _G.AchievementFrame = {}
             originalGetAchievementLink = _G.GetAchievementLink
             _G.GetAchievementLink = function(id) return "[Achievement " .. id .. "]" end
         end)
 
         after_each(function()
+            _G.AchievementFrame = originals.AchievementFrame
             _G.GetAchievementLink = originalGetAchievementLink
+        end)
+
+        it("redraws the tracker when the untrack shortcut removes an achievement", function()
+            tracker.QueueUpdate = spy.new(function() end)
+            compat.AchievementFrameAchievements_ForceUpdate = function() end
+            local line = TrackerLine.New(1, {}, nil, function() end, function() end, function() end)
+            line:SetQuest({Id = 42})
+            line:SetOnClick("achieve")
+
+            line.scripts.OnClick(line, "LeftButton")
+
+            assert.spy(achievements.Untrack).was.called_with(42)
+            assert.spy(tracker.QueueUpdate).was.called_with()
         end)
 
         it("should link the achievement on Shift + Left Click while the chat input is open, although no shortcut has that click", function()

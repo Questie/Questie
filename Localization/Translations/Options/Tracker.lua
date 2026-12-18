@@ -22,7 +22,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Options du suivi",
         ["koKR"] = "퀘스트 추적기 설정",
         ["ptBR"] = "Opções do rastreador",
-        ["ruRU"] = "Настройки трекера (окна отслеживания) заданий",
+        ["ruRU"] = "Настройки Трекера заданий",
         ["zhCN"] = "追踪器选项",
         ["zhTW"] = "任務清單選項",
     },
@@ -47,7 +47,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Cela revient à utiliser « Activer le suivi automatique des quêtes » dans les options d'interface. Le suivi des quêtes suivra alors automatiquement toutes les quêtes de votre journal et cela empêchera le suivi manuel Maj-clic.",
         ["koKR"] = "인터페이스 옵션의 \"자동 퀘스트 추적 사용 \"과 동일합니다. 활성화하면 Questie Tracker가 로그의 모든 퀘스트를 자동으로 추적합니다. 이렇게하면 Shift- 클릭 수동 추적이 방지됩니다.",
         ["ptBR"] = "É o mesmo que \"Ativar rastreamento automático de missões\" nas opções da interface. Se marcado, o rastreador rastreia automaticamente todas as missões em seu registro. Isso evita o rastreamento manual com a tecla Shift pressionada.",
-        ["ruRU"] = "Когда включено, трекер будет автоматически отслеживать все задания в вашем журнале (это то же самое, что и \"Отслеживание заданий\" в настройках интерфейса игры). Отключение данной настройки приведет к отмене отслеживания всех заданий в вашем журнале, вам придется вручную выбрать задания для отслеживания.\n\nПРИМЕЧАНИЕ: Настройка \"Выполненные задания\" будет отключена при отключении данной настройки",
+        ["ruRU"] = "Когда включено, Трекер будет автоматически отслеживать все задания в вашем журнале (это то же самое, что и \"Отслеживание заданий\" в настройках интерфейса игры). Отключение данной настройки приведет к отмене отслеживания всех заданий в вашем журнале, вам придется вручную выбрать задания для отслеживания.\n\nПРИМЕЧАНИЕ: Настройка \"Выполненные задания\" будет отключена при отключении данной настройки",
         ["zhCN"] = "这与暴雪界面选项中的\"启用自动任务追踪\"相同。启用时，Questie追踪器将自动追踪日志中的所有任务。关闭此选项可以取消所有追踪的任务，需要手动选择。\n\n注意：停用本选项也会停用\"显示已完成的任务\"",
         ["zhTW"] = "和遊戲內建的選項 \"啟用自動追蹤任務\" 相同。啟用時，Questie任務清單將會自動追蹤任務日誌中的所有任務。停用此選項將會取消追蹤所有任務，必須手動選擇要追蹤的任務。\n\n注意：停用此選項時也會停用 \"顯示已完成的任務\"",
     },
@@ -72,7 +72,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, les quêtes terminées s'afficheront dans le suivi.\n\nREMARQUE : Ce paramètre ne fonctionne que lorsque l'option « Suivi automatique des quêtes » est cochée.",
         ["koKR"] = "이 옵션을 선택하면 완료된 퀘스트가 Questie 추적기에 표시됩니다.\n\n참고: 이 설정은 \"자동 퀘스트 추적\"이 활성화된 경우에만 작동합니다.",
         ["ptBR"] = "Se marcado, as missões concluída serão exibidas no rastreador de missões de Questie.\n\nNOTA: Esta configuração só funciona quando \"Rastrear missões automaticamente\" está marcado.",
-        ["ruRU"] = "Показать/скрыть выполненные задания в трекере.\n\nПРИМЕЧАНИЕ: Эта настройка работает только при включенной настройке \"Автоотслеживание\"",
+        ["ruRU"] = "Показать/скрыть выполненные задания в Трекере.\n\nПРИМЕЧАНИЕ: Эта настройка работает только при включенной настройке \"Автоотслеживание\"",
         ["zhCN"] = "启用时，任务列表中会显示已完成的任务\n\n注意: 必须先启用 \"自动追踪所有任务\"，此设置才有用",
         ["zhTW"] = "啟用時，任務清單中會顯示已完成的任務\n\n注意: 必須先啟用 \"自動追蹤所有任務\"，此設定才有效果",
     },
@@ -121,7 +121,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi de Questie n'affiche que les quêtes de la zone où vous vous trouvez. Les quêtes des autres zones sont masquées dans le suivi, mais restent affichées sur la carte.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 Questie 추적기에 현재 있는 지역의 퀘스트만 표시됩니다. 다른 지역의 퀘스트는 추적기에서 숨겨지지만 지도에는 계속 표시됩니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, o rastreador de Questie mostra apenas as missões da zona em que você está. As missões de outras zonas ficam ocultas no rastreador, mas continuam aparecendo no mapa.", -- AI 🤖
-        ["ruRU"] = "Когда включено, трекер Questie показывает только задания зоны, в которой вы находитесь. Задания других зон скрываются из трекера, но по-прежнему отображаются на карте.", -- AI 🤖
+        ["ruRU"] = "Когда включено, Трекер показывает только задания зоны, в которой вы находитесь. Задания других зон скрываются из Трекера, но по-прежнему отображаются на карте",
         ["zhCN"] = "启用时，Questie追踪器只显示你所在区域的任务。其他区域的任务会从追踪器中隐藏，但仍会显示在地图上。", -- AI 🤖
         ["zhTW"] = "啟用時，Questie 追蹤器只顯示你所在區域的任務。其他區域的任務會從追蹤器中隱藏，但仍會顯示在地圖上。", -- AI 🤖
     },
@@ -171,7 +171,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, les objectifs des quêtes terminées seront automatiquement supprimés du suivi.",
         ["koKR"] = "이 옵션을 선택하면 완료된 퀘스트 목표가 자동으로 Questie 추적기에서 제거됩니다.",
         ["ptBR"] = "Se marcado, os objetivos de missões concluídos serão automaticamente removidos do rastreador.",
-        ["ruRU"] = "Когда включено, выполненные цели заданий будут автоматически изъяты из трекера",
+        ["ruRU"] = "Когда включено, выполненные цели заданий будут автоматически изъяты из Трекера",
         ["zhCN"] = "启用时，已完成的任务目标将自动从Questie追踪器中移除",
         ["zhTW"] = "啟用時，已完成的任務目標將自動從 Questie 追蹤器中移除",
     },
@@ -222,7 +222,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, les objectifs des hauts faits terminées seront automatiquement supprimés du suivi.",
         ["koKR"] = "이 옵션을 선택하면 완료된 업적 목표가 자동으로 Questie 추적기에서 제거됩니다.",
         ["ptBR"] = "Se marcado, os objetivos de conquistas concluídos serão automaticamente removidos do rastreador.",
-        ["ruRU"] = "Когда включено, выполненные цели достижений будут автоматически изъяты из трекера",
+        ["ruRU"] = "Когда включено, выполненные цели достижений будут автоматически изъяты из Трекера",
         ["zhCN"] = "启用时，已完成的成就目标将自动从Questie追踪器中移除",
         ["zhTW"] = "啟用時，已完成的成就目標將自動從Questie追蹤器中移除",
     },
@@ -247,7 +247,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'en-tête du suivi avec le nombre de quêtes actives et l'icône de Questie restera visible en permanence.\n\nSi cette option est désactivée, l'icône de Questie s'estompera lorsque votre souris survolera le suivi.",
         ["koKR"] = "이 옵션을 선택하면 활성화된 퀘스트 수와 Questie 아이콘이 추적기 헤더에 지속적으로 표시됩니다\n\n이 옵션을 선택 해제하면 마우스가 추적기 위에 있을 때만 Questie 아이콘이 나타납니다",
         ["ptBR"] = "Se marcado, o cabeçalho do rastreador com o número de missões ativas e o ícone de Questie ficará permanentemente visível.\n\nSe desativado, o ícone de Questie desaparecerá enquanto o cursor do mouse estiver sobre o rastreador.",
-        ["ruRU"] = "Когда включено, заголовок трекера с числом активных заданий и значком Questie будет всегда виден.\n\nКогда выключено, значок Questie будет появляться при наведении мышью на трекер",
+        ["ruRU"] = "Когда включено, заголовок Трекера с числом активных заданий и значком Questie будет всегда виден.\n\nКогда выключено, значок Questie будет появляться при наведении мышью на Трекер",
         ["zhCN"] = "启用时，带有当前活跃任务数量的追踪器标题以及Questie图标将始终可见\n\n停用时，当鼠标悬停在追踪器上时，Questie图标才会淡化显示",
         ["zhTW"] = "啟用時，會一直顯示任務數量和Questie圖示\n\n停用時，滑鼠指向清單時才會顯示Questie圖示",
     },
@@ -260,7 +260,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Afficher l'en-tête du suivi en bas",
         ["koKR"] = "추적기 헤더 하단 표시",
         ["ptBR"] = "Mostrar na parte inferior",
-        ["ruRU"] = "Заголовок трекера внизу",
+        ["ruRU"] = "Заголовок Трекера внизу",
         ["zhCN"] = "在底部显示追踪器标题",
         ["zhTW"] = "標題列在下方",
     },
@@ -272,7 +272,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'en-tête du suivi et/ou l'icône de Questie seront déplacés en bas du suivi et le calibreur en haut.",
         ["koKR"] = "이 옵션을 선택하면 추적기 헤더와 Questie 아이콘이 Questie 추적기 하단으로 이동하고 크기 조정기가 상단으로 이동합니다.",
         ["ptBR"] = "Se marcado, o cabeçalho do rastreador e/ou o ícone de Questie serão movidos para a parte inferior do rastreador e o medidor para o topo.",
-        ["ruRU"] = "Когда включено, заголовок трекера и/или значок Questie будут перемещены в низ трекера, а сайзер будет перемещен наверх",
+        ["ruRU"] = "Когда включено, заголовок Трекера и/или значок Questie будут перемещены в низ Трекера, а сайзер будет перемещен наверх",
         ["zhCN"] = "启用时，任务清单标题列和/或Questie图标会移动到清单的最下方，缩放大小的拖曳点会在最上方",
         ["zhTW"] = "啟用時，任務清單標題列和Questie圖示會移動到清單的最下方，縮放大小的拖曳點會在最上方",
     },
@@ -297,7 +297,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le cadre de durabilité sera placé à gauche ou à droite du suivi en fonction de l’emplacement de celui-ci sur votre écran.",
         ["koKR"] = "이 옵션을 선택하면 화면에서 트래커의 위치에 따라 내구성 프레임이 트래커의 왼쪽 또는 오른쪽에 배치됩니다.",
         ["ptBR"] = "Se marcado, o quadro de durabilidade será colocado no lado esquerdo ou direito do Rastreador, dependendo de onde o Rastreador estiver colocado na tela.",
-        ["ruRU"] = "Когда включено, индикатор прочности снаряжения будет расположен с левой или правой стороны трекера (в зависимости от положения трекера на экране)",
+        ["ruRU"] = "Когда включено, индикатор прочности снаряжения будет расположен с левой или правой стороны Трекера (в зависимости от положения Трекера на экране)",
         ["zhCN"] = "启用时，耐久度框架会根据追踪器在屏幕上的位置，显示在Questie追踪器的左侧或右侧",
         ["zhTW"] = "啟用時，裝備耐久度框架會放在任務清單的左側或右側，依據任務清單在畫面上的位置而定",
     },
@@ -322,7 +322,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi sera automatiquement réduit lors des combats.",
         ["koKR"] = "이 옵션을 선택하면 전투에 들어가는 동안 트래커가 자동으로 최소화됩니다.",
         ["ptBR"] = "Se marcado, o Rastreador será automaticamente minimizado ao entrar em combate.",
-        ["ruRU"] = "Когда включено, при входе в бой трекер будет автоматически свернут",
+        ["ruRU"] = "Когда включено, при входе в бой Трекер будет автоматически свернут",
         ["zhCN"] = "启用时，进入战斗时追踪器将自动最小化",
         ["zhTW"] = "啟用時，進入戰鬥後會自動將任務清單最小化",
     },
@@ -347,7 +347,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi sera automatiquement réduit lors de l'entrée dans un donjon, un raid ou un champ de bataille.",
         ["koKR"] = "이 옵션을 선택하면 던전, 공격대 또는 전장에 들어갈 때 Questie 추적기가 자동으로 최소화됩니다.",
         ["ptBR"] = "Se marcado, o rastreador será minimizado automaticamente ao entrar em uma masmorra, raide ou campo de batalha.",
-        ["ruRU"] = "Когда включено, трекер Questie будет автоматически свернут при входе в подземелье, рейд или на поле боя",
+        ["ruRU"] = "Когда включено, Трекер будет автоматически свернут при входе в подземелье, рейд или на поле боя",
         ["zhCN"] = "启用时，进入地下城、团队副本或战场时，追踪器将自动最小化",
         ["zhTW"] = "啟用時，進入地下城、團隊副本或戰場時，任務清單將自動最小化",
     },
@@ -372,7 +372,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi sera automatiquement caché lors des combats.",
         ["koKR"] = "이 옵션을 선택하면 전투에 들어갈 때 트래커가 자동으로 숨겨집니다.",
         ["ptBR"] = "Se marcado, o Rastreador será automaticamente ocultado ao entrar em combate.",
-        ["ruRU"] = "Когда включено, при входе в бой трекер будет автоматически скрыт",
+        ["ruRU"] = "Когда включено, при входе в бой Трекер будет автоматически скрыт",
         ["zhCN"] = "启用时，进入战斗时追踪器将自动隐藏",
         ["zhTW"] = "啟用時，進入戰鬥後會自動將任務清單隱藏",
     },
@@ -397,7 +397,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi sera automatiquement caché lors de l'entrée dans un donjon, un raid ou un champ de bataille.",
         ["koKR"] = "이 옵션을 선택하면 던전, 공격대 또는 전장에 들어갈 때 Questie 추적기가 자동으로 숨겨집니다.",
         ["ptBR"] = "Se marcado, o rastreador será automaticamente ocultado ao entrar em uma masmorra, raide ou campo de batalha.",
-        ["ruRU"] = "Когда включено, трекер Questie будет автоматически скрыт при входе в подземелье, рейд или на поле боя",
+        ["ruRU"] = "Когда включено, Трекер будет автоматически скрыт при входе в подземелье, рейд или на поле боя",
         ["zhCN"] = "启用时，进入地下城、团队副本或战场时，追踪器将自动隐藏",
         ["zhTW"] = "啟用時，進入地下城、團隊副本或戰場時，任務清單將自動隱藏",
     },
@@ -422,7 +422,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi sera automatiquement caché lors d’un combat de mascottes.",
         ["koKR"] = "이 옵션을 선택하면 펫 배틀을 시작할 때 Questie 추적기가 자동으로 숨겨집니다.",
         ["ptBR"] = "Se marcado, o rastreador será automaticamente ocultado ao entrar em uma batalha de mascotes.",
-        ["ruRU"] = "Когда включено, трекер Questie будет автоматически скрыт при входе в битву питомцев",
+        ["ruRU"] = "Когда включено, Трекер будет автоматически скрыт при входе в битву питомцев",
         ["zhCN"] = "启用时，进入宠物对战时，追踪器会自动隐藏",
         ["zhTW"] = "啟用時，進入寵物對戰時，任務清單會自動隱藏",
     },
@@ -496,7 +496,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, un bouton rond devant chaque quête permet de focaliser ou de défocaliser la quête sur la carte.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 각 퀘스트 앞의 둥근 버튼으로 지도에서 퀘스트를 집중하거나 집중을 해제할 수 있습니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, um botão redondo na frente de cada missão permite focar ou desfocar a missão no mapa.", -- AI 🤖
-        ["ruRU"] = "Когда включено, круглая кнопка перед каждым заданием позволяет сфокусировать задание на карте или снять фокус.", -- AI 🤖
+        ["ruRU"] = "Когда включено, круглая кнопка перед названием каждого задания позволяет сфокусировать задание на карте или снять фокус",
         ["zhCN"] = "启用时，每个任务前的圆形按钮可让你在地图上聚焦或取消聚焦该任务。", -- AI 🤖
         ["zhTW"] = "啟用時，每個任務前的圓形按鈕可讓你在地圖上聚焦或取消聚焦該任務。", -- AI 🤖
     },
@@ -508,7 +508,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Afficher les boutons de lecture", -- AI 🤖
         ["koKR"] = "재생 버튼 표시", -- AI 🤖
         ["ptBR"] = "Mostrar botões de reprodução", -- AI 🤖
-        ["ruRU"] = "Показывать кнопки воспроизведения", -- AI 🤖
+        ["ruRU"] = "Кнопки воспроизведения",
         ["zhCN"] = "显示播放按钮", -- AI 🤖
         ["zhTW"] = "顯示播放按鈕", -- AI 🤖
     },
@@ -520,7 +520,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, un bouton devant chaque quête lit son doublage vocal de VoiceOver ou Spoken.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 각 퀘스트 앞의 버튼으로 VoiceOver 또는 Spoken의 음성 더빙을 재생합니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, um botão na frente de cada missão reproduz sua narração do VoiceOver ou Spoken.", -- AI 🤖
-        ["ruRU"] = "Когда включено, кнопка перед каждым заданием воспроизводит его озвучку из VoiceOver или Spoken.", -- AI 🤖
+        ["ruRU"] = "Когда включено, кнопка перед названием каждого задания воспроизводит его озвучку из VoiceOver или Spoken",
         ["zhCN"] = "启用时，每个任务前的按钮会播放来自 VoiceOver 或 Spoken 的任务配音。", -- AI 🤖
         ["zhTW"] = "啟用時，每個任務前的按鈕會播放來自 VoiceOver 或 Spoken 的任務配音。", -- AI 🤖
     },
@@ -544,7 +544,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le focus de quête suit la quête en super-suivi de Blizzard, par ex. lors de l'acceptation d'une quête ou d'un clic sur la carte.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 퀘스트를 수락하거나 지도에서 클릭할 때 블리자드가 슈퍼 추적하는 퀘스트를 퀘스트 포커스가 따라갑니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, o foco de missão segue a missão com super rastreamento da Blizzard, por ex. ao aceitar uma missão ou clicar nela no mapa.", -- AI 🤖
-        ["ruRU"] = "Когда включено, фокус задания следует за заданием, которое суперотслеживает Blizzard, например при принятии задания или щелчке по нему на карте.", -- AI 🤖
+        ["ruRU"] = "Когда включено, фокус задания следует за заданием, которое суперотслеживает Blizzard, например, при принятии задания или щелчке по нему на карте",
         ["zhCN"] = "启用时，任务聚焦会跟随暴雪超级追踪的任务，例如接受任务或在地图上点击任务时。", -- AI 🤖
         ["zhTW"] = "啟用時，任務聚焦會跟隨暴雪超級追蹤的任務，例如接受任務或在地圖上點擊任務時。", -- AI 🤖
     },
@@ -581,7 +581,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Activer l'arrière-plan",
         ["koKR"] = "배경 사용",
         ["ptBR"] = "Ativar plano de fundo",
-        ["ruRU"] = "Фон трекера",
+        ["ruRU"] = "Фон Трекера",
         ["zhCN"] = "启用背景",
         ["zhTW"] = "顯示背景",
     },
@@ -593,7 +593,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l’arrière-plan du suivi devient visible.",
         ["koKR"] = "이 옵션을 선택하면 Questie 추적기 배경이 나타납니다.",
         ["ptBR"] = "Se marcado, o fundo do rastreador de missões fica visível.",
-        ["ruRU"] = "Показать/скрыть фон трекера",
+        ["ruRU"] = "Показать/скрыть фон Трекера",
         ["zhCN"] = "启用时，将显示追踪器背景",
         ["zhTW"] = "啟用時，任務清單會顯示背景顏色",
     },
@@ -618,7 +618,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, la bordure du suivi devient visible.",
         ["koKR"] = "이 옵션을 선택하면 Questie 트래커 테두리가 나타납니다.",
         ["ptBR"] = "Se marcado, a borda do rastreador de missões fica visível.",
-        ["ruRU"] = "Показать/скрыть границу фона трекера",
+        ["ruRU"] = "Показать/скрыть границу фона Трекера",
         ["zhCN"] = "启用时，Questie追踪器的边框将变得可见",
         ["zhTW"] = "啟用時，任務清單會顯示邊框",
     },
@@ -643,7 +643,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l’arrière-plan et la bordure du suivi (si activée) s’estompent et deviennent transparents lorsqu’ils ne sont pas utilisés.",
         ["koKR"] = "이 옵션을 선택하면 Questie 트래커 배경 및 테두리 (사용 가능한 경우)가 사라지고 사용하지 않을 때 투명 해집니다.",
         ["ptBR"] = "Se marcado, o fundo e a borda do rastreador (se ativado) desaparecerão e se tornarão transparentes quando não estiverem em uso.",
-        ["ruRU"] = "Когда включено, фон и граница трекера исчезают и становятся прозрачными при неиспользовании",
+        ["ruRU"] = "Когда включено, фон и граница Трекера исчезают и становятся прозрачными при неиспользовании",
         ["zhCN"] = "启用时，Questie追踪器的背景和边框（若已启用）在不使用时会淡化并变为透明。",
         ["zhTW"] = "啟用時，滑鼠沒有指向任務清單時，背景和（如果有啟用）邊框會變成透明",
     },
@@ -656,7 +656,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Fondu du suivi", -- AI 🤖
         ["koKR"] = "트래커 페이드", -- AI 🤖
         ["ptBR"] = "Desvanecer rastreador", -- AI 🤖
-        ["ruRU"] = "Скрывать трекер", -- AI 🤖
+        ["ruRU"] = "Скрывать Трекер", -- AI 🤖
         ["zhCN"] = "淡化追踪器", -- AI 🤖
         ["zhTW"] = "淡出任務清單", -- AI 🤖
     },
@@ -668,7 +668,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, tout le suivi de Questie s'estompe et devient totalement transparent lorsqu'il n'est pas utilisé.", -- AI 🤖
         ["koKR"] = "이 옵션을 선택하면 사용하지 않을 때 Questie 트래커 전체가 사라지고 완전히 투명해집니다.", -- AI 🤖
         ["ptBR"] = "Se marcado, todo o rastreador do Questie desaparecerá e ficará totalmente transparente quando não estiver em uso.", -- AI 🤖
-        ["ruRU"] = "Когда включено, весь трекер Questie исчезает и становится полностью прозрачным при неиспользовании.", -- AI 🤖
+        ["ruRU"] = "Когда включено, весь Трекер исчезает и становится полностью прозрачным при неиспользовании",
         ["zhCN"] = "启用时，整个Questie追踪器在不使用时会淡化并变为完全透明。", -- AI 🤖
         ["zhTW"] = "啟用時，不使用時整個Questie任務清單會淡出並變為完全透明。", -- AI 🤖
     },
@@ -693,7 +693,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, les autres quêtes du suivi resteront entièrement opaques lors du survol d’une quête.",
         ["koKR"] = "이 옵션을 선택하면 퀘스트에 마우스를 올려도 추적기 내의 다른 퀘스트가 완전히 불투명하게 유지됩니다.",
         ["ptBR"] = "Se marcado, as outras missões do rastreador permanecerão totalmente opacas ao passar o cursor sobre uma missão.",
-        ["ruRU"] = "Когда включено, другие задания в трекере останутся полностью непрозрачными при наведении курсора на задание",
+        ["ruRU"] = "Когда включено, другие задания в Трекере останутся полностью непрозрачными при наведении курсора на задание",
         ["zhCN"] = "启用时，将鼠标悬停在某个任务上时，追踪器中的其他任务将保持完全不透明",
         ["zhTW"] = "啟用時，將滑鼠懸停在某個任務上時，追蹤器中的其他任務將保持完全不透明",
     },
@@ -706,7 +706,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Cacher le calibreur du suivi",
         ["koKR"] = "추적기 크기 조정기 숨기기",
         ["ptBR"] = "Ocultar medidor do rastreador",
-        ["ruRU"] = "Скрыть сайзер трекера",
+        ["ruRU"] = "Скрыть сайзер Трекера",
         ["zhCN"] = "隐藏追踪器缩放点",
         ["zhTW"] = "隱藏清單大小調整點",
     },
@@ -718,7 +718,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le calibreur du suivi qui apparaît dans le coin inférieur ou supérieur droit sera caché.",
         ["koKR"] = "이 옵션을 선택하면 오른쪽 하단 또는 상단에 나타나는 Questie 추적기 크기 조정기가 숨겨집니다.",
         ["ptBR"] = "Se marcado, o redimensionador do rastreador que aparece no canto inferior ou superior direito será ocultado.",
-        ["ruRU"] = "Когда включено, скрывается сайзер (изменитель размера трекера), который отображается в правом нижнем или в правом верхнем углу",
+        ["ruRU"] = "Когда включено, скрывается сайзер (изменитель размера Трекера), который отображается в правом нижнем или в правом верхнем углу",
         ["zhCN"] = "启用时，出现在右下角或右上角的Questie追踪器缩放点将被隐藏",
         ["zhTW"] = "啟用時，任務清單下方或右上角調整點不會顯示出來",
     },
@@ -731,7 +731,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Afficher l'en-tête pour le suivi vide",
         ["koKR"] = "빈 추적기 헤더 표시",
         ["ptBR"] = "Mostrar cabeçalho para o rastreador vazio",
-        ["ruRU"] = "Отображать при пустом трекере",
+        ["ruRU"] = "Отображать при пустом Трекере",
         ["zhCN"] = "追踪器为空时显示标题",
         ["zhTW"] = "空的追蹤器也要顯示標題列",
     },
@@ -743,7 +743,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, l'en-tête du suivi sera visible même lorsque aucune quête n'est suivie, contrairement à la dissimulation complète du suivi.",
         ["koKR"] = "이 옵션을 선택하면 퀘스트가 추적되지 않을 때와 추적기가 완전히 숨겨져 있을 때에도 추적기 헤더가 표시됩니다.",
         ["ptBR"] = "Se marcado, o cabeçalho do rastreador será visível mesmo quando nenhuma missão estiver sendo rastreada, ao contrário do rastreador sendo completamente oculto.",
-        ["ruRU"] = "Когда включено, заголовок трекера будет виден, даже если в трекере нет отслеживаемых заданий",
+        ["ruRU"] = "Когда включено, заголовок Трекера будет виден, даже если в Трекере нет отслеживаемых заданий",
         ["zhCN"] = "启用时，即使没有正在追踪的任务，追踪器标题也会保持可见，而不是整个追踪器完全隐藏。",
         ["zhTW"] = "啟用時，就算沒有追蹤任何任務，也會顯示任務清單的標題列，而不是完全隱藏清單",
     },
@@ -769,7 +769,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi affichera d'abord les hauts faits, puis les quêtes.",
         ["koKR"] = "이 옵션을 선택하면 Questie 추적기가 먼저 업적을 나열한 후 퀘스트를 나열합니다.",
         ["ptBR"] = "Se marcado, o rastreador listará primeiro as conquistas e depois as missões.",
-        ["ruRU"] = "Когда включено, достижения в трекере будут отображаться сверху заданий",
+        ["ruRU"] = "Когда включено, достижения в Трекере будут отображаться сверху заданий",
         ["zhCN"] = "启用时，Questie追踪器将先列出成就，然后再列出任务",
         ["zhTW"] = "啟用時，任務追蹤清單會將成就排列在任務的前面",
     },
@@ -795,7 +795,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le cadre de tête parlante / file d'attente sonore de VoiceOver sera placé sur le côté gauche ou droit du suivi en fonction de l'emplacement du suivi sur l'écran.",
         ["koKR"] = "이 옵션을 선택하면 화면에서 트래커가 배치된 위치에 따라 VoiceOver 토킹 헤드 / 음향 대기열 프레임이 Questie 트래커의 왼쪽 또는 오른쪽에 배치됩니다.",
         ["ptBR"] = "Se marcado, o quadro de cabeça falante / fila de som do VoiceOver será colocado no lado esquerdo ou direito do rastreador, dependendo de onde o rastreador estiver localizado na tela.",
-        ["ruRU"] = "Когда включено, говорящая голова или окно очереди звука VoiceOver будет отображено слева или справа от трекера Questie в зависимости от того, где он расположен на вашем экране",
+        ["ruRU"] = "Когда включено, говорящая голова или окно очереди звука VoiceOver будет отображено слева или справа от Трекера в зависимости от того, где он расположен на вашем экране",
         ["zhCN"] = "启用时，VoiceOver框架将根据追踪器在屏幕上的位置，放置在 Questie 追踪器的左侧或右侧",
         ["zhTW"] = "啟用時，VoiceOver框架會放在任務清單的左側或右側，依據任務清單在畫面上的位置而定",
     },
@@ -808,7 +808,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Verrouiller le suivi",
         ["koKR"] = "추적기 잠금",
         ["ptBR"] = "Bloquear rastreador",
-        ["ruRU"] = "Заблокировать трекер",
+        ["ruRU"] = "Заблокировать Трекер",
         ["zhCN"] = "锁定追踪器",
         ["zhTW"] = "鎖定任務清單",
     },
@@ -820,7 +820,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si cette option est cochée, le suivi est vérouillé, maintenez CTRL lorsque vous souhaitez le déplacer.",
         ["koKR"] = "이 옵션을 선택하면 Questie 추적기를 고정하며, 추적기의 위치를 이동하려면 CTRL 키를 눌러야 합니다.",
         ["ptBR"] = "Se marcado, o rastreador estará bloqueado e você precisará manter pressionada a tecla CTRL quando quiser movê-lo.",
-        ["ruRU"] = "Когда включено, то трекер заблокирован, и для его перемещения вам нужно зажать Ctrl",
+        ["ruRU"] = "Когда включено, то Трекер заблокирован, и для его перемещения вам нужно зажать Ctrl",
         ["zhCN"] = "启用时，Questie追踪器被锁定，您需要按住 CTRL 键才能移动它",
         ["zhTW"] = "啟用時，會鎖定任務清單，必須按住 CTRL 鍵才能移動它",
     },
@@ -833,7 +833,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Activer le suivi",
         ["koKR"] = "트래커 활성화",
         ["ptBR"] = "Ativar rastreador",
-        ["ruRU"] = "Включить трекер",
+        ["ruRU"] = "Включить Трекер",
         ["zhCN"] = "启用追踪器",
         ["zhTW"] = "啟用任務清單",
     },
@@ -845,7 +845,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Activer le suivi remplacera le suivi de quête par défaut de Blizzard par le suivi de Questie.\n\nREMARQUE : Modifier ce paramètre rechargera l'interface utilisateur.",
         ["koKR"] = "추적기를 활성화하면 기본 블리자드 퀘스트 추적기가 Questie 추적기로 대체됩니다.\n\n참고: 이 설정을 변경하면 UI가 다시 로드됩니다.",
         ["ptBR"] = "Ativar o rastreador substituirá o rastreador de missões padrão de Blizzard pelo rastreador de Questie.\n\nNOTA: Alterar essa configuração recarregará a IU.",
-        ["ruRU"] = "После нажатия данной кнопки трекер Blizzard заменится трекером Questie.\n\nПРИМЕЧАНИЕ: Эта настройка перезапускает пользовательский интерфейс",
+        ["ruRU"] = "После нажатия данной кнопки Трекер Blizzard заменится Трекером Questie.\n\nПРИМЕЧАНИЕ: Эта настройка перезапускает пользовательский интерфейс",
         ["zhCN"] = "启用追踪器会将默认的暴雪自带任务追踪器替换为Questie追踪器。\n\n注意：更改后会重新载入界面",
         ["zhTW"] = "啟用任務位置提示插件的任務清單來取代遊戲內建的。\n\n更改後會重新載入介面",
     },
@@ -870,7 +870,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Si le suivi est bloqué hors écran ou perdu, vous pouvez réinitialiser son emplacement au centre de l'écran avec ce bouton (peut nécessiter de /reload).",
         ["koKR"] = "Questie 트래커가 화면을 벗어나거나 잃어버린 경우, 이 버튼을 사용하여 화면 중앙으로 위치를 재설정 할 수 있습니다 (/reload 필요).",
         ["ptBR"] = "Se o rastreador estiver preso fora da tela ou perdido, você poderá redefinir sua localização para o centro da tela com este botão (pode exigir / recarregar).",
-        ["ruRU"] = "Если трекер исчез полностью или оказался за пределами экрана, то нажатие этой кнопки сбросит его положение в центр экрана (может потребоваться перезагрузка пользовательского интерфейса командой \"/reload\")",
+        ["ruRU"] = "Если Трекер исчез полностью или оказался за пределами экрана, то нажатие этой кнопки сбросит его положение в центр экрана (может потребоваться перезагрузка пользовательского интерфейса командой \"/reload\")",
         ["zhCN"] = "如果Questie追踪器卡在屏幕外或丢失，您可以使用此按钮将其位置重置到屏幕中央（可能需要重载界面 /reload）",
         ["zhTW"] = "如果任務清單跑出畫面或不見了，使用這個按鈕可以將它重置到畫面的中間",
     },
@@ -895,7 +895,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Modifiez la couleur des objectifs dans le suivi en fonction de leur état de terminaison.\n\nREMARQUE : L'option Minimaliste n'affichera pas le \"Texte de terminaison de Blizzard\" et se contentera d'afficher la quête comme \"Quête terminée !\" ou \"Quête échec !\".",
         ["koKR"] = "Questie 추적기에서 목표의 색을 완료도에 따라 변경합니다.\n\n참고: Minimalistic 옵션은 \"블리자드 완료 텍스트\"를 표시하지 않고 퀘스트를 \"퀘스트 완료!\" 또는 \"퀘스트 실패!\"로 표시합니다.",
         ["ptBR"] = "Mude a cor dos objetivos no rastreador conforme estiverem completos.\n\nNOTA: A opção Minimalista não mostrará o \"Texto de conclusão de Blizzard\" e apenas mostrará a missão como \"Missão concluída!\" ou \"Missão fracassada!\".",
-        ["ruRU"] = "Изменение цвета целей заданий в трекере в зависимости от прогресса выполнения.\n\nПРИМЕЧАНИЕ: Настройка \"Минимализм\" не будет отображать текст Blizzard об окончании задания, вместо этого будет отображаться \"Задание выполнено!\" или \"Задание провалено!\"",
+        ["ruRU"] = "Изменение цвета целей заданий в Трекере в зависимости от прогресса выполнения.\n\nПРИМЕЧАНИЕ: Настройка \"Минимализм\" не будет отображать текст Blizzard об окончании задания, вместо этого будет отображаться \"Задание выполнено!\" или \"Задание провалено!\"",
         ["zhCN"] = "根据目标完成度更改Questie追踪器中目标的颜色。\n\n注意：极简选项将不会显示“暴雪完成文字”，只会将任务标记为“任务完成！”或“任务失败！”",
         ["zhTW"] = "依據目標完成度變更 Questie 追蹤器中目標的顏色。\n\n注意：極簡選項將不會顯示「暴雪完成文字」，僅將任務標記為「任務完成！」或「任務失敗！」",
     },
@@ -993,7 +993,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Comment les zones sont triées dans le suivi.\n\n\"Aucun\" affiche toutes les quêtes sous un seul en-tête.", -- AI 🤖
         ["koKR"] = "Questie 추적기에서 지역이 정렬되는 방식.\n\n\"없음\"을 선택하면 모든 퀘스트가 하나의 제목 아래에 표시됩니다.", -- AI 🤖
         ["ptBR"] = "Como as zonas são ordenadas no rastreador.\n\n\"Nenhuma\" lista todas as missões sob um único cabeçalho.", -- AI 🤖
-        ["ruRU"] = "Выбор типа сортировки зон в трекере.\n\n\"Нет\" показывает все задания под одним заголовком.", -- AI 🤖
+        ["ruRU"] = "Выбор типа сортировки зон в Трекере.\n\n\"Нет\" показывает все задания под одним заголовком",
         ["zhCN"] = "区域在Questie追踪器中的排序方式\n\n“无”会将所有任务列在同一个标题下", -- AI 🤖
         ["zhTW"] = "區域在Questie追蹤器中的排序方式\n\n「無」會將所有任務列在同一個標題下", -- AI 🤖
     },
@@ -1041,7 +1041,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Comment les quêtes sous un en-tête sont triées dans le suivi.", -- AI 🤖
         ["koKR"] = "Questie 추적기에서 제목 아래의 퀘스트가 정렬되는 방식.", -- AI 🤖
         ["ptBR"] = "Como as missões sob um cabeçalho são ordenadas no rastreador.", -- AI 🤖
-        ["ruRU"] = "Выбор типа сортировки заданий под заголовком в трекере", -- AI 🤖
+        ["ruRU"] = "Выбор типа сортировки заданий под заголовком в Трекере", -- AI 🤖
         ["zhCN"] = "标题下的任务在Questie追踪器中的排序方式", -- AI 🤖
         ["zhTW"] = "標題下的任務在Questie追蹤器中的排序方式", -- AI 🤖
     },
@@ -1270,7 +1270,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Ce raccourci retire une quête du suivi.", -- AI 🤖
         ["koKR"] = "이 단축키는 Questie 추적기에서 퀘스트를 제거합니다.", -- AI 🤖
         ["ptBR"] = "Este atalho remove uma missão do rastreador.", -- AI 🤖
-        ["ruRU"] = "Сочетание клавиш для отмены отслеживания задания в трекере", -- AI 🤖
+        ["ruRU"] = "Сочетание клавиш для отмены отслеживания задания в Трекере", -- AI 🤖
         ["zhCN"] = "此快捷键会将任务从Questie追踪器中移除", -- AI 🤖
         ["zhTW"] = "此快捷鍵會將任務從任務清單中移除", -- AI 🤖
     },
@@ -1297,7 +1297,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Ce raccourci retire une quête ou un haut fait du suivi.", -- AI 🤖
         ["koKR"] = "이 단축키는 Questie 추적기에서 퀘스트나 업적을 제거합니다.", -- AI 🤖
         ["ptBR"] = "Este atalho remove uma missão ou uma conquista do rastreador.", -- AI 🤖
-        ["ruRU"] = "Сочетание клавиш для отмены отслеживания задания или достижения в трекере", -- AI 🤖
+        ["ruRU"] = "Сочетание клавиш для отмены отслеживания задания или достижения в Трекере", -- AI 🤖
         ["zhCN"] = "此快捷键会将任务或成就从Questie追踪器中移除", -- AI 🤖
         ["zhTW"] = "此快捷鍵會將任務或成就從任務清單中移除", -- AI 🤖
     },
@@ -1310,7 +1310,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Direction de croissance du suivi",
         ["koKR"] = "추적기 성장 방향",
         ["ptBR"] = "Direção de crescimento",
-        ["ruRU"] = "Изменение размера трекера",
+        ["ruRU"] = "Изменение размера Трекера",
         ["zhCN"] = "追踪器增长方向",
         ["zhTW"] = "清單增長方向",
     },
@@ -1322,7 +1322,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Cela détermine la direction dans laquelle le suivi se développe lorsque vous ajoutez ou supprimez des quêtes. Par exemple, si vous utilisez l'option \"Haut et Droite\", alors l'endroit idéal pour le suivi devrait être dans le coin inférieur gauche de votre écran. Cela permet au \"Mode de calibrage : Automatique\" de pousser la hauteur et la largeur du suivi \"Haut et Droite\" afin que le suivi ne recouvre pas involontairement des éléments de votre interface utilisateur.",
         ["koKR"] = "이 설정은 퀘스트를 추가하거나 제거할 때 Questie 추적기가 성장하는 방향을 결정합니다. 예를 들어, \"위쪽 & 오른쪽\" 옵션을 사용하면 추적기의 이상적인 위치는 화면의 왼쪽 하단이어야 합니다. 이를 통해 \"크기 조정 모드: 자동\"이 추적기의 높이와 너비를 \"위쪽 & 오른쪽\"으로 밀어 UI 요소를 덮지 않도록 합니다.",
         ["ptBR"] = "Isso determina a direção na qual o rastreador cresce quando você adiciona ou remove missões. Por exemplo, se você usar a opção \"Para Cima e Para a Direita\", então o local ideal para o rastreador deve ser no canto inferior esquerdo da tela. Isso permite que o \"Modo de medição: Automático\" empurre a Altura e a Largura do rastreador \"Para Cima e Para a Direita\" para que o rastreador não cubra inadvertidamente elementos da sua interface de usuário.",
-        ["ruRU"] = "Определяет направление, в котором изменяется размер трекера при добавлении или удалении заданий. Например, при использовании значения \"Вверх и вправо\" идеальным расположением для трекера будет нижний левый угол вашего экрана. Это позволяет сайзеру (изменитель размера трекера) в режиме \"Авто\" выставлять высоту и ширину трекера \"Вверх и вправо\" так, чтобы трекер случайно не скрыл элементы вашего интерфейса.",
+        ["ruRU"] = "Определяет направление, в котором изменяется размер Трекера при добавлении или удалении заданий. Например, при использовании значения \"Вверх и вправо\" идеальным расположением для Трекера будет нижний левый угол вашего экрана. Это позволяет сайзеру (изменитель размера Трекера) в режиме \"Авто\" выставлять высоту и ширину Трекера \"Вверх и вправо\" так, чтобы Трекер случайно не скрыл элементы вашего интерфейса.",
         ["zhCN"] = "新增或移除任务时，Questie任务追踪器列表的增长方向。例如：列表在界面的左下方时，可以使用 \"上和右\"，让 \"调整大小模式：自动 \" 往 \"上和右\" 调整列表的高度和宽度，列表便不会挡住其他界面元素",
         ["zhTW"] = "新增或移除任務時，任務清單的延伸方向。例如清單位置在畫面的左下方時，可以使用 \"上和右\"，讓 \"調整大小模式：自動\" 往 \"上和右\" 調整清單的高度和寬度，清單便不會擋住其他介面",
     },
@@ -1596,7 +1596,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "La quantité d'espace entre les quêtes dans le suivi.\n\nREMARQUE : Modifier ce paramètre en mode manuel de calibrage réinitialisera le calibreur en mode automatique.",
         ["koKR"] = "Questie Tracker에서 퀘스트 사이의 패딩 양입니다.\n\n참고: Sizer 수동 모드에서 이 설정을 변경하면 Sizer가 다시 자동 모드로 재설정됩니다.",
         ["ptBR"] = "A quantidade de espaço entre missões no rastreador.\n\nNOTA: Alterar esta configuração no modo manual de medição irá redefinir o medidor de volta para o modo automático.",
-        ["ruRU"] = "Установка отступа между заданиями в трекере.\n\nПРИМЕЧАНИЕ: Если сайзер (изменитель размера трекера) в ручном режиме, то изменение этой настройки сбросит режим сайзера на автоматический",
+        ["ruRU"] = "Установка отступа между заданиями в Трекере.\n\nПРИМЕЧАНИЕ: Если сайзер (изменитель размера Трекера) в ручном режиме, то изменение этой настройки сбросит режим сайзера на автоматический",
         ["zhCN"] = "Questie任务追踪器中任务之间的填充量\n\n注意：在手动缩放模式下更改此设置会将缩放重置为自动模式",
         ["zhTW"] = "清單中每個任務之間的距離\n\n注意：在手動調整大小的模式下更改此設定會重置為自動模式",
     },
@@ -1612,6 +1612,30 @@ local trackerOptionsLocales = {
         ["ruRU"] = "Обводка шрифтов",
         ["zhCN"] = "区域、标题和目标的文字外框",
         ["zhTW"] = "區域、標題和目標的文字外框",
+    },
+    ["Slug Outline"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Slug-Kontur", -- AI 🤖
+        ["esES"] = "Contorno Slug", -- AI 🤖
+        ["esMX"] = "Contorno Slug", -- AI 🤖
+        ["frFR"] = "Contour Slug", -- AI 🤖
+        ["koKR"] = "Slug 외곽선", -- AI 🤖
+        ["ptBR"] = "Contorno Slug", -- AI 🤖
+        ["ruRU"] = "Обводка Slug", -- AI 🤖
+        ["zhCN"] = "Slug 文字外框", -- AI 🤖
+        ["zhTW"] = "Slug 文字外框", -- AI 🤖
+    },
+    ["Slug Thick Outline"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Dicke Slug-Kontur", -- AI 🤖
+        ["esES"] = "Contorno grueso Slug", -- AI 🤖
+        ["esMX"] = "Contorno grueso Slug", -- AI 🤖
+        ["frFR"] = "Contour épais Slug", -- AI 🤖
+        ["koKR"] = "Slug 두꺼운 외곽선", -- AI 🤖
+        ["ptBR"] = "Contorno grosso Slug", -- AI 🤖
+        ["ruRU"] = "Толстая обводка Slug", -- AI 🤖
+        ["zhCN"] = "Slug 粗文字外框", -- AI 🤖
+        ["zhTW"] = "Slug 粗文字外框", -- AI 🤖
     },
     ["The outline used for Quest Zones, Titles, and Objectives in the Questie Tracker."] = {
         ["enUS"] = true,
@@ -1645,7 +1669,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Choisissez la couleur de l’arrière-plan du suivi.",
         ["koKR"] = "Questie 추적기 배경의 색상을 선택하세요.",
         ["ptBR"] = "Escolha a cor do fundo do rastreador.",
-        ["ruRU"] = "Выберите цвет фона трекера Questie",
+        ["ruRU"] = "Выберите цвет фона Трекера",
         ["zhCN"] = "选择Questie追踪器的背景颜色",
         ["zhTW"] = "選擇Questie追蹤器的背景顏色",
     },
@@ -1658,7 +1682,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Ratio de hauteur du suivi",
         ["koKR"] = "추적기 높이 비율",
         ["ptBR"] = "Proporção de altura do rastreador",
-        ["ruRU"] = "Соотношение высоты трекера",
+        ["ruRU"] = "Соотношение высоты Трекера",
         ["zhCN"] = "追踪器高度比例",
         ["zhTW"] = "清單高度比例",
     },
@@ -1670,7 +1694,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "La hauteur du suivi en pourcentage de la hauteur d'écran utilisable. Un réglage de 100 pour cent ferait remplir la hauteur de l'écran du joueur.\n\nREMARQUE : Ce réglage ne s'applique que lors du Mode de calibrage : Automatique.",
         ["koKR"] = "Questie 추적기의 높이는 실행 가능한 화면 높이의 백분율을 기준으로 설정됩니다. 100%%로 설정하면 추적기가 화면 전체 높이를 차지하게 됩니다.\n\n참고: 이 설정은 '크기 조정 모드: 자동'에서만 적용됩니다.",
         ["ptBR"] = "A altura do rastreador baseada em percentagem da altura de tela utilizável. Uma configuração de 100 por cento faria com que o rastreador preenchesse toda a altura da tela do jogador.\n\nNOTA: Esta configuração só se aplica enquanto estiver no Modo de mediçao: Automático.",
-        ["ruRU"] = "Высота трекера, основанная на процентах от высоты экрана. Значение 100 заставит трекер заполнять всю высоту экрана.\n\nПРИМЕЧАНИЕ: Эта настройка работает только тогда, когда сайзер (изменитель размера трекера) в автоматическом режиме",
+        ["ruRU"] = "Высота Трекера, основанная на процентах от высоты экрана. Значение 100 заставит Трекер заполнять всю высоту экрана.\n\nПРИМЕЧАНИЕ: Эта настройка работает только тогда, когда сайзер (изменитель размера Трекера) в автоматическом режиме",
         ["zhCN"] = "Questie任务追踪器高度依据可用的界面高度百分比，100%%会让列表和界面一样高\n\n注意：此设定只在调整大小模式为自动时有效",
         ["zhTW"] = "清單高度依據可用的畫面高度百分比，100%%會讓清單和畫面一樣高\n\n注意：此設定只在調整大小模式為自動時有效",
     },
@@ -1682,7 +1706,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Ratio de largeur du suivi",
         ["koKR"] = "추적기 너비 비율",
         ["ptBR"] = "Proporção de largura do rastreador",
-        ["ruRU"] = "Соотношение ширины трекера",
+        ["ruRU"] = "Соотношение ширины Трекера",
         ["zhCN"] = "追踪器宽度比例",
         ["zhTW"] = "清單寬度比例",
     },
@@ -1694,7 +1718,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "La largeur du suivi en pourcentage de la largeur d'écran utilisable. Un réglage de 100 pour cent ferait remplir la largeur de l'écran du joueur.\n\nREMARQUE : Ce réglage ne s'applique que lors du Mode de calibrage : Automatique.",
         ["koKR"] = "Questie 추적기의 너비는 실행 가능한 화면 너비의 백분율을 기준으로 설정됩니다. 100%%로 설정하면 추적기가 화면 전체 너비를 차지하게 됩니다.\n\n참고: 이 설정은 '크기 조정 모드: 자동'에서만 적용됩니다.",
         ["ptBR"] = "A largura do rastreador baseada em percentagem da largura de tela utilizável. Uma configuração de 100 por cento faria com que o rastreador preenchesse toda a largura da tela do jogador.\n\nNOTA: Esta configuração só se aplica enquanto estiver no Modo de mediçao: Automático.",
-        ["ruRU"] = "Ширина трекера, основанная на процентах от ширины экрана. Значение 100 заставит трекер заполнять всю ширину экрана.\n\nПРИМЕЧАНИЕ: Эта настройка работает только тогда, когда сайзер (изменитель размера трекера) в автоматическом режиме",
+        ["ruRU"] = "Ширина Трекера, основанная на процентах от ширины экрана. Значение 100 заставит Трекер заполнять всю ширину экрана.\n\nПРИМЕЧАНИЕ: Эта настройка работает только тогда, когда сайзер (изменитель размера Трекера) в автоматическом режиме",
         ["zhCN"] = "Questie任务追踪器宽度依据可用的界面宽度百分比，100%% 会让列表和界面一样宽。\n\n注意：此设定只在调整大小模式为自动时有效",
         ["zhTW"] = "清單寬度依據可用的畫面寬度百分比，100%% 會讓清單和畫面一樣寬。\n\n注意：此設定只在調整大小模式為自動時有效",
     },
@@ -1742,7 +1766,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Options de la fenêtre de suivi",
         ["koKR"] = "추적기 창 옵션",
         ["ptBR"] = "Opções da janela do rastreador",
-        ["ruRU"] = "Настройки окна трекера",
+        ["ruRU"] = "Настройки окна Трекера",
         ["zhCN"] = "追踪器窗口选项",
         ["zhTW"] = "任務清單視窗選項",
     },
@@ -1754,7 +1778,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "Arrière-plan du suivi",
         ["koKR"] = "추적기 배경",
         ["ptBR"] = "Fundo do rastreador",
-        ["ruRU"] = "Фон трекера",
+        ["ruRU"] = "Фон Трекера",
         ["zhCN"] = "追踪器背景",
         ["zhTW"] = "任務清單背景",
     },
@@ -1766,7 +1790,7 @@ local trackerOptionsLocales = {
         ["frFR"] = "En-tête du suivi",
         ["koKR"] = "추적기 헤더",
         ["ptBR"] = "Cabeçalho do rastreador",
-        ["ruRU"] = "Заголовок трекера",
+        ["ruRU"] = "Заголовок Трекера",
         ["zhCN"] = "追踪器标题",
         ["zhTW"] = "任務清單標題列",
     },

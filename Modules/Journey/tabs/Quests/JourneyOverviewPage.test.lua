@@ -31,7 +31,7 @@ describe("JourneyOverviewPage", function()
         "Duskwood", "Elwynn Forest", "Ironforge", "Loch Modan", "Redridge Mountains", "Stormwind City", "Westfall", -- Eastern Kingdoms
         "Darkshore", "Teldrassil", -- Kalimdor
         "Gnomeregan", "Razorfen Kraul", "Scarlet Monastery", "The Deadmines", "The Stockade", "Wailing Caverns", -- Dungeons
-        "Warsong Gulch", "Mage", "Alchemy", "Cooking", "Tailoring", "Seasonal",
+        "Warsong Gulch", "Mage", "Alchemy", "Cooking", "Tailoring", "Seasonal", "Molten Core", -- Raids
     }
     local ID = {} -- Of each zone
     for index, name in ipairs(ZONES) do ID[name] = index end
@@ -39,7 +39,7 @@ describe("JourneyOverviewPage", function()
         ["Duskwood"] = {18, 30}, ["Elwynn Forest"] = {1, 10}, ["Loch Modan"] = {10, 18}, ["Redridge Mountains"] = {15, 25},
         ["Westfall"] = {10, 20}, ["Darkshore"] = {10, 20}, ["Teldrassil"] = {1, 10}, ["Gnomeregan"] = {24, 34},
         ["Scarlet Monastery"] = {30, 45}, ["The Deadmines"] = {15, 25}, ["The Stockade"] = {20, 30}, ["Warsong Gulch"] = {10, 60},
-        ["Razorfen Kraul"] = {25, 35}, ["Wailing Caverns"] = {15, 25},
+        ["Razorfen Kraul"] = {25, 35}, ["Wailing Caverns"] = {15, 25}, ["Molten Core"] = {60, 60},
     }
     local CITIES = {["Ironforge"] = true, ["Stormwind City"] = true}
 
@@ -82,6 +82,7 @@ describe("JourneyOverviewPage", function()
             {id = keys.KALIMDOR, name = "Kalimdor", zones = {8, 9}},
             {id = keys.DUNGEONS, name = "Dungeons", zones = {10, 15}},
             {id = keys.BATTLEGROUNDS, name = "Battlegrounds", zones = {16, 16}},
+            {id = keys.RAIDS, name = "Raids", zones = {ID["Molten Core"], ID["Molten Core"]}},
             {id = keys.CLASS, name = "Mage", zones = {17, 17}},
             {id = keys.PROFESSIONS, name = "Professions", zones = {18, 20}},
             {id = keys.EVENTS, name = "Events", zones = {21, 21}},
@@ -113,6 +114,7 @@ describe("JourneyOverviewPage", function()
         end
         JourneyPlaces.IsContinent = function(groupId) return groupId == keys.EASTERN_KINGDOMS or groupId == keys.KALIMDOR end
         JourneyPlaces.IsDungeons = function(groupId) return groupId == keys.DUNGEONS end
+        JourneyPlaces.IsRaids = function(groupId) return groupId == keys.RAIDS end
         JourneyPlaces.GetPlayerZone = function() return playerZone end
         JourneyPlaces.GetQuestIds = function() return {} end
     end
@@ -324,7 +326,7 @@ describe("JourneyOverviewPage", function()
     end
 
     describe("categories", function()
-        it("should have tiles for the overview, the continents, dungeons, battlegrounds, class, professions, reputation, events "
+        it("should have tiles for the overview, the continents, dungeons, battlegrounds, raids, class, professions, reputation, events "
             .. "and all quests", function()
             Open()
 
@@ -333,6 +335,7 @@ describe("JourneyOverviewPage", function()
                 "label: World",
                 "tiles: Eastern Kingdoms | Kalimdor",
                 "tiles: Dungeons | Battlegrounds",
+                "tiles: Raids",
                 "label: Character",
                 "tiles: Mage | Professions",
                 "tiles: Reputation",
@@ -1005,6 +1008,14 @@ describe("JourneyOverviewPage", function()
 
             assert.is_false(searchFrame:IsVisible())
             assert.is_false(JourneyOverviewPage.IsSearchShown(page))
+        end)
+    end)
+
+    describe("GetGroupPicture", function()
+        it("should have the icon of Zephras Isle for its group", function()
+            Open()
+
+            assert.are.equal("Interface\\Icons\\achievement_dungeon_skywall", JourneyOverviewPage.GetGroupPicture(keys.ZEPHRAS_ISLE))
         end)
     end)
 

@@ -191,6 +191,24 @@ describe("QuestieOptionsWindow", function()
                 )
             end)
 
+            it("should show an icon at the size it asks for, so a small one isn't stretched", function()
+                local small = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "A", iconSize = 32}, nil, function() end)
+                local regular = QuestieOptionsWindow.CreateSideTab(window, "b", {title = "B"}, small, function() end)
+
+                assert.are_same({32, 32}, {small.Icon.width, small.Icon.height})
+                assert.are_same({client.isForever and 62 or 36, client.isForever and 62 or 36}, {regular.Icon.width, regular.Icon.height})
+            end)
+
+            it("should have the icon where its mask is, unless it asks for an offset", function()
+                local sideTab = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "A", iconSize = 32}, nil, function() end)
+                local moved = QuestieOptionsWindow.CreateSideTab(window, "b", {title = "B", iconSize = 32, iconOffsetX = -5}, sideTab, function() end)
+
+                if client.isForever then
+                    assert.are.equal(sideTab.Mask.points[1][4], sideTab.Icon.points[1][4])
+                    assert.are.equal(-5, moved.Icon.points[1][4])
+                end
+            end)
+
             it("should be on the left edge of the window, where the side tabs are not", function()
                 local sideTab = QuestieOptionsWindow.CreateSideTab(window, "a", {title = "A"}, nil, function() end)
 

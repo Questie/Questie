@@ -11,7 +11,7 @@ function Questie.API.GetQuestObjectiveIconForUnit(guid)
     end
 
     if type(guid) ~= "string" then
-        error("Questie.API.GetQuestObjectiveIconForUnit: guid must be a string")
+        error("Questie.API.GetQuestObjectiveIconForUnit: guid must be a string", 2)
     end
 
     return QuestieNameplate.GetIcon(guid)

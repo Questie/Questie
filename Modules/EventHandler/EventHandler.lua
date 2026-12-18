@@ -101,9 +101,7 @@ function EventHandler:RegisterEarlyEvents()
 
         -- Instance changes need a layout even when quests are unchanged, which quest-log checks skip:
         -- the Challenge Mode keystone after login, and the proximity sort restarting after leaving an instance.
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end)
 end
 
@@ -245,9 +243,7 @@ function EventHandler:RegisterLateEvents()
         Questie:RegisterEvent("PET_BATTLE_OPENING_START", function()
             Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] PET_BATTLE_OPENING_START")
             if Questie.db.profile.trackerEnabled and Questie.db.profile.hideTrackerInPetBattles then
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Hide()
-                end)
+                QuestieCombatQueue:Queue(QuestieTracker.HideForPetBattle)
             end
         end)
 
@@ -265,9 +261,7 @@ function EventHandler:RegisterLateEvents()
             Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] PET_BATTLE_PET_CHANGED")
             -- Ensure tracker stays hidden during pet changes/deaths
             if Questie.db.profile.trackerEnabled and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Hide()
-                end)
+                QuestieCombatQueue:Queue(QuestieTracker.HideForPetBattle)
             end
         end)
 
@@ -275,9 +269,7 @@ function EventHandler:RegisterLateEvents()
             Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] PET_BATTLE_PET_ROUND_PLAYBACK_COMPLETE")
             -- Ensure tracker stays hidden during battle round transitions
             if Questie.db.profile.trackerEnabled and Questie.db.profile.hideTrackerInPetBattles and C_PetBattles and C_PetBattles.IsInBattle() then
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Hide()
-                end)
+                QuestieCombatQueue:Queue(QuestieTracker.HideForPetBattle)
             end
         end)
     end
@@ -325,32 +317,24 @@ function EventHandler:RegisterLateEvents()
 
         Questie:RegisterEvent("CHALLENGE_MODE_RESET", function()
             Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHALLENGE_MODE_RESET")
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
 
         Questie:RegisterEvent("SCENARIO_CRITERIA_UPDATE", function(_, criteriaIndex)
             Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] SCENARIO_CRITERIA_UPDATE")
             QuestieTracker.UpdateScenarioLines(criteriaIndex)
             QuestieTracker.UpdateScenarioLines(0) -- Always update 0 index, because that is the trash count
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
 
         Questie:RegisterEvent("SCENARIO_UPDATE", function()
             Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] SCENARIO_UPDATE")
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
 
         Questie:RegisterEvent("SCENARIO_POI_UPDATE", function()
             Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] SCENARIO_POI_UPDATE")
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
     end
 
@@ -466,9 +450,7 @@ function _EventHandler:ChatMsgSystem(message)
             QuestEventHandler.ReputationChange()
         end
         if factionChanged or newFaction then
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
 
             AvailableQuests.CalculateAndDrawAll()
         end
@@ -503,9 +485,7 @@ function _EventHandler:MapExplorationUpdated()
 
     -- Exploratory based Achievement updates
     if Expansions.Current >= Expansions.Wotlk then
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end
 end
 
@@ -613,9 +593,7 @@ function _EventHandler:ChatMsgSkill()
 
     -- Skill based Achievement updates
     if Expansions.Current >= Expansions.Wotlk then
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end
 end
 
@@ -627,9 +605,7 @@ function _EventHandler:ChatMsgCompatFactionChange()
         QuestEventHandler.ReputationChange()
     end
     if factionChanged or newFaction then
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
 
         AvailableQuests.CalculateAndDrawAll()
     end
@@ -675,7 +651,5 @@ function _EventHandler:PlayerRegenEnabled()
 end
 
 function _EventHandler.UpdateTracker()
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
