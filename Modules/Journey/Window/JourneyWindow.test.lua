@@ -540,6 +540,40 @@ describe("JourneyWindow", function()
             ClickTab("history")
             ClickTab("quests")
 
+            local historyHints = 0
+            for _, hint in ipairs(hintsShown) do
+                if hint.text == "Your History moved here." then historyHints = historyHints + 1 end
+            end
+            assert.are.equal(1, historyHints)
+        end)
+    end)
+
+    describe("the hint for the settings", function()
+        local hintsShown
+
+        before_each(function()
+            hintsShown = {}
+            _G.HelpTip.Show = function(_, anchor, info) table.insert(hintsShown, {anchor = anchor, text = info.text}) end
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            for _, key in ipairs({"entry", "zone", "search", "plus", "categories", "dungeon", "history"}) do
+                JourneyHints.Register(key, function() end)
+                JourneyHints.Acknowledge(key)
+            end
+        end)
+
+        it("should point at the settings tab when the window opens", function()
+            JourneyWindow.Show()
+
+            assert.are.equal(1, #hintsShown)
+            assert.are.equal("Open Questie's options from here.", hintsShown[1].text)
+            assert.are.equal("$parent_Tab_settings", hintsShown[1].anchor.name)
+        end)
+
+        it("should not point at it again once the settings were opened", function()
+            JourneyWindow.Show()
+            ClickTab("settings")
+            JourneyWindow.Show()
+
             assert.are.equal(1, #hintsShown)
         end)
     end)

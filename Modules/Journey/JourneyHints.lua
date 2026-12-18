@@ -33,6 +33,8 @@ local STEPS = {
     {key = "categories", text = "Pick a category, like Dungeons, to list the places in it.", point = "RightEdgeCenter", useParentStrata = true},
     {key = "dungeon", text = "Choose a dungeon to see its quests. The numbers show quests that suit your level and those in your log.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true},
+    -- The tab is at the left of the window, so the hint opens into it
+    {key = "settings", text = "Open Questie's options from here.", point = "RightEdgeCenter", useParentStrata = true},
 }
 
 local currentIndex = 1

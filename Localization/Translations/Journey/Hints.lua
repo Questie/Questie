@@ -98,6 +98,18 @@ local hintsLocales = {
         ["zhCN"] = "你的历史记录已移到这里。", -- AI 🤖
         ["zhTW"] = "你的歷史記錄已移到這裡。", -- AI 🤖
     },
+    ["Open Questie's options from here."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Öffne von hier aus die Questie-Einstellungen.", -- AI 🤖
+        ["esES"] = "Abre las opciones de Questie desde aquí.", -- AI 🤖
+        ["esMX"] = "Abre las opciones de Questie desde aquí.", -- AI 🤖
+        ["frFR"] = "Ouvre les options de Questie depuis ici.", -- AI 🤖
+        ["koKR"] = "여기에서 Questie 설정을 열 수 있습니다.", -- AI 🤖
+        ["ptBR"] = "Abra as opções do Questie por aqui.", -- AI 🤖
+        ["ruRU"] = "Отсюда можно открыть настройки Questie.", -- AI 🤖
+        ["zhCN"] = "从这里打开 Questie 设置。", -- AI 🤖
+        ["zhTW"] = "從這裡開啟 Questie 設定。", -- AI 🤖
+    },
 }
 
 for k, v in pairs(hintsLocales) do

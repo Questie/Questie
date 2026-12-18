@@ -223,10 +223,12 @@ local function _CreateWindow()
     end
     JourneyHints.Register("history", function() return sideTabs.history end)
 
-    QuestieOptionsWindow.CreateLinkTab(window, "settings", {title = "Questie Options", icon = SETTINGS_ICON}, function()
+    local settingsTab = QuestieOptionsWindow.CreateLinkTab(window, "settings", {title = "Questie Options", icon = SETTINGS_ICON}, function()
+        JourneyHints.Acknowledge("settings")
         JourneyWindow.Hide()
         QuestieOptionsEngine:ShowFrame()
     end)
+    JourneyHints.Register("settings", function() return settingsTab end)
 end
 
 ---Opens the window if it isn't open yet, and shows a tab.

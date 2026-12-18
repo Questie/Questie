@@ -6,7 +6,7 @@ describe("JourneyHints", function()
     local shown, hidden
     local anchors
 
-    local STEP_KEYS = {"entry", "zone", "search", "plus", "categories", "dungeon", "history"}
+    local STEP_KEYS = {"entry", "zone", "search", "plus", "categories", "dungeon", "history", "settings"}
     local MINIMAP_TEXT = "The Journey has been rebuilt! Click the Questie icon to take a look."
     local WORLDMAP_TEXT = "The Journey has been rebuilt! Click this button to take a look."
 
@@ -47,7 +47,7 @@ describe("JourneyHints", function()
 
         Register("entry", Anchor(true), "minimap")
         Register("entry", Anchor(false), "worldmap")
-        for _, key in ipairs({"zone", "search", "plus", "categories", "dungeon", "history"}) do
+        for _, key in ipairs({"zone", "search", "plus", "categories", "dungeon", "history", "settings"}) do
             Register(key, Anchor(true))
         end
     end)
@@ -65,7 +65,7 @@ describe("JourneyHints", function()
             assert.are.equal(MINIMAP_TEXT, shown[1].info.text)
         end)
 
-        it("should show the hints in the order entry, zone, search, plus, categories, dungeon, history", function()
+        it("should show the hints in the order entry, zone, search, plus, categories, dungeon, history, settings", function()
             local texts = {}
             for _, key in ipairs(STEP_KEYS) do
                 JourneyHints.Update()
@@ -81,6 +81,7 @@ describe("JourneyHints", function()
                 "Pick a category, like Dungeons, to list the places in it.",
                 "Choose a dungeon to see its quests. The numbers show quests that suit your level and those in your log.",
                 "Your History moved here.",
+                "Open Questie's options from here.",
             }, texts)
         end)
 
