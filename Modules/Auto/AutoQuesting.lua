@@ -66,15 +66,25 @@ local function _ProtectQuestTurnIn()
         return false
     end
 
-    local candidates = _GetQuestsLockedByTurnIn(questId)
-    if not candidates then
+    local turnInLocks = _GetQuestsLockedByTurnIn(questId)
+    local breadcrumbs
+    -- Quests turned in directly never go through the acceptance guard.
+    if QuestieCompat.GetQuestLogIndexByID(questId) <= 0 then
+        breadcrumbs = QuestieDB.QueryQuestSingle(questId, "breadcrumbs")
+    end
+    if not turnInLocks and not breadcrumbs then
         return false
     end
 
-    local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
-    local turnInLabel = _GetQuestLabel(questId, turnInName)
+    local protectedIds = {}
+    for _, candidates in ipairs({turnInLocks or {}, breadcrumbs or {}}) do
+        for _, candidate in ipairs(candidates) do
+            protectedIds[candidate] = true
+        end
+    end
+
     local protectedNames = {}
-    for _, candidate in ipairs(candidates) do
+    for candidate in pairs(protectedIds) do
         local name = _GetProtectedQuestName(candidate)
         if name then
             table.insert(protectedNames, _GetQuestLabel(candidate, name))
@@ -84,6 +94,9 @@ local function _ProtectQuestTurnIn()
         return false
     end
     table.sort(protectedNames)
+
+    local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+    local turnInLabel = _GetQuestLabel(questId, turnInName)
 
     -- Close the reward interaction itself, so the player cannot click through the warning.
     -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.

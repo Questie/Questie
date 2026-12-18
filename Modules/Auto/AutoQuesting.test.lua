@@ -1452,6 +1452,62 @@ describe("AutoQuesting", function()
             assert.spy(_G.CloseQuest).was.called(2)
             assert.spy(_G.GetQuestReward).was.called_with(1)
         end)
+
+        describe("quests turned in directly", function()
+            local questFields
+
+            before_each(function()
+                _G.GetQuestID = function() return 6383 end
+                questFields = {
+                    [235] = {name = "The Ashenvale Hunt"},
+                    [742] = {name = "The Ashenvale Hunt"},
+                    [6383] = {name = "The Ashenvale Hunt", breadcrumbs = {235, 742}},
+                }
+                QuestieDB.QuestPointers = questFields
+                QuestieDB.QueryQuestSingle = function(questId, key) return questFields[questId][key] end
+                QuestieDB.IsDoable = function() return true end
+            end)
+
+            it("blocks a manual turn-in and lists both eligible Ashenvale Hunt breadcrumbs", function()
+                Questie.db.profile.autocomplete = false
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)> because it would make these quests unavailable: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (742)>. Accept them first.")
+            end)
+
+            it("allows the turn-in once an eligible breadcrumb is accepted and the other becomes unavailable", function()
+                QuestieCompat.GetQuestLogIndexByID = function(questId) return questId == 235 and 5 or 0 end
+                QuestieDB.IsDoable = function(questId) return questId == 235 end
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.not_called()
+                assert.spy(_G.GetQuestReward).was.called_with(1)
+            end)
+
+            it("allows the turn-in once an eligible breadcrumb is completed", function()
+                QuestieCompat.IsQuestFlaggedCompleted = function(questId) return questId == 742 end
+                QuestieDB.IsDoable = function(questId) return questId == 742 end
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.not_called()
+                assert.spy(_G.GetQuestReward).was.called_with(1)
+            end)
+
+            it("keeps breadcrumb checks at acceptance for quests that are already in the log", function()
+                QuestieCompat.GetQuestLogIndexByID = function(questId) return questId == 6383 and 5 or 0 end
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.not_called()
+                assert.spy(_G.GetQuestReward).was.called_with(1)
+            end)
+        end)
     end)
 
     describe("OnQuestComplete", function()
