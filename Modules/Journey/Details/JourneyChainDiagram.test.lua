@@ -1095,6 +1095,35 @@ describe("JourneyChainDiagram", function()
             assert.is_true(zahlia.x + zahlia.width + 22 <= junction.x)
         end)
 
+        it("bounds optional clearance trials in a dense Speak to Salfa layout", function()
+            local selected = 28521
+            fields[selected] = {}
+            for id = selected + 1, selected + 38 do
+                fields[id] = {preQuestSingle = {id - 1}}
+                if id > selected + 4 and id % 2 == 0 then
+                    fields[id].preQuestSingle = nil
+                    fields[id].preQuestGroup = {id - 1, id - math.min(20, id - selected)}
+                end
+            end
+            neededFor.BuildChains(function() end)
+            local routeHops = FindUpvalue(GetLayout(), "_RouteHops")
+            local simplify = FindUpvalue(routeHops, "_SimplifyRoute")
+            local shortcut = FindUpvalue(simplify, "_ShortcutBetween")
+            local clear, index = FindUpvalue(shortcut, "_IsRouteClear")
+            local trials = 0
+            debug.setupvalue(shortcut, index, function(...)
+                if debug.getinfo(2, "f").func == shortcut then trials = trials + 1 end
+                return clear(...)
+            end)
+            local ok, graph = pcall(ShowGraph, selected)
+            debug.setupvalue(shortcut, index, clear)
+            assert(ok, graph)
+            assert.are.equal(256, trials)
+            for _, edge in ipairs(graph.edges) do
+                assert.are.equal(edge.to.y, edge.points[#edge.points].y)
+            end
+        end)
+
         it("gives unrelated Call of Earth turns separate lanes", function()
             fields[1516] = {exclusiveTo = {1519}}
             fields[1519] = {exclusiveTo = {1516}}

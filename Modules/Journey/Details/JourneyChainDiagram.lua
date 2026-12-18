@@ -50,6 +50,7 @@ local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local TURN_TOP_INSET, TURN_BOTTOM_INSET = 8, 10
 local WIRE_OVERSCAN = 96
+local MAX_SHORTCUT_TRIALS = 256
 local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
 local GOLD = {0.91, 0.72, 0.35}
@@ -1248,12 +1249,14 @@ local function _IsRouteClear(graph, edge, points, siblings)
     return true
 end
 
-local function _ShortcutBetween(graph, edge, first, last)
+local function _ShortcutBetween(graph, edge, first, last, budget)
     local points = edge.points
     local from, to = points[first], points[last]
     -- Both ends are vertical segments. Try the existing turn heights from the
     -- bottom up, so the route can stay straight for as long as space permits.
     for index = last - 1, first + 1, -2 do
+        if budget.remaining == 0 then return end
+        budget.remaining = budget.remaining - 1
         local bend = points[index].y
         local shortcut = {{x = from.x, y = from.y}}
         _AddPoint(shortcut, from.x, bend)
@@ -1263,7 +1266,7 @@ local function _ShortcutBetween(graph, edge, first, last)
     end
 end
 
-local function _SimplifyRoute(graph, edge)
+local function _SimplifyRoute(graph, edge, budget)
     local points = edge.points
     if #points <= 2 then return end
 
@@ -1282,11 +1285,12 @@ local function _SimplifyRoute(graph, edge)
     -- Row waypoints reserve space for a connector during layout. Once the
     -- positions are known, a connector can bypass waypoints along a clear lane.
     local first = 1
-    while first + 5 <= #points do
+    while budget.remaining > 0 and first + 5 <= #points do
         local shortened = false
         if points[first].y < points[first + 1].y then
             for last = #points, first + 5, -1 do
-                local shortcut = points[last - 1].y < points[last].y and _ShortcutBetween(graph, edge, first, last)
+                if budget.remaining == 0 then break end
+                local shortcut = points[last - 1].y < points[last].y and _ShortcutBetween(graph, edge, first, last, budget)
                 if shortcut then
                     for i = last - 1, first + 1, -1 do table.remove(points, i) end
                     for i = #shortcut - 1, 2, -1 do table.insert(points, first + 1, shortcut[i]) end
@@ -1427,7 +1431,9 @@ local function _RouteHops(graph)
             _AddPoint(edge.points, hop.x2, hop.y2)
         end
     end
-    for _, edge in ipairs(graph.edges) do _SimplifyRoute(graph, edge) end
+    -- Waypoints already provide a route. Bound the optional search for shorter ones per layout.
+    local shortcutBudget = {remaining = MAX_SHORTCUT_TRIALS}
+    for _, edge in ipairs(graph.edges) do _SimplifyRoute(graph, edge, shortcutBudget) end
     for _, node in ipairs(graph.nodes) do
         if node.operator then _JoinJunctionInputs(graph, node) end
     end
