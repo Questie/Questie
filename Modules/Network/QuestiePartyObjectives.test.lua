@@ -1401,6 +1401,31 @@ describe("QuestiePartyObjectives", function()
             end
         end
 
+        it("coalesces settings changes and preserves the rebuild across a roster refresh", function()
+            givenPartyQuest(2)
+            runUpdate(QUEST_ID)
+            deferTimers()
+            QuestiePartyObjectives:ScheduleRebuild()
+            QuestiePartyObjectives:ScheduleUpdate()
+            QuestiePartyObjectives:ScheduleRebuild()
+            assert.are.equal(1, #pendingTimers)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
+
+            runNextFrame()
+            runPendingThreads()
+            runNextFrame()
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+            assert.are.equal(0, #pendingTimers)
+        end)
+
+        it("skips a settings rebuild while party objectives are disabled", function()
+            deferTimers()
+            Questie.db.profile.showPartyQuestObjectives = false
+            QuestiePartyObjectives:ScheduleRebuild()
+            assert.are.equal(0, #pendingTimers)
+        end)
+
         it("recovers a visibility swap when an earlier draw fills the limit during the debounce", function()
             givenPartyQuests({[11] = 10, [12] = 10})
             Questie.db.profile.partyIconLimit = 10

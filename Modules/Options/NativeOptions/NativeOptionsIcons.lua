@@ -294,8 +294,8 @@ function QuestieOptionsEngine.tabs.icons:Initialize()
                         set = function(_, value)
                             Questie.db.profile.enableObjectives = value
                             QuestieQuest:ToggleNotes(value)
-                            -- Party members' objectives are drawn without icons while the objectives are disabled
-                            QuestiePartyObjectives:ScheduleUpdate()
+                            -- A pending party draw may have run while objectives were disabled.
+                            QuestiePartyObjectives:ScheduleRebuild()
                             QuestieOptionsUtils.DetermineTheme()
                         end,
                     },

@@ -92,19 +92,24 @@ local updateScheduled = false
 local processing = false
 
 -- Forward declarations (these reference each other).
-local _ScheduleProcessing, _ProcessScheduled, _ProcessQueue
+local _ScheduleProcessing, _ProcessQueue
+
+---A queued retry reserves no slots. Check again before releasing any accepted buttons, since another
+---draw may have claimed the space during the debounce. _ClearQuest removes the wait with its entry.
+---@param questId QuestId
+---@return boolean
+local function _CanRetry(questId)
+    local count = waiting[questId]
+    return count ~= nil and drawnByQuest[questId].pending == 0 and usedSlots + count <= Questie.db.profile.partyIconLimit
+end
 
 -- A visibility swap can reject the incoming quest before the outgoing quest releases its slots.
--- Wait for the pass and the quest's own work to finish. A retry reserves nothing and must check capacity again.
+-- Keep the wait count and signature until the queue decides whether a redraw is still needed.
 local function _RetryWaiting()
     if processing or pendingRefresh or not next(waiting) then return end
-    local free = Questie.db.profile.partyIconLimit - usedSlots
-    if free <= 0 then return end
-    for id, count in pairs(waiting) do
-        local entry = drawnByQuest[id]
-        if count <= free and entry.pending == 0 then
-            waiting[id] = nil
-            entry.signature = nil
+    if usedSlots >= Questie.db.profile.partyIconLimit then return end
+    for id in pairs(waiting) do
+        if _CanRetry(id) then
             dirtyQuests[id] = true
         end
     end
@@ -632,8 +637,8 @@ _ProcessQueue = function(queue, index)
         local neededIndices, knownIndices, drawSpecials = _CollectIndices(questId)
         local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
         local entry = drawnByQuest[questId]
-        -- Most updates only change progress counts, which leaves the icons as they are
-        if not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
+        -- A progress update or a retry that no longer fits can keep the existing icons.
+        if _CanRetry(questId) or not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
             _ClearQuest(questId)
             if signature then
                 -- A second change can replace a draw that is still loading. Carry its unused reservation forward too.
@@ -673,7 +678,7 @@ _ProcessQueue = function(queue, index)
     end
 end
 
-_ProcessScheduled = function()
+local function _ProcessScheduled()
     if processing then
         _ScheduleProcessing()
         return
@@ -707,6 +712,14 @@ _ProcessScheduled = function()
     _ProcessQueue(queue, 1)
 end
 
+-- Immediate rebuilds and timer callbacks both start the first chunk here. A setup error must
+-- release the processing flag or every later update will keep rescheduling itself.
+local function _RunScheduledSafely()
+    if not xpcall(_ProcessScheduled, CallErrorHandler) then
+        _FinishProcessing()
+    end
+end
+
 -- Debounce: coalesce bursts of incoming packets into a single processing pass.
 _ScheduleProcessing = function()
     if updateScheduled then
@@ -714,14 +727,8 @@ _ScheduleProcessing = function()
     end
     updateScheduled = true
     C_Timer.After(1.5, function()
-        local ok = xpcall(function()
-            updateScheduled = false
-            _ProcessScheduled()
-        end, CallErrorHandler)
-        if not ok then
-            updateScheduled = false
-            _FinishProcessing()
-        end
+        updateScheduled = false
+        _RunScheduledSafely()
     end)
 end
 
@@ -741,7 +748,15 @@ end
 ---Start immediately when idle. An active batch finishes first, and a pending rebuild supersedes a roster refresh.
 function QuestiePartyObjectives:Update()
     pendingRefresh = "rebuild"
-    _ProcessScheduled()
+    _RunScheduledSafely()
+end
+
+---Coalesce settings changes into one rebuild after 1.5 seconds, even if the setting returns to its
+---original value. A draw between toggles can have the right signature but no icons.
+function QuestiePartyObjectives:ScheduleRebuild()
+    if not Questie.db.profile.showPartyQuestObjectives then return end
+    pendingRefresh = "rebuild"
+    _ScheduleProcessing()
 end
 
 ---Coalesce requests for 1.5 seconds while party objectives are enabled. Keep unchanged icons and refresh their tooltips.
