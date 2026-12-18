@@ -1,5 +1,7 @@
 ---@class TrackerLinePool
 local TrackerLinePool = QuestieLoader:CreateModule("TrackerLinePool")
+-- Every redraw reuses the same frames, even if the quest data did not change.
+TrackerLinePool.layoutRevision = 0
 -------------------------
 --Import QuestieTracker modules.
 -------------------------
@@ -85,6 +87,7 @@ function TrackerLinePool.ResetLinesForChange()
 
     TrackerQuestTooltip.Hide()
     TrackerQuestLogButton.Detach()
+    TrackerLinePool.layoutRevision = TrackerLinePool.layoutRevision + 1
     linesByQuest = {} -- Reset to keep correct questId <-> line mapping
 
     for _, line in pairs(linePool) do

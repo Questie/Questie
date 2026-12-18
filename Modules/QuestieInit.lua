@@ -41,6 +41,8 @@ local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 local HBDHooks = QuestieLoader:ImportModule("HBDHooks")
 ---@type GamepadMapHover
 local GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
+---@type GamepadTracker
+local GamepadTracker = QuestieLoader:ImportModule("GamepadTracker")
 ---@type QuestFocusButton
 local QuestFocusButton = QuestieLoader:ImportModule("QuestFocusButton")
 ---@type QuestFocus
@@ -324,6 +326,9 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage3] QuestieTracker initializing.")
     QuestFocusButton.Initialize(QuestFocus.IsFocused, QuestFocus.ToggleFocus)
     QuestieTracker.Initialize()
+    if Questie.IsForever and QuestieTracker.started then
+        GamepadTracker.Initialize()
+    end
     Hooks:HookQuestLogTitle()
     coYield()
 

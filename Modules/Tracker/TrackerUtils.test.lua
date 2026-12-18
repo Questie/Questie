@@ -1167,6 +1167,16 @@ describe("TrackerUtils", function()
             QuestieLoader:ImportModule("AchievementTracking").GetTrackedIds = originalGetTrackedIds
         end)
 
+        it("keeps the tracker visible while browsing untracked quests", function()
+            local section = QuestieLoader:ImportModule("QuestSection")
+            trackerQuests[8] = {Id = 8}
+            section.showAll = true
+            local visible = TrackerUtils.HasQuest()
+            section.showAll = false
+            assert.is_true(visible)
+            assert.is_false(TrackerUtils.HasQuest())
+        end)
+
         it("should return true when a quest is tracked", function()
             QuestieTracker.GetNumTrackedQuests = function() return 1 end
 

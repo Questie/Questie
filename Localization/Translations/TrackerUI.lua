@@ -2,6 +2,30 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local trackerUILocales = {
+    ["Tracked Quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Verfolgte Quests", -- AI 🤖
+        ["esES"] = "Misiones en seguimiento", -- AI 🤖
+        ["esMX"] = "Misiones en seguimiento", -- AI 🤖
+        ["frFR"] = "Quêtes suivies", -- AI 🤖
+        ["koKR"] = "추적 중인 퀘스트", -- AI 🤖
+        ["ptBR"] = "Missões rastreadas", -- AI 🤖
+        ["ruRU"] = "Отслеживаемые задания", -- AI 🤖
+        ["zhCN"] = "追踪的任务", -- AI 🤖
+        ["zhTW"] = "追蹤的任務", -- AI 🤖
+    },
+    ["Change page"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Seite wechseln", -- AI 🤖
+        ["esES"] = "Cambiar de página", -- AI 🤖
+        ["esMX"] = "Cambiar de página", -- AI 🤖
+        ["frFR"] = "Changer de page", -- AI 🤖
+        ["koKR"] = "페이지 전환", -- AI 🤖
+        ["ptBR"] = "Mudar de página", -- AI 🤖
+        ["ruRU"] = "Сменить страницу", -- AI 🤖
+        ["zhCN"] = "切换页面", -- AI 🤖
+        ["zhTW"] = "切換頁面", -- AI 🤖
+    },
     ["Questie Tracker"] = {
         ["enUS"] = true,
         ["deDE"] = "Aktive Quests",

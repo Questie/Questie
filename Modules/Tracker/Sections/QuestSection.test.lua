@@ -122,6 +122,34 @@ describe("QuestSection", function()
         assert.spy(TrackerUtils.AddQuestItemButtons).was.called(1)
     end)
 
+    it("can preview all logged quests without changing watches, filters or collapsed zones", function()
+        Questie.db.profile.autoTrackQuests = false
+        Questie.db.profile.trackerShowCompleteQuests = false
+        Questie.db.char.collapsedZones["Elwynn Forest"] = true
+        local quest = _Quest(1, 0)
+        local list = {{quest = quest, zoneName = "Elwynn Forest"}}
+
+        QuestSection.showAll = true
+        QuestSection.Draw(_Details(list))
+        local completeShown = QuestSection.IsQuestShown(2, _Quest(2, 1), 1, 40)
+        QuestSection.showAll = false
+
+        assert.is_true(completeShown)
+        assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1"}, texts)
+        assert.is_true(Questie.db.char.collapsedZones["Elwynn Forest"])
+        assert.is_nil(Questie.db.char.TrackedQuests[1])
+        assert.is_false(QuestSection.IsQuestShown(1, quest, 0))
+    end)
+
+    it("does not save a new fold while previewing a completed, untracked quest", function()
+        Questie.db.profile.collapseCompletedQuests = true
+        Questie.db.profile.autoTrackQuests = false
+        QuestSection.showAll = true
+        QuestSection.Draw(_Details({{quest = _Quest(1, 1), zoneName = "Westfall"}}))
+        QuestSection.showAll = false
+        assert.is_nil(Questie.db.char.collapsedQuests[1])
+    end)
+
     it("should indent the objectives of a quest with a secondary item button", function()
         local withButtons = _Quest(1, 0, {{Description = "Wolf slain: 1/5", Completed = false}})
         local withoutButtons = _Quest(2, 0, {{Description = "Bear slain: 1/5", Completed = false}})

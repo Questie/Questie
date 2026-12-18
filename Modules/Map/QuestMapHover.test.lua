@@ -80,6 +80,19 @@ describe("QuestMapHover", function()
         assert.spy(minimapIcon.SetHoverHighlight).was.called_with(minimapIcon, true)
     end)
 
+    it("previews one objective without highlighting another objective of the same quest", function()
+        local first, second = CreateIcon(1), CreateIcon(1)
+        first.data.ObjectiveData, second.data.ObjectiveData = {}, {}
+        QuestieMap.questIdFrames[1] = {first, second}
+        QuestMapHover.HighlightQuest(1, QuestMapHover.SOURCE_GAMEPAD, first.data.ObjectiveData)
+        QuestMapHover.ClearQuest(QuestMapHover.SOURCE_TRACKER)
+        assert.spy(first.SetHoverHighlight).was.called_with(first, true)
+        assert.is_false(WasCleared(first))
+        assert.spy(second.SetHoverHighlight).was.not_called()
+        QuestMapHover.ClearQuest(QuestMapHover.SOURCE_GAMEPAD)
+        assert.is_true(WasCleared(first))
+    end)
+
     it("leaves the icons of other quests alone", function()
         local hoveredIcon = CreateIcon(1)
         local otherIcon = CreateIcon(2)
