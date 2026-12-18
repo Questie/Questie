@@ -69,6 +69,7 @@ describe("QuestiePopup consumers", function()
     end)
 
     it("does not replace the library when debug globals are populated", function()
+        dofile("Public/Legacy.lua")
         exportedGlobals = {}
         for name in pairs(QuestieLoader._modules) do exportedGlobals[name] = {_G[name]} end
         QuestieLoader:PopulateGlobals()

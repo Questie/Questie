@@ -150,6 +150,7 @@ describe("HereBeDragons-Pins", function()
 
         it("lets a legacy map take and return a placed icon without exposing the full pins module", function()
             local loader = QuestieLoader
+            dofile("Public/Legacy.lua")
             loader.PublishCompatibilityLoader()
             local public = _G.QuestieLoader
             _G.QuestieLoader = loader
@@ -210,6 +211,23 @@ describe("HereBeDragons-Pins", function()
             end
             assert.are.equal(1, #placed)
             assert.are.equal(survivor, placed[1])
+        end)
+
+        it("checks ownership independently of placement and the legacy registration index", function()
+            local own, foreign, injected = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, own, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap("Other", foreign, 1, 0.2, 0.3)
+            pins.worldmapProvider:RemovePinByIcon(own)
+            local _, registry = pins.EnumerateRegisteredWorldMapIcons()
+            registry[injected] = registry[own]
+
+            assert.is_true(pins.IsWorldMapIconRegistered(Questie, own))
+            assert.is_false(pins.IsWorldMapIconRegistered(Questie, injected))
+            assert.is_false(pins.IsWorldMapIconRegistered(Questie, foreign))
+            pins:RemoveWorldMapIcon(Questie, own)
+            assert.is_false(pins.IsWorldMapIconRegistered(Questie, own))
+            pins:RemoveAllWorldMapIcons("Other")
+            assert.is_false(pins.IsWorldMapIconRegistered("Other", foreign))
         end)
 
         it("enumerates each registered icon with its source map, including off-map icons", function()

@@ -3,6 +3,7 @@ local _, addon = ...
 local QuestieLoader = addon.QuestieLoader
 
 ---@class MapIconTooltip
+---@field gamepadTooltip GameTooltip? @Created on the first controller hover.
 local MapIconTooltip = QuestieLoader:CreateModule("MapIconTooltip");
 local _MapIconTooltip = {}
 local tinsert = table.insert;

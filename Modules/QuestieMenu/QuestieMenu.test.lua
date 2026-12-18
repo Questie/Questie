@@ -120,6 +120,7 @@ describe("QuestieMenu", function()
     end
 
     it("draws tracked townsfolk at login while the global loader hides QuestieMap", function()
+        dofile("Public/Legacy.lua")
         QuestieLoader.PublishCompatibilityLoader()
         assert.is_nil(_G.QuestieLoader:ImportModule("QuestieMap"))
 

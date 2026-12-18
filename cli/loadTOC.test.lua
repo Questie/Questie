@@ -36,6 +36,7 @@ describe("loadTOC", function()
 
             assert.are_same("Modules/Libs/QuestieLoader.lua", scripts[1], tocPath)
             assert.are_same("Modules/Profiler/QuestieProfilerPreHook.lua", scripts[2], tocPath)
+            assert.is_true(tContains(scripts, "Public/Legacy.lua"), tocPath)
             assert.are_same("Questie.lua", scripts[#scripts], tocPath)
         end
     end)

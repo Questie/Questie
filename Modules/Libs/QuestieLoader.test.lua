@@ -73,6 +73,7 @@ describe("QuestieLoader", function()
             _G.QuestieProfilerEnabled = true
             local addon = {}
             assert(loadfile("Modules/Libs/QuestieLoader.lua"))("Questie", addon)
+            assert(loadfile("Public/Legacy.lua"))("Questie", addon)
             loader = addon.QuestieLoader
         end)
 
@@ -149,16 +150,20 @@ describe("QuestieLoader", function()
             end)
         end
 
-        it("keeps both full modules out of debug globals even when a legacy view exists", function()
-            loader:CreateModule("QuestieTooltips")
-            loader:CreateModule("HBDPins")
+        it("keeps modules with legacy views out of debug globals", function()
+            local names = {"QuestieTooltips", "HBDPins", "QuestieQuest", "QuestLogCache", "MapIconTooltip", "TooltipLayout"}
+            local original, published = {}, {}
+            for _, name in ipairs(names) do
+                loader:CreateModule(name)
+                original[name] = _G[name]
+            end
             loader.PublishCompatibilityLoader()
-            local oldPins, oldTooltips = _G.HBDPins, _G.QuestieTooltips
             loader:PopulateGlobals()
-            local pins, tooltips = _G.HBDPins, _G.QuestieTooltips
-            _G.HBDPins, _G.QuestieTooltips = oldPins, oldTooltips
-            assert.are_equal(oldPins, pins)
-            assert.are_equal(oldTooltips, tooltips)
+            for _, name in ipairs(names) do
+                published[name] = _G[name]
+                _G[name] = original[name]
+            end
+            assert.are_same(original, published)
         end)
 
         it("publishes unrestricted debug globals without replacing the compatibility loader", function()
@@ -201,6 +206,7 @@ describe("QuestieLoader", function()
             _G.ProvidedLibrary = othersGlobal
             QuestieLoader:ProvideModule("ProvidedLibrary", {})
 
+            dofile("Public/Legacy.lua")
             QuestieLoader:PopulateGlobals()
 
             assert.are_equal(othersGlobal, _G.ProvidedLibrary)

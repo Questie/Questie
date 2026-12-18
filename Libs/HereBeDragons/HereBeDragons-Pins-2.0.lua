@@ -457,6 +457,15 @@ function pins.EnumerateRegisteredWorldMapIcons()
     return pairs(worldmapPins)
 end
 
+---A map may temporarily detach an icon. Only the private owner index records who registered it.
+---@param ref string|table
+---@param icon IconFrame
+---@return boolean
+function pins.IsWorldMapIconRegistered(ref, icon)
+    local registered = worldmapPinRegistry[ref]
+    return registered ~= nil and registered[icon] == true
+end
+
 ---Drop placements but keep registrations so the next refresh can rebuild even on the same map.
 function worldmapProvider:RemoveAllData()
     for icon in pairs(worldmapIconPins) do

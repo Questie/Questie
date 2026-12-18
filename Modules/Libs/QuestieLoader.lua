@@ -12,7 +12,7 @@ addon.QuestieLoader = QuestieLoader
 ---@type table<string, QuestieModule>
 local modules = {}
 
-QuestieLoader._modules = modules -- store reference so modules can be iterated for profiling
+QuestieLoader._modules = modules -- The profiler and legacy export filter iterate the private registry.
 
 -- Tables another addon owns, which ImportModule hands out by name (see ProvideModule). They stay out of
 -- `modules`: PopulateGlobals and the profiler walk that and rewrite what they find, and these tables are
@@ -221,81 +221,4 @@ function QuestieLoader:StampLoadBoundary(sourceOverride)
     if trackLoadTimings then
         StampLoad(3, sourceOverride)
     end
-end
-
-------------------------------
--- Access outside the addon
-------------------------------
-
--- These module tables stay private, including when debug globals are enabled.
----@type table<string, true>
-local EXCLUDED_MODULES = {
-    -- Live acceptances, tooltip handlers and party logs.
-    ActiveQuests = true,
-    QuestieTooltips = true,
-    QuestieComms = true,
-
-    -- Map rendering and frame ownership.
-    HBD = true,
-    HBDPins = true,
-    QuestieFrame = true,
-    QuestieFramePool = true,
-    QuestieMap = true,
-
-    -- Hooks retain live modules and function slots. The UI passes the engine to the report builders.
-    Profiler = true,
-    ProfilerPreHook = true,
-    ProfilerReport = true,
-    ProfilerUI = true,
-}
-
----@param destination table<string, QuestieModule>
-local function _CopyVisibleModules(destination)
-    for name, module in pairs(modules) do
-        if not EXCLUDED_MODULES[name] then
-            destination[name] = module
-        end
-    end
-end
-
----Called once from Questie.lua after all module files have run. Only the private loader
----creates forward references and resolves provided libraries.
-function QuestieLoader.PublishCompatibilityLoader()
-    local visibleModules = {}
-    _CopyVisibleModules(visibleModules)
-
-    -- Alternate maps use the live provider to take icons off the shared layer and return them.
-    -- Keep the original iterators: callers also use their second return value as a live index.
-    local pins = modules.HBDPins
-    if pins then
-        visibleModules.HBDPins = {
-            worldmapPinTemplate = pins.worldmapPinTemplate,
-            worldmapProvider = pins.worldmapProvider,
-            EnumerateRegisteredWorldMapIcons = pins.EnumerateRegisteredWorldMapIcons,
-            EnumerateWorldMapIcons = pins.EnumerateWorldMapIcons,
-        }
-    end
-
-    -- Legacy registry writes must not change what ImportModule resolves.
-    local registry = {}
-    for name, module in pairs(visibleModules) do
-        registry[name] = module
-    end
-    -- Older nameplate addons look up the getter directly through _modules.
-    registry.QuestieTooltips = {GetTooltip = Questie.API.GetTooltip}
-    local compatibilityLoader = {_modules = registry}
-
-    ---Unsupported compatibility for existing addons. New integrations should use Questie.API.
-    ---@param name string
-    ---@return table? module Nil for unavailable or unknown names.
-    function compatibilityLoader:ImportModule(name)
-        return visibleModules[name]
-    end
-
-    _G.QuestieLoader = compatibilityLoader
-end
-
----Publish individual modules for debug commands without replacing the compatibility loader.
-function QuestieLoader:PopulateGlobals()
-    _CopyVisibleModules(_G)
 end

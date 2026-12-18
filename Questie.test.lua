@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Public/Legacy.lua")
 -- Questie.lua publishes the compatibility loader. Keep the harness's private loader for module mocks.
 local QuestieLoader = _G.QuestieLoader
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")

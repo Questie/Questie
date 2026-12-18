@@ -82,7 +82,7 @@ describe("GamepadMapHover", function()
         GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
         _GamepadMapHover = GamepadMapHover.private
         -- The loader retains the private module table between test cases.
-        _GamepadMapHover.tooltip = nil
+        MapIconTooltip.gamepadTooltip = nil
         GamepadMapHover.Initialize()
     end)
 
@@ -96,7 +96,7 @@ describe("GamepadMapHover", function()
 
     it("should not create a tooltip until a gamepad pin is hovered", function()
         assert.are.equal(0, tooltipCreations)
-        assert.is_nil(_GamepadMapHover.tooltip)
+        assert.is_nil(MapIconTooltip.gamepadTooltip)
         gamepadUIEnabled = false
         pins = {CreatePin(100, 100)}
         _GamepadMapHover.Update()
@@ -105,7 +105,7 @@ describe("GamepadMapHover", function()
         gamepadUIEnabled = true
         _GamepadMapHover.Update()
         assert.are.equal(1, tooltipCreations)
-        assert.are.equal(tooltip, _GamepadMapHover.tooltip)
+        assert.are.equal(tooltip, MapIconTooltip.gamepadTooltip)
         cursorX = 200
         _GamepadMapHover.Update()
         cursorX = 100

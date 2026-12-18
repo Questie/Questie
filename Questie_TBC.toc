@@ -359,6 +359,7 @@ Public\GetTooltip.lua
 Public\RegisterForQuestUpdates.lua
 Public\RegisterOnReady.lua
 Public\WorldMapIcons.lua
+Public\Legacy.lua
 
 # Main - Always load Questie.lua last
 Questie.lua
