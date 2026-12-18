@@ -397,7 +397,6 @@ describe("EventHandler event dispatch", function()
     describe("combat", function()
         local isJourneyShown, QuestieTracker, savedTracker, savedTimer
         local chainDiagram, savedHideChainDiagram
-        local isJourneyShown, savedTracker, savedTimer
 
         before_each(function()
             isJourneyShown = true
