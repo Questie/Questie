@@ -494,6 +494,18 @@ local genericsLocales = {
         ["zhCN"] = "……",
         ["zhTW"] = "……",
     },
+    [" "] = {
+        ["enUS"] = true,
+        ["deDE"] = true,
+        ["esES"] = true,
+        ["esMX"] = true,
+        ["frFR"] = true,
+        ["koKR"] = true,
+        ["ptBR"] = true,
+        ["ruRU"] = true,
+        ["zhCN"] = "",
+        ["zhTW"] = "",
+    },
     ["ID"] = {
         ["enUS"] = true,
         ["deDE"] = true,
