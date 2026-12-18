@@ -485,18 +485,37 @@ local transformsByMap = {}
 local viewportsByMap = {}
 local DEFAULT_VIEWPORT = {minX = 0, minY = 0, maxX = 1, maxY = 1}
 
+local lastUiMapId, lastHideContinents
+worldmapProvider.forceUpdate = false
+
+---Read the filter once per batch. Only a full refresh can establish that every icon uses the same inputs.
+---Before first open, Forever's MapCanvasMixin:GetMapID can follow the player from A to B and back.
+---Projecting even one icon in B invalidates the cached placements for A, including when that icon was clipped.
+---@return UiMapId? mapId @On all six clients MapCanvasDataProviderMixin:OnRemoved clears the owning map.
+---@return boolean? hideContinents @The provider can refresh before Questie loads its profile.
+local function _CurrentProjection()
+    local map = worldmapProvider:GetMap()
+    local mapId = map and map:GetMapID()
+    local profile = Questie and Questie.db and Questie.db.profile
+    local hideContinents = profile and profile.hideIconsOnContinents
+    if lastUiMapId ~= mapId or lastHideContinents ~= hideContinents then
+        worldmapProvider.forceUpdate = true
+    end
+    return mapId, hideContinents
+end
+
 ---Project onto the displayed map. A missing map, a visibility rule or an invalid projection yields no point.
 ---Allow coordinates outside 0–1 here so _UpdateIcon can clip native and transformed points to the same viewport.
 ---@param icon IconFrame @Direct Azeroth icons carry their original percentage coordinates on the button.
 ---@param data HBDWorldMapRegistration
 ---@param uiMapID UiMapId? @Destination map, which may differ from the source zone.
+---@param hideContinents boolean? @Suppress continent and Azeroth views.
 ---@return number? x @Normalized horizontal coordinate from the left.
 ---@return number? y @Normalized vertical coordinate from the top.
-local function _ProjectIcon(icon, data, uiMapID)
+local function _ProjectIcon(icon, data, uiMapID, hideContinents)
     if not uiMapID then return end
     if uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
 
-    local hideContinents = Questie.db.profile.hideIconsOnContinents
     local destination = HBD.mapData[uiMapID]
     if uiMapID == WORLD_MAP_ID then
         if hideContinents then return end
@@ -537,11 +556,11 @@ end
 ---Keep at most one placement per button. Re-registering it can move it to a different zone or off the current map.
 ---@param icon IconFrame
 ---@param data HBDWorldMapRegistration
----@param mapId? UiMapId @A refresh shares one destination across the batch. Individual additions read the current map.
+---@param mapId UiMapId? @Destination shared by this batch.
+---@param hideContinents boolean? @Filter captured with the destination.
 ---@return boolean? @True when the button just joined the layer.
-local function _UpdateIcon(icon, data, mapId)
-    mapId = mapId or worldmapProvider:GetMap():GetMapID()
-    local x, y = _ProjectIcon(icon, data, mapId)
+local function _UpdateIcon(icon, data, mapId, hideContinents)
+    local x, y = _ProjectIcon(icon, data, mapId, hideContinents)
     local bounds = viewportsByMap[mapId] or DEFAULT_VIEWPORT
     if not (x and y and x >= bounds.minX and x <= bounds.maxX and y >= bounds.minY and y <= bounds.maxY) then
         worldmapProvider:RemovePinByIcon(icon)
@@ -569,6 +588,14 @@ local function _UpdateIcon(icon, data, mapId)
     return true
 end
 
+---Keep off-map registrations too, so a later refresh can place them without another draw request.
+---@param icon IconFrame
+---@param data HBDWorldMapRegistration
+local function _RegisterWorldMapIcon(icon, data)
+    worldmapPins[icon] = data
+    _UpdateIcon(icon, data, _CurrentProjection())
+end
+
 -- Map changes and queued draws handle their own sizing. A viewport or transform can reveal icons between those events.
 local getMapScale, rescaleIcon
 ---HBDHooks supplies Questie's sizing rules so HBD can size newly visible buttons without importing QuestieMap.
@@ -576,14 +603,6 @@ local getMapScale, rescaleIcon
 ---@param rescale fun(icon: IconFrame, mapScale: number)
 function pins.InitializeWorldMapIconSizing(getScale, rescale)
     getMapScale, rescaleIcon = getScale, rescale
-end
-
--- On all six clients MapCanvasDataProviderMixin:OnRemoved clears the owning map, even with a refresh pending.
----@param mapId UiMapId
----@return boolean? @Nil while the provider is detached.
-local function _IsCurrentMap(mapId)
-    local map = worldmapProvider:GetMap()
-    return map and map:GetMapID() == mapId
 end
 
 -- Viewport changes can bring any registered icon into view. A transform only affects its source zone.
@@ -599,11 +618,13 @@ local pendingRefresh
 local function _RefreshPlacements()
     local changed = pendingRefresh
     pendingRefresh = nil
-    if not _IsCurrentMap(changed.mapId) then return end
+    -- Check even a skipped batch. Returning to the cached map must pick up the missed change.
+    local mapId, hideContinents = _CurrentProjection()
+    if mapId ~= changed.mapId then return end
     local mapScale
     for icon, data in pairs(worldmapPins) do
         if changed.all or changed[data.uiMapID] then
-            local added = _UpdateIcon(icon, data, changed.mapId)
+            local added = _UpdateIcon(icon, data, mapId, hideContinents)
             if added and rescaleIcon then
                 mapScale = mapScale or getMapScale()
                 rescaleIcon(icon, mapScale)
@@ -616,7 +637,7 @@ end
 ---@param destination UiMapId
 ---@param source? UiMapId @Omit for a viewport change. It takes precedence over any individual zone changes.
 local function _QueueRefresh(destination, source)
-    if not _IsCurrentMap(destination) then return end
+    if _CurrentProjection() ~= destination then return end
     if not pendingRefresh then
         C_Timer.After(0, _RefreshPlacements)
     end
@@ -680,19 +701,18 @@ function pins.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
     return true
 end
 
-local lastUiMapId = -1
-worldmapProvider.forceUpdate = false
-
----Reproject registrations after a map change or explicit invalidation. Zoom and resizing use the cached layer coordinates.
+---Reproject after a map or continent visibility change, or an explicit invalidation. Zoom and resizing reuse layer coordinates.
+---Removal already detaches its buttons. Forcing a refresh there would project every surviving icon on the next map open.
 ---Callers outside HBD can set the provider's forceUpdate flag to refresh even when the map ID is unchanged.
 function worldmapProvider:RefreshAllData()
-    local mapId = self:GetMap():GetMapID()
-    if lastUiMapId == mapId and not self.forceUpdate then return end
+    -- Retained manual notes can survive a settings reset on the same map.
+    local mapId, hideContinents = _CurrentProjection()
+    if not self.forceUpdate then return end
 
     for icon, data in pairs(worldmapPins) do
-        _UpdateIcon(icon, data, mapId)
+        _UpdateIcon(icon, data, mapId, hideContinents)
     end
-    lastUiMapId = mapId
+    lastUiMapId, lastHideContinents = mapId, hideContinents
     self.forceUpdate = false
 end
 
@@ -959,9 +979,7 @@ function pins:AddWorldMapIconWorld(ref, icon, instanceID, x, y, showFlag)
     t.uiMapID = nil
     t.worldMapShowFlag = showFlag or 0
 
-    worldmapPins[icon] = t
-
-    _UpdateIcon(icon, t)
+    _RegisterWorldMapIcon(icon, t)
 end
 
 ---Register or move a world map icon using coordinates relative to its source map.
@@ -1003,9 +1021,7 @@ function pins:AddWorldMapIconMap(ref, icon, uiMapID, x, y, showFlag)
     t.mapX, t.mapY = x, y
     t.worldMapShowFlag = showFlag or 0
 
-    worldmapPins[icon] = t
-
-    _UpdateIcon(icon, t)
+    _RegisterWorldMapIcon(icon, t)
 end
 
 ---Remove the registration even if the icon is outside the displayed map.
@@ -1019,8 +1035,6 @@ function pins:RemoveWorldMapIcon(ref, icon)
         worldmapPins[icon] = nil
     end
     worldmapProvider:RemovePinByIcon(icon)
-
-    worldmapProvider.forceUpdate = true -- Questie modification
 end
 
 ---Remove all of the owner's world map icons, including those outside the displayed map.
@@ -1033,8 +1047,6 @@ function pins:RemoveAllWorldMapIcons(ref)
     end
     worldmapProvider:RemovePinsByRef(ref)
     wipe(worldmapPinRegistry[ref])
-
-    worldmapProvider.forceUpdate = true -- Questie modification
 end
 
 --- Return the angle and distance from the player to the specified pin

@@ -130,6 +130,54 @@ describe("HereBeDragons-Pins world map", function()
             end
         end)
 
+        describe("registration between refreshes", function()
+            local originalHide
+
+            before_each(function()
+                originalHide = Questie.db.profile.hideIconsOnContinents
+                Questie.db.profile.hideIconsOnContinents = false
+            end)
+
+            after_each(function()
+                Questie.db.profile.hideIconsOnContinents = originalHide
+            end)
+
+            it("places a new objective on first open after leaving the zone and returning", function()
+                local old, added = CreateMapIcon(), CreateMapIcon()
+                pins:AddWorldMapIconMap(Questie, old, 1, 0.1, 0.3)
+                pins.worldmapProvider:RefreshAllData()
+
+                -- Before the first open GetMapID can follow the player without a provider refresh.
+                map.mapId = 2
+                pins:RemoveWorldMapIcon(Questie, old)
+                pins:AddWorldMapIconMap(Questie, added, 1, 0.2, 0.4, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                assert.is_false(IsPlaced(added))
+
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_true(IsPlaced(added))
+                assert.is_false(IsPlaced(old))
+            end)
+
+            it("places a manual note registered while continent icons were temporarily disabled", function()
+                QuestieLoader:ImportModule("HBD").mapData[2].mapType = Enum.UIMapType.Continent
+                map.mapId = 2
+                local old, note = CreateMapIcon(), CreateMapIcon()
+                note.isManualIcon = true
+                pins:AddWorldMapIconMap(Questie, old, 1, 0.1, 0.3, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                pins.worldmapProvider:RefreshAllData()
+
+                Questie.db.profile.hideIconsOnContinents = true
+                pins:RemoveWorldMapIcon(Questie, old)
+                pins:AddWorldMapIconMap(Questie, note, 1, 0.2, 0.4, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                assert.is_false(IsPlaced(note))
+
+                Questie.db.profile.hideIconsOnContinents = false
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_true(IsPlaced(note))
+            end)
+        end)
+
         it("uses one layer even when another map addon is enabled", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
@@ -375,6 +423,36 @@ describe("HereBeDragons-Pins world map", function()
                 assert.are.equal(1, #timers)
             end)
 
+            it("restores the original placement after a partial transform on another map", function()
+                local icon = addIcon(1, 0.25, 0.5)
+                pins.worldmapProvider:RefreshAllData()
+                map.mapId = 2
+                api.SetWorldMapZoneTransform(1, 2, 0.5, 0, 1, 1)
+                timers[1]()
+                assert.are.equal(750, icon.offsetX)
+
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.are.equal(250, icon.offsetX)
+            end)
+
+            it("applies a viewport change skipped while the player was on another map", function()
+                local icon = addIcon(1, 0.25, 0.5)
+                pins.worldmapProvider:RefreshAllData()
+                api.SetWorldMapViewport(1, 0.5, 0, 1, 1)
+                map.mapId = 2
+                timers[1]()
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_false(IsPlaced(icon))
+
+                map.mapId = 2
+                api.ClearWorldMapViewport(1)
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_true(IsPlaced(icon))
+            end)
+
             it("batches zones and uses the latest rectangle for each without moving unrelated icons", function()
                 local hbd = QuestieLoader:ImportModule("HBD")
                 hbd.mapData[1].mapType = Enum.UIMapType.Zone
@@ -508,6 +586,59 @@ describe("HereBeDragons-Pins world map", function()
             Questie.db.profile.hideIconsOnContinents = original
 
             assert.are.same({true, false, false, true}, placed)
+        end)
+
+        it("rechecks retained icons when the continent setting changes on the same map", function()
+            QuestieLoader:ImportModule("HBD").mapData[2].mapType = Enum.UIMapType.Continent
+            map.mapId = 2
+            local original = Questie.db.profile.hideIconsOnContinents
+            local icon = CreateMapIcon()
+            Questie.db.profile.hideIconsOnContinents = false
+            pins.worldmapProvider:RefreshAllData()
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.3, 0.5, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            local visible = {IsPlaced(icon)}
+            for _, hide in ipairs({true, false}) do
+                Questie.db.profile.hideIconsOnContinents = hide
+                pins.worldmapProvider:RefreshAllData()
+                visible[#visible + 1] = IsPlaced(icon)
+            end
+            Questie.db.profile.hideIconsOnContinents = original
+
+            assert.are.same({true, false, true}, visible)
+        end)
+
+        it("can refresh the empty provider before Questie initializes its database", function()
+            local db = Questie.db
+            Questie.db = nil
+            local ok, err = pcall(pins.worldmapProvider.RefreshAllData, pins.worldmapProvider)
+            Questie.db = db
+            assert.is_true(ok, err)
+        end)
+
+        it("skips projection after single and bulk removals until the map changes or a refresh is forced", function()
+            local owner, removed, survivor, added = {}, CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            local provider = pins.worldmapProvider
+            provider:RefreshAllData()
+            pins:AddWorldMapIconMap(owner, removed, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap(Questie, survivor, 1, 0.3, 0.4)
+            local project = spy.on(QuestieLoader:ImportModule("HBD"), "GetZoneCoordinatesFromWorldInstance")
+
+            pins:RemoveWorldMapIcon(owner, removed)
+            provider:RefreshAllData()
+            assert.spy(project).was.not_called()
+            pins:AddWorldMapIconMap(owner, added, 1, 0.5, 0.6)
+            pins:RemoveAllWorldMapIcons(owner)
+            provider:RefreshAllData()
+            assert.spy(project).was.called(1)
+            assert.is_false(IsPlaced(removed))
+            assert.is_false(IsPlaced(added))
+            assert.is_true(IsPlaced(survivor))
+
+            map.mapId = 2
+            provider:RefreshAllData()
+            provider.forceUpdate = true
+            provider:RefreshAllData()
+            assert.spy(project).was.called(3)
         end)
 
         it("keeps the layer and the other owner's icon through bulk removal and a forced refresh", function()

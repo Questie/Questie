@@ -136,7 +136,15 @@ describe("TrackerUtils", function()
     describe("show on map", function()
         local openMock, nearestObjectiveMock, nearestFinisherMock, uiMapIdMock, originalWorldMapFrame, nearestSpawnMock
 
+        local flash, map, originalFrames
         before_each(function()
+            flash = QuestieLoader:ImportModule("MapIconFlash")
+            flash.Flash = spy.new(function() end)
+            flash.Pulse = spy.new(function() end)
+            map = QuestieLoader:ImportModule("QuestieMap")
+            originalFrames = map.questIdFrames
+            _G.QuestieFlashTestIcon = {}
+            map.questIdFrames = {[100] = {"QuestieFlashTestIcon"}}
             local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
             openMock = stub(QuestieLoader:ImportModule("QuestieCompat"), "OpenWorldMap", function() return true end)
             nearestObjectiveMock = stub(DistanceUtils, "GetNearestObjective", function() return {50, 50}, 12 end)
@@ -145,10 +153,11 @@ describe("TrackerUtils", function()
             originalWorldMapFrame = _G.WorldMapFrame
             _G.WorldMapFrame = {Show = spy.new(function() end), SetMapID = spy.new(function() end)}
             TrackerUtils.FlashObjective = function() end
-            TrackerUtils.FlashFinisher = function() end
         end)
 
         after_each(function()
+            _G.QuestieFlashTestIcon = nil
+            map.questIdFrames = originalFrames
             openMock:revert()
             nearestObjectiveMock:revert()
             nearestFinisherMock:revert()
@@ -168,15 +177,19 @@ describe("TrackerUtils", function()
             assert.spy(WorldMapFrame.SetMapID).was_not.called()
         end)
 
-        it("should let the client open the map for a finisher", function()
-            TrackerUtils:ShowFinisherOnMap({Finisher = {}})
+        it("isolates an explicitly selected finisher even when the quest is focused", function()
+            Questie.db.char.TrackerFocus = 100
+            TrackerUtils:ShowFinisherOnMap({Id = 100, Finisher = {}})
+
+            assert.spy(flash.Flash).was.called_with({_G.QuestieFlashTestIcon})
+            assert.spy(flash.Pulse).was.not_called()
 
             assert.stub(openMock).was.called_with(1429)
             assert.spy(WorldMapFrame.Show).was_not.called()
             assert.spy(WorldMapFrame.SetMapID).was_not.called()
         end)
 
-        it("should open the map on the zone of the nearest quest spawn and flash the quest", function()
+        it("pulses the nearest quest selection without hiding other icons on focus", function()
             local original = {Id = 100}
             local quest = {
                 Id = 100, enrichment = original, Objectives = {{enrichment = {Index = 3, spawnList = {{}}}}},
@@ -184,14 +197,20 @@ describe("TrackerUtils", function()
             }
             trackerQuests[100] = quest
             nearestSpawnMock = stub(QuestieLoader:ImportModule("DistanceUtils"), "GetNearestSpawnForQuest", function() return {50, 60}, 40 end)
-            TrackerUtils.FlashFinisher = spy.new(function() end)
 
+            local icons = {QuestieFlashTestIcon = _G.QuestieFlashTestIcon}
+            local getFrames = stub(map, "GetFramesForQuest",
+                ---@param _ QuestieMap
+                ---@param id QuestId
+                function(_, id) return id == 100 and icons or {} end)
             assert.is_true(TrackerUtils.ShowQuestOnMap(100, original))
+            getFrames:revert()
 
             assert.stub(nearestSpawnMock).was.called_with(quest)
             assert.stub(uiMapIdMock).was.called_with(match.is_ref(QuestieLoader:ImportModule("ZoneDB")), 40)
             assert.stub(openMock).was.called_with(1429)
-            assert.spy(TrackerUtils.FlashFinisher).was.called_with(TrackerUtils, original)
+            assert.spy(flash.Pulse).was.called_with(icons)
+            assert.spy(flash.Flash).was.not_called()
         end)
 
         it("should not flash the quest when the client blocks opening the map", function()
@@ -202,18 +221,17 @@ describe("TrackerUtils", function()
             }
             nearestSpawnMock = stub(QuestieLoader:ImportModule("DistanceUtils"), "GetNearestSpawnForQuest", function() return {50, 60}, 40 end)
             openMock.invokes(function() return false end)
-            TrackerUtils.FlashFinisher = spy.new(function() end)
 
             assert.is_false(TrackerUtils.ShowQuestOnMap(100, original))
 
-            assert.spy(TrackerUtils.FlashFinisher).was.not_called()
+            assert.spy(flash.Pulse).was.not_called()
+            assert.spy(flash.Flash).was.not_called()
         end)
 
         it("should not flash an objective, quest objectives or a finisher when the client blocks opening the map", function()
             openMock.invokes(function() return false end)
             TrackerUtils.FlashObjective = spy.new(function() end)
             TrackerUtils.FlashObjectives = spy.new(function() end)
-            TrackerUtils.FlashFinisher = spy.new(function() end)
 
             TrackerUtils:ShowObjectiveOnMap({spawnList = {}})
             TrackerUtils:ShowQuestObjectivesOnMap({{spawnList = {}}})
@@ -221,7 +239,8 @@ describe("TrackerUtils", function()
 
             assert.spy(TrackerUtils.FlashObjective).was.not_called()
             assert.spy(TrackerUtils.FlashObjectives).was.not_called()
-            assert.spy(TrackerUtils.FlashFinisher).was.not_called()
+            assert.spy(flash.Pulse).was.not_called()
+            assert.spy(flash.Flash).was.not_called()
         end)
 
         it("should not open the map for a quest without spawns", function()
@@ -231,22 +250,22 @@ describe("TrackerUtils", function()
                 SpecialObjectives = {}, IsComplete = function() return 0 end,
             }
             nearestSpawnMock = stub(QuestieLoader:ImportModule("DistanceUtils"), "GetNearestSpawnForQuest", function() end)
-            TrackerUtils.FlashFinisher = spy.new(function() end)
 
             assert.is_false(TrackerUtils.ShowQuestOnMap(100, original))
 
             assert.stub(openMock).was.not_called()
-            assert.spy(TrackerUtils.FlashFinisher).was.not_called()
+            assert.spy(flash.Pulse).was.not_called()
+            assert.spy(flash.Flash).was.not_called()
         end)
 
         it("should not open the map for a quest that can not be navigated", function()
             trackerQuests[91741] = {Id = 91741, Objectives = {}, SpecialObjectives = {}}
-            TrackerUtils.FlashFinisher = spy.new(function() end)
 
             assert.is_false(TrackerUtils.ShowQuestOnMap(91741))
 
             assert.stub(openMock).was.not_called()
-            assert.spy(TrackerUtils.FlashFinisher).was.not_called()
+            assert.spy(flash.Pulse).was.not_called()
+            assert.spy(flash.Flash).was.not_called()
         end)
 
         describe("all quest objectives", function()
