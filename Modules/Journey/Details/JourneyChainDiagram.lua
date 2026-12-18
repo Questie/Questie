@@ -148,9 +148,14 @@ local function _Contains(ids, wanted)
     return false
 end
 
-local function _ForFaction(id, candidates)
+local function _ForFaction(id, candidates, keepSharedBranches)
     if #candidates == 0 then return candidates end
-    return JourneyPrerequisites.GetForFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"), candidates)
+    local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
+    -- A shared prerequisite can start a separate branch for each faction.
+    if keepSharedBranches and not JourneyPrerequisites.GetOnlyFaction(races) then
+        return candidates
+    end
+    return JourneyPrerequisites.GetForFaction(races, candidates)
 end
 
 local function _NeedsQuest(dependent, prerequisite)
@@ -185,7 +190,7 @@ function JourneyChainDiagram.HasRelatedQuest(id)
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetBreadcrumbFollowUpIds(id))) do
         if CanShowFollowUp(followUp) then return true end
     end
-    for _, dependent in ipairs(_ForFaction(id, JourneyNeededFor.GetDependentQuestIds(id))) do
+    for _, dependent in ipairs(_ForFaction(id, JourneyNeededFor.GetDependentQuestIds(id), true)) do
         if CanShowFollowUp(dependent) and _NeedsQuest(dependent, id) then return true end
     end
     return false
@@ -240,7 +245,8 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             graph.limited = true
             return
         end
-        local node = {id = id, incoming = {}, outgoing = {}}
+        local faction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
+        local node = {id = id, incoming = {}, outgoing = {}, faction = faction}
         node.nextId, node.breadcrumbId = _GetForwardLinks(id)
         quests[#quests + 1] = node
         graph.nodes[#graph.nodes + 1] = node
@@ -262,7 +268,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if CanFollowUp(quest.breadcrumbId) then AddQuest(quest.breadcrumbId) end
         -- This pass only discovers quests. Each target adds its own incoming edges, even if several
         -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
-        for _, dependent in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id))) do
+        for _, dependent in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id), true)) do
             if not graph.byId[dependent] and CanFollowUp(dependent) and _NeedsQuest(dependent, quest.id) then
                 if not AddQuest(dependent) then return end
             end
@@ -311,7 +317,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
                 if shared then
                     shared.firstTargetId = math.min(shared.firstTargetId, target.id)
                     _Connect(graph, shared, target, kind)
-                    return shared
+                    return
                 end
             end
             destination = {operator = operator, firstTargetId = target.id, incoming = {}, outgoing = {}}
@@ -322,7 +328,6 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         for _, source in ipairs(sources) do
             _Connect(graph, source, destination, kind)
         end
-        return destination
     end
 
     -- Every newly discovered quest is visited in both directions, including
@@ -334,18 +339,13 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         explicit[id] = seen
         local allOf = JourneyPrerequisites.GetAllOf(id)
         AddRequirements(allOf, target, _GetOperator(allOf, "AND"), seen)
-        local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true)
+        local alternatives = JourneyPrerequisites.GetOneOf(id, true)
         local covered = false
         for _, alternative in ipairs(alternatives) do
             if seen[alternative] then covered = true end
         end
         if not covered then
-            local destination = AddRequirements(alternatives, target, _GetOperator(alternatives, "OR"), seen)
-            if destination.operator and factions then
-                for _, edge in ipairs(destination.incoming) do
-                    edge.from.faction = factions[edge.from.id]
-                end
-            end
+            AddRequirements(alternatives, target, _GetOperator(alternatives, "OR"), seen)
         end
         local breadcrumbs = QuestieDB.QueryQuestSingle(id, "breadcrumbs") or {}
         local breadcrumbIds = {}
@@ -389,22 +389,6 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
     graph.rows = rows
 
-    -- Carry the badge back along each route while its prerequisites are exclusive to the same faction.
-    for row = #rows, 2, -1 do
-        for _, node in ipairs(rows[row]) do
-            if node.faction then
-                for _, edge in ipairs(node.incoming) do
-                    local prerequisite = edge.from
-                    if prerequisite.id and not prerequisite.faction and (edge.kind == "required" or edge.kind == "next") then
-                        local races = QuestieDB.QueryQuestSingle(prerequisite.id, "requiredRaces")
-                        if JourneyPrerequisites.GetOnlyFaction(races) == node.faction then
-                            prerequisite.faction = node.faction
-                        end
-                    end
-                end
-            end
-        end
-    end
     return graph
 end
 

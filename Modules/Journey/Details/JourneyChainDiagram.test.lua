@@ -204,6 +204,28 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
+    it("shows both In Nightmares hand-ins from every quest on either faction", function()
+        fields[3369] = {requiredRaces = HORDE, preQuestSingle = {6981}}
+        fields[3370] = {requiredRaces = ALLIANCE, preQuestSingle = {6981}}
+        fields[6981] = {requiredRaces = 0}
+        for faction, nextId in pairs({Horde = 3369, Alliance = 3370}) do
+            player.faction = faction
+            fields[6981].nextQuestInChain = nextId
+            neededFor.BuildChains(function() end)
+
+            for _, selected in ipairs({6981, 3369, 3370}) do
+                local graph = diagram.Build(selected, {}, {})
+                assert.are.equal(3, #graph.nodes)
+                assert.are.equal(2, #graph.edges)
+                assert.are.equal(graph.byId[6981], graph.byId[3369].incoming[1].from)
+                assert.are.equal(graph.byId[6981], graph.byId[3370].incoming[1].from)
+                assert.are.equal("Horde", graph.byId[3369].faction)
+                assert.are.equal("Alliance", graph.byId[3370].faction)
+                assert.is_nil(graph.byId[6981].faction)
+            end
+        end
+    end)
+
     it("groups mutually exclusive breadcrumbs as XOR", function()
         fields[1646] = {breadcrumbs = {2997, 2999, 3000}}
         fields[2997] = {exclusiveTo = {2999, 3000}}
