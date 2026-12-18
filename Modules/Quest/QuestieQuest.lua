@@ -456,9 +456,9 @@ end
 ---@param questId QuestId
 function QuestieQuest:HideQuest(questId)
     Questie.db.char.hidden[questId] = true
-    if ActiveQuests.Get(questId) then
-        _UpdateIconVisibility(questId)
-    else
+    -- Removing an available quest leaves party markers in place. Apply the hidden flag to those too.
+    _UpdateIconVisibility(questId)
+    if not ActiveQuests.Get(questId) then
         AvailableQuests.RemoveQuest(questId)
     end
     CommsVisibility:ScheduleSnapshot("HIDE_QUEST")

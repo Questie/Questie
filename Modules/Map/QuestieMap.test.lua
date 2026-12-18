@@ -341,6 +341,8 @@ describe("QuestieMap", function()
             QuestiePartyObjectives.ScheduleUpdate = originalScheduleUpdate
         end)
 
+        ---@param objective QuestObjective
+        ---@param key number|string
         local function registerSpawn(objective, key)
             local data = {Id = 42, ObjectiveData = objective, AlreadySpawnedId = key}
             objective.AlreadySpawned[key] = {data = data, mapRefs = {}, minimapRefs = {}}
@@ -394,6 +396,21 @@ describe("QuestieMap", function()
             assert.spy(QuestieFramePool.UnloadFrame).was.called(32)
             assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.not_called()
             for i = 1, 34 do _G["TestOwner" .. i] = nil end
+        end)
+
+        it("lets the party renderer recheck its own buttons after a local quest leaves the log", function()
+            local party = {IsPartyObjective = true, AlreadySpawned = {}}
+            local data = registerSpawn(party, 1)
+            _G.TestParty = {poolGeneration = 1, data = data}
+            _G.TestLocal = {poolGeneration = 1, data = {Id = 42}}
+            QuestieMap.questIdFrames[42] = {TestParty = "TestParty", TestLocal = "TestLocal"}
+
+            coroutine.wrap(function() QuestieMap:UnloadQuestFrames(42) end)()
+            _G.TestParty, _G.TestLocal = nil, nil
+
+            assert.are.same({TestParty = "TestParty"}, QuestieMap.questIdFrames[42])
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(1)
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 42)
         end)
 
         it("should clear AlreadySpawned for objective frames on full unload", function()
@@ -518,7 +535,7 @@ describe("QuestieMap", function()
                 QuestieMap:UnloadQuestFrames(1)
             end))
 
-            -- The party icons of the quest went with it, and are drawn again afterwards
+            -- The party renderer can now check which objectives the local player still needs.
             assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 1)
             assert.is_true(unloadedWhenScheduled)
         end)

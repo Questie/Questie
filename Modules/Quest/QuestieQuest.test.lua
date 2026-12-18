@@ -998,9 +998,11 @@ describe("QuestieQuest", function()
             assert.spy(CommsVisibility.ScheduleSnapshot).was.called(2)
         end)
 
-        it("should show the icons of party members again who have a quest the player doesn't have", function()
-            Questie.db.char.hidden[QUEST_ID] = true
-            local icon = DrawIcon(QUEST_ID, true)
+        it("hides and restores party icons even when the player doesn't have the quest", function()
+            local icon = DrawIcon(QUEST_ID, false)
+
+            QuestieQuest:HideQuest(QUEST_ID)
+            assert.is_true(icon.hidden)
 
             QuestieQuest:UnhideQuest(QUEST_ID)
 
@@ -2087,6 +2089,41 @@ describe("QuestieQuest", function()
                 populateUntilDone(function() end)
                 assert.is_true(#draws > 0)
             end)
+
+            -- The draw yields after 120 candidates. Cleanup can run before adoption or before the next button.
+            for _, count in ipairs({120, 121}) do
+                it("keeps all " .. count .. " party spawns when the local quest unloads mid-draw", function()
+                    local drawIcon = QuestieMap.DrawWorldIcon
+                    dofile("Modules/Map/QuestieMap.lua")
+                    QuestieMap.DrawWorldIcon = drawIcon
+                    replace(QuestieLoader:ImportModule("QuestiePartyObjectives"), "ScheduleUpdate", function() end)
+                    replace(QuestieLoader:ImportModule("QuestieFramePool"), "UnloadFrame", function() end)
+
+                    objective.IsPartyObjective = true
+                    Questie.db.profile.partyObjectiveFilterDistance = 0
+                    local coords = objective.spawnList[1].Spawns[1537]
+                    for index = #coords + 1, count do coords[index] = {index * 0.5, 50} end
+
+                    local draw = coroutine.create(function()
+                        QuestieQuest:PopulateObjective(quest, 1, objective, true)
+                    end)
+                    repeat assert(coroutine.resume(draw)) until #draws > 0 or coroutine.status(draw) == "dead"
+                    assert.are.equal("suspended", coroutine.status(draw))
+
+                    -- All buttons for this target share one spawn record. Releasing even one can erase it.
+                    local spawn = objective.AlreadySpawned[1]
+                    local first = spawn.mapRefs[1]
+                    first.data, first.poolGeneration = spawn.data, 1
+                    replace(_G, "TestPartyIcon", first)
+                    replace(QuestieMap.questIdFrames, quest.Id, {TestPartyIcon = "TestPartyIcon"})
+                    coroutine.wrap(function() QuestieMap:UnloadQuestFrames(quest.Id) end)()
+
+                    while coroutine.status(draw) ~= "dead" do assert(coroutine.resume(draw)) end
+                    assert.are.equal(spawn, objective.AlreadySpawned[1])
+                    assert.are.equal(count, #spawn.mapRefs)
+                    assert.are.equal(count, #spawn.minimapRefs)
+                end)
+            end
 
             it("should stop drawing once its acceptance ended while it yielded", function()
                 populateUntilDone(function() ActiveQuests.Remove(42) end)

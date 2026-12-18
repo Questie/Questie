@@ -100,8 +100,8 @@ end
 
 ---@param questId QuestId
 ---@param iconType number?
----@param keepParty boolean @Completion removes only local frames and schedules its own party update after cleanup.
-local function _UnloadQuestFrames(questId, iconType, keepParty)
+---@param deferPartyUpdate boolean @Completion schedules its own update after checking the quest is still logged.
+local function _UnloadQuestFrames(questId, iconType, deferPartyUpdate)
     assert(coroutine.running(), "UnloadQuestFrames must be called from a coroutine")
 
     local names = QuestieMap.questIdFrames[questId]
@@ -117,11 +117,14 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
         -- Drop stale names without unloading a button that now belongs to a different quest.
         if not frame or not frame.data or frame.data.Id ~= questId then
             names[key] = nil
-        elseif not iconType or frame.data.Icon == iconType then
-            local objective = frame.data.ObjectiveData
-            if not (keepParty and objective and objective.IsPartyObjective) then
+        elseif iconType then
+            if frame.data.Icon == iconType then
                 pending[name] = frame.poolGeneration
             end
+        elseif not (frame.data.ObjectiveData and frame.data.ObjectiveData.IsPartyObjective) then
+            -- A party draw can still be appending buttons to the same spawn. Only the party renderer
+            -- can retire that draw safely when it rechecks the quest after local cleanup.
+            pending[name] = frame.poolGeneration
         end
     end
 
@@ -156,15 +159,14 @@ local function _UnloadQuestFrames(questId, iconType, keepParty)
         if QuestieMap.questIdFrames[questId] == names and not next(names) then
             QuestieMap.questIdFrames[questId] = nil
         end
-        -- Party objectives share the registry. Let them recheck ownership once the full unload has finished.
-        if not keepParty then
+        if not deferPartyUpdate then
             QuestiePartyObjectives:ScheduleUpdate(questId)
         end
     end
 end
 
----Release this quest's map and minimap buttons in batches. Must run in a coroutine.
----A full unload clears spawn records and schedules a party redraw after the last batch.
+---Release local map and minimap buttons in batches, then let the party renderer recheck which objectives are needed.
+---Must run in a coroutine. An explicit icon type still selects matching buttons from either owner and skips the recheck.
 ---@param questId QuestId
 ---@param iconType? number @Limit removal to one IconData.Icon value and leave shared spawn records intact.
 function QuestieMap:UnloadQuestFrames(questId, iconType)
