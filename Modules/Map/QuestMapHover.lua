@@ -41,7 +41,7 @@ end
 ---Highlights the world map and minimap icons of a quest.
 ---@param questId QuestId
 ---@param source string @One of the SOURCE_ constants
----@param objective QuestObjective? Limit the preview to the original objective that owns the pins.
+---@param objective? QuestObjective Limit the preview to the original objective that owns the pins.
 function QuestMapHover.HighlightQuest(questId, source, objective)
     _ClearHighlight()
     highlightSource = source

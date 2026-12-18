@@ -11,13 +11,20 @@ describe("GamepadTrackerView", function()
         local env = fixture.NewEnvironment()
         _G.UIParent = env.UIParent
         _G.ACTION_LABEL_SELECT, _G.FRAME_ACTION_BACK, _G.CONTEXT_ACTION_LABEL_MORE_ACTIONS, _G.CLOSE = "Select", "Back", "Actions", "Close"
+        ---@param kind string
+        ---@param name string?
+        ---@param parent Frame?
         _G.CreateFrame = function(kind, name, parent)
             local frame = env.CreateFrame(kind, name, parent)
             if kind == "GameTooltip" then
                 tooltip = frame
                 function frame:ClearLines() lines = {} end
+                ---@param owner Frame
                 function frame:SetOwner(owner) self.owner = owner end
+                ---@param text string
                 function frame:AddLine(text) lines[#lines + 1] = text end
+                ---@param left string
+                ---@param right string
                 function frame:AddDoubleLine(left, right) self:AddLine(left .. " " .. right) end
             else
                 highlight = frame
@@ -33,11 +40,14 @@ describe("GamepadTrackerView", function()
             GetEffectiveScale = function() return 0.5 end,
             GetVerticalScroll = function() return offset end,
             GetVerticalScrollRange = function() return 200 end,
+            ---@param _ ScrollFrame
+            ---@param value number
             SetVerticalScroll = function(_, value) offset = value end,
         }
         local line = {GetHeight = function() return 20 end}
         model = {row = {quest = {name = "Dry Times"}, line = line, top = 140}, index = 3, count = 6, primary = "Focus Quest"}
         dofile("Localization/l10n.lua")
+        ---@param key string
         QuestieLoader:ImportModule("GamepadButtons").Glyph = function(key) return "<" .. key .. ">" end
         dofile("Modules/Tracker/GamepadTrackerView.lua")
         View = QuestieLoader:ImportModule("GamepadTrackerView")
@@ -72,6 +82,9 @@ describe("GamepadTrackerView", function()
         assert.are.equal("<DIRPADVERTICAL> Quests <DIRPADHORIZONTAL> Objectives", lines[2])
         assert.are.equal("<PAD1> Focus Quest <PAD3> Actions", lines[4])
         assert.are.equal("<PAD4> All Quests <PAD2> Close", lines[5])
+        model.showAll = true
+        View.Show(scroll, model)
+        assert.are.equal("<PAD4> Tracked Quests <PAD2> Close", lines[5])
         model.row.objective = {Description = "Cask of Merlot"}
         model.menu, model.actionIndex = {{text = "Show on Map"}, {text = "Hide Icons"}}, 2
         View.Show(scroll, model)

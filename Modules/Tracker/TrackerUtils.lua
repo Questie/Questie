@@ -800,7 +800,7 @@ end
 
 ---@return boolean @Whether the tracker has content to show.
 function TrackerUtils.HasQuest()
-    if QuestSection.showAll and next(TrackerData.GetQuests()) then return true end
+    if QuestSection.IsShowingAll() and next(TrackerData.GetQuests()) then return true end
     local hasQuest
 
     if (QuestieTracker.GetNumTrackedQuests() == 0) then
