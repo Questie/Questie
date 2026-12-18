@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class l10n
 ---@field continentLookup table
 ---@field zoneLookup table

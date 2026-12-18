@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---What the Journey shows about an item: its tooltip, the quests it has to do with, and where to get it.
 ---@class JourneyItemDetails
 local JourneyItemDetails = QuestieLoader:CreateModule("JourneyItemDetails")

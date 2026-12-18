@@ -15,7 +15,17 @@
 -- the call reports every block still open at that point, and the report names each one. Only a `function`
 -- among them makes the call a runtime call: a file-scope `if` or table constructor is still the main chunk.
 
+local loadTOC = dofile("cli/loadTOC.lua")
 local LoaderUsage = {}
+
+LoaderUsage.tocPaths = {
+    "Questie_Vanilla.toc",
+    "Questie_TBC.toc",
+    "Questie_Wrath.toc",
+    "Questie_Cata.toc",
+    "Questie_Mists.toc",
+    "Questie_Forever.toc",
+}
 
 -- Escape hatch for a call that genuinely cannot move to file scope. Empty on purpose: hoisting is
 -- behaviour-identical, because ImportModule returns the same table CreateModule later populates, so an
@@ -26,10 +36,6 @@ local LoaderUsage = {}
 -- a restatement of the rule. One entry exempts every runtime call in that file, so keep the list short.
 LoaderUsage.knownRuntimeCallFiles = {
     -- ["Modules/SomeModule.lua"] = "resolved per call because the module is swapped at runtime by X",
-
-    -- The in-game loader's debugstack guard ignores runtime calls, so this cannot corrupt load attribution;
-    -- it is listed so the validator sees every loader call the client will ever execute.
-    ["Bindings.xml"] = "a binding body only runs at keypress; XML has no file scope to hoist the import to",
 }
 
 -- What to append to close each block the parser can report as unterminated.
@@ -131,18 +137,14 @@ end
 ---@return string[] luaPaths @Addon-relative, forward-slashed, in load order
 function LoaderUsage.ReadTocLuaPaths(tocPath)
     local paths = {}
-    local tocFile = io.open(tocPath, "r")
-    if not tocFile then
-        return paths
-    end
-
-    for line in tocFile:lines() do
-        local trimmed = string.gsub(line, "%s+$", "")
-        if string.match(trimmed, "%.lua$") and not string.match(trimmed, "^#") then
-            table.insert(paths, (string.gsub(trimmed, "\\", "/")))
+    -- HereBeDragons, the translation files and the profiler boundaries all load through XML.
+    ---@param path string
+    ---@param inlineSource? string
+    loadTOC(tocPath, function(path, inlineSource)
+        if not inlineSource then
+            table.insert(paths, path)
         end
-    end
-    tocFile:close()
+    end)
     return paths
 end
 
@@ -158,10 +160,7 @@ end
 ---@return LoaderUsageFinding[]
 function LoaderUsage.ScanFile(path)
     local findings = {}
-    local sourceFile = io.open(path, "r")
-    if not sourceFile then
-        return findings
-    end
+    local sourceFile = assert(io.open(path, "r"))
 
     local lines = {}
     for line in sourceFile:lines() do
@@ -199,7 +198,8 @@ function LoaderUsage.ScanFile(path)
 end
 
 ---Key binding bodies are Lua the client runs at keypress, never at file scope, so any loader call in one is
----a runtime call by construction - no scope judgment needed. The client loads Bindings.xml on its own
+---a runtime call by construction - no scope judgment needed. Bindings call entry points on Questie to
+---avoid depending on the compatibility loader. The client loads Bindings.xml on its own
 ---without a TOC entry, which kept this file invisible to the TOC-driven scan.
 ---@param path string
 ---@return LoaderUsageFinding[]

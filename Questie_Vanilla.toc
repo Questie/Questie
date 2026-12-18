@@ -355,10 +355,16 @@ Modules\Profiler\QuestieProfilerUI.lua
 # Public
 Public\Enums.lua
 Public\FocusQuest.lua
+Public\GetActiveQuestIds.lua
+Public\GetAvailableQuests.lua
+Public\GetPartyQuestProgress.lua
+Public\GetQuestObjectiveForUnit.lua
 Public\GetQuestObjectiveIconForUnit.lua
+Public\GetTooltip.lua
 Public\RegisterForQuestUpdates.lua
 Public\RegisterOnReady.lua
 Public\WorldMapIcons.lua
+Public\Legacy.lua
 
 # Main - Always load Questie.lua last
 Questie.lua

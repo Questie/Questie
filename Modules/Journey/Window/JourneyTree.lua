@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---A list with headers that can be collapsed, and entries below them.
 ---@class JourneyTree
 local JourneyTree = QuestieLoader:CreateModule("JourneyTree")

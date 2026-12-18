@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine");
 ---@type QuestieOptionsDefaults
@@ -27,7 +31,7 @@ local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjective
 ---@type QuestieComms
 local QuestieComms = QuestieLoader:ImportModule("QuestieComms")
 
-QuestieOptionsEngine.tabs.general = { ... }
+QuestieOptionsEngine.tabs.general = {}
 local optionsDefaults = QuestieOptionsDefaults:Load()
 
 local LSM30 = LibStub("LibSharedMedia-3.0")

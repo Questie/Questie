@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Adds Questie's NPC lines to units whose GUID is secret on Forever: inside instances and, outside of them, e.g. in combat.
 ---@class SecretUnitTooltip
 local SecretUnitTooltip = QuestieLoader:CreateModule("SecretUnitTooltip")

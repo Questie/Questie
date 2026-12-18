@@ -49,9 +49,13 @@ python3 build.py --classic     # era only
 python3 build.py --release     # omit commit hash from name
 ```
 
-### Commit Message Prefixes (Changelog)
+### Commit messages and changelog inclusion
 
-Commits are automatically categorized in the changelog based on their prefix. Use one of these prefixes at the start of your commit message (case-insensitive):
+**Default to Conventional Commits without brackets:** `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, etc. Optional scopes are welcome, for example `refactor(polygon): clarify marker ownership`.
+
+Bracketed prefixes explicitly opt a commit into the end-user changelog. Use them only when a feature, fix, quest/database correction, or localization change is complete and worth announcing to players. Do not use them for intermediate implementation steps, experiments, refactoring, comments, documentation, tests, tooling, or other internal work. A commit being a `feat` or `fix` does not by itself make it a changelog entry.
+
+For completed, player-relevant changes, start the commit subject with one of these lowercase prefixes to select the changelog category.
 
 - `[feature]` - New features → "## New Features"
 - `[fix]` - General bug fixes → "## General Fixes"
@@ -59,7 +63,12 @@ Commits are automatically categorized in the changelog based on their prefix. Us
 - `[db]` - Database fixes → "## Database Fixes"
 - `[locale]` - Localization fixes → "## Localization Fixes"
 
-Example: `[fix] Fix journey keybind not working`
+Examples:
+- `feat(polygon): add cached outline rendering` - an implementation step, not a player announcement.
+- `docs: clarify polygon cache ownership` - internal documentation.
+- `[fix] Fix journey keybind not working` - a completed fix worth announcing to players.
+
+These are commit-format defaults, not a requirement that every commit appear in the changelog. If the user requests a specific title, an unbracketed prefix, or exclusion from the changelog, follow that choice. Do not insist on brackets or require an instruction-file change or session reload. When changelog inclusion is unclear, use Conventional Commits without brackets.
 
 ## Project Structure
 
@@ -83,7 +92,17 @@ setupTests.lua       - Test environment setup (mocks WoW API globals)
 
 ### Module System
 
-Every module uses the `QuestieLoader` system. Only `Questie` and `QuestieLoader` are globals.
+Every addon file that uses the loader binds it from WoW's private addon namespace as shown below.
+Keep the namespace local. In particular, `{ ... }` at file scope captures it as the second element.
+
+`Questie.API` is the supported integration surface. The global `QuestieLoader` only supports legacy
+imports from a snapshot taken in `Questie.lua`. Internal code must never depend on that global.
+The exclusion table in `Public/Legacy.lua` also applies to debug globals.
+
+Keep helpers used only by external APIs or compatibility shims file-local in `Public/`. Put
+argument validation, snapshot copying and external access checks there so internal callers
+avoid that work. When both sides need the same operation, implement it in the owning module
+and call it from the public wrapper.
 
 **Creating a module** (owning file):
 
@@ -103,6 +122,10 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ### Standard File Boilerplate
 
 ```lua
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class MyModule
 local MyModule = QuestieLoader:CreateModule("MyModule")
 local _MyModule = MyModule.private
@@ -230,7 +253,7 @@ dofile("setupTests.lua")
 describe("ModuleToTest", function()
     ---@type ModuleToTest
     local ModuleToTest
-    
+
     ---@type MockedModule
     local MockedModule
 
@@ -238,7 +261,7 @@ describe("ModuleToTest", function()
         MockedModule = QuestieLoader:ImportModule("MockedModule")
         -- Mock some default functions on the mocked module if needed
         MockedModule.SomeFunction = function() return "mocked value" end
-    
+
         dofile("Modules/ModuleToTest.lua")
         ModuleToTest = QuestieLoader:ImportModule("ModuleToTest")
     end)
@@ -247,7 +270,7 @@ describe("ModuleToTest", function()
         it("should do something specific", function()
             -- Mock WoW globals as needed
             _G.SomeWoWAPI = function() return "value" end
-            
+
             -- Override the mocked module's functions if needed for this test case
             MockedModule.SomeFunction = function() return "different mocked value" end
 
@@ -258,15 +281,18 @@ describe("ModuleToTest", function()
 end)
 ```
 
-- Tests live alongside source files as `*.test.lua`
+- Tests live alongside source files as `*.test.lua`.
 - Integration tests go in `cli/integrationTests/` named by issue number
+- Public API tests go in `Public/tests/` as `*.test.lua`.
 - Mocking: override `_G.*` globals; use `spy.new()` for call verification
 - Use `dofile` to load the module under test, not `require` any file
 - Use `QuestieLoader` to stub modules, then mock functions called by the module under test. Exceptions are:
     - `l10n`, which should be loaded directly using `dofile("Localization/l10n.lua")`
     - `ContentPhases`, which should be loaded directly using `dofile("Database/Corrections/ContentPhases/ContentPhases.lua")`
     - `QuestieLib`, which CAN be loaded directly, when only pure function of it are required in the test case
-- Add `dofile("setupTests.lua")` on top of each unit test file, so that the WoW API globals are mocked and `QuestieLoader` is fresh and available.
+- Add `dofile("setupTests.lua")` on top of each unit test file. Its `dofile` passes the addon name and namespace to addon files.
+  Specs use a test-only global alias for the private loader. When testing what another addon sees, load the loader with
+  `assert(loadfile("Modules/Libs/QuestieLoader.lua"))("Questie", addon)` into a fresh namespace without that alias.
 
 ### Assertions
 
@@ -284,7 +310,7 @@ Any change to a module that already has a `*.test.lua` file **must** include cor
 
 - Adding a new public function → add tests for it in the existing test file
 - Changing the behaviour of an existing function → update the affected tests
-- Adding a new module → create a matching `ModuleName.test.lua` alongside it
+- Adding a new module → create a matching `ModuleName.test.lua` alongside it or in `Public/tests/` for public APIs
 
 Run the full suite before considering a change done:
 

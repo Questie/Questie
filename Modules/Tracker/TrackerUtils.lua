@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type TaintWatch
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieCompat

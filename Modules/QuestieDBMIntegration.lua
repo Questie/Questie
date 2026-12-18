@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 --DBM HudMap integration written by MysticalOS
 --HUD API: https://github.com/DeadlyBossMods/DBM-HudMap
 ------------------------

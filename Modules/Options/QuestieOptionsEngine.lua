@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Questie's settings: the tabs, both places they are shown, and building them when they are first opened.
 ---@class QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:CreateModule("QuestieOptionsEngine");

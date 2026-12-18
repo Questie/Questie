@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Highlights the map and minimap icons of a hovered quest: the quest hovered in the map's quest log, or
 ---the quest line hovered in Questie's tracker.
 ---

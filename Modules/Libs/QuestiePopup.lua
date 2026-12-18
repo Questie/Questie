@@ -1,4 +1,7 @@
 local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 local Dialog = addon.Dialog
 
 -- Expose this addon's private dialog implementation through QuestieLoader.

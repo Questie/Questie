@@ -42,6 +42,29 @@ describe("GroupEventHandler", function()
         GroupEventHandler = QuestieLoader:ImportModule("GroupEventHandler")
     end)
 
+    it("requests party logs directly once another member is present", function()
+        local tick
+        local timer = {Cancel = spy.new(function() end)}
+        _G.C_Timer = {NewTicker = function(_, callback)
+            tick = callback
+            return timer
+        end}
+        _G.UnitInRaid = function() return false end
+        _G.UnitInParty = function(unit) return unit == "player" end
+        QuestieComms.RequestQuestLog = spy.new(function() end)
+        QuestieLoader:ImportModule("DailyQuestComms").RequestUnavailableDailyQuests = function() end
+
+        GroupEventHandler.GroupJoined()
+        tick()
+        assert.spy(QuestieComms.RequestQuestLog).was.not_called()
+        assert.spy(timer.Cancel).was.not_called()
+
+        _G.UnitInParty = function() return true end
+        tick()
+        assert.spy(QuestieComms.RequestQuestLog).was.called(1)
+        assert.spy(timer.Cancel).was.called(1)
+    end)
+
     it("should redraw after a same-size roster replacement prunes a former member", function()
         QuestieComms.PruneRemotePlayers = spy.new(function() return true end)
 

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class MinimapIcon : QuestieModule
 local MinimapIcon = QuestieLoader:CreateModule("MinimapIcon")
 local _MinimapIcon = MinimapIcon.private

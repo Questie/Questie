@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- luacheck: globals DrawLine UPPER_LEFT_VERTEX LOWER_LEFT_VERTEX UPPER_RIGHT_VERTEX LOWER_RIGHT_VERTEX
 ---Draws patrol paths as outlined lines onto a canvas: the world map's, or the minimap layer's
 ---container. Each path is one view frame with one pooled texture per segment, plus two fills at

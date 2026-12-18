@@ -1,5 +1,50 @@
 dofile("setupTests.lua")
 
+describe("QuestieNameplate.GetObjective", function()
+    local nameplate, entries
+    local guid = "Creature-0-0-0-0-123-00000001"
+
+    before_each(function()
+        dofile("Modules/QuestieNameplate.lua")
+        nameplate = QuestieLoader:ImportModule("QuestieNameplate")
+        entries = {}
+        QuestieLoader:ImportModule("QuestieTooltips").lookupByKey = {m_123 = entries}
+        Questie.ICON_TYPE_SLAY = 1
+        Questie.ICON_TYPE_OBJECT = 4
+        Questie.ICON_TYPE_EVENT = 3
+        Questie.icons.slay = "slay.blp"
+        Questie.icons.event = "event.blp"
+        Questie.db.profile.ICON_LOOT = "custom-loot.blp"
+    end)
+
+    it("takes both counts from the refreshed objective that supplies the icon", function()
+        entries[1] = {objective = {Icon = Questie.ICON_TYPE_SLAY, Collected = 1, Needed = 5, Update = function(self) self.Completed = true end}}
+        entries[2] = {objective = {Icon = Questie.ICON_TYPE_OBJECT, Collected = 1, Needed = 8, Update = function(self) self.Collected = 4 end}}
+        assert.are_same({"custom-loot.blp", 4, 8}, {nameplate.GetObjective(guid)})
+    end)
+
+    it("keeps an event marker without inventing a zero target", function()
+        entries[1] = {objective = {Icon = Questie.ICON_TYPE_EVENT, Collected = 0, Needed = 0, Update = function() end}}
+        local icon, collected, needed = nameplate.GetObjective(guid)
+        assert.are_equal("event.blp", icon)
+        assert.is_nil(collected)
+        assert.is_nil(needed)
+    end)
+
+    it("omits finished objectives and quest givers", function()
+        entries[1] = {name = "Giver", starterId = 123}
+        entries[2] = {objective = {Icon = Questie.ICON_TYPE_SLAY, Completed = true, Update = function() end}}
+        assert.is_nil(nameplate.GetObjective(guid))
+    end)
+
+    it("preserves zero progress and the default icon for the pfQuest theme", function()
+        Questie.db.profile.iconTheme = "pfquest"
+        Questie.db.profile.ICON_SLAY = "custom-slay.blp"
+        entries[1] = {objective = {Icon = Questie.ICON_TYPE_SLAY, Collected = 0, Needed = 4, Update = function() end}}
+        assert.are_same({"slay.blp", 0, 4}, {nameplate.GetObjective("Vehicle-0-0-0-0-123-00000001")})
+    end)
+end)
+
 describe("QuestieNameplate removal", function()
     ---@type QuestieNameplate
     local QuestieNameplate

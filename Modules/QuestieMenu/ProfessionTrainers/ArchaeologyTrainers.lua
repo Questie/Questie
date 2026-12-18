@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type Townsfolk
 local Townsfolk = QuestieLoader:ImportModule("Townsfolk")
 ---@type QuestieProfessions

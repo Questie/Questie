@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class SupportValidation
 local SupportValidation = QuestieLoader:CreateModule("SupportValidation")
 ---@type LibQuestieDB

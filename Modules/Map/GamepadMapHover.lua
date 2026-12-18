@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class GamepadMapHover
 local GamepadMapHover = QuestieLoader:CreateModule("GamepadMapHover")
 local _GamepadMapHover = GamepadMapHover.private
@@ -35,7 +39,7 @@ end
 ---built when an icon is entered, so it would not show changed progress of the quest while the icon stays.
 ---@param questId QuestId
 function GamepadMapHover.RefreshQuest(questId)
-    local questOrder = _GamepadMapHover.tooltip and _GamepadMapHover.tooltip.questOrder
+    local questOrder = MapIconTooltip.gamepadTooltip and MapIconTooltip.gamepadTooltip.questOrder
     if hoveredIcon and hoveredData and (hoveredData.Id == questId or (questOrder and questOrder[questId])) then
         local icon, data = hoveredIcon, hoveredData
         _GamepadMapHover.Leave()
@@ -114,11 +118,11 @@ end
 function _GamepadMapHover.Enter(icon)
     hoveredIcon = icon
     hoveredData = icon.data
-    local tooltip = _GamepadMapHover.tooltip
+    local tooltip = MapIconTooltip.gamepadTooltip
     if not tooltip then
         -- Showing the tooltip on GameTooltip from here taints the gamepad UI
         tooltip = CreateFrame("GameTooltip", "QuestieGamepadMapTooltip", UIParent, "GameTooltipTemplate")
-        _GamepadMapHover.tooltip = tooltip
+        MapIconTooltip.gamepadTooltip = tooltip
     end
     MapIconTooltip.ShowOnTooltip(icon, tooltip)
     if tooltip:IsShown() then
@@ -135,7 +139,7 @@ function _GamepadMapHover.Leave()
     if hoveredData then
         QuestieFrame.ResetHoverHighlights({data = hoveredData})
     end
-    _GamepadMapHover.tooltip:Hide()
+    MapIconTooltip.gamepadTooltip:Hide()
     hoveredIcon = nil
     hoveredData = nil
 end

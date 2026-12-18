@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type QuestiePopup
 local Popup = QuestieLoader:ImportModule("QuestiePopup")
 
@@ -33,7 +37,7 @@ local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
 ---@type LibQuestieDB
 local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
-QuestieOptionsEngine.tabs.advanced = { ... }
+QuestieOptionsEngine.tabs.advanced = {}
 local optionsDefaults = QuestieOptionsDefaults:Load()
 
 ---@type fun(): table<string, string>

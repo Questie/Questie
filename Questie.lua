@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
@@ -28,6 +32,20 @@ local QuestieProfiler = QuestieLoader:ImportModule("Profiler")
 local WaypointRenderer = QuestieLoader:ImportModule("WaypointRenderer")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type QuestieJourney
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+---@type QuestieTracker
+local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+
+-- Bindings.xml runs at keypress. Like ToggleGameMenu in Blizzard_FrameXML's bindings on all six clients,
+-- these entry points must be reachable by name without the addon namespace.
+function Questie.ToggleJourneyWindow()
+    QuestieJourney:ToggleJourneyWindow()
+end
+
+function Questie.ToggleTracker()
+    QuestieTracker.ToggleTracker()
+end
 
 ---Called on ADDON_LOADED - Saved Variables are loaded at this point
 function Questie:OnInitialize()
@@ -349,6 +367,10 @@ Questie.LOWLEVEL_NONE = 1
 Questie.LOWLEVEL_ALL = 2
 Questie.LOWLEVEL_OFFSET = 3
 Questie.LOWLEVEL_RANGE = 4
+
+-- Last file in every supported TOC. Dependent addons can import as soon as our files finish loading,
+-- before ADDON_LOADED starts initialization and well before Questie.API.isReady.
+QuestieLoader.PublishCompatibilityLoader()
 
 -- Profiling is opt-in and costs a player who never enables it nothing: no wrappers are installed, no timers
 -- run, and no frames are built. Questie.lua is last in each TOC Manifest, so arming here covers every Questie

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type TaintWatch
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieOptionsEngine
@@ -29,7 +33,7 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 
-QuestieOptionsEngine.tabs.icons = { ... }
+QuestieOptionsEngine.tabs.icons = {}
 
 local optionsDefaults = QuestieOptionsDefaults:Load()
 

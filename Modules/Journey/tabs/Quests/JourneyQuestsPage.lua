@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The quests of a zone or a faction, sorted by what the player can do with them.
 ---@class JourneyQuestsPage
 local JourneyQuestsPage = QuestieLoader:CreateModule("JourneyQuestsPage")

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class WrappedText
 local WrappedText = QuestieLoader:CreateModule("WrappedText")
 

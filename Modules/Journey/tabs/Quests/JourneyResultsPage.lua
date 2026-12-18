@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---What the search of the overview finds, and how it is described.
 ---@class JourneyResultsPage
 local JourneyResultsPage = QuestieLoader:CreateModule("JourneyResultsPage")

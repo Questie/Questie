@@ -1,4 +1,7 @@
 dofile("setupTests.lua")
+dofile("Public/Legacy.lua")
+-- Questie.lua publishes the compatibility loader. Keep the harness's private loader for module mocks.
+local QuestieLoader = _G.QuestieLoader
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
 describe("Questie", function()
@@ -14,6 +17,7 @@ describe("Questie", function()
 
     before_each(function()
         startupCalls = {}
+        _G.QuestieLoader = nil
         originalProfilerEnabled = _G.QuestieProfilerEnabled
         -- Profiling is opt-in, so the tests below that expect it to arm must opt in.
         _G.QuestieProfilerEnabled = true
@@ -41,12 +45,91 @@ describe("Questie", function()
     end)
 
     after_each(function()
+        _G.QuestieLoader = QuestieLoader
         _G.QuestieProfilerEnabled = originalProfilerEnabled
         Profiler.StartStartup = originalProfilerStartStartup
         Profiler.ImportLoadTimings = originalProfilerImportLoadTimings
         QuestieLoader.FinishLoadTimings = originalLoaderFinishLoadTimings
         QuestieValidateGameCache.StartCheck = originalStartCheck
         Questie.Print = originalQuestiePrint
+    end)
+
+    it("publishes filtered legacy lookups and the tooltip getter before API readiness", function()
+        _G.QuestieProfilerEnabled = nil
+        local pins = QuestieLoader:CreateModule("HBDPins")
+        QuestieLoader:CreateModule("QuestieMap")
+        local tooltips = QuestieLoader:CreateModule("QuestieTooltips")
+        tooltips.GetTooltip = function(key)
+            if key == "m_123" then return {"Wolves", "   3/8 Wolves slain"} end
+        end
+        dofile("Public/GetTooltip.lua")
+        dofile("Questie.lua")
+
+        local public = _G.QuestieLoader
+        assert.is_false(Questie.API.isReady)
+        assert.are_equal(public._modules.HBDPins, public:ImportModule("HBDPins"))
+        assert.are_not_equal(pins, public._modules.HBDPins)
+        assert.are_equal(QuestieCompat, public._modules.QuestieCompat)
+        assert.is_nil(public._modules.QuestieMap)
+        assert.is_nil(public._modules.Profiler)
+        assert.is_nil(public:ImportModule("QuestieLoader"))
+        assert.is_nil(public:ImportModule("_modules"))
+        assert.is_nil(public:ImportModule("QuestieMap"))
+        -- Even with startup profiling disabled, the engine can start a session without opening the window.
+        assert.is_nil(public:ImportModule("Profiler"))
+        assert.are_equal(QuestieCompat, public:ImportModule("QuestieCompat"))
+        assert.are_equal(pins, QuestieLoader:ImportModule("HBDPins"))
+        assert.is_nil(getmetatable(public))
+        assert.are_same({ImportModule = public.ImportModule, _modules = public._modules}, public)
+
+        local plater = public._modules["QuestieTooltips"]
+        assert.are_same({GetTooltip = Questie.API.GetTooltip}, plater)
+        assert.is_nil(plater.GetTooltip("m_123"))
+        Questie.API.isReady = true
+        assert.are_same({"Wolves", "   3/8 Wolves slain"}, plater.GetTooltip("m_123"))
+        Questie.API.isReady = false
+    end)
+
+    it("keeps the map API connected to both private modules when another addon replaces the loader", function()
+        ---@type HBDPins
+        local pins = QuestieLoader:ImportModule("HBDPins")
+        pins.SetWorldMapViewport = spy.new(function() return true end)
+        ---@type QuestieMap
+        local map = QuestieLoader:ImportModule("QuestieMap")
+        map.utils = {MAX_ICON_BASE_FRAME_LEVEL = 8992}
+        map.SetWorldMapIconBaseFrameLevel = spy.new(function() return true end)
+        dofile("Public/WorldMapIcons.lua")
+        dofile("Questie.lua")
+        _G.QuestieLoader = {}
+        Questie.API.isReady = true
+
+        assert.is_true(Questie.API.SetWorldMapViewport(37, 0, 0, 1, 1))
+        assert.spy(pins.SetWorldMapViewport).was.called_with(37, 0, 0, 1, 1)
+        assert.is_true(Questie.API.SetWorldMapIconBaseFrameLevel(2100, 2050))
+        assert.spy(map.SetWorldMapIconBaseFrameLevel).was.called_with(2100, 2050)
+        Questie.API.isReady = false
+    end)
+
+    it("dispatches both Bindings.xml actions without a global loader", function()
+        local journey = QuestieLoader:ImportModule("QuestieJourney")
+        local tracker = QuestieLoader:ImportModule("QuestieTracker")
+        journey.ToggleJourneyWindow = spy.new(function() end)
+        tracker.ToggleTracker = spy.new(function() end)
+        dofile("Questie.lua")
+
+        local file = assert(io.open("Bindings.xml"))
+        local xml = file:read("*a")
+        file:close()
+        ---@type table<string, function>
+        local bindings = {}
+        for name, body in xml:gmatch('<Binding name="([%w_]+)"[^>]*>(.-)</Binding>') do
+            bindings[name] = setfenv(assert(loadstring(body)), {Questie = Questie})
+        end
+
+        bindings.QUESTIE_TOGGLE_JOURNEY()
+        assert.spy(journey.ToggleJourneyWindow).was.called_with(journey)
+        bindings.QUESTIE_TOGGLE_TRACKER()
+        assert.spy(tracker.ToggleTracker).was.called_with()
     end)
 
     it("shows profiling immediately before Game Cache Validation", function()

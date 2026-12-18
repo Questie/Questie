@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---A list of rows that can be scrolled. Only the rows on screen have frames, and they are reused.
 ---@class JourneyScrollBox
 local JourneyScrollBox = QuestieLoader:CreateModule("JourneyScrollBox")

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Use /dump UnitGUID("player") to get the GUID of your character.
 -- The first 4 digits represent the server ID, the next 4 digits represent the character ID.
 

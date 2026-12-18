@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Builds the header, title and objective lines of the tracker sections.
 -- A section decides what to show, the builder decides how a line is sized and placed.
 ---@class LineBuilder

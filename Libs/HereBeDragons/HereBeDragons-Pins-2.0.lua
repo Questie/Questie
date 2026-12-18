@@ -1,3 +1,7 @@
+local addonName, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- HereBeDragons-Pins is a library to show pins/icons on the world map and minimap
 
 -- Questie modification: a Questie module instead of a LibStub library, like HereBeDragons-2.0.lua.
@@ -34,7 +38,7 @@ pins.minimapPinRegistry   = {}
 ---@class HBDWorldMapLayer : Frame
 ---@field GetMap fun(self: HBDWorldMapLayer): table @The owning map canvas while acquired.
 
--- QuestieLoader exposes module fields to other addons. Only this file maintains these three indexes.
+-- Only this file maintains these three indexes. Consumers enumerate registrations through the iterators below.
 ---@type table<IconFrame, HBDWorldMapRegistration>
 local worldmapPins = {}        -- icon -> registration, including icons outside the current map
 ---@type table<string|table, table<IconFrame, boolean>>
@@ -47,8 +51,7 @@ pins.worldmapProviderPin  = CreateFromMixins(MapCanvasPinMixin)
 
 -- Questie modification: every addon's world map pins share WorldMapFrame.pinPools, keyed by template name.
 -- Naming the template after the loading addon keeps pins apart from addons that copied an earlier version of
--- this file. A copy of this version still registers into Questie's module, so embed upstream HereBeDragons.
-local addonName = ... or "Questie" -- the test runner loads files without the addon name
+-- this file. This version requires Questie's addon namespace. Other addons should embed upstream HereBeDragons.
 local WORLDMAP_PIN_TEMPLATE = addonName .. "-WorldMapLayer"
 pins.worldmapPinTemplate  = WORLDMAP_PIN_TEMPLATE
 
@@ -454,6 +457,15 @@ function pins.EnumerateRegisteredWorldMapIcons()
     return pairs(worldmapPins)
 end
 
+---A map may temporarily detach an icon. Only the private owner index records who registered it.
+---@param ref string|table
+---@param icon IconFrame
+---@return boolean
+function pins.IsWorldMapIconRegistered(ref, icon)
+    local registered = worldmapPinRegistry[ref]
+    return registered ~= nil and registered[icon] == true
+end
+
 ---Drop placements but keep registrations so the next refresh can rebuild even on the same map.
 function worldmapProvider:RemoveAllData()
     for icon in pairs(worldmapIconPins) do
@@ -780,7 +792,7 @@ pins.updateFrame:RegisterEvent("MINIMAP_UPDATE_ZOOM")
 pins.updateFrame:RegisterEvent("PLAYER_LOGIN")
 pins.updateFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
-HBD.RegisterCallback(pins, "PlayerZoneChanged", UpdateMinimap)
+HBD.OnPlayerZoneChanged = UpdateMinimap
 
 
 --- Add a icon to the minimap (x/y world coordinate version)

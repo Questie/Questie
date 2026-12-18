@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
 ---items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
 ---of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for

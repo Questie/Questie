@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---What the Journey shows about a faction: the player's standing, and how far quests would bring it.
 ---@class JourneyFactions
 local JourneyFactions = QuestieLoader:CreateModule("JourneyFactions")

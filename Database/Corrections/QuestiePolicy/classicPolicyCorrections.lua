@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- Originally extracted verbatim from Database/Corrections/classicNPCFixes.lua
 -- at Questie commit ba0f5acd63cbeb8e5affc5d1990b0d1ee276cd57.
 -- Questie keeps this data because Darkmoon location selection is Questie runtime policy.

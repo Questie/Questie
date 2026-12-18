@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class utf8
 local utf8 = QuestieLoader:CreateModule("utf8")
 

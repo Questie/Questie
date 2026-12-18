@@ -17,10 +17,87 @@ describe("World map icons", function()
         assert.is_false(api.SetWorldMapZoneTransform())
         assert.is_false(api.ClearWorldMapZoneTransform())
         assert.is_false(api.SetWorldMapViewport())
+        assert.is_false(api.HighlightQuestOnMap())
         assert.is_false(api.ClearWorldMapViewport())
         assert.is_false(api.SetWorldMapIconBaseFrameLevel("invalid"))
         assert.is_false(api.ClearWorldMapIconBaseFrameLevel())
         assert.spy(setTransform).was.not_called()
+    end)
+
+    it("requires a positive integer quest ID to highlight", function()
+        for _, invalid in ipairs({"42", 0, -1, 1.5, math.huge, 0 / 0}) do
+            assert.has_error(function() api.HighlightQuestOnMap(invalid) end,
+                "Questie.API.HighlightQuestOnMap: questId must be a positive integer")
+        end
+    end)
+
+    describe("HighlightQuestOnMap", function()
+        local layer, placed, first, second, tick, oldTimer
+
+        local function _Icon()
+            local frame = CreateFrame("Button")
+            frame.IsShown = frame.IsVisible
+            frame:SetWidth(16)
+            frame:Show()
+            return frame
+        end
+
+        before_each(function()
+            oldTimer, tick = _G.C_Timer, nil
+            _G.C_Timer = {NewTicker = function(_, callback)
+                tick = callback
+                return {Cancel = function() end}
+            end}
+            layer = CreateFrame("Frame")
+            layer:Show()
+            first, second = _Icon(), _Icon()
+            placed = {[first] = layer, [second] = layer}
+            _G.QuestieTestFirst, _G.QuestieTestSecond = first, second
+            local map = QuestieLoader:ImportModule("QuestieMap")
+            map.questIdFrames = {[54] = {"QuestieTestFirst"}, [55] = {"QuestieTestSecond"}}
+            map.GetFramesForQuest = function(_, id)
+                if id == 54 then return {first} end
+                if id == 55 then return {second} end
+                return {}
+            end
+            QuestieLoader:ImportModule("HBDPins").EnumerateWorldMapIcons = function() return pairs(placed) end
+            QuestieLoader:ImportModule("QuestieWaypoints").SetSolo = function() end
+            dofile("Modules/Map/MapIconFlash.lua")
+        end)
+
+        after_each(function()
+            _G.C_Timer = oldTimer
+            _G.QuestieTestFirst, _G.QuestieTestSecond = nil, nil
+        end)
+
+        it("leaves other icons alone for a missing quest, closed map, hidden quest or off-map pin", function()
+            assert.is_false(api.HighlightQuestOnMap(99))
+            layer:Hide()
+            assert.is_false(api.HighlightQuestOnMap(54))
+            layer:Show()
+            first.hidden = true
+            assert.is_false(api.HighlightQuestOnMap(54))
+            first.hidden = false
+            first:Hide()
+            assert.is_false(api.HighlightQuestOnMap(54))
+            first:Show()
+            placed[first] = nil
+            assert.is_false(api.HighlightQuestOnMap(54))
+            assert.is_nil(tick)
+            assert.is_true(second:IsVisible())
+        end)
+
+        it("can switch directly to a quest temporarily hidden by the running flash", function()
+            assert.is_true(api.HighlightQuestOnMap(54))
+            tick()
+            assert.are_equal(17, first:GetWidth())
+            assert.is_false(second:IsVisible())
+            assert.is_true(api.HighlightQuestOnMap(55))
+            assert.is_true(second:IsVisible())
+            assert.are_equal(16, first:GetWidth())
+            tick()
+            assert.are_equal(17, second:GetWidth())
+        end)
     end)
 
     it("rejects empty, reversed and non-finite viewports", function()

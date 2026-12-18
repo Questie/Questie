@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---The zones and factions quests can be listed for, and the groups the zones are in, like a continent or the dungeons.
 ---@class JourneyPlaces
 local JourneyPlaces = QuestieLoader:CreateModule("JourneyPlaces")

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---What the plus behind the tabs leads to: the search, and the zones and factions there are, starting with those that are good
 ---for the player now. On the left are the categories, on the right what is in the selected one. Choosing something there opens
 ---it in a tab.

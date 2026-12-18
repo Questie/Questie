@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- The orders available for the quests inside one tracker group.
 --
 -- A quest sort only sees the quests the tracker shows. The player's position is shared with the zone sorts, so a sort

@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestieComms : QuestieModule
 local QuestieComms = QuestieLoader:CreateModule("QuestieComms");
 local _QuestieComms = QuestieComms.private
@@ -180,9 +184,6 @@ function QuestieComms:Initialize()
     -- Events to be used to broadcast updates to other people
     Questie:RegisterMessage("QC_ID_BROADCAST_QUEST_UPDATE", _QuestieComms.BroadcastQuestUpdate);
     Questie:RegisterMessage("QC_ID_BROADCAST_QUEST_REMOVE", _QuestieComms.BroadcastQuestRemove);
-
-    -- Responds to the "hi" event from others.
-    Questie:RegisterMessage("QC_ID_REQUEST_FULL_QUESTLIST", _QuestieComms.RequestQuestLog);
 end
 
 -- Local Functions --
@@ -491,24 +492,22 @@ function _QuestieComms:BroadcastQuestLog(eventName, sendMode, targetPlayer) -- b
     end
 end
 
--- The "Hi" of questie, request others to send their questlog.
-function _QuestieComms:RequestQuestLog(eventName) -- broadcast quest update to group or raid
+---Ask the current group for quest logs on join or login. Keep the trigger internal since AceEvent messages are shared.
+function QuestieComms.RequestQuestLog()
     local partyType = QuestiePlayer:GetGroupType()
-    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieComms] Message", eventName, "partyType:", tostring(partyType))
-    if partyType then
-        --Do we really need to make this?
-        local questPacket = _QuestieComms:CreatePacket(_QuestieComms.QC_ID_REQUEST_FULL_QUESTLIST);
+    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieComms] RequestQuestLog", "partyType:", tostring(partyType))
+    if not partyType then return end
 
-        questPacket.data.priority = "NORMAL";
-        if partyType == "raid" then
-            questPacket.data.writeMode = _QuestieComms.QC_WRITE_ALLRAID;
-        elseif partyType == "instance" then
-            questPacket.data.writeMode = _QuestieComms.QC_WRITE_ALLINSTANCE
-        else
-            questPacket.data.writeMode = _QuestieComms.QC_WRITE_ALLGROUP;
-        end
-        questPacket:write();
+    local questPacket = _QuestieComms:CreatePacket(_QuestieComms.QC_ID_REQUEST_FULL_QUESTLIST)
+    questPacket.data.priority = "NORMAL"
+    if partyType == "raid" then
+        questPacket.data.writeMode = _QuestieComms.QC_WRITE_ALLRAID
+    elseif partyType == "instance" then
+        questPacket.data.writeMode = _QuestieComms.QC_WRITE_ALLINSTANCE
+    else
+        questPacket.data.writeMode = _QuestieComms.QC_WRITE_ALLGROUP
     end
+    questPacket:write()
 end
 
 ---@param questId number

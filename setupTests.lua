@@ -1,3 +1,22 @@
+-- WoW shares one namespace between the addon's files, including <Script file> entries.
+-- Test helpers and QuestieDB's own emulator still run without addon arguments.
+local addon = {}
+local addonDirectories = {Modules = true, Database = true, Localization = true, Public = true, Libs = true}
+
+---@param path string
+_G.dofile = function(path)
+    local chunk = assert(loadfile(path))
+    if path == "Modules/Libs/QuestieLoader.lua" then
+        chunk("Questie", addon)
+        -- Specs reload this file for a fresh registry. Give their mocks the same loader as the addon files.
+        _G.QuestieLoader = addon.QuestieLoader
+    elseif path == "Questie.lua" or addonDirectories[path:match("^([^/]+)/")] then
+        return chunk("Questie", addon)
+    else
+        return chunk()
+    end
+end
+
 dofile("Modules/Libs/QuestieLoader.lua")
 _G.GetTime = function() return 0 end
 dofile("Modules/TaintWatch/TaintWatch.lua")

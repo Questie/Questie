@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---A list of rows that can be clicked. They look like the category list in Blizzard's settings.
 ---
 ---A row only gets its content when it is on screen, so the list can have tens of thousands of them.

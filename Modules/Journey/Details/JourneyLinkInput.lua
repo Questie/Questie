@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Lets edit boxes take links, like the chat does: Shift-clicking something puts its link into the box that is typed in.
 ---@class JourneyLinkInput
 local JourneyLinkInput = QuestieLoader:CreateModule("JourneyLinkInput")

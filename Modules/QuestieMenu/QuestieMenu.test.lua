@@ -34,7 +34,7 @@ describe("QuestieMenu", function()
     before_each(function()
         originals = {
             C_Timer = _G.C_Timer, tinsert = _G.tinsert, strlower = _G.strlower, UnitFactionGroup = _G.UnitFactionGroup,
-            db = Questie.db, Colorize = Questie.Colorize,
+            db = Questie.db, Colorize = Questie.Colorize, QuestieLoader = _G.QuestieLoader,
         }
         _G.tinsert = table.insert
         _G.strlower = string.lower
@@ -99,6 +99,7 @@ describe("QuestieMenu", function()
     end)
 
     after_each(function()
+        _G.QuestieLoader = originals.QuestieLoader
         _G.C_Timer = originals.C_Timer
         _G.tinsert = originals.tinsert
         _G.strlower = originals.strlower
@@ -117,6 +118,16 @@ describe("QuestieMenu", function()
         QuestieMenu:OnLogin()
         _FinishDrawing()
     end
+
+    it("draws tracked townsfolk at login while the global loader hides QuestieMap", function()
+        dofile("Public/Legacy.lua")
+        QuestieLoader.PublishCompatibilityLoader()
+        assert.is_nil(_G.QuestieLoader:ImportModule("QuestieMap"))
+
+        _LogIn({"Innkeeper"}, {})
+
+        assert.are_same({[10] = 1}, _IconsOnMap())
+    end)
 
     describe("RefreshPlayerVendors", function()
         it("should replace the icons of a tracked list with those of its new vendors", function()

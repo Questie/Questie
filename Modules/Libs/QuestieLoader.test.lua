@@ -64,6 +64,124 @@ describe("QuestieLoader", function()
         end)
     end)
 
+    describe("compatibility loader", function()
+        local loader
+
+        before_each(function()
+            -- Bypass setupTests' alias to observe the globals another addon actually sees.
+            _G.QuestieLoader = nil
+            _G.QuestieProfilerEnabled = true
+            local addon = {}
+            assert(loadfile("Modules/Libs/QuestieLoader.lua"))("Questie", addon)
+            assert(loadfile("Public/Legacy.lua"))("Questie", addon)
+            loader = addon.QuestieLoader
+        end)
+
+        it("keeps the loader private throughout module registration, including when profiling", function()
+            local forward = loader:ImportModule("HBDPins")
+            assert.are_equal(forward, loader:CreateModule("HBDPins"))
+            assert.is_nil(_G.QuestieLoader)
+        end)
+
+        it("keeps the tooltip registry and handlers private behind the legacy getter", function()
+            local tooltips = loader:CreateModule("QuestieTooltips")
+            local render = function() return {"Wolves"} end
+            tooltips.GetTooltip = render
+            tooltips.lookupByKey = {}
+            local api = Questie.API
+            local original = api.GetTooltip
+            local getter = function() return render() end
+            api.GetTooltip = getter
+            loader.PublishCompatibilityLoader()
+
+            local legacy = _G.QuestieLoader._modules.QuestieTooltips
+            assert.are_same({GetTooltip = getter}, legacy)
+            assert.is_nil(_G.QuestieLoader:ImportModule("QuestieTooltips"))
+            legacy.GetTooltip = function() end
+            assert.are_equal(render, tooltips.GetTooltip)
+            assert.are_equal(getter, api.GetTooltip)
+            api.GetTooltip = original
+        end)
+
+        it("shares the original modules but never consults the registry or observer after publication", function()
+            local module = loader:CreateModule("Available")
+            loader:ProvideModule("LibQuestieDB", {})
+            loader.PublishCompatibilityLoader()
+            loader:CreateModule("Late")
+            local observer = spy.new(function() end)
+            loader:SetModuleCallObserver(observer)
+
+            local public = _G.QuestieLoader
+            assert.are_equal(module, public:ImportModule("Available"))
+            assert.are_equal(module, public._modules.Available)
+            assert.is_nil(public._modules.Late)
+            assert.is_nil(public._modules.LibQuestieDB)
+            public._modules.Available = {}
+            assert.are_equal(module, public:ImportModule("Available"))
+            assert.are_equal(module, loader._modules.Available)
+            assert.is_nil(public:ImportModule("Late"))
+            assert.is_nil(public:ImportModule("LibQuestieDB"))
+            assert.is_nil(public:ImportModule("Unknown"))
+            assert.is_nil(loader._modules.Unknown)
+            assert.spy(observer).was.not_called()
+        end)
+
+        for _, name in ipairs({
+            "HBD", "MapDrawQueue", "QuestieFrame", "QuestieFramePool", "QuestieMap",
+            "ActiveQuests", "QuestieComms",
+            "Profiler", "ProfilerPreHook", "ProfilerReport", "ProfilerUI",
+        }) do
+            it("keeps " .. name .. " private through compatibility imports and debug globals", function()
+                local module = loader:CreateModule(name)
+                loader.PublishCompatibilityLoader()
+                local public = _G.QuestieLoader
+                assert.is_nil(public:ImportModule(name))
+                assert.is_nil(public._modules[name])
+
+                local original = _G[name]
+                loader:PopulateGlobals()
+                local published = _G[name]
+                _G[name] = original
+
+                assert.are_equal(original, published)
+                assert.is_nil(public:ImportModule(name))
+                assert.is_nil(public.ImportModule({_modules = {[name] = module}}, name))
+                assert.are_equal(module, loader:ImportModule(name))
+            end)
+        end
+
+        it("keeps modules with legacy views out of debug globals", function()
+            local names = {"QuestieTooltips", "HBDPins", "QuestieQuest", "QuestLogCache", "MapIconTooltip", "TooltipLayout"}
+            local original, published = {}, {}
+            for _, name in ipairs(names) do
+                loader:CreateModule(name)
+                original[name] = _G[name]
+            end
+            loader.PublishCompatibilityLoader()
+            loader:PopulateGlobals()
+            for _, name in ipairs(names) do
+                published[name] = _G[name]
+                _G[name] = original[name]
+            end
+            assert.are_same(original, published)
+        end)
+
+        it("publishes unrestricted debug globals without replacing the compatibility loader", function()
+            local visible = loader:CreateModule("DebugGlobalsProbe")
+            loader.PublishCompatibilityLoader()
+            local public = _G.QuestieLoader
+            local originalProbe = _G.DebugGlobalsProbe
+
+            loader:PopulateGlobals()
+            local publishedProbe = _G.DebugGlobalsProbe
+            _G.DebugGlobalsProbe = originalProbe
+
+            assert.are_equal(visible, publishedProbe)
+            assert.are_equal(public, _G.QuestieLoader)
+            assert.are_equal(visible, public:ImportModule("DebugGlobalsProbe"))
+        end)
+    end)
+
     describe("provided modules", function()
         before_each(function()
             _G.QuestieProfilerEnabled = nil
@@ -88,6 +206,7 @@ describe("QuestieLoader", function()
             _G.ProvidedLibrary = othersGlobal
             QuestieLoader:ProvideModule("ProvidedLibrary", {})
 
+            dofile("Public/Legacy.lua")
             QuestieLoader:PopulateGlobals()
 
             assert.are_equal(othersGlobal, _G.ProvidedLibrary)
@@ -303,8 +422,8 @@ describe("QuestieLoader", function()
             -- The real startup sequence: the loader's own remainder, then the embeds boundary, then the
             -- libraries, closed by the first Lua file's module call.
             AdvanceClock(2)
-            currentSourceFile = "embeds.xml:<Scripts>"
-            QuestieLoader:StampLoadBoundary()
+            currentSourceFile = "Modules/Libs/EmbedsLoadBoundary.lua"
+            dofile(currentSourceFile)
             AdvanceClock(400)
 
             currentSourceFile = "Questie.lua"
@@ -312,6 +431,7 @@ describe("QuestieLoader", function()
 
             assert.are_same(2, QuestieLoader.loadTimings["Modules/Libs/QuestieLoader.lua"])
             assert.are_same(400, QuestieLoader.loadTimings["embeds.xml"])
+            assert.is_nil(QuestieLoader.loadTimings["Modules/Libs/EmbedsLoadBoundary.lua"])
         end)
 
         it("opens an interval named after an XML group at a boundary stamp", function()
@@ -319,9 +439,8 @@ describe("QuestieLoader", function()
             QuestieLoader:ImportModule("l10n")
             AdvanceClock(3)
 
-            -- An inline Script chunk reports the XML's own path, ":<Scripts>" suffixed, in main chunk.
-            currentSourceFile = "Localization/Translations/Translations.xml:<Scripts>"
-            QuestieLoader:StampLoadBoundary()
+            currentSourceFile = "Localization/Translations/TranslationsLoadBoundary.lua"
+            dofile(currentSourceFile)
             AdvanceClock(200)
 
             currentSourceFile = "Modules/Libs/DistanceUtils.lua"
@@ -332,16 +451,16 @@ describe("QuestieLoader", function()
             assert.are_same(200, QuestieLoader.loadTimings["Localization/Translations/Translations.xml"])
         end)
 
-        it("uses an explicit source name for a boundary interval", function()
-            currentSourceFile = "Libs/ThirdPartyLibraries.xml:<Scripts>"
-            QuestieLoader:StampLoadBoundary("Libs/Vendor/Library.lua")
+        it("charges the button template to its XML path instead of the boundary file", function()
+            currentSourceFile = "Modules/WorldMapButton/QuestieWorldMapButtonTemplateLoadBoundary.lua"
+            dofile(currentSourceFile)
             AdvanceClock(30)
 
             currentSourceFile = "Modules/Beta.lua"
             QuestieLoader:CreateModule("Beta")
 
-            assert.are_same(30, QuestieLoader.loadTimings["Libs/Vendor/Library.lua"])
-            assert.is_nil(QuestieLoader.loadTimings["Libs/ThirdPartyLibraries.xml"])
+            assert.are_same(30, QuestieLoader.loadTimings["Modules/WorldMapButton/QuestieWorldMapButtonTemplate.xml"])
+            assert.is_nil(QuestieLoader.loadTimings["Modules/WorldMapButton/QuestieWorldMapButtonTemplateLoadBoundary.lua"])
         end)
 
         it("ignores a boundary stamp that does not come from a main chunk", function()

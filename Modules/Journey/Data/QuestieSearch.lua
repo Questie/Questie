@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---Finds quests, NPCs, objects and items by a part of their name or ID.
 ---@class QuestieSearch
 local QuestieSearch = QuestieLoader:CreateModule("QuestieSearch")

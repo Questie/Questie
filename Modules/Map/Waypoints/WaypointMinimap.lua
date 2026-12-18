@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 -- luacheck: read globals GetMinimapShape GetPlayerFacing GetCursorPosition issecretvalue
 ---Draws the paths around the player onto a layer over the minimap, lined up with Questie's minimap
 ---icons, and finds the path under the cursor.

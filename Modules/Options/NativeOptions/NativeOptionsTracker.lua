@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
@@ -27,7 +31,7 @@ local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@type QuestSort
 local QuestSort = QuestieLoader:ImportModule("QuestSort")
 
-QuestieOptionsEngine.tabs.tracker = { ... }
+QuestieOptionsEngine.tabs.tracker = {}
 
 local SharedMedia = LibStub("LibSharedMedia-3.0")
 

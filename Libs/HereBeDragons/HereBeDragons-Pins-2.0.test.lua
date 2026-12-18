@@ -1,6 +1,6 @@
 dofile("setupTests.lua")
 
-describe("HereBeDragons-Pins world map", function()
+describe("HereBeDragons-Pins", function()
     local globalNames = {"CreateFrame", "CreateFromMixins", "MapCanvasDataProviderMixin", "MapCanvasPinMixin",
         "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap",
         "WOW_PROJECT_ID", "C_AddOns", "C_Map"}
@@ -55,7 +55,6 @@ describe("HereBeDragons-Pins world map", function()
         end
 
         local frame = {SetScript = function() end, UnregisterAllEvents = function() end, RegisterEvent = function() end}
-        QuestieLoader:ImportModule("HBD").RegisterCallback = function() end
         _G.CreateFrame = function() return frame end
         _G.CreateFromMixins = function(mixin)
             local copy = {}
@@ -89,11 +88,30 @@ describe("HereBeDragons-Pins world map", function()
         end
     end)
 
+    it("places nearby minimap icons immediately when HBD reports a new zone", function()
+        ---@type HBD
+        local hbd = QuestieLoader:ImportModule("HBD")
+        hbd.GetPlayerWorldPosition = function() return 10, 20, 0 end
+        hbd.GetPlayerZone = function() return 1429 end
+        Minimap.SetZoom = function() end
+        Minimap.GetScale = function() return 1 end
+        Minimap.GetWidth = function() return 150 end
+        Minimap.GetHeight = function() return 150 end
+
+        local icon = CreateMapIcon()
+        pins:AddMinimapIconWorld(Questie, icon, 0, 10, 20, false)
+        assert.is_nil(icon.placements)
+        hbd.OnPlayerZoneChanged()
+
+        assert.are.equal(1, icon.placements)
+        assert.are.same({0, 0}, {icon.offsetX, icon.offsetY})
+    end)
+
     -- Another addon that copied this file kept Questie's template name, so both shared one pool and
     -- Questie's tooltip walked the other addon's pins.
     it("should name its world map pin pool after the addon that loads it", function()
         local original = WorldMapFrame.pinPools[pins.worldmapPinTemplate]
-        loadfile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")("OtherAddon")
+        assert(loadfile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua"))("OtherAddon", {QuestieLoader = QuestieLoader})
 
         assert.are.equal("OtherAddon-WorldMapLayer", pins.worldmapPinTemplate)
         local other = WorldMapFrame.pinPools[pins.worldmapPinTemplate]
@@ -130,6 +148,37 @@ describe("HereBeDragons-Pins world map", function()
             end
         end)
 
+        it("lets a legacy map take and return a placed icon without exposing the full pins module", function()
+            local loader = QuestieLoader
+            dofile("Public/Legacy.lua")
+            loader.PublishCompatibilityLoader()
+            local public = _G.QuestieLoader
+            _G.QuestieLoader = loader
+
+            local view = rawget(public._modules, "HBDPins")
+            assert.are_equal(view, public:ImportModule("HBDPins"))
+            assert.are_same({
+                worldmapPinTemplate = pins.worldmapPinTemplate,
+                worldmapProvider = pins.worldmapProvider,
+                EnumerateRegisteredWorldMapIcons = pins.EnumerateRegisteredWorldMapIcons,
+                EnumerateWorldMapIcons = pins.EnumerateWorldMapIcons,
+            }, view)
+
+            local icon = CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, icon, 1, 0.1, 0.2)
+            -- Legacy consumers use the second iterator result as a live index.
+            local _, registered = view.EnumerateRegisteredWorldMapIcons()
+            local _, placed = view.EnumerateWorldMapIcons()
+            assert.are_equal(1, registered[icon].uiMapID)
+            assert.are_equal(icon.parent, placed[icon])
+            view.worldmapProvider:RemovePinByIcon(icon)
+            assert.is_nil(placed[icon])
+            assert.is_not_nil(registered[icon])
+            view.worldmapProvider.forceUpdate = true
+            view.worldmapProvider:RefreshAllData()
+            assert.is_true(IsPlaced(icon))
+        end)
+
         it("uses one layer even when another map addon is enabled", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
@@ -162,6 +211,23 @@ describe("HereBeDragons-Pins world map", function()
             end
             assert.are.equal(1, #placed)
             assert.are.equal(survivor, placed[1])
+        end)
+
+        it("checks ownership independently of placement and the legacy registration index", function()
+            local own, foreign, injected = CreateMapIcon(), CreateMapIcon(), CreateMapIcon()
+            pins:AddWorldMapIconMap(Questie, own, 1, 0.1, 0.2)
+            pins:AddWorldMapIconMap("Other", foreign, 1, 0.2, 0.3)
+            pins.worldmapProvider:RemovePinByIcon(own)
+            local _, registry = pins.EnumerateRegisteredWorldMapIcons()
+            registry[injected] = registry[own]
+
+            assert.is_true(pins.IsWorldMapIconRegistered(Questie, own))
+            assert.is_false(pins.IsWorldMapIconRegistered(Questie, injected))
+            assert.is_false(pins.IsWorldMapIconRegistered(Questie, foreign))
+            pins:RemoveWorldMapIcon(Questie, own)
+            assert.is_false(pins.IsWorldMapIconRegistered(Questie, own))
+            pins:RemoveAllWorldMapIcons("Other")
+            assert.is_false(pins.IsWorldMapIconRegistered("Other", foreign))
         end)
 
         it("enumerates each registered icon with its source map, including off-map icons", function()

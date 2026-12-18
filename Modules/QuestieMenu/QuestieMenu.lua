@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class QuestieMenu
 local QuestieMenu = QuestieLoader:CreateModule("QuestieMenu")
 
@@ -235,7 +239,8 @@ local function drawTrackedNpcs()
     end
 end
 
-local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("QuestieMap"):ShowNPC(525, nil, 1, "teaste", {}, true)
+-- To mark a single NPC without toggling its whole category, use /questie tomap npc 525.
+local function toggle(key, forceRemove)
     if ProfessionStations.stations[key] then
         if (not forceRemove) and Questie.db.profile.townsfolkConfig[key] and ProfessionStations.IsStationAvailable(key) then
             ProfessionStations.ShowAll(key)

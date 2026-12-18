@@ -1,3 +1,7 @@
+local _, addon = ...
+---@type QuestieLoader
+local QuestieLoader = addon.QuestieLoader
+
 ---@class Migration
 local Migration = QuestieLoader:CreateModule("Migration")
 ---@type Expansions
