@@ -1,21 +1,38 @@
 # Questie API
 
-The files in this directory provide an API for interacting with Questie. Everything that is exposed via `Questie.API` should be considered stable and safe to use.
+> [!WARNING]
+> **Do not build integrations on the global `QuestieLoader`.** We will continue to restrict
+> external access to Questie's internals. Assume that any module, field, compatibility shim,
+> or the entire global loader can disappear in the next release **without warning or a
+> deprecation period**. This applies even to read-only access and fallback code.
 
-For quest, NPC, item and object data, use [QuestieDB](https://github.com/Questie/QuestieDB) directly.
+**`Questie.API` is the stable, supported interface for other addons.** For quest, NPC,
+item and object data, use [QuestieDB](https://github.com/Questie/QuestieDB) directly.
+
+If a feature is missing, describe what your addon needs to do for the player in
+[issue #8463](https://github.com/Questie/Questie/issues/8463) or on
+[Discord](https://discord.gg/s33MAYKeZd). Until a supported API exists, use a game API
+or skip the affected feature.
 
 ## How to use it
 
-To use the Questie API, you first need to ensure that Questie is loaded, e.g. by using the `IsAddOnLoaded` API.
+After Questie loads, check for the specific function you need on `Questie.API`.
+Wait for `Questie.API.isReady` or use `RegisterOnReady`, which calls your callback
+immediately if Questie is already ready.
 
-Afterward you need to wait for Questie to be fully initialized. Once `Questie.API.isReady` is true, you can be sure the APIs return valid data. If you don't want to poll for it,
-you can register a callback via `Questie.API.RegisterOnReady`, which will be called once Questie is ready.
-
-For details on the individual API functions, please check the other files in this directory or hit us up [on Discord](https://discord.gg/s33MAYKeZd)!
+```lua
+local api = Questie and Questie.API
+if api and api.RegisterOnReady and api.GetActiveQuestIds then
+    api.RegisterOnReady(function()
+        local questIds = api.GetActiveQuestIds()
+        -- Update your addon's quest list.
+    end)
+end
+```
 
 ## Conventions
 
-All functions in `Questie.API` follow the same rules:
+These conventions apply across `Questie.API`.
 
 | Case                                                  | Behavior                                                                                      |
 |-------------------------------------------------------|-----------------------------------------------------------------------------------------------|
@@ -129,29 +146,6 @@ end
 Lines may contain WoW color codes, icons and localized text. Their wording and formatting depend
 on the player's settings and locale.
 
-## Legacy module access
-
-The global `QuestieLoader` is an **unsupported compatibility loader** for existing addons. Detect
-features on `Questie.API` directly. The loader's presence says nothing about API readiness.
-
-When Questie's files finish loading, `QuestieLoader:ImportModule(name)` and the legacy `_modules`
-table expose a filtered set of modules. Unrestricted modules are shared with Questie. Unknown
-imports return `nil`. These internals can change or disappear without notice.
-
-Questie keeps the following modules private, including when debugging or profiling is active.
-
-- Quest state, tooltips and communication — `ActiveQuests`, `QuestieTooltips` and `QuestieComms`.
-- Map rendering — `HBD`, `HBDPins`, `QuestieFrame`, `QuestieFramePool` and `QuestieMap`.
-- Profiling — `Profiler`, `ProfilerPreHook`, `ProfilerReport` and `ProfilerUI`.
-
-Two limited compatibility tables remain for existing integrations.
-
-- `_modules.QuestieTooltips` contains only the [public tooltip getter](#quest-tooltip-lines).
-  Importing `QuestieTooltips` returns `nil`.
-- Both lookups for `HBDPins` retain the world map provider, pin template and the two world map
-  icon enumerators. They return live frames and indexes. Treat the indexes as read-only and
-  never keep a frame after Questie removes it. New integrations should use the [world map API](#world-map-icons).
-
 ## Highlight a quest on the world map
 
 `Questie.API.HighlightQuestOnMap(questId)` briefly pulses a quest's visible world map icons
@@ -233,3 +227,55 @@ Questie.API.ClearWorldMapZoneTransform(1436, 1429)
 Questie.API.ClearWorldMapViewport(1429)
 Questie.API.ClearWorldMapIconBaseFrameLevel()
 ```
+
+## Legacy module access
+
+> [!WARNING]
+> **Migration notes for existing addons only.** Every global `QuestieLoader` lookup is
+> unsupported. Even a lookup that works today may disappear without notice.
+
+When migrating, replace each use of `QuestieLoader:ImportModule` or `QuestieLoader._modules`
+with a supported query for the information you need. Do not hook or replace Questie's
+functions, write to its internal tables or manipulate its frames. Keep your addon's
+rendering and state in your own addon.
+
+| Integration task | Supported API |
+|---|---|
+| List the player's quests | [Active quest IDs](#active-quests) |
+| Show group progress or discover party quests | [Party quest snapshots](#party-quest-progress) |
+| Show a unit's quest icon and count | [Nameplate objectives](#nameplate-objectives) |
+| List quests offered by an NPC or object | [Available quests by starter](#available-quests-by-starter) |
+| Add formatted quest lines to your own tooltip | [Quest tooltip lines](#quest-tooltip-lines) |
+| Flash a quest's visible icons | [Highlight a quest on the world map](#highlight-a-quest-on-the-world-map) |
+| Adjust placement on a custom map | [World map icons](#world-map-icons) |
+
+### What existing addons may still see
+
+The global loader exposes a filtered set of modules. Unknown imports return `nil`.
+Some imports still return live Questie tables, so writing to them can affect other
+addons and Questie itself.
+
+Questie keeps the following modules private, including when debugging or profiling is active.
+
+- Quest processing and logs — `ActiveQuests`, `QuestieQuest`, `QuestLogCache` and `QuestieComms`.
+- Tooltip generation and rendering — `QuestieTooltips`, `MapIconTooltip` and `TooltipLayout`.
+- Map rendering — `HBD`, `HBDPins`, `QuestieFrame`, `QuestieFramePool` and `QuestieMap`.
+- Profiling — `Profiler`, `ProfilerPreHook`, `ProfilerReport` and `ProfilerUI`.
+
+Existing integrations retain the following limited lookups.
+
+- `_modules.QuestieTooltips` contains only the [public tooltip getter](#quest-tooltip-lines).
+  Importing `QuestieTooltips` returns `nil`.
+- Both lookups for `HBDPins` retain the world map provider, pin template and the two world map
+  icon enumerators. They return live frames and indexes. Treat the indexes as read-only and
+  never keep a frame after Questie removes it. New integrations should use the [world map API](#world-map-icons).
+
+Four legacy imports return a fresh table on every call. They have no entries in `_modules`.
+Replacing a function on one of these tables affects only that copy.
+
+| Import | Available behavior |
+|---|---|
+| `QuestieQuest` | `:IsQuestTracked(questId)` checks whether the player tracks the quest. |
+| `QuestLogCache` | `.TryGetQuest(questId)` returns a copy of the title, completion state and objective rows, or `nil` for a cache miss. Objective indices can have gaps. |
+| `MapIconTooltip` | `.ShowOnTooltip(icon, tooltip, nil, icons)` lets alternate maps request a tooltip for registered Questie world map icons. Only the game tooltip and Questie's controller tooltip are accepted. |
+| `TooltipLayout` | An empty table lets older integrations check for `Render` safely. |

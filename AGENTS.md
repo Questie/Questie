@@ -97,7 +97,12 @@ Keep the namespace local. In particular, `{ ... }` at file scope captures it as 
 
 `Questie.API` is the supported integration surface. The global `QuestieLoader` only supports legacy
 imports from a snapshot taken in `Questie.lua`. Internal code must never depend on that global.
-The exclusion table in `Modules/Libs/QuestieLoader.lua` also applies to debug globals.
+The exclusion table in `Public/Legacy.lua` also applies to debug globals.
+
+Keep helpers used only by external APIs or compatibility shims file-local in `Public/`. Put
+argument validation, snapshot copying and external access checks there so internal callers
+avoid that work. When both sides need the same operation, implement it in the owning module
+and call it from the public wrapper.
 
 **Creating a module** (owning file):
 
