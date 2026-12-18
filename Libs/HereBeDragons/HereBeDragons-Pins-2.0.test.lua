@@ -130,6 +130,54 @@ describe("HereBeDragons-Pins world map", function()
             end
         end)
 
+        describe("registration between refreshes", function()
+            local originalHide
+
+            before_each(function()
+                originalHide = Questie.db.profile.hideIconsOnContinents
+                Questie.db.profile.hideIconsOnContinents = false
+            end)
+
+            after_each(function()
+                Questie.db.profile.hideIconsOnContinents = originalHide
+            end)
+
+            it("places a new objective on first open after leaving the zone and returning", function()
+                local old, added = CreateMapIcon(), CreateMapIcon()
+                pins:AddWorldMapIconMap(Questie, old, 1, 0.1, 0.3)
+                pins.worldmapProvider:RefreshAllData()
+
+                -- Before the first open GetMapID can follow the player without a provider refresh.
+                map.mapId = 2
+                pins:RemoveWorldMapIcon(Questie, old)
+                pins:AddWorldMapIconMap(Questie, added, 1, 0.2, 0.4, HBD_PINS_WORLDMAP_SHOW_CURRENT)
+                assert.is_false(IsPlaced(added))
+
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_true(IsPlaced(added))
+                assert.is_false(IsPlaced(old))
+            end)
+
+            it("places a manual note registered while continent icons were temporarily disabled", function()
+                QuestieLoader:ImportModule("HBD").mapData[2].mapType = Enum.UIMapType.Continent
+                map.mapId = 2
+                local old, note = CreateMapIcon(), CreateMapIcon()
+                note.isManualIcon = true
+                pins:AddWorldMapIconMap(Questie, old, 1, 0.1, 0.3, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                pins.worldmapProvider:RefreshAllData()
+
+                Questie.db.profile.hideIconsOnContinents = true
+                pins:RemoveWorldMapIcon(Questie, old)
+                pins:AddWorldMapIconMap(Questie, note, 1, 0.2, 0.4, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                assert.is_false(IsPlaced(note))
+
+                Questie.db.profile.hideIconsOnContinents = false
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_true(IsPlaced(note))
+            end)
+        end)
+
         it("uses one layer even when another map addon is enabled", function()
             local a, b = CreateMapIcon(), CreateMapIcon()
             pins:AddWorldMapIconMap(Questie, a, 1, 0.1, 0.2)
@@ -353,6 +401,36 @@ describe("HereBeDragons-Pins world map", function()
                 timers[1]()
                 assert.is_true(api.SetWorldMapZoneTransform(2, 1, 0, 0, 1, 1))
                 assert.are.equal(1, #timers)
+            end)
+
+            it("restores the original placement after a partial transform on another map", function()
+                local icon = addIcon(1, 0.25, 0.5)
+                pins.worldmapProvider:RefreshAllData()
+                map.mapId = 2
+                api.SetWorldMapZoneTransform(1, 2, 0.5, 0, 1, 1)
+                timers[1]()
+                assert.are.equal(750, icon.offsetX)
+
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.are.equal(250, icon.offsetX)
+            end)
+
+            it("applies a viewport change skipped while the player was on another map", function()
+                local icon = addIcon(1, 0.25, 0.5)
+                pins.worldmapProvider:RefreshAllData()
+                api.SetWorldMapViewport(1, 0.5, 0, 1, 1)
+                map.mapId = 2
+                timers[1]()
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_false(IsPlaced(icon))
+
+                map.mapId = 2
+                api.ClearWorldMapViewport(1)
+                map.mapId = 1
+                pins.worldmapProvider:RefreshAllData()
+                assert.is_true(IsPlaced(icon))
             end)
 
             it("batches zones and uses the latest rectangle for each without moving unrelated icons", function()
