@@ -301,6 +301,20 @@ describe("native tracker options", function()
         assert.are_same("altleft", Questie.db.profile.trackerbindOpenQuestLog)
     end)
 
+    it("allows disabling the shared diagram shortcut with the tracker off", function()
+        Questie.db.profile.trackerEnabled = false
+        Questie.db.profile.trackerbindShowChainDiagram = "right"
+        local quests = LoadTab().group_quests
+        local shortcuts = quests.items.group_shortcuts
+        local diagram = shortcuts.items.showChainDiagram
+        assert.is_nil(quests.enabled)
+        assert.is_nil(shortcuts.enabled)
+        assert.is_nil(diagram.enabled)
+        assert.is_false(shortcuts.items.openQuestLog.enabled())
+        diagram.set("disabled")
+        assert.are.equal("disabled", diagram.get())
+    end)
+
     it("disables the other action when a shortcut dropdown takes its click", function()
         local shortcutDropdowns = {
             openQuestLog = "trackerbindOpenQuestLog",
