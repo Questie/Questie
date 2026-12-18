@@ -98,6 +98,70 @@ describe("BreadcrumbQuests", function()
             assert.spy(Questie.Print).was.not_called()
         end)
 
+        it("allows either Succubus starter when the blocked quests require the opposite starter", function()
+            questFields[1472] = {exclusiveTo = {1507}}
+            questFields[1476] = {preQuestSingle = {1472}, exclusiveTo = {1507}}
+            questFields[1474] = {preQuestSingle = {1476}, exclusiveTo = {1507}}
+            questFields[1507] = {exclusiveTo = {1472}}
+            questFields[1508] = {preQuestSingle = {1507}, exclusiveTo = {1472}}
+            questFields[1509] = {preQuestSingle = {1508}, exclusiveTo = {1472}}
+            questLogIndexes = {[1472] = 1}
+            BreadcrumbQuests.CheckQuestAcceptance(1472)
+            questLogIndexes = {[1507] = 1}
+            BreadcrumbQuests.CheckQuestAcceptance(1507)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("allows all three Brood of Nozdormu ring starters", function()
+            questFields[8747] = {exclusiveTo = {8752, 8757}}
+            questFields[8748] = {preQuestSingle = {8747}, exclusiveTo = {8752, 8757}}
+            questFields[8752] = {exclusiveTo = {8747, 8757}}
+            questFields[8753] = {preQuestSingle = {8752}, exclusiveTo = {8747, 8757}}
+            questFields[8757] = {exclusiveTo = {8747, 8752}}
+            questFields[8758] = {preQuestSingle = {8757}, exclusiveTo = {8747, 8752}}
+            for _, starterId in ipairs({8747, 8752, 8757}) do
+                questLogIndexes = {[starterId] = 1}
+                BreadcrumbQuests.CheckQuestAcceptance(starterId)
+            end
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("still protects a quest when one of its alternative prerequisites can be done first", function()
+            questFields[282].preQuestSingle = {994, 218}
+            questFields[287].exclusiveTo = {994}
+            questFields[994].exclusiveTo = {995, 287}
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.called(1)
+        end)
+
+        it("skips a quest whose required group includes a strict prerequisite on the opposing route", function()
+            questFields[282].preQuestSingle = nil
+            questFields[282].preQuestGroup = {218, -994}
+            questFields[287].exclusiveTo = {994}
+            questFields[994].exclusiveTo = {995, 287}
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.not_called()
+        end)
+
+        it("still protects a quest whose group prerequisite can be fulfilled by an exclusive alternative", function()
+            questFields[282].preQuestSingle = nil
+            questFields[282].preQuestGroup = {218, 994}
+            questFields[287].exclusiveTo = {994}
+            questFields[994].exclusiveTo = {995, 287}
+
+            BreadcrumbQuests.CheckQuestAcceptance(287)
+
+            assert.spy(_G.AbandonQuest).was.called(1)
+        end)
+
         it("protects a one-way quest even when the accepted quest has a separate reciprocal exclusion", function()
             questFields[287].exclusiveTo = {994}
             questFields[994].exclusiveTo = {995, 287}

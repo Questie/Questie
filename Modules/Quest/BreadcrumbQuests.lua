@@ -88,23 +88,75 @@ local function _GetQuestLabel(questId)
     return QuestieLink:GetQuestHyperLink(questId) or QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
 end
 
+-- Pending prerequisites can still be done first unless every route to them needs an opposing starter.
+local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
+    if Questie.db.char.complete[questId] then
+        return false
+    end
+    if opposingChoices[questId] then
+        return true
+    end
+    if visiting[questId] then
+        return false
+    end
+
+    visiting[questId] = true
+    local requiresChoice = false
+    local preQuestSingle = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
+    if preQuestSingle then
+        requiresChoice = #preQuestSingle > 0
+        for _, prerequisiteId in ipairs(preQuestSingle) do
+            if not _RequiresOpposingChoice(prerequisiteId, opposingChoices, visiting) then
+                requiresChoice = false
+                break
+            end
+        end
+    else
+        for _, prerequisiteId in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
+            local requiresPrerequisite = _RequiresOpposingChoice(math.abs(prerequisiteId), opposingChoices, visiting)
+            if requiresPrerequisite and prerequisiteId > 0 then
+                -- Positive group entries can also be fulfilled by completing an exclusive alternative.
+                for _, alternativeId in ipairs(QuestieDB.QueryQuestSingle(prerequisiteId, "exclusiveTo") or {}) do
+                    if not _RequiresOpposingChoice(alternativeId, opposingChoices, visiting) then
+                        requiresPrerequisite = false
+                        break
+                    end
+                end
+            end
+            if requiresPrerequisite then
+                requiresChoice = true
+                break
+            end
+        end
+    end
+    visiting[questId] = nil
+    return requiresChoice
+end
+
 local function _ProtectOneWayExclusiveQuests(questId)
     local blockedQuests = _GetBlockedQuests(questId)
     if not blockedQuests then
         return false
     end
 
+    local opposingChoices = {}
+    for blockedId in pairs(blockedQuests) do
+        local reciprocal = blockedQuestsByBlocker[blockedId]
+        if reciprocal and reciprocal[questId] then
+            opposingChoices[blockedId] = true
+        end
+    end
+
     local protectedIds = {}
     local playerLevel = QuestiePlayer.GetPlayerLevel()
     for blockedId in pairs(blockedQuests) do
-        local reciprocal = blockedQuestsByBlocker[blockedId]
         local hidden = QuestieCorrections.hiddenQuests[blockedId]
         local isBlacklisted = hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP
         local requiredMaxLevel = QuestieDB.QueryQuestSingle(blockedId, "requiredMaxLevel")
         local isOverLevel = requiredMaxLevel and requiredMaxLevel > 0 and playerLevel > requiredMaxLevel
-        -- A reciprocal pair is a choice. A one-way lockout can cut off unaccepted quests even with prerequisites pending.
-        if not (reciprocal and reciprocal[questId]) and not isBlacklisted and not isOverLevel
-            and _CanStillCompleteQuest(blockedId, questId) then
+        if not opposingChoices[blockedId] and not isBlacklisted and not isOverLevel
+            and _CanStillCompleteQuest(blockedId, questId)
+            and (not next(opposingChoices) or not _RequiresOpposingChoice(blockedId, opposingChoices, {})) then
             -- The native log can include an accepted quest before its objectives load into Questie.
             local blockedLogIndex = QuestieCompat.GetQuestLogIndexByID(blockedId)
             if not blockedLogIndex or blockedLogIndex <= 0 then
