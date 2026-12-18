@@ -75,7 +75,7 @@ describe("JourneyWindow", function()
         _G.HISTORY = "History"
         _G.HelpTip = {ButtonStyle = {}, Point = {}, Show = function() end, Hide = function() end}
         sizes = {quests = {}, history = {}}
-        _G.Questie = setmetatable({IsForever = true, db = {profile = {}, char = {journeyWindow = sizes}}}, {__index = originalQuestie})
+        _G.Questie = setmetatable({IsForever = true, db = {profile = {}, global = {journeyHintsSeen = {}}, char = {journeyWindow = sizes}}}, {__index = originalQuestie})
         _G.GetUnitName = function() return "Thrall" end
         sounds = 0
         _G.PlaySound = function() sounds = sounds + 1 end

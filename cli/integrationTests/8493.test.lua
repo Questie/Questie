@@ -137,7 +137,7 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             db = {
                 char = {complete = {}, hidden = {}, journey = {}, collapsedQuests = {}, journeyWindow = {quests = {}, history = {}}},
                 profile = WithIdSettings({}),
-                global = {unavailableQuestsDeterminedByTalking = {}, unavailableDailyQuestsByNpc = {}},
+                global = {unavailableQuestsDeterminedByTalking = {}, unavailableDailyQuestsByNpc = {}, journeyHintsSeen = {}},
             },
             -- Any other icon is its name
             icons = setmetatable({complete = "question mark", incomplete = "gray question mark"}, {__index = function(_, name) return name end}),

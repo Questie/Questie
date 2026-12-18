@@ -39,6 +39,14 @@ local STEPS = {
 
 local currentIndex = 1
 
+---The hints that were seen before are never shown again, whatever the player did then.
+local function _SkipSeen()
+    local seen = Questie.db.global.journeyHintsSeen
+    while STEPS[currentIndex] and seen[STEPS[currentIndex].key] do
+        currentIndex = currentIndex + 1
+    end
+end
+
 local DEFAULT_ORDER = {"default"}
 
 ---@type table<string, table<string, fun(): Frame?>> By key of the step, then by variant
@@ -92,6 +100,7 @@ end
 
 ---Shows the hint of the step that is up, if what it points at is visible.
 function JourneyHints.Update()
+    _SkipSeen()
     local step = STEPS[currentIndex]
     if (not step) then
         return
@@ -128,10 +137,12 @@ end
 ---skip it.
 ---@param key string
 function JourneyHints.Acknowledge(key)
+    _SkipSeen()
     local step = STEPS[currentIndex]
     if (not step) or step.key ~= key then
         return
     end
+    Questie.db.global.journeyHintsSeen[key] = true
     _HideShown()
     currentIndex = currentIndex + 1
     JourneyHints.Update()

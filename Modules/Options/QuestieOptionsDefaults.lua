@@ -271,6 +271,8 @@ function QuestieOptionsDefaults:Load()
             questieLocale = "enUS",
             questieLocaleDiff = false,
             journeyKeybindDefaultApplied = false,
+            ---Keys of the hints that lead to the rebuilt Journey, see JourneyHints, which the player has seen
+            journeyHintsSeen = {},
             tutorialObjectiveTypeChosen = false,
             unavailableQuestsDeterminedByTalking = {},
             unavailableDailyQuestsByNpc = {},

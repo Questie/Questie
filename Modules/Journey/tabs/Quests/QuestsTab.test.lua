@@ -133,7 +133,7 @@ describe("The Quests tab", function()
         _G.Questie = {
             started = true,
             IsForever = true,
-            db = {char = {journeyWindow = {quests = {}, history = {}}}, profile = {}},
+            db = {char = {journeyWindow = {quests = {}, history = {}}}, profile = {}, global = {journeyHintsSeen = {}}},
             Error = function(prefix, message) error(tostring(prefix) .. " " .. tostring(message)) end,
             Colorize = function(_, text) return text end,
         }

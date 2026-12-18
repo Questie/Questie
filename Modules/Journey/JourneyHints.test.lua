@@ -3,7 +3,7 @@ dofile("setupTests.lua")
 describe("JourneyHints", function()
     ---@type JourneyHints
     local JourneyHints
-    local shown, hidden
+    local shown, hidden, originalGlobal
     local anchors
 
     local STEP_KEYS = {"entry", "zone", "search", "plus", "categories", "dungeon", "history", "settings"}
@@ -40,6 +40,9 @@ describe("JourneyHints", function()
             Hide = function(_, anchor, text) table.insert(hidden, {anchor = anchor, parent = anchor, text = text}) end,
         }
 
+        originalGlobal = Questie.db.global
+        Questie.db.global = {journeyHintsSeen = {}}
+
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
         dofile("Modules/Journey/JourneyHints.lua")
@@ -54,6 +57,7 @@ describe("JourneyHints", function()
 
     after_each(function()
         _G.HelpTip = nil
+        Questie.db.global = originalGlobal
     end)
 
     describe("the order", function()
@@ -208,6 +212,48 @@ describe("JourneyHints", function()
             JourneyHints.Update()
 
             assert.are.equal(count, #shown)
+        end)
+    end)
+
+    describe("the hints that were seen", function()
+        it("should be remembered when a step ends", function()
+            JourneyHints.Update()
+            JourneyHints.Acknowledge("entry")
+
+            assert.is_true(Questie.db.global.journeyHintsSeen.entry)
+            assert.is_nil(Questie.db.global.journeyHintsSeen.zone)
+        end)
+
+        it("should not be shown again after a reload", function()
+            JourneyHints.Update()
+            Acknowledge({"entry", "zone"})
+            local count = #shown
+
+            dofile("Modules/Journey/JourneyHints.lua")
+            JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            Register("entry", Anchor(true), "minimap")
+            Register("zone", Anchor(true))
+            Register("search", Anchor(true))
+            JourneyHints.Update()
+
+            assert.are.equal(count + 1, #shown)
+            assert.are.equal(anchors.search, shown[#shown].anchor)
+        end)
+
+        it("should show nothing when all of them were seen", function()
+            for _, key in ipairs(STEP_KEYS) do
+                Questie.db.global.journeyHintsSeen[key] = true
+            end
+
+            JourneyHints.Update()
+
+            assert.are.equal(0, #shown)
+        end)
+
+        it("should not remember a step that was not up", function()
+            JourneyHints.Acknowledge("history")
+
+            assert.is_nil(Questie.db.global.journeyHintsSeen.history)
         end)
     end)
 
