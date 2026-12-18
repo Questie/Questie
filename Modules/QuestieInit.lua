@@ -41,6 +41,8 @@ local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 local HBDHooks = QuestieLoader:ImportModule("HBDHooks")
 ---@type GamepadMapHover
 local GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
+---@type QuestFocusButton
+local QuestFocusButton = QuestieLoader:ImportModule("QuestFocusButton")
 ---@type TaintWatch
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type ChatFilter
@@ -443,7 +445,7 @@ function QuestieInit.OnAddonLoaded()
         if startupFailed then return end
         HBDHooks:Init()
         if Questie.IsForever then
-            GamepadMapHover.Initialize()
+            GamepadMapHover.Initialize(QuestFocusButton.IsFocused, QuestFocusButton.ToggleFocus)
             TaintWatch.Initialize()
         end
         QuestieShutUp:ToggleFilters(Questie.db.profile.questieShutUp)

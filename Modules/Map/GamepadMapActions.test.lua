@@ -1,0 +1,106 @@
+dofile("setupTests.lua")
+
+describe("GamepadMapActions", function()
+    local Actions, active, key, buttons, style, saved
+    local globals = {"C_GamePad", "C_QuestLog", "GetCVar", "IsKeyDown", "InCombatLockdown", "GetBindingText",
+        "InputDeviceIconSetManager", "InputIconTextureSetUtility", "CreateAtlasMarkup"}
+
+    before_each(function()
+        saved = {}
+        for _, name in ipairs(globals) do saved[name] = _G[name] end
+        Questie.db.char = {complete = {}, hidden = {}}
+        key, buttons, style = "PADRTRIGGER", {false, false, false}, "Letters"
+        _G.GetCVar = function(name)
+            assert.are.equal("GamePadEmulateShift", name)
+            return key
+        end
+        _G.IsKeyDown = function() return false end
+        _G.C_GamePad = {
+            ButtonBindingToIndex = function(button)
+                if button == "PADRTRIGGER" then return 2 end
+                if button == "PAD3" then return 0 end
+            end,
+            GetDeviceMappedState = function() return {buttons = buttons} end,
+        }
+        _G.C_QuestLog = {IsOnQuest = function() return false end}
+        _G.InCombatLockdown = function() return false end
+        _G.InputDeviceIconSetManager = {GetActiveInputDeviceIconSet = function() return style end}
+        _G.InputIconTextureSetUtility = {GetActiveInputIconButtonTextures = function(button) return {style .. "-" .. button} end}
+        _G.CreateAtlasMarkup = function(atlas) return "<" .. atlas .. ">" end
+        _G.GetBindingText = function(button) return button end
+
+        dofile("Localization/l10n.lua")
+        dofile("Localization/Translations/KeyboardShortcuts.lua")
+        dofile("Modules/Quest/ActiveQuests.lua")
+        active = QuestieLoader:ImportModule("ActiveQuests")
+        dofile("Modules/Map/GamepadMapActions.lua")
+        Actions = QuestieLoader:ImportModule("GamepadMapActions")
+    end)
+
+    after_each(function()
+        for _, name in ipairs(globals) do _G[name] = saved[name] end
+    end)
+
+    local available = {Id = 12, Type = "available", QuestData = {}}
+
+    it("reads a remapped trigger from the mapped button array when the UI consumes it", function()
+        local hints = Actions.GetHints(nil, available, 2, 4)
+        assert.are.equal("Hold <Letters-PADRTRIGGER>", hints.detailHint)
+        assert.are.equal(hints, Actions.GetHints(hints, available, 2, 4))
+        buttons[3] = true
+        hints = Actions.GetHints(hints, available, 2, 4)
+        assert.is_true(hints.expanded)
+        assert.are.equal("<Letters-PAD2> Hide Quest", hints.actionHint)
+        assert.are.equal("<Letters-PAD3> Next marker (2/4)", hints.cycleHint)
+        style = "Shapes"
+        hints = Actions.GetHints(hints, available, 2, 4)
+        assert.are.equal("<Shapes-PAD2> Hide Quest", hints.actionHint)
+    end)
+
+    it("uses a readable fallback for a custom modifier without Blizzard artwork", function()
+        InputIconTextureSetUtility.GetActiveInputIconButtonTextures = function() end
+        assert.are.equal("Hold PADRTRIGGER", Actions.GetHints(nil, available, 1, 1).detailHint)
+    end)
+
+    it("shows details without taking over unmodified buttons when Shift emulation is disabled", function()
+        key = "NONE"
+        local hints = Actions.GetHints(nil, available, 1, 2)
+        assert.is_true(hints.expanded)
+        assert.is_nil(hints.detailHint)
+        assert.is_nil(hints.action)
+        assert.is_false(hints.canCycle)
+    end)
+
+    it("does not cycle on the modifier itself", function()
+        key, buttons[1] = "PAD3", true
+        local hints = Actions.GetHints(nil, available, 1, 2)
+        assert.is_true(hints.expanded)
+        assert.is_false(hints.canCycle)
+    end)
+
+    it("ignores manual pins, party-only objectives and stale turn-ins", function()
+        local quest = {}
+        local data = {Id = 12, Type = "monster", QuestData = quest}
+        local function IsFocused() return false end
+        buttons[3] = true
+        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        active.Add(12, quest)
+        _G.C_QuestLog.IsOnQuest = function() return true end
+        data.ObjectiveData = {IsPartyObjective = true}
+        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        data.ObjectiveData = nil
+        data.Type = "manual"
+        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        data.Type = "complete"
+        assert.are.equal("focus", Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        active.Add(12, {})
+        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+    end)
+
+    it("does not offer to hide a quest accepted since the marker was drawn", function()
+        buttons[3] = true
+        assert.are.equal("hide", Actions.GetHints(nil, available, 1, 1).action)
+        _G.C_QuestLog.IsOnQuest = function() return true end
+        assert.is_nil(Actions.GetHints(nil, available, 1, 1).action)
+    end)
+end)

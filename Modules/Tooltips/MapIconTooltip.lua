@@ -85,6 +85,8 @@ end
 ---@param icons IconFrame[]? More icons to list wherever they are, however faded: a hovered minimap path
 ---passes its NPC's icons, one for each of its quests.
 function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
+    ---@type GamepadMapHints?
+    local gamepad = Tooltip.questieGamepad
     -- An icon faded out shows nothing when hovered itself. A hovered path shows, whatever its icon's fade.
     local _, _, _, alpha = self.texture:GetVertexColor();
     if alpha == 0 and not owner then
@@ -188,6 +190,10 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
             end
             tinsert(self.data.touchedPins, entry);
         end
+        -- Keep the normal cluster until the controller shows actions. Only the selected marker
+        -- belongs on the expanded tooltip then, so the player sees exactly which quest will change.
+        if gamepad and (gamepad.action or gamepad.canCycle) and icon ~= self then return end
+
         -- Listed icons count wherever they are; others only within the cluster distance of the hovered icon.
         local near = listed
         if not near and icon.x and icon.AreaID == self.AreaID then
@@ -314,7 +320,8 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
 
     Tooltip._Rebuild = function(self)
         -- Build rows first so description wrapping cannot change the width used to wrap itself.
-        local shift = IsShiftKeyDown()
+        local shift = gamepad and gamepad.expanded or (not gamepad and IsShiftKeyDown())
+        local detailHint = not shift and (l10n("(") .. (gamepad and gamepad.detailHint or l10n("Hold Shift")) .. l10n(")"))
         local haveGiver = false -- hack
         local firstLine = true;
         local tooltipRows = TooltipLayout:CreateRows()
@@ -335,7 +342,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                 tooltipRows:AddLine("             ")
             end
             if (firstLine and not shift) then
-                tooltipRows:AddDoubleLine(giverLabel, l10n("(") .. l10n("Hold Shift") .. l10n(")"), 0.2, 1, 0.2, 0.43, 0.43, 0.43);
+                tooltipRows:AddDoubleLine(giverLabel, detailHint, 0.2, 1, 0.2, 0.43, 0.43, 0.43)
                 firstLine = false;
             elseif (firstLine and shift) then
                 tooltipRows:AddLine(giverLabel, 0.2, 1, 0.2);
@@ -472,7 +479,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     tooltipRows:AddDoubleLine(questTitle, rewardString, 0.2, 1, 0.2, 1, 0, 1); -- magenta to spot any missing text color
                     firstLine = false;
                 elseif (firstLine and not shift) then
-                    tooltipRows:AddDoubleLine(questTitle, l10n("(") .. l10n("Hold Shift") .. l10n(")"), 0.2, 1, 0.2, 0.43, 0.43, 0.43); --"(Shift+click)"
+                    tooltipRows:AddDoubleLine(questTitle, detailHint, 0.2, 1, 0.2, 0.43, 0.43, 0.43)
                     firstLine = false;
                 else
                     tooltipRows:AddLine(questTitle);
@@ -546,9 +553,14 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     tooltipRows:AddDoubleLine(stringOrTable[1], "|cFFffffff" .. stringOrTable[2] .. "|r") --normal, white
                 end
             end
-            if self.miniMapIcon == false and not data.disableShiftToRemove then
+            if not gamepad and self.miniMapIcon == false and not data.disableShiftToRemove then
                 tooltipRows:AddLine(Questie:Colorize(l10n("Shift-click to hide"), "gray")) -- gray
             end
+        end
+
+        if gamepad then
+            if gamepad.actionHint then tooltipRows:AddLine(gamepad.actionHint, 0.2, 1, 0.2) end
+            if gamepad.cycleHint then tooltipRows:AddLine(gamepad.cycleHint, 0.2, 1, 0.2) end
         end
 
         -- Measure fixed rows, expand descriptions, then render once to avoid dynamic width feedback.

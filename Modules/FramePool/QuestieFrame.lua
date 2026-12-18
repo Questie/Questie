@@ -228,6 +228,16 @@ function _QuestieFrame.RetryRightClickPassThrough(frame)
     QuestieFrame.EnsureRightClickPassThrough(frame)
 end
 
+---@param questId QuestId
+---@return DialogFrame?
+function QuestieFrame.ConfirmHideQuest(questId)
+    local profile = Questie.db.profile
+    local name = QuestieLib:GetColoredQuestName(questId, profile.enableTooltipsQuestLevel, false, profile.showQuestIDs.tooltip)
+    local text = l10n("Are you sure you want to hide the quest '%s'?\nIf this quest isn't actually available, please report it to us!",
+        name)
+    return Popup.Show("QUESTIE_CONFIRMHIDE", text, nil, questId)
+end
+
 ---@param self IconFrame
 function _QuestieFrame.OnClick(self, button)
     local uiMapId = self.UiMapID
@@ -244,9 +254,7 @@ function _QuestieFrame.OnClick(self, button)
                 ChatEdit_InsertLink(QuestieLink.GetQuestLinkStringById(frameData.Id))
             else
                 if frameData.Type == "available" and IsShiftKeyDown() then
-                    local questName = QuestieLib:GetColoredQuestName(frameData.Id, Questie.db.profile.enableTooltipsQuestLevel, false, Questie.db.profile.showQuestIDs.tooltip)
-                    local confirmText = l10n("Are you sure you want to hide the quest '%s'?\nIf this quest isn't actually available, please report it to us!", questName)
-                    Popup.Show("QUESTIE_CONFIRMHIDE", confirmText, nil, frameData.Id)
+                    QuestieFrame.ConfirmHideQuest(frameData.Id)
                 elseif frameData.Type == "manual" and IsShiftKeyDown() and (not frameData.ManualTooltipData.disableShiftToRemove) then
                     QuestieMap:UnloadManualFrames(frameData.id)
                 end

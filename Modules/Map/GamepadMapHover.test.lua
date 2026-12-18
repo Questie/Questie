@@ -18,6 +18,9 @@ describe("GamepadMapHover", function()
     local pins
     local cursorX, cursorY
     local gamepadUIEnabled, tooltipsDisabled, mapShown, softCursorShown
+    local held, combat, mapID, focused, topDialog, input, toggleFocus, saved
+    local globals = {"GamepadMode", "GetCurrentKeyBoardFocus", "GetCVar", "IsKeyDown", "InCombatLockdown", "C_GamePad",
+        "InputIconTextureSetUtility", "CreateAtlasMarkup", "InputDeviceIconSetManager", "SmartNavigation", "C_QuestLog", "YES", "NO"}
 
     local function CreatePin(x, y, alpha, hidden, scale)
         local pin = {}
@@ -33,6 +36,28 @@ describe("GamepadMapHover", function()
     end
 
     before_each(function()
+        saved = {}
+        for _, name in ipairs(globals) do saved[name] = _G[name] end
+        held, combat, mapID, focused, topDialog, input = false, false, 1, true, nil, nil
+        Questie.db.char = {hidden = {}, complete = {}}
+        dofile("Localization/l10n.lua")
+        dofile("Modules/Quest/ActiveQuests.lua")
+        QuestieLoader:ImportModule("QuestiePopup").GetTopDialog = function() return topDialog end
+        _G.GetCVar = function() return "PADLTRIGGER" end
+        _G.IsKeyDown = function(key) return held and key == "PADLTRIGGER" end
+        _G.C_GamePad = {ButtonBindingToIndex = function() return 0 end, GetDeviceMappedState = function() return {buttons = {false}} end}
+        _G.InCombatLockdown = function() return combat end
+        _G.GetCurrentKeyBoardFocus = function() end
+        _G.InputIconTextureSetUtility = {GetActiveInputIconButtonTextures = function(key) return {"icon-" .. key} end}
+        _G.InputDeviceIconSetManager = {GetActiveInputDeviceIconSet = function() return "Letters" end}
+        _G.CreateAtlasMarkup = function(atlas) return "<" .. atlas .. ">" end
+        _G.SmartNavigation = {GetCurrentButton = function() end}
+        _G.GamepadMode = {FrameControlsManager = {
+            GetActiveFrame = function() return WorldMapFrame end, IsFrameSuspended = function() return false end, isUIFocused = true,
+        }}
+        local active = QuestieLoader:ImportModule("ActiveQuests")
+        _G.C_QuestLog = {IsOnQuest = function(id) return active.Get(id) ~= nil end}
+        dofile("Modules/Map/GamepadMapActions.lua")
         tooltipShown = true
         tooltipCreations = 0
         tooltip = {
@@ -44,19 +69,27 @@ describe("GamepadMapHover", function()
         originalCreateFrame = _G.CreateFrame
         ---@param frameType string
         ---@param _ string?
-        ---@param parent Frame
+        ---@param parent? Frame
         _G.CreateFrame = function(frameType, _, parent)
             if frameType == "GameTooltip" then
                 tooltipCreations = tooltipCreations + 1
                 return tooltip
             end
-            local frame = {scripts = {}, events = {}, parent = parent}
+            local frame = {events = {}, parent = parent}
             ---@param name string
             ---@param callback function?
-            function frame:SetScript(name, callback) self.scripts[name] = callback end
+            function frame:SetScript(name, callback)
+                self[name] = callback
+                if name == "OnGamePadButtonDown" then input = self end
+            end
             ---@param name string
             function frame:RegisterEvent(name) self.events[name] = true end
             function frame:IsVisible() return mapShown end
+            ---@param enabled boolean
+            function frame:EnableGamePadButton(enabled) self.enabled = enabled end
+            function frame:IsShown() return self.shown end
+            ---@param shown boolean
+            function frame:SetShown(shown) self.shown = shown end
             return frame
         end
 
@@ -66,6 +99,8 @@ describe("GamepadMapHover", function()
 
         _G.WorldMapFrame = {
             IsShown = function() return mapShown end,
+            GetMapID = function() return mapID end,
+            IsMapFocused = function() return focused end,
             ScrollContainer = {GetGamepadCursorPosition = function() return cursorX, cursorY end},
         }
         QuestieLoader:ImportModule("HBDPins").EnumerateWorldMapIcons = function()
@@ -94,25 +129,26 @@ describe("GamepadMapHover", function()
         -- The loader retains the private module table between test cases.
         _GamepadMapHover.tooltip = nil
         _GamepadMapHover.updateFrame = nil
-        GamepadMapHover.Initialize()
+        toggleFocus = spy.new(function(id) Questie.db.char.TrackerFocus = id end)
+        GamepadMapHover.Initialize(function(id) return Questie.db.char.TrackerFocus == id end, toggleFocus)
     end)
 
     it("should not poll until gamepad mode is enabled and should stop and clean up when it is disabled", function()
         gamepadUIEnabled = false
         GamepadMapHover.Initialize()
         local frame = _GamepadMapHover.updateFrame
-        assert.is_nil(frame.scripts.OnUpdate)
+        assert.is_nil(frame.OnUpdate)
         assert.is_true(frame.events.INPUT_DEVICE_INTERFACE_TRANSITION)
 
         gamepadUIEnabled = true
-        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        frame.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
         pins = {CreatePin(100, 100)}
-        frame.scripts.OnUpdate(frame, 0.05)
+        frame.OnUpdate(frame, 0.05)
         assert.are.equal(pins[1].icon, GamepadMapHover.GetHoveredIcon())
 
         gamepadUIEnabled = false
-        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
-        assert.is_nil(frame.scripts.OnUpdate)
+        frame.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        assert.is_nil(frame.OnUpdate)
         assert.is_nil(GamepadMapHover.GetHoveredIcon())
         assert.spy(tooltip.Hide).was.called()
         assert.are_same({pins[1].icon.data}, resetData)
@@ -122,23 +158,23 @@ describe("GamepadMapHover", function()
         local frame = _GamepadMapHover.updateFrame
         assert.are.equal(WorldMapFrame, frame.parent)
         pins = {CreatePin(100, 100)}
-        frame.scripts.OnUpdate(frame, 0.05)
+        frame.OnUpdate(frame, 0.05)
 
         mapShown = false
-        frame.scripts.OnHide(frame)
-        assert.is_nil(frame.scripts.OnUpdate)
+        frame.OnHide(frame)
+        assert.is_nil(frame.OnUpdate)
         assert.is_nil(GamepadMapHover.GetHoveredIcon())
         assert.spy(tooltip.Hide).was.called()
 
         gamepadUIEnabled = false
-        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        frame.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
         mapShown = true
-        frame.scripts.OnShow(frame)
-        assert.is_nil(frame.scripts.OnUpdate)
+        frame.OnShow(frame)
+        assert.is_nil(frame.OnUpdate)
 
         gamepadUIEnabled = true
-        frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
-        frame.scripts.OnUpdate(frame, 0.05)
+        frame.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+        frame.OnUpdate(frame, 0.05)
         assert.are.equal(pins[1].icon, GamepadMapHover.GetHoveredIcon())
     end)
 
@@ -154,11 +190,235 @@ describe("GamepadMapHover", function()
     end)
 
     after_each(function()
+        for _, name in ipairs(globals) do _G[name] = saved[name] end
         _G.CreateFrame = originalCreateFrame
         _G.GetCVarBool = originalGetCVarBool
         _G.WorldMapFrame = nil
         _G.SoftCursor = nil
         _G.InputUtil = nil
+    end)
+
+    local function QuestPin(id, index, x)
+        local pin = CreatePin(x or 100, 100)
+        local active = QuestieLoader:ImportModule("ActiveQuests")
+        local quest = active.Get(id) and active.Get(id).quest or {Id = id}
+        pin.icon.data = {Id = id, Type = index and "monster" or "available", ObjectiveIndex = index, QuestData = quest}
+        if index then
+            pin.icon.data.ObjectiveData = {Index = index}
+            if not active.Get(id) then active.Add(id, quest) end
+        end
+        return pin
+    end
+
+    it("expands and collapses the same pin when the configured modifier changes", function()
+        pins = {QuestPin(1)}
+        _GamepadMapHover.Update()
+        assert.is_false(tooltip.questieGamepad.expanded)
+        assert.matches("icon%-PADLTRIGGER", tooltip.questieGamepad.detailHint)
+        held = true
+        _GamepadMapHover.Update()
+        assert.is_true(tooltip.questieGamepad.expanded)
+        assert.matches("icon%-PAD2", tooltip.questieGamepad.actionHint)
+        held = false
+        _GamepadMapHover.Update()
+        assert.is_false(tooltip.questieGamepad.expanded)
+        assert.spy(MapIconTooltip.ShowOnTooltip).was.called(3)
+    end)
+
+    it("cycles logical objectives once per press, preserving the selection as the cursor moves and frames change", function()
+        local first, duplicate, second, third = QuestPin(1, 1), QuestPin(1, 1, 104), QuestPin(1, 2, 102), QuestPin(2, 1, 105)
+        pins, held = {third, duplicate, second, first}, true
+        _GamepadMapHover.Update()
+        assert.are.equal(first.icon, GamepadMapHover.GetHoveredIcon())
+        assert.matches("1/3", tooltip.questieGamepad.cycleHint)
+        assert.is_false(input:OnGamePadButtonDown("PAD3"))
+        assert.are.equal(second.icon, GamepadMapHover.GetHoveredIcon())
+        assert.matches("2/3", tooltip.questieGamepad.cycleHint)
+        cursorX = 105
+        local replacement = QuestPin(1, 2, 103)
+        pins = {first, third, replacement}
+        _GamepadMapHover.Update()
+        assert.are.equal(replacement.icon, GamepadMapHover.GetHoveredIcon())
+        input:OnGamePadButtonDown("PAD3")
+        assert.are.equal(third.icon, GamepadMapHover.GetHoveredIcon())
+        input:OnGamePadButtonDown("PAD3")
+        assert.are.equal(first.icon, GamepadMapHover.GetHoveredIcon())
+        mapID = 2
+        _GamepadMapHover.Update()
+        assert.are.equal(third.icon, GamepadMapHover.GetHoveredIcon())
+        assert.spy(toggleFocus).was.not_called()
+    end)
+
+    it("only focuses the selected active quest while the map owns the modified press", function()
+        local pin = QuestPin(8, 1)
+        pins = {pin}
+        _GamepadMapHover.Update()
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        held = true
+        assert.is_true(input:OnGamePadButtonDown("PAD2"))
+        assert.is_true(input:OnGamePadButtonDown("PAD3"))
+        assert.is_true(input:OnGamePadButtonDown("PADDUP"))
+        focused = false
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        focused, combat = true, true
+        _GamepadMapHover.Update()
+        assert.is_nil(tooltip.questieGamepad.actionHint)
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        combat = false
+        _GamepadMapHover.Update()
+        assert.is_false(input:OnGamePadButtonDown("PAD1"))
+        assert.spy(toggleFocus).was.called(1)
+        assert.spy(toggleFocus).was.called_with(8, pin.icon.data.QuestData)
+        assert.matches("Unfocus", tooltip.questieGamepad.actionHint)
+    end)
+
+    it("does not retarget a press after a frame is recycled or the cursor moved", function()
+        local pin = QuestPin(1, 1)
+        pins, held = {pin}, true
+        _GamepadMapHover.Update()
+        pin.icon.data = QuestPin(2, 1).icon.data
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        _GamepadMapHover.Update()
+        cursorX = 150
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        assert.spy(toggleFocus).was.not_called()
+    end)
+
+    it("keeps a nearby quest from taking over the closest townsfolk marker", function()
+        local manual = CreatePin(100, 100)
+        manual.icon.data = {Type = "manual", Id = 123}
+        held, pins = true, {QuestPin(1, 1, 104), manual, QuestPin(2, 1, 107)}
+        _GamepadMapHover.Update()
+
+        assert.are.equal(manual.icon, GamepadMapHover.GetHoveredIcon())
+        assert.is_nil(tooltip.questieGamepad.actionHint)
+        assert.is_nil(tooltip.questieGamepad.cycleHint)
+        assert.is_nil(input)
+    end)
+
+    it("keeps the modifier available for details when hovering for the first time in combat", function()
+        held, combat, pins = true, true, {QuestPin(1, 1), QuestPin(2, 1)}
+        _GamepadMapHover.Update()
+        assert.is_true(tooltip.questieGamepad.expanded)
+        assert.is_nil(input)
+        assert.is_nil(tooltip.questieGamepad.cycleHint)
+        combat = false
+        _GamepadMapHover.Update()
+        assert.is_true(input.enabled)
+        assert.matches("1/2", tooltip.questieGamepad.cycleHint)
+    end)
+
+    it("yields to another window, a submenu, chat or a Questie popup over the map", function()
+        held, pins = true, {QuestPin(1, 1)}
+        _GamepadMapHover.Update()
+        local manager = GamepadMode.FrameControlsManager
+        manager.isUIFocused = false
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        manager.isUIFocused = true
+        SmartNavigation.GetCurrentButton = function() return {GetParent = function() return {skipFrameDeactivation = true} end} end
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        SmartNavigation.GetCurrentButton = function() end
+        _G.GetCurrentKeyBoardFocus = function() return {} end
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        _G.GetCurrentKeyBoardFocus = function() end
+        topDialog = {}
+        assert.is_true(input:OnGamePadButtonDown("PAD1"))
+        _GamepadMapHover.Update()
+        assert.is_false(input.shown)
+        assert.is_nil(GamepadMapHover.GetHoveredIcon())
+        assert.spy(toggleFocus).was.not_called()
+    end)
+
+    describe("hide confirmation", function()
+        local originalForever, originalProfile, popup, quest, errors
+
+        before_each(function()
+            originalForever, originalProfile = Questie.IsForever, Questie.db.profile
+            Questie.IsForever, Questie.db.profile = true, WithIdSettings({})
+            _G.YES, _G.NO = "Yes", "No"
+            local fixture = dofile("cli/testData/addonDialog/PopupUIHarness.lua")
+            local _, dialogErrors, _, private = fixture.NewEnvironment()
+            errors = dialogErrors
+            assert(loadfile("Modules/Libs/QuestiePopup.lua"))("Questie", private)
+            popup = QuestieLoader:ImportModule("QuestiePopup")
+            dofile("Modules/FramePool/QuestieFramePool.lua")
+            dofile("Modules/FramePool/QuestieFrame.lua")
+            QuestieLoader:ImportModule("QuestieWaypoints").SetHighlighted = function() end
+            QuestieLoader:ImportModule("QuestieLib").GetColoredQuestName = function(_, id) return "Quest " .. id end
+            quest = QuestieLoader:ImportModule("QuestieQuest")
+            quest.HideQuest = spy.new(function() end)
+            held, pins = true, {QuestPin(11), QuestPin(12, nil, 102)}
+            _GamepadMapHover.Update()
+            input:OnGamePadButtonDown("PAD3")
+            assert.is_false(input:OnGamePadButtonDown("PAD2"))
+            held = false
+        end)
+
+        after_each(function()
+            Questie.IsForever, Questie.db.profile = originalForever, originalProfile
+            assert.are.same({}, errors)
+        end)
+
+        it("confirms only the cycled quest with A after releasing the trigger", function()
+            local dialog = popup.GetTopDialog()
+            assert.are.equal(12, dialog.data)
+            assert.matches("Quest 12", dialog.Text:GetText())
+            assert.are.equal("<icon-PAD1> Yes", dialog.Button1:GetText())
+            assert.are.equal("<icon-PAD2> No", dialog.Button2:GetText())
+            assert.spy(quest.HideQuest).was.not_called()
+            assert.is_false(input:OnGamePadButtonDown("PAD1"))
+            assert.spy(quest.HideQuest).was.called_with(quest, 12)
+            assert.is_nil(popup.GetTopDialog())
+        end)
+
+        it("leaves B to the dialog's existing cancel action", function()
+            local dialog = popup.GetTopDialog()
+            assert.is_true(input:OnGamePadButtonDown("PAD2"))
+            assert.is_false(dialog:OnGamePadButtonDown("PAD2"))
+            assert.is_nil(popup.GetTopDialog())
+            assert.spy(quest.HideQuest).was.not_called()
+        end)
+
+        it("does not confirm a mouse replacement on the same popup frame", function()
+            local replacement = QuestieFrame.ConfirmHideQuest(11)
+            assert.is_true(input:OnGamePadButtonDown("PAD1"))
+            assert.are.equal(replacement, popup.GetTopDialog())
+            assert.are.equal("Yes", replacement.Button1:GetText())
+            assert.spy(quest.HideQuest).was.not_called()
+        end)
+
+        it("does not accept a covered hide decision or the dialog above it", function()
+            local other = spy.new(function() end)
+            popup.Dialogs.OTHER = {text = "Other decision", button1 = "OK", OnAccept = other, whileDead = true}
+            local top = popup.Show("OTHER")
+            assert.is_true(input:OnGamePadButtonDown("PAD1"))
+            assert.are.equal(top, popup.GetTopDialog())
+            assert.spy(other).was.not_called()
+            assert.spy(quest.HideQuest).was.not_called()
+        end)
+
+        it("drops the decision on map close", function()
+            mapShown = false
+            _GamepadMapHover.Update()
+            assert.is_nil(popup.GetTopDialog())
+            assert.is_false(input.shown)
+            assert.spy(quest.HideQuest).was.not_called()
+        end)
+
+        it("drops the decision if the player accepts the quest before confirming", function()
+            QuestieLoader:ImportModule("ActiveQuests").Add(12, {})
+            assert.is_true(input:OnGamePadButtonDown("PAD1"))
+            assert.is_nil(popup.GetTopDialog())
+            assert.spy(quest.HideQuest).was.not_called()
+        end)
+
+        it("releases the confirmation and its shortcuts on combat entry", function()
+            combat = true
+            _GamepadMapHover.Update()
+            assert.is_nil(popup.GetTopDialog())
+            assert.is_false(input.shown)
+            assert.spy(quest.HideQuest).was.not_called()
+        end)
     end)
 
     it("should not create a tooltip until a gamepad pin is hovered", function()
