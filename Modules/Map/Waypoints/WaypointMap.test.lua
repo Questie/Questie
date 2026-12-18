@@ -21,7 +21,8 @@ describe("WaypointMap", function()
         return {
             data = data,
             IsVisible = function() return true end,
-            scripts = {OnEnter = spy.new(function() end), OnLeave = spy.new(function() end), OnClick = spy.new(function() end)},
+            ShowHoverTooltip = spy.new(function() end),
+            scripts = {OnLeave = spy.new(function() end), OnClick = spy.new(function() end)},
             GetScript = function(self, name) return self.scripts[name] end,
         }
     end
@@ -226,7 +227,7 @@ describe("WaypointMap", function()
             -- 2.5 canvas units below the line, inside the 3-unit hover reach.
             cursor = {0.5, 0.505}
             Update()
-            assert.spy(path.owner.scripts.OnEnter).was.called_with(path.owner)
+            assert.spy(path.owner.ShowHoverTooltip).was.called_with(path.owner)
 
             tooltipOwner = path.owner
             cursor = {0.5, 0.6}
@@ -239,7 +240,7 @@ describe("WaypointMap", function()
             cursor = {0.5, 0.505}
             Update()
 
-            assert.spy(path.owner.scripts.OnEnter).was.not_called()
+            assert.spy(path.owner.ShowHoverTooltip).was.not_called()
         end)
 
         it("hands the hover to the icon when the cursor moves onto it", function()
@@ -278,7 +279,7 @@ describe("WaypointMap", function()
             cursor = {0.5, 0.605}
             Update()
 
-            assert.spy(path.owner.scripts.OnEnter).was.called(1)
+            assert.spy(path.owner.ShowHoverTooltip).was.called(1)
             assert.spy(path.owner.scripts.OnLeave).was.not_called()
         end)
 
@@ -287,7 +288,7 @@ describe("WaypointMap", function()
             cursor = {0.5, 0.505}
             Update()
 
-            assert.spy(path.owner.scripts.OnEnter).was.not_called()
+            assert.spy(path.owner.ShowHoverTooltip).was.not_called()
             assert.spy(QuestieWaypoints.SetHighlighted).was.called_with(path.data, true)
 
             cursor = nil

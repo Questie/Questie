@@ -88,6 +88,7 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     ---@field _size number? @Width saved by MapIconFlash until the animation ends or the button unloads.
     ---@field _hidden_by_flash boolean? @Only the solo flash that hid this button should reveal it.
     ---@field watchingRightShortcut boolean?
+    ---@field ShowHoverTooltip fun(self: IconFrame)
     local newFrame = CreateFrame("Button", "QuestieFrame" .. frameId)
     newFrame.frameId = frameId
 
@@ -148,13 +149,14 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     newFrame.glowTexture = glowTexture
     newFrame.overlayTexture = overlayTexture
 
+    newFrame.ShowHoverTooltip = OnEnter
     newFrame:SetScript("OnEnter", function(frame)
         if frame.data and frame.data.QuestData then
             frame.watchingRightShortcut = true
             frame:RegisterEvent("MODIFIER_STATE_CHANGED")
             QuestieFrame.EnsureRightClickPassThrough(frame)
         end
-        OnEnter(frame)
+        frame:ShowHoverTooltip()
     end)
     newFrame:SetScript("OnLeave", _QuestieFrame.OnLeave) --Script Exit Tooltip
     newFrame:SetScript("OnEvent", QuestieFrame.EnsureRightClickPassThrough)
