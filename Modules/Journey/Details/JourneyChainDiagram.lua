@@ -22,7 +22,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@class JourneyChainDiagram.Edge
 ---@field from JourneyChainDiagram.Node
 ---@field to JourneyChainDiagram.Node
----@field kind "next"|"required"|"breadcrumb"|"parent"
+---@field kind "next"|"required"|"breadcrumb"|"parent"|"startsWith"
 
 ---@class JourneyChainDiagram.Node
 ---@field id QuestId? Only quest nodes have an ID
@@ -57,7 +57,8 @@ local GREEN = {0.35, 0.82, 0.38}
 local BLUE = {0.50, 0.75, 0.93}
 local PURPLE = {0.78, 0.57, 0.95}
 local SLATE = {0.32, 0.41, 0.51}
-local EDGE_COLORS = {next = SLATE, required = GOLD, breadcrumb = BLUE, parent = PURPLE}
+local TEAL = {0.37, 0.85, 0.76}
+local EDGE_COLORS = {next = SLATE, required = GOLD, breadcrumb = BLUE, parent = PURPLE, startsWith = TEAL}
 local LINE_PATTERNS = {
     OR = {mark = 2, gap = 4},
     XOR = {mark = 7, gap = 5},
@@ -132,7 +133,7 @@ end
 local function _Connect(graph, from, to, kind)
     for _, edge in ipairs(from.outgoing) do
         -- The explicit parent relationship can coexist with an existing prerequisite.
-        if edge.to == to and (kind ~= "parent" or edge.kind == kind) then return end
+        if edge.to == to and ((kind ~= "parent" and kind ~= "startsWith") or edge.kind == kind) then return end
     end
     if _CanReach(to, from, {}) then
         graph.cyclic = true
@@ -184,6 +185,11 @@ function JourneyChainDiagram.HasRelatedQuest(id)
 
     local nextId = _GetNextQuest(id)
     if CanShowFollowUp(nextId) then return true end
+    local start = JourneyNeededFor.GetAvailableStartingWith(id)
+    if start and start ~= id and _CanIncludeRequirement(start, includeHidden) then return true end
+    for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetAvailableStartingWithFollowUps(id), true)) do
+        if CanShowFollowUp(followUp) then return true end
+    end
     for _, inputs in ipairs({JourneyPrerequisites.GetAllOf(id), (JourneyPrerequisites.GetOneOf(id, true))}) do
         for _, prerequisite in ipairs(inputs) do
             if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
@@ -327,6 +333,9 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         -- prerequisites visible without expanding into their separate follow-ups.
         if _IsCampingQuest(quest.id) ~= isCamping then return end
         if CanFollowUp(quest.nextId) then AddQuest(quest.nextId) end
+        for _, followUp in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetAvailableStartingWithFollowUps(quest.id), true)) do
+            if CanFollowUp(followUp) then AddQuest(followUp) end
+        end
         -- This pass only discovers quests. Each target adds its own incoming edges, even if several
         -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
         for _, dependent in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id), true)) do
@@ -434,6 +443,14 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             end
         end
         AddRequirements(_GetBreadcrumbInputs(id), target, "OR", seen, "breadcrumb")
+        local start = JourneyNeededFor.GetAvailableStartingWith(id)
+        if start and _CanIncludeRequirement(start, includeHidden) then
+            local source = AddQuest(start, true)
+            if source then
+                _Connect(graph, source, target, "startsWith")
+                seen[start] = true
+            end
+        end
         for _, parent in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do AddQuest(parent) end
         for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
             AddQuest(predecessor)
@@ -720,6 +737,7 @@ local function _CreateLegend(content)
         {label = l10n("Pre Quests"), color = GOLD},
         {label = l10n("Breadcrumb Quests"), color = BLUE},
         {label = l10n("Parent to child quest"), color = PURPLE},
+        {label = l10n("in your quest log or finished"), color = TEAL},
         {label = l10n("At least one"), color = {1, 1, 1}, pattern = LINE_PATTERNS.OR},
         {label = l10n("Exactly one"), color = {1, 1, 1}, pattern = LINE_PATTERNS.XOR},
     }

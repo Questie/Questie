@@ -19,6 +19,7 @@ local questIdsByKind = {item = {}, npc = {}, object = {}}
 ---@type table<"npc"|"object", table<number, ItemId[]>>
 local questItemIdsByKind = {npc = {}, object = {}}
 local dependentQuestIds = {}
+local startFollowUps = {}
 local questHierarchy = {parent = {}, child = {}}
 local chainPredecessors, breadcrumbFollowUps, breadcrumbInputs = {}, {}, {}
 -- The first waiter starts the scan. Once the index is published, new requests run immediately.
@@ -74,6 +75,7 @@ end
 ---@param yieldIfNeeded async fun()
 function JourneyNeededFor.BuildChains(yieldIfNeeded)
     local dependents = {}
+    local startLinks = {}
     local hierarchy = {parent = {}, child = {}}
     local predecessors, breadcrumbs, inputs = {}, {}, {}
     for questId in pairs(QuestieDB.QuestPointers) do
@@ -89,6 +91,8 @@ function JourneyNeededFor.BuildChains(yieldIfNeeded)
             _Add(breadcrumbs, breadcrumbId, questId)
         end
         local parent = QuestieDB.QueryQuestSingle(questId, "parentQuest")
+        local start = JourneyNeededFor.GetAvailableStartingWith(questId)
+        if start then _Add(startLinks, start, questId) end
         if parent and parent > 0 then
             _Add(hierarchy.parent, questId, parent)
             _Add(hierarchy.child, parent, questId)
@@ -111,6 +115,7 @@ function JourneyNeededFor.BuildChains(yieldIfNeeded)
         yieldIfNeeded()
     end
     dependentQuestIds = dependents
+    startFollowUps = startLinks
     questHierarchy = hierarchy
     chainPredecessors, breadcrumbFollowUps, breadcrumbInputs = predecessors, breadcrumbs, inputs
     local callbacks = waitingForChains
@@ -211,6 +216,19 @@ end
 ---@return QuestId[]
 function JourneyNeededFor.GetBreadcrumbInputs(questId)
     return _Unique(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}, _SortedUnique(breadcrumbInputs[questId]))
+end
+
+---@param questId QuestId
+---@return QuestId?
+function JourneyNeededFor.GetAvailableStartingWith(questId)
+    local start = QuestieDB.QueryQuestSingle(questId, "availableStartingWith")
+    return start and start > 0 and start or nil
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetAvailableStartingWithFollowUps(questId)
+    return _SortedUnique(startFollowUps[questId])
 end
 
 ---@param questId QuestId

@@ -203,6 +203,24 @@ describe("JourneyChainDiagram", function()
         assert.are.equal("XOR", graph.byId[990].incoming[1].from.operator)
     end)
 
+    it("shows the active-or-finished unlock for Parts of the Swarm from either end", function()
+        fields[1146] = {}
+        fields[1147] = {preQuestSingle = {1146}}
+        fields[1148] = {availableStartingWith = 1147, nextQuestInChain = 1184}
+        fields[1184] = {}
+        neededFor.BuildChains(function() end)
+
+        for _, id in ipairs({1147, 1148}) do
+            assert.is_true(diagram.HasRelatedQuest(id))
+            local graph = diagram.Build(id, {}, {})
+            local unlock = graph.byId[1148].incoming[1]
+            assert.are.equal(graph.byId[1147], unlock.from)
+            assert.are.equal("startsWith", unlock.kind)
+            assert.are.equal("required", graph.byId[1147].incoming[1].kind)
+            assert.are.equal(graph.byId[1184], graph.byId[1148].outgoing[1].to)
+        end
+    end)
+
     it("does not draw half of a capped AND or OR group as a single prerequisite", function()
         for _, field in ipairs({"preQuestGroup", "preQuestSingle"}) do
             local following = {}
@@ -670,8 +688,10 @@ describe("JourneyChainDiagram", function()
                 for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
                 samples[#samples + 1] = widths
             end
-            assert.are.same({"Pre Quests", "Breadcrumb Quests", "Parent to child quest", "At least one", "Exactly one"}, names)
-            assert.are.same({{32}, {32}, {32}, {2, 2, 2, 2, 2, 2}, {7, 7, 7}}, samples)
+            assert.are.same({
+                "Pre Quests", "Breadcrumb Quests", "Parent to child quest", "in your quest log or finished", "At least one", "Exactly one",
+            }, names)
+            assert.are.same({{32}, {32}, {32}, {32}, {2, 2, 2, 2, 2, 2}, {7, 7, 7}}, samples)
             assert.is_nil(popup.footerText)
 
             local wires = popup.canvas.wires
