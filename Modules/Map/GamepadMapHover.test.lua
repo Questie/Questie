@@ -57,6 +57,7 @@ describe("GamepadMapHover", function()
         }}
         local active = QuestieLoader:ImportModule("ActiveQuests")
         _G.C_QuestLog = {IsOnQuest = function(id) return active.Get(id) ~= nil end}
+        dofile("Modules/Libs/GamepadButtons.lua")
         dofile("Modules/Map/GamepadMapActions.lua")
         tooltipShown = true
         tooltipCreations = 0

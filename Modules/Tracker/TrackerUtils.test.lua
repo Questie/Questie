@@ -1130,6 +1130,8 @@ describe("TrackerUtils", function()
             Questie.IsCata = false
             Questie.IsWotlk = false
             achievementIds = {}
+            dofile("Modules/Tracker/Sections/QuestSection.lua")
+            QuestieLoader:ImportModule("QuestSection").Initialize(function() end)
             local AchievementTracking = QuestieLoader:ImportModule("AchievementTracking")
             originalGetTrackedIds = AchievementTracking.GetTrackedIds
             AchievementTracking.GetTrackedIds = function() return achievementIds end
@@ -1137,6 +1139,16 @@ describe("TrackerUtils", function()
 
         after_each(function()
             QuestieLoader:ImportModule("AchievementTracking").GetTrackedIds = originalGetTrackedIds
+        end)
+
+        it("keeps the tracker visible while browsing untracked quests", function()
+            local section = QuestieLoader:ImportModule("QuestSection")
+            trackerQuests[8] = {Id = 8}
+            section.SetShowAll(true)
+            local visible = TrackerUtils.HasQuest()
+            section.SetShowAll(false)
+            assert.is_true(visible)
+            assert.is_false(TrackerUtils.HasQuest())
         end)
 
         it("should return true when a quest is tracked", function()

@@ -560,6 +560,21 @@ describe("QuestieInit", function()
                 QuestieLoader:ImportModule("ThreadLib").Thread = originalThread
             end)
 
+            it("starts controller navigation after Forever's tracker has created its rows", function()
+                local previous = Questie.IsForever
+                Questie.IsForever, Questie.IsSoD = true, false
+                local tracker = QuestieLoader:ImportModule("QuestieTracker")
+                local gamepad = QuestieLoader:ImportModule("GamepadTracker")
+                local started = tracker.started
+                tracker.started = false
+                tracker.Initialize = function() tracker.started = true end
+                gamepad.Initialize = spy.new(function() end)
+                QuestieLoader:ImportModule("AvailableQuests").CalculateAndDrawAll = function() end
+                _RunStage(1)
+                Questie.IsForever, tracker.started = previous, started
+                assert.spy(gamepad.Initialize).was.called(1)
+            end)
+
             it("binds the shared focus callbacks before the tracker creates its buttons", function()
                 ---@type QuestFocus
                 local focus = QuestieLoader:ImportModule("QuestFocus")

@@ -12,6 +12,7 @@ local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 ---@field key string The collapsedZones key, e.g. "Elwynn Forest", "Achievements" or "Recipes"
 ---@field text string The shown text, e.g. "Achievements: 3/10"
 ---@field collapsedText string? Defaults to text .. " +"
+---@field forceExpanded boolean? Show this group open without changing its saved collapse state.
 
 --- Zero out the minAllQuestsInZone table of a zone, when it holds no more quest ids.
 ---@param key string
@@ -55,7 +56,7 @@ function LineBuilder.AddHeader(options)
     end
 
     local margins = TrackerLayout.GetMargins()
-    local collapsed = Questie.db.char.collapsedZones[options.key] and true or false
+    local collapsed = not options.forceExpanded and Questie.db.char.collapsedZones[options.key] and true or false
 
     line:SetMode("zone")
     line:SetZone(options.key)

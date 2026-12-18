@@ -1,5 +1,9 @@
 ---@class TrackerLinePool
 local TrackerLinePool = QuestieLoader:CreateModule("TrackerLinePool")
+-- ResetLinesForChange invalidates every row reference, even if TrackerData's revision stayed
+-- the same. A sort change alone can assign a pooled line to a different quest.
+---@type integer
+TrackerLinePool.layoutRevision = 0
 -------------------------
 --Import QuestieTracker modules.
 -------------------------
@@ -85,6 +89,7 @@ function TrackerLinePool.ResetLinesForChange()
 
     TrackerQuestTooltip.Hide()
     TrackerQuestLogButton.Detach()
+    TrackerLinePool.layoutRevision = TrackerLinePool.layoutRevision + 1
     linesByQuest = {} -- Reset to keep correct questId <-> line mapping
 
     for _, line in pairs(linePool) do
