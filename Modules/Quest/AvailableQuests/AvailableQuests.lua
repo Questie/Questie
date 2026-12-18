@@ -312,15 +312,12 @@ end
 
 ---@param questId QuestId
 ---@param onComplete function? Optional callback invoked after the starter/finisher frames are unloaded.
-function AvailableQuests.RemoveQuest(questId, onComplete)
+---@param onError function? Called if the unload fails instead of reaching onComplete.
+function AvailableQuests.RemoveQuest(questId, onComplete, onError)
     availableQuests[questId] = nil
-    ThreadLib.ThreadCallbackInstant(function()
+    ThreadLib.Thread(function()
         QuestieMap:UnloadQuestFrames(questId)
-    end, function()
-        if onComplete then
-            onComplete()
-        end
-    end)
+    end, 0, nil, onComplete, onError)
     QuestieTooltips:RemoveQuest(questId)
 end
 

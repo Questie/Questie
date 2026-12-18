@@ -69,15 +69,18 @@ describe("QuestieFramePool", function()
     end)
 
     describe("GetFrame", function()
-        it("should hand out a reused frame without a pending unload", function()
+        it("starts a new generation without a pending unload when a frame is reused", function()
             local frame = QuestieFramePool:GetFrame()
+            local generation = frame.poolGeneration
             frame._loaded = true
             QuestieFramePool:UnloadFrame(frame)
+            assert.are.equal(generation, frame.poolGeneration)
             frame._needsUnload = true
 
             local reused = QuestieFramePool:GetFrame()
 
             assert.are.equal(frame, reused)
+            assert.are_not.equal(generation, reused.poolGeneration)
             assert.is_nil(reused._needsUnload)
             assert.is_nil(reused._loaded)
         end)

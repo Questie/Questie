@@ -1339,6 +1339,30 @@ describe("QuestiePartyObjectives", function()
             assert.is_equal(1, #drawnObjectives)
         end)
 
+        it("leaves unlinked specials to the local Forever quest until the quest flag changes", function()
+            givenPartyQuest(2)
+            local quest = QuestieDB.GetQuest(QUEST_ID)
+            quest.SpecialObjectives = {{Id = 200, Type = "object", Description = "Use the thing", spawnList = {}}}
+            QuestieDB.GetQuest = function() return quest end
+            local entry = {isComplete = 0, objectives = {{finished = true}}}
+            QuestLogCache.questLog_DO_NOT_MODIFY = {[QUEST_ID] = entry}
+            local originalIsForever = Questie.IsForever
+            Questie.IsForever = true
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            local beforeCompletion = #drawnObjectives
+            entry.isComplete = 1
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            Questie.IsForever = originalIsForever
+
+            assert.are.equal(1, beforeCompletion)
+            assert.are.equal(1, drawnObjectives[1].Index)
+            assert.are.equal(3, #drawnObjectives)
+            assert.are.equal(65, drawnObjectives[3].Index)
+        end)
+
         it("should draw special objectives once all of the local player's objectives are finished", function()
             givenPartyQuest(2)
             QuestieDB.GetQuest = function()

@@ -419,26 +419,31 @@ describe("QuestFinisher", function()
         assert.spy(QuestieMap.DrawWaypoints).was.not_called()
     end)
 
-    it("should not add finisher when its turn-in icons are already drawn", function()
-        ActiveQuests.Add(1)
-        QuestieDB.GetNPC = spy.new(function() return {id = 123, name = "Test Finisher", spawns = {[1] = {{50, 50}}}} end)
-        QuestieMap.GetFramesForQuest = function(_, questId)
-            return questId == 1 and {QuestieFrame1 = {data = {Id = 1, Type = "complete"}}} or {}
-        end
+    it("restores removed NPC and object tooltips without duplicating pins or registrations", function()
         local quest = {
-            Id = 1,
-            Finisher = {
-                NPC = {123},
-            },
-            IsComplete = function()
-                return 1
-            end,
+            Id = 1, Finisher = {NPC = {123}, GameObject = {456}}, Objectives = {}, SpecialObjectives = {},
+            IsComplete = function() return 1 end,
         }
+        ActiveQuests.Add(1, quest)
+        QuestieDB.GetQuest = function() return quest end
+        QuestieDB.GetNPC = function() return {id = 123, name = "Guard", spawns = {[1] = {{50, 50}}}} end
+        QuestieDB.GetObject = function() return {id = 456, name = "Chest", spawns = {[1] = {{40, 40}}}} end
+        QuestieLoader:ImportModule("SecretUnitTooltipCache").Invalidate = function() end
+        dofile("Modules/Tooltips/Tooltip.lua")
+        QuestFinisher.AddFinisher(quest)
+        QuestieMap.GetFramesForQuest = function() return {{data = {Id = 1, Type = "complete"}}} end
 
+        -- Hiding an untracked turn-in leaves its buttons in the pool and removes its tooltips.
+        QuestieTooltips:RemoveQuest(1)
+        assert.is_nil(QuestieTooltips.lookupByKey.m_123)
+        assert.is_nil(QuestieTooltips.lookupByKey.o_456)
+        QuestFinisher.AddFinisher(quest)
         QuestFinisher.AddFinisher(quest)
 
-        assert.spy(QuestieTooltips.RegisterQuestStartTooltip).was.not_called()
-        assert.spy(QuestieMap.DrawWorldIcon).was.not_called()
+        assert.is_truthy(QuestieTooltips.lookupByKey.m_123)
+        assert.is_truthy(QuestieTooltips.lookupByKey.o_456)
+        assert.are.equal(2, #QuestieTooltips.lookupKeysByQuestId[1])
+        assert.spy(QuestieMap.DrawWorldIcon).was.called(2)
     end)
 
     it("should add finisher when the quest's drawn icons are not its turn-in icons", function()

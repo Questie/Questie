@@ -126,9 +126,10 @@ describe("QuestieQuest", function()
         end)
     end)
 
-    describe("sequenced completion overrides", function()
+    describe("quest completion overrides", function()
         local quest, compat, originalIsSequenced, finisher
-        local originalSendMessage, originalThreadCallback
+        local originalSendMessage, originalThread
+        local partyObjectives, originalScheduleUpdate
 
         before_each(function()
             compat = QuestieLoader:ImportModule("QuestieCompat")
@@ -141,26 +142,35 @@ describe("QuestieQuest", function()
                 IsComplete = function() return 0 end,
             }
             QuestieDB.GetQuest = function() return quest end
+            ActiveQuests.Add(quest.Id, quest)
             finisher = QuestieLoader:ImportModule("QuestFinisher")
             finisher.AddFinisher = spy.new(function() end)
             AvailableQuests.RemoveQuest = spy.new(function(_, callback) if callback then callback() end end)
-            originalThreadCallback = QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function(work, callback)
+            originalThread = QuestieLoader:ImportModule("ThreadLib").Thread
+            ---@param work fun()
+            ---@param _delay number
+            ---@param _message string?
+            ---@param callback fun()
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _delay, _message, callback)
                 work()
                 callback()
             end
-            QuestieMap.UnloadQuestFrames = function() end
+            QuestieMap.UnloadLocalQuestFrames = function() end
             originalSendMessage = Questie.SendMessage
             Questie.SendMessage = spy.new(function() end)
             QuestieQuest.UpdateObjectiveNotes = spy.new(function() end)
             QuestieQuest.RegisterObjectiveTooltips = spy.new(function() end)
             QuestieQuest.ShouldShowQuestNotes = function() return true end
+            partyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
+            originalScheduleUpdate = partyObjectives.ScheduleUpdate
+            partyObjectives.ScheduleUpdate = spy.new(function() end)
         end)
 
         after_each(function()
             compat.IsQuestSequenced = originalIsSequenced
             Questie.SendMessage = originalSendMessage
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = originalThreadCallback
+            QuestieLoader:ImportModule("ThreadLib").Thread = originalThread
+            partyObjectives.ScheduleUpdate = originalScheduleUpdate
         end)
 
         it("should invalidate the secret unit candidates after reading the quest's progress", function()
@@ -186,6 +196,77 @@ describe("QuestieQuest", function()
             assert.is_nil(quest.WasComplete)
             assert.spy(finisher.AddFinisher).was.not_called()
             assert.spy(QuestieQuest.UpdateObjectiveNotes).was.called_with(QuestieQuest, quest)
+        end)
+
+        describe("on Forever with a finished objective and an incomplete quest", function()
+            local originalIsForever, originalGetQuest, entry
+
+            before_each(function()
+                originalIsForever = Questie.IsForever
+                originalGetQuest = QuestLogCache.GetQuest
+                Questie.IsForever = true
+                compat.IsQuestSequenced = function() return false end
+                entry = {isComplete = 0, objectives = {{finished = true}}}
+                quest.IsComplete = function() return entry.isComplete end
+                QuestLogCache.TryGetQuest = function() return entry end
+                QuestLogCache.GetQuest = QuestLogCache.TryGetQuest
+                QuestieQuest.GetAllLeaderBoardDetails = function() return {} end
+            end)
+
+            after_each(function()
+                Questie.IsForever = originalIsForever
+                QuestLogCache.GetQuest = originalGetQuest
+            end)
+
+            it("does not start cleanup or show a finisher when the last objective finishes early", function()
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+
+                QuestieQuest:UpdateQuest(quest.Id)
+
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.not_called()
+                assert.spy(finisher.AddFinisher).was.not_called()
+            end)
+
+            it("does not retain an inferred finisher after losing quest completion", function()
+                quest.WasComplete = true
+                quest.isComplete = true
+
+                assert.is_true(QuestieQuest.HasLostCompletion(quest))
+            end)
+
+            it("does not restore stale turn-in readiness on a log rebuild", function()
+                quest.WasComplete = true
+                quest.isComplete = true
+                Questie.db.char.TrackerHiddenQuests = {}
+                Questie.db.char.TrackerHiddenObjectives = {}
+                QuestieQuest.PopulateObjectiveNotes = function() end
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+
+                ActiveQuests.Reset()
+                QuestieQuest:AddToQuestLog(quest)
+
+                assert.is_nil(quest.isComplete)
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+
+                -- A later completion must clean up the new objectives, even on the same quest object.
+                entry.isComplete = 1
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called(1)
+            end)
+        end)
+
+        it("restores an inferred turn-in on retracking without another cleanup", function()
+            quest.isComplete = true
+            quest.WasComplete = true
+            quest.Color = {}
+            quest.sourceItemId = nil
+            QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+
+            QuestieQuest:PopulateObjectiveNotes(quest)
+
+            assert.spy(finisher.AddFinisher).was.called_with(quest)
+            assert.spy(QuestieMap.UnloadLocalQuestFrames).was.not_called()
         end)
 
         it("keeps the legacy all-objectives-complete workaround for unclassified quests", function()
@@ -253,7 +334,11 @@ describe("QuestieQuest", function()
             QuestieQuest.RegisterObjectiveTooltips = function() end
             quest.IsComplete = function() return 1 end
             local unloaded
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function(_, callback) unloaded = callback end
+            ---@param _work fun()
+            ---@param _delay number
+            ---@param _message string?
+            ---@param callback fun()
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_work, _delay, _message, callback) unloaded = callback end
 
             QuestieQuest:UpdateQuest(93927)
             -- AbandonQuest and AcceptQuest reset the progress of the same quest object
@@ -268,7 +353,11 @@ describe("QuestieQuest", function()
             compat.IsQuestSequenced = function() return false end
             QuestieQuest.PopulateQuestLogInfo = function() end
             local unloaded
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function(_, callback) unloaded = callback end
+            ---@param _work fun()
+            ---@param _delay number
+            ---@param _message string?
+            ---@param callback fun()
+            QuestieLoader:ImportModule("ThreadLib").Thread = function(_work, _delay, _message, callback) unloaded = callback end
 
             QuestieQuest:UpdateQuest(93927)
             quest.WasComplete = nil
@@ -283,7 +372,7 @@ describe("QuestieQuest", function()
             QuestieQuest.PopulateQuestLogInfo = function() end
             QuestieQuest.RegisterObjectiveTooltips = function() end
             quest.IsComplete = function() return 1 end
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function() end
+            QuestieLoader:ImportModule("ThreadLib").Thread = function() end
 
             QuestieQuest:UpdateQuest(93927)
 
@@ -293,7 +382,7 @@ describe("QuestieQuest", function()
         it("broadcasts an inferred complete quest without waiting for the icon unload", function()
             compat.IsQuestSequenced = function() return false end
             QuestieQuest.PopulateQuestLogInfo = function() end
-            QuestieLoader:ImportModule("ThreadLib").ThreadCallbackInstant = function() end
+            QuestieLoader:ImportModule("ThreadLib").Thread = function() end
 
             QuestieQuest:UpdateQuest(93927)
 
@@ -377,6 +466,203 @@ describe("QuestieQuest", function()
             QuestieQuest:PopulateQuestLogInfo(quest)
 
             assert.is_true(quest.isComplete)
+        end)
+
+        it("requires every native row to remain finished even when the mapped objective still looks complete", function()
+            compat.IsQuestSequenced = function() return false end
+            quest.isComplete = true
+            local rows = {{finished = true}}
+            QuestLogCache.TryGetQuest = function() return {objectives = rows} end
+
+            assert.is_false(QuestieQuest.HasLostCompletion(quest))
+            rows[2] = {finished = false}
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
+        end)
+
+        it("resets if native completion loses its evidence or starts a sequenced stage", function()
+            quest.WasComplete = true
+            QuestLogCache.TryGetQuest = function() return {objectives = {{finished = true}}} end
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
+            compat.IsQuestSequenced = function() return false end
+            QuestLogCache.TryGetQuest = function() return {objectives = {}} end
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
+            QuestLogCache.TryGetQuest = function() end
+            assert.is_true(QuestieQuest.HasLostCompletion(quest))
+        end)
+
+        for _, completion in ipairs({"native", "inferred"}) do
+            it("keeps the existing pins on repeated " .. completion .. " completion", function()
+                QuestieQuest.PopulateQuestLogInfo = function() end
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+                compat.IsQuestSequenced = function() return false end
+                quest.IsComplete = function() return completion == "native" and 1 or 0 end
+
+                QuestieQuest:UpdateQuest(quest.Id)
+                QuestieQuest:UpdateQuest(quest.Id)
+
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called(1)
+                assert.spy(Questie.SendMessage).was.called(2)
+                assert.spy(finisher.AddFinisher).was.called(2)
+            end)
+        end
+
+        describe("pending completion cleanup", function()
+            ---@type {work: fun(), finish: fun(), fail: fun()}[] @Run completion and its callbacks separately to simulate a log change.
+            local jobs
+
+            before_each(function()
+                jobs = {}
+                quest.IsComplete = function() return 1 end
+                QuestieQuest.PopulateQuestLogInfo = function() end
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+                ---@param work fun()
+                ---@param _delay number
+                ---@param _message string?
+                ---@param finish fun()
+                ---@param fail fun()
+                QuestieLoader:ImportModule("ThreadLib").Thread = function(work, _delay, _message, finish, fail)
+                    jobs[#jobs + 1] = {work = work, finish = finish, fail = fail}
+                end
+            end)
+
+            it("waits for the first unload before drawing the finisher", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.are.equal(1, #jobs)
+                assert.spy(finisher.AddFinisher).was.not_called()
+
+                jobs[1].work()
+                jobs[1].finish()
+                assert.spy(finisher.AddFinisher).was.called(1)
+            end)
+
+            it("keeps a turn-in hidden if untracked during cleanup and restores it once retracked", function()
+                local tracked = true
+                QuestieQuest.ShouldShowQuestNotes = function() return tracked end
+                Questie.db.profile.showUntrackedTurnInIcons = false
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].work()
+                tracked = false
+                jobs[1].finish()
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(finisher.AddFinisher).was.not_called()
+
+                tracked = true
+                quest.sourceItemId = nil
+                QuestieQuest:PopulateObjectiveNotes(quest)
+                assert.spy(finisher.AddFinisher).was.called(1)
+                assert.are.equal(1, #jobs)
+            end)
+
+            it("requests one party update after cleanup even when there were no frames", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].work()
+                assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+
+                jobs[1].finish()
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, quest.Id)
+                assert.spy(partyObjectives.ScheduleUpdate).was.called(1)
+                assert.spy(finisher.AddFinisher).was.called(2)
+            end)
+
+            it("retries after a failed unload and wakes the party renderer", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].fail()
+                assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, quest.Id)
+
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.are.equal(2, #jobs)
+                assert.spy(finisher.AddFinisher).was.not_called()
+            end)
+
+            it("drops inferred readiness after a failed unload and can infer completion again", function()
+                compat.IsQuestSequenced = function() return false end
+                quest.IsComplete = function() return 0 end
+                local row = {finished = true}
+                QuestLogCache.TryGetQuest = function() return {objectives = {row}} end
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.is_true(QuestieQuest.IsReadyToTurnIn(quest))
+
+                jobs[1].fail()
+                row.finished = false
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+                assert.spy(finisher.AddFinisher).was.not_called()
+
+                row.finished = true
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[2].work()
+                jobs[2].finish()
+                assert.is_true(QuestieQuest.IsReadyToTurnIn(quest))
+                assert.spy(finisher.AddFinisher).was.called(1)
+            end)
+
+            for _, completion in ipairs({"native", "inferred"}) do
+                it("keeps " .. completion .. " cleanup when the log rebuild yields before restoring this quest", function()
+                    compat.IsQuestSequenced = function() return false end
+                    quest.IsComplete = function() return completion == "native" and 1 or 0 end
+                    QuestLogCache.TryGetQuest = function() return {objectives = {{finished = true}}} end
+                    quest.sourceItemId = nil
+                    quest.Color = {1, 1, 1}
+                    QuestieQuest.CheckQuestSourceItem = function() return true end
+                    Questie.db.char.TrackerHiddenQuests = {}
+                    Questie.db.char.TrackerHiddenObjectives = {}
+                    QuestieQuest:UpdateQuest(quest.Id)
+
+                    -- GetAllQuestIds has reset the index but has not reached AddToQuestLog for this quest yet.
+                    ActiveQuests.Reset()
+                    jobs[1].work()
+                    jobs[1].finish()
+                    assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called_with(quest.Id)
+                    assert.spy(partyObjectives.ScheduleUpdate).was.called(1)
+                    assert.spy(finisher.AddFinisher).was.not_called()
+
+                    QuestieQuest:AddToQuestLog(quest)
+                    assert.spy(finisher.AddFinisher).was.called_with(quest)
+                    assert.are.equal(1, #jobs)
+                end)
+            end
+
+            it("keeps the party update when the rebuild starts between unloading and the callback", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].work()
+                ActiveQuests.Reset()
+                jobs[1].finish()
+
+                assert.spy(partyObjectives.ScheduleUpdate).was.called_with(partyObjectives, quest.Id)
+                assert.spy(finisher.AddFinisher).was.not_called()
+                ActiveQuests.Restore(quest.Id, quest)
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(finisher.AddFinisher).was.called(1)
+                assert.are.equal(1, #jobs)
+            end)
+
+            it("ignores an older failure during the next acceptance's cleanup", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                ActiveQuests.Add(quest.Id, quest)
+                quest.WasComplete = nil
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].fail()
+
+                assert.is_true(quest.WasComplete)
+                assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.are.equal(2, #jobs)
+                assert.spy(finisher.AddFinisher).was.not_called()
+            end)
+
+            it("does not unload or redraw a reaccepted quest from an older job", function()
+                QuestieQuest:UpdateQuest(quest.Id)
+                ActiveQuests.Remove(quest.Id)
+                ActiveQuests.Add(quest.Id, quest)
+
+                jobs[1].work()
+                jobs[1].finish()
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.not_called()
+                assert.spy(finisher.AddFinisher).was.not_called()
+                assert.spy(partyObjectives.ScheduleUpdate).was.not_called()
+            end)
         end)
     end)
 
@@ -606,6 +892,12 @@ describe("QuestieQuest", function()
             end
             local pending, draws, finishers, tooltips = {}, {}, {}, {}
             local threadLib = QuestieLoader:ImportModule("ThreadLib")
+            replace(threadLib, "Thread",
+                ---@param work fun()
+                ---@param _delay number
+                ---@param _message string?
+                ---@param callback fun()
+                function(work, _delay, _message, callback) work() callback() end)
             threadLib.ThreadCallbackInstant = function(work, callback) work() callback() end
             threadLib.ThreadInstant = function(work) table.insert(pending, work) end
             QuestieDB.GetQuest = function(questId) return quests[questId] end
@@ -622,7 +914,8 @@ describe("QuestieQuest", function()
             replace(ZoneDB, "GetUiMapIdByAreaId", function() return 10 end)
             replace(ZoneDB, "GetDungeonLocation", function() end)
             replace(QuestieMap, "DrawWorldIcon", function(_, data) draws[data.Id] = true end)
-            replace(QuestieMap, "UnloadQuestFrames", function() end)
+            replace(QuestieMap, "UnloadLocalQuestFrames", function() end)
+            replace(QuestieLoader:ImportModule("QuestiePartyObjectives"), "ScheduleUpdate", function() end)
             replace(QuestieLoader:ImportModule("QuestFinisher"), "AddFinisher", function(quest) finishers[quest.Id] = true end)
             replace(QuestieLoader:ImportModule("QuestieTooltips"), "RegisterObjectiveTooltip", function(_, questId, key)
                 tooltips[questId] = key
@@ -735,9 +1028,11 @@ describe("QuestieQuest", function()
             assert.spy(CommsVisibility.ScheduleSnapshot).was.called(2)
         end)
 
-        it("should show the icons of party members again who have a quest the player doesn't have", function()
-            Questie.db.char.hidden[QUEST_ID] = true
-            local icon = DrawIcon(QUEST_ID, true)
+        it("hides and restores party icons even when the player doesn't have the quest", function()
+            local icon = DrawIcon(QUEST_ID, false)
+
+            QuestieQuest:HideQuest(QUEST_ID)
+            assert.is_true(icon.hidden)
 
             QuestieQuest:UnhideQuest(QUEST_ID)
 
@@ -999,14 +1294,16 @@ describe("QuestieQuest", function()
     end)
 
     describe("GetAllQuestIds", function()
-        local originalQuestPointers, originalQuestLog
+        local originalQuestPointers, originalQuestLog, originalSendMessage
 
         before_each(function()
+            originalSendMessage = Questie.SendMessage
             originalQuestPointers = QuestieDB.QuestPointers
             originalQuestLog = QuestLogCache.questLog_DO_NOT_MODIFY
         end)
 
         after_each(function()
+            Questie.SendMessage = originalSendMessage
             QuestieDB.QuestPointers = originalQuestPointers
             QuestLogCache.questLog_DO_NOT_MODIFY = originalQuestLog
         end)
@@ -1027,7 +1324,7 @@ describe("QuestieQuest", function()
             end, "GetAllQuestIds must be called from a coroutine")
         end)
 
-        it("should not log a quest that left the quest log while the rebuild was yielding", function()
+        local function startRebuild()
             QuestieDB.QuestPointers = {}
             local questLog = {}
             for questId = 1, 20 do
@@ -1042,23 +1339,82 @@ describe("QuestieQuest", function()
                 QuestieQuest:GetAllQuestIds()
             end)
             assert.is_true(coroutine.resume(co))
-            local logged = {}
-            for questId in ActiveQuests.Iterate() do
-                logged[questId] = true
-            end
-            local removedQuestId
+            assert.are.equal("suspended", coroutine.status(co))
             for questId in pairs(questLog) do
-                if (not logged[questId]) then
-                    removedQuestId = questId
-                    break
+                if not ActiveQuests.Get(questId) then
+                    return co, questId
                 end
             end
-            questLog[removedQuestId] = nil
+            error("Expected a quest still waiting to be restored")
+        end
+
+        local function finishRebuild(co)
             while coroutine.status(co) ~= "dead" do
-                assert.is_true(coroutine.resume(co))
+                local ok, err = coroutine.resume(co)
+                assert.is_true(ok, err)
             end
+        end
+
+        it("should not log a quest that left the quest log while the rebuild was yielding", function()
+            local co, removedQuestId = startRebuild()
+            QuestLogCache.questLog_DO_NOT_MODIFY[removedQuestId] = nil
+            finishRebuild(co)
 
             assert.is_nil(ActiveQuests.Get(removedQuestId))
+        end)
+
+        local function adoptDuringRebuild()
+            local co, questId = startRebuild()
+            local quest = {
+                Id = questId, WasComplete = true, isComplete = true, IsComplete = function() return 0 end,
+                Objectives = {}, SpecialObjectives = {}, sourceItemId = 0,
+            }
+            QuestieDB.GetQuest = function(id) if id == questId then return quest end end
+            QuestLogCache.TryGetQuest = function() return {isComplete = 0, objectives = {{finished = false}}} end
+            Questie.db.char.TrackerHiddenQuests = {}
+            Questie.db.char.TrackerHiddenObjectives = {}
+            QuestieQuest.PopulateQuestLogInfo = function() end
+            QuestieQuest.ShouldShowQuestNotes = function() return true end
+            QuestieQuest.PopulateObjectiveNotes = spy.new(function() end)
+            local unloaded
+            AvailableQuests.RemoveQuest = function(_, callback) unloaded = callback end
+            dofile("Modules/Quest/Lifecycle/QuestLifecycle.lua")
+            QuestieLoader:ImportModule("QuestLifecycle"):AdoptQuest(questId)
+
+            Questie.SendMessage = spy.new(function() end)
+            finishRebuild(co)
+            return questId, unloaded
+        end
+
+        local function checkAdoption(questId)
+            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called(1)
+            assert.spy(Questie.SendMessage).was.called(1)
+            assert.spy(Questie.SendMessage).was.called_with(Questie, "QC_ID_BROADCAST_QUEST_UPDATE", questId)
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+        end
+
+        it("lets a quest adopted during the rebuild finish unloading before drawing and broadcasting", function()
+            local questId, unloaded = adoptDuringRebuild()
+            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
+            unloaded()
+            checkAdoption(questId)
+        end)
+
+        it("keeps the adoption callback when another rebuild finishes before the unload", function()
+            local questId, unloaded = adoptDuringRebuild()
+            finishRebuild(coroutine.create(function() QuestieQuest:GetAllQuestIds() end))
+            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
+            unloaded()
+            checkAdoption(questId)
+        end)
+
+        it("keeps the adoption callback when the unload finishes during a second rebuild", function()
+            local questId, unloaded = adoptDuringRebuild()
+            local second = coroutine.create(function() QuestieQuest:GetAllQuestIds() end)
+            assert(coroutine.resume(second))
+            unloaded()
+            finishRebuild(second)
+            checkAdoption(questId)
         end)
     end)
 
@@ -1586,6 +1942,29 @@ describe("QuestieQuest", function()
                 QuestieQuest:PopulateObjective({}, 1, {Description = "test"}, false)
             end, "PopulateObjective must be called from a coroutine")
         end)
+
+        it("does not unload a completed objective's frames after they have been reused for party pins", function()
+            local ownData, partyData = {}, {}
+            local ownFrame = {data = ownData}
+            local partyMapFrame, partyMinimapFrame = {data = partyData}, {data = partyData}
+            local objective = {
+                Index = 1, Description = "Finished task", Type = "monster", Completed = true, Update = function() end,
+                hasRegisteredTooltips = true, spawnList = {[1] = {}},
+                AlreadySpawned = {[1] = {data = ownData,
+                    mapRefs = {ownFrame, partyMapFrame}, minimapRefs = {partyMinimapFrame}}},
+            }
+            local pool = QuestieLoader:ImportModule("QuestieFramePool")
+            pool.UnloadFrame = spy.new(function() end)
+            local thread = coroutine.create(function()
+                QuestieQuest:PopulateObjective({Id = 42, ObjectiveData = {}}, 1, objective, false)
+            end)
+
+            local ok, err = coroutine.resume(thread)
+            assert.is_true(ok, err)
+            assert.spy(pool.UnloadFrame).was.called(1)
+            assert.spy(pool.UnloadFrame).was.called_with(pool, ownFrame)
+            assert.are.same({}, objective.AlreadySpawned)
+        end)
     end)
 
     describe("no-map dungeon objectives", function()
@@ -1622,11 +2001,11 @@ describe("QuestieQuest", function()
             end
         end)
 
-        local function populate()
+        local function populate(spawnKey)
             local objective = {
                 Id = 673474, Index = 1, Type = "object", Description = "Treaty of Understanding",
                 Update = function() end, Color = {}, AlreadySpawned = {},
-                spawnList = {[673474] = {
+                spawnList = {[spawnKey or 673474] = {
                     Id = 673474, Name = "Treaty of Understanding", Spawns = {[16919] = {{-1, -1}}},
                     GetIconScale = function() return 1 end,
                 }},
@@ -1637,10 +2016,12 @@ describe("QuestieQuest", function()
         end
 
         it("draws the entrance without a dungeon UiMap or a 0 override", function()
-            local objective = populate()
+            -- A creature with the same numeric ID can already own the numeric spawn key.
+            local objective = populate("o_673474")
 
             assert.are.same({{1537, 27.63, 47.83, 673474}}, draws)
-            assert.are.equal(1, #objective.AlreadySpawned[673474].mapRefs)
+            assert.are.equal("o_673474", objective.AlreadySpawned["o_673474"].data.AlreadySpawnedId)
+            assert.are.equal(1, #objective.AlreadySpawned["o_673474"].mapRefs)
             assert.spy(Questie.Warning).was.not_called()
         end)
 
@@ -1691,11 +2072,201 @@ describe("QuestieQuest", function()
                 end
             end
 
+            local function rebuildIncompleteQuest(rows)
+                Questie.db.char.TrackerHiddenQuests = {}
+                Questie.db.char.TrackerHiddenObjectives = {}
+                local entry = {isComplete = 0, objectives = rows}
+                QuestLogCache.GetQuest = function() return entry end
+                QuestLogCache.TryGetQuest = QuestLogCache.GetQuest
+                QuestieQuest.GetAllLeaderBoardDetails = function() return rows end
+                QuestieQuest.ShouldShowQuestNotes = function() return true end
+                QuestieQuest.CheckQuestSourceItem = function() return true end
+                replace(QuestieLoader:ImportModule("QuestieLib"), "GetFullObjectiveText", function(text) return text end)
+                replace(QuestieLoader:ImportModule("QuestieLib"), "ColorWheel", function() return {1, 1, 1} end)
+                replace(QuestieLoader:ImportModule("ThreadLib"), "ThreadCallbackInstant", function(work, finish)
+                    local co = coroutine.create(work)
+                    repeat
+                        local ok, err = coroutine.resume(co)
+                        assert.is_true(ok, err)
+                    until coroutine.status(co) == "dead"
+                    finish()
+                end)
+                quest.IsComplete = function() return entry.isComplete end
+                quest.isComplete = true
+                quest.WasComplete = true
+                ActiveQuests.Reset()
+                QuestieQuest:AddToQuestLog(quest)
+            end
+
+            it("draws the unfinished legacy objective when a completed quest reopens during a rebuild", function()
+                replace(Questie, "IsForever", false)
+                objective.questId = quest.Id
+                objective.Update = QuestieQuest.private.ObjectiveUpdate
+                quest.Objectives = {objective}
+                quest.SpecialObjectives = {}
+
+                rebuildIncompleteQuest({{text = "Wolf: 0/1", type = "monster", finished = false, numFulfilled = 0, numRequired = 1}})
+
+                assert.are.equal(100, #draws)
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+            end)
+
+            it("redraws a special reserved before completion interrupted a draw on Forever", function()
+                replace(Questie, "IsForever", true)
+                quest.Objectives = {}
+                quest.ObjectiveData = {}
+                quest.SpecialObjectives = {objective}
+                populateUntilDone(function() quest.WasComplete = true end)
+                assert.are.equal(0, #draws)
+
+                rebuildIncompleteQuest({{text = "Visit the shrine", type = "log", finished = true}})
+
+                assert.are.equal(100, #draws)
+                assert.is_false(ActiveQuests.IsRetained(acceptance))
+            end)
+
             it("should draw the objective while its acceptance is current", function()
                 populateUntilDone(function() end)
 
                 assert.is_true(#draws > 0)
             end)
+
+            it("stops a local draw that yielded before completion", function()
+                populateUntilDone(function() quest.WasComplete = true end)
+                assert.are.same({}, draws)
+            end)
+
+            it("finishes an in-flight draw while a rebuild has temporarily set the quest aside", function()
+                populateUntilDone(function() ActiveQuests.Reset() end)
+
+                assert.are.equal(100, #draws)
+                assert.are.equal(acceptance, ActiveQuests.Restore(quest.Id, quest))
+            end)
+
+            it("drops the old draw when a quest leaves and returns during a rebuild", function()
+                populateUntilDone(function()
+                    ActiveQuests.Reset()
+                    ActiveQuests.Remove(quest.Id)
+                    ActiveQuests.Add(quest.Id, quest)
+                end)
+
+                assert.are.equal(0, #draws)
+            end)
+
+            it("redraws an item that finished and reopened while its quest was untracked", function()
+                local row = {text = "Pelts: 4/5", type = "item", numFulfilled = 4, numRequired = 5}
+                local entry = {isComplete = 0, objectives = {row, {type = "log", finished = false}}}
+                Questie.db.char.complete = {}
+                Questie.db.char.AutoUntrackedQuests = {}
+                Questie.db.profile.trackerEnabled = true
+                Questie.db.profile.autoTrackQuests = true
+                Questie.db.profile.hideUntrackedQuestsMapIcons = true
+                replace(Questie, "SendMessage", function() end)
+                replace(Questie, "IsForever", true)
+                replace(QuestieDB, "GetQuest", function() return quest end)
+                replace(QuestieDB, "QueryItemSingle", function() end)
+                replace(QuestLogCache, "GetQuest", function() return entry end)
+                replace(QuestieQuest, "GetAllLeaderBoardDetails", function() return entry.objectives end)
+                replace(QuestieLoader:ImportModule("QuestieLib"), "GetFullObjectiveText", function(text) return text end)
+                quest.IsComplete = function() return entry.isComplete end
+                quest.Objectives = {objective}
+                quest.SpecialObjectives = {}
+                objective.questId = quest.Id
+                objective.Update = QuestieQuest.private.ObjectiveUpdate
+
+                populateUntilDone(function()
+                    assert.is_table(objective.AlreadySpawned[1])
+                    Questie.db.char.AutoUntrackedQuests[42] = true
+                    row.numFulfilled, row.finished = 5, true
+                    QuestieQuest:SetObjectivesDirty(42)
+                    QuestieQuest:UpdateQuest(42)
+                end)
+                assert.are.equal(0, #draws)
+
+                row.numFulfilled, row.finished = 4, false
+                QuestieQuest:SetObjectivesDirty(42)
+                QuestieQuest:UpdateQuest(42)
+                Questie.db.char.AutoUntrackedQuests[42] = nil
+                populateUntilDone(function() end)
+                assert.are.equal(100, #draws)
+            end)
+
+            it("can draw targets reserved before a log rebuild replaced the acceptance", function()
+                quest.Objectives = {objective}
+                populateUntilDone(function()
+                    assert.is_table(objective.AlreadySpawned[1])
+                    ActiveQuests.Reset()
+                    ActiveQuests.Add(quest.Id, quest)
+                end)
+                assert.are.equal(0, #draws)
+
+                acceptance = ActiveQuests.Get(quest.Id)
+                populateUntilDone(function() end)
+                assert.are.equal(100, #draws)
+            end)
+
+            it("stops a draw when its objective finishes before the quest", function()
+                populateUntilDone(function()
+                    objective.Completed = true
+                    coroutine.wrap(function() QuestieQuest:PopulateObjective(quest, 1, objective, false, acceptance) end)()
+                end)
+                assert.are.equal(0, #draws)
+                assert.are.same({}, objective.AlreadySpawned)
+            end)
+
+            it("does not append stale buttons after the same objective reopens", function()
+                populateUntilDone(function()
+                    objective.Completed = true
+                    coroutine.wrap(function() QuestieQuest:PopulateObjective(quest, 1, objective, false, acceptance) end)()
+                    objective.Completed = false
+                    populateUntilDone(function() end)
+                end)
+                assert.are.equal(100, #draws)
+                assert.are.equal(100, #objective.AlreadySpawned[1].mapRefs)
+            end)
+
+            it("still draws a party objective after local completion", function()
+                quest.WasComplete = true
+                objective.IsPartyObjective = true
+                acceptance = nil
+                populateUntilDone(function() end)
+                assert.is_true(#draws > 0)
+            end)
+
+            -- The draw yields after 120 candidates. Cleanup can run before adoption or before the next button.
+            for _, count in ipairs({120, 121}) do
+                it("keeps all " .. count .. " party spawns when the local quest unloads mid-draw", function()
+                    local drawIcon = QuestieMap.DrawWorldIcon
+                    dofile("Modules/Map/QuestieMap.lua")
+                    QuestieMap.DrawWorldIcon = drawIcon
+                    replace(QuestieLoader:ImportModule("QuestiePartyObjectives"), "ScheduleUpdate", function() end)
+                    replace(QuestieLoader:ImportModule("QuestieFramePool"), "UnloadFrame", function() end)
+
+                    objective.IsPartyObjective = true
+                    Questie.db.profile.partyObjectiveFilterDistance = 0
+                    local coords = objective.spawnList[1].Spawns[1537]
+                    for index = #coords + 1, count do coords[index] = {index * 0.5, 50} end
+
+                    local draw = coroutine.create(function()
+                        QuestieQuest:PopulateObjective(quest, 1, objective, true)
+                    end)
+                    repeat assert(coroutine.resume(draw)) until #draws > 0 or coroutine.status(draw) == "dead"
+                    assert.are.equal("suspended", coroutine.status(draw))
+
+                    -- All buttons for this target share one spawn record. Releasing even one can erase it.
+                    local spawn = objective.AlreadySpawned[1]
+                    local first = spawn.mapRefs[1]
+                    first.data, first.poolGeneration = spawn.data, 1
+                    replace(_G, "TestPartyIcon", first)
+                    replace(QuestieMap.questIdFrames, quest.Id, {TestPartyIcon = "TestPartyIcon"})
+                    coroutine.wrap(function() QuestieMap:UnloadQuestFrames(quest.Id) end)()
+
+                    while coroutine.status(draw) ~= "dead" do assert(coroutine.resume(draw)) end
+                    assert.are.equal(spawn, objective.AlreadySpawned[1])
+                    assert.are.equal(count, #spawn.mapRefs)
+                    assert.are.equal(count, #spawn.minimapRefs)
+                end)
+            end
 
             it("should stop drawing once its acceptance ended while it yielded", function()
                 populateUntilDone(function() ActiveQuests.Remove(42) end)

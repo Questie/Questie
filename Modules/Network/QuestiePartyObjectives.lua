@@ -316,11 +316,10 @@ local function _CollectIndices(questId)
     -- finished already. Once their quest is complete it draws none of them anymore.
     local localEntry = QuestLogCache.questLog_DO_NOT_MODIFY[questId] -- DO NOT MODIFY THE RETURNED TABLE
     local localObjectives = localEntry and localEntry.objectives or {}
-    -- A failed quest draws its quest giver instead, and Questie shows the finisher once every objective is finished,
-    -- even before the game reports the quest complete. A sequenced quest shows its next stage instead (as in
-    -- QuestieQuest:UpdateQuest), so all its visible objectives being finished does not end its own drawing.
+    -- As in QuestieQuest:UpdateQuest, Forever and sequenced quests keep drawing unlinked specials
+    -- until the quest itself is complete, even when every visible objective is finished.
     local localDrawsNothing = localEntry and (localEntry.isComplete == 1 or localEntry.isComplete == -1
-        or ((not QuestieCompat.IsQuestSequenced(questId)) and _AllFinished(localObjectives)))
+        or (not Questie.IsForever and not QuestieCompat.IsQuestSequenced(questId) and _AllFinished(localObjectives)))
     -- Only objectives with ObjectiveData have a runtime objective, which the local quest draws icons for
     local localQuest = localEntry and (not localDrawsNothing) and QuestieDB.GetQuest(questId)
     local localMapped = localQuest and localQuest.Objectives or {}
