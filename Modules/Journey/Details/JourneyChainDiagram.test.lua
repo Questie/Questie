@@ -1097,7 +1097,7 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(canvas.wires)
         end)
 
-        it("keeps the long Nefarius connector in one lane alongside the Scepter branches", function()
+        it("spaces the Scepter branches evenly so the Nefarius connector drops straight to the junction", function()
             fields[8555] = {}
             local chains = {
                 {8555, 8730},
@@ -1111,17 +1111,26 @@ describe("JourneyChainDiagram", function()
             for _, chain in ipairs(chains) do
                 for i = 2, #chain do fields[chain[i]] = {preQuestSingle = {chain[i - 1]}} end
             end
-            fields[8728] = {preQuestGroup = {8578, 8587, 8620}}
+            for from, to in pairs({[8575] = 8576, [8577] = 8578, [8584] = 8585, [8585] = 8586, [8586] = 8587,
+                [8597] = 8598, [8598] = 8606, [8606] = 8620, [8733] = 8734, [8735] = 8736, [8736] = 8741}) do
+                fields[from].nextQuestInChain = to
+            end
+            fields[8599] = {parentQuest = 8597}
+            fields[8728] = {preQuestGroup = {8578, 8587, 8620}, nextQuestInChain = 8729}
             fields[8742] = {preQuestGroup = {8729, 8730, 8741}}
             neededFor.BuildChains(function() end)
 
             local graph, canvas = ShowGraph(8743)
+            local red, blue, green = graph.byId[8730], graph.byId[8575], graph.byId[8733]
+            assert.are.equal(blue.row, red.row)
+            assert.are.equal(blue.row, green.row)
+            assert.are.equal(green.x - blue.x, blue.x - red.x)
             local edge = graph.byId[8730].outgoing[1]
             assert.are.equal("AND", edge.to.operator)
-            assert.are.equal(5, #edge.points)
-            assert.are.equal(edge.points[3].x, edge.points[4].x)
-            assert.is_true(edge.points[3].y < graph.byId[8577].y)
-            assert.are.equal(edge.to.y, edge.points[4].y)
+            assert.are.equal(3, #edge.points)
+            assert.are.equal(edge.points[1].x, edge.points[2].x)
+            assert.are.equal(edge.to.y, edge.points[2].y)
+            assert.are.equal(edge.to.y, edge.points[3].y)
             AssertNoCrossings(canvas.wires)
         end)
 

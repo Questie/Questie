@@ -1249,6 +1249,78 @@ local function _AlignContinuations(rows, centers, leftBound, rightBound)
     end
 end
 
+local function _SpaceQuestRow(row, fixed, axisPoint, radius)
+    local boxes = {}
+    for _, point in ipairs(row) do
+        if point.id then boxes[#boxes + 1] = point end
+    end
+    if #boxes < 3 then return end
+
+    local anchorIndex, anchorX, fixedStride
+    for index, box in ipairs(boxes) do
+        if fixed[box] or box == axisPoint then
+            local x = _CenterX(box)
+            if anchorIndex then
+                local stride = (x - anchorX) / (index - anchorIndex)
+                if fixedStride and fixedStride ~= stride then return end
+                fixedStride = stride
+            else
+                anchorIndex, anchorX = index, x
+            end
+        end
+    end
+    local first, last = _CenterX(boxes[1]), _CenterX(boxes[#boxes])
+    anchorIndex = anchorIndex or (#boxes + 1) / 2
+    anchorX = anchorX or (first + last) / 2
+
+    -- Each box center is anchorX + (index - anchorIndex) * stride. Limit the stride so boxes
+    -- stay in order around junctions and wire lanes and within the diagram's existing radius.
+    local halfWidth = BOX_WIDTH / 2
+    local minStride = math.max(BOX_WIDTH + COLUMN_GAP, fixedStride or 0)
+    local maxStride = fixedStride or math.huge
+    local index = 0
+    for slot, point in ipairs(row) do
+        if point.id then
+            index = index + 1
+            local offset = index - anchorIndex
+            local left, right = row[slot - 1], row[slot + 1]
+            local minimum = left and not left.id and left.x + left.width + _HorizontalGap(left, point) + halfWidth
+                or -radius + halfWidth
+            local maximum = right and not right.id and right.x - _HorizontalGap(point, right) - halfWidth
+                or radius - halfWidth
+            if offset > 0 then
+                minStride = math.max(minStride, (minimum - anchorX) / offset)
+                maxStride = math.min(maxStride, (maximum - anchorX) / offset)
+            elseif offset < 0 then
+                minStride = math.max(minStride, (maximum - anchorX) / offset)
+                maxStride = math.min(maxStride, (minimum - anchorX) / offset)
+            end
+        end
+    end
+
+    if minStride > maxStride then return end
+    local stride = math.max(minStride, math.min(maxStride, (last - first) / (#boxes - 1)))
+    for boxIndex, box in ipairs(boxes) do
+        if not fixed[box] and box ~= axisPoint then
+            box.x = anchorX + (boxIndex - anchorIndex) * stride - halfWidth
+        end
+    end
+end
+
+local function _SpaceQuestRowsEvenly(rows, centers, graph, radius)
+    local fixed = {}
+    for _, edge in ipairs(graph.edges) do
+        local from, to = edge.from, edge.to
+        -- Keep the straight, single-port continuations established by the alignment pass.
+        if from.id and to.id and to.row == from.row + 1 and #from.outgoing == 1 and #to.incoming == 1
+            and _CenterX(from) == _CenterX(to) then
+            fixed[from], fixed[to] = true, true
+        end
+    end
+
+    for rowIndex, row in ipairs(rows) do _SpaceQuestRow(row, fixed, centers[rowIndex], radius) end
+end
+
 local function _GetHorizontalBounds(rows)
     local left, right = math.huge, -math.huge
     for _, row in ipairs(rows) do
@@ -1296,6 +1368,7 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     end
     local leftBound, rightBound = _GetHorizontalBounds(rows)
     _AlignContinuations(rows, centers, leftBound, rightBound)
+    _SpaceQuestRowsEvenly(rows, centers, graph, math.max(-leftBound, rightBound))
 
     leftBound, rightBound = _GetHorizontalBounds(rows)
     graph.rowGaps = _GetRowGaps(rows, graph)
