@@ -32,6 +32,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field outgoing JourneyChainDiagram.Edge[]
 ---@field row number
 ---@field breadcrumb boolean?
+---@field requiredFaction string?
 ---@field faction string?
 ---@field nextId QuestId?
 ---@field breadcrumbId QuestId?
@@ -246,7 +247,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             return
         end
         local faction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
-        local node = {id = id, incoming = {}, outgoing = {}, faction = faction}
+        local node = {id = id, incoming = {}, outgoing = {}, requiredFaction = faction}
         node.nextId, node.breadcrumbId = _GetForwardLinks(id)
         quests[#quests + 1] = node
         graph.nodes[#graph.nodes + 1] = node
@@ -317,7 +318,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
                 if shared then
                     shared.firstTargetId = math.min(shared.firstTargetId, target.id)
                     _Connect(graph, shared, target, kind)
-                    return
+                    return shared
                 end
             end
             destination = {operator = operator, firstTargetId = target.id, incoming = {}, outgoing = {}}
@@ -328,6 +329,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         for _, source in ipairs(sources) do
             _Connect(graph, source, destination, kind)
         end
+        return destination
     end
 
     -- Every newly discovered quest is visited in both directions, including
@@ -339,13 +341,18 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         explicit[id] = seen
         local allOf = JourneyPrerequisites.GetAllOf(id)
         AddRequirements(allOf, target, _GetOperator(allOf, "AND"), seen)
-        local alternatives = JourneyPrerequisites.GetOneOf(id, true)
+        local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true)
         local covered = false
         for _, alternative in ipairs(alternatives) do
             if seen[alternative] then covered = true end
         end
         if not covered then
-            AddRequirements(alternatives, target, _GetOperator(alternatives, "OR"), seen)
+            local destination = AddRequirements(alternatives, target, _GetOperator(alternatives, "OR"), seen)
+            if destination.operator and factions then
+                for _, edge in ipairs(destination.incoming) do
+                    edge.from.faction = factions[edge.from.id]
+                end
+            end
         end
         local breadcrumbs = QuestieDB.QueryQuestSingle(id, "breadcrumbs") or {}
         local breadcrumbIds = {}
@@ -388,6 +395,44 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         table.insert(rows[row], node)
     end
     graph.rows = rows
+
+    -- Keep the labels on the faction-specific routes that converge on a shared quest.
+    for row = #rows, 2, -1 do
+        for _, node in ipairs(rows[row]) do
+            if node.faction then
+                for _, edge in ipairs(node.incoming) do
+                    local prerequisite = edge.from
+                    if prerequisite.requiredFaction == node.faction and (edge.kind == "required" or edge.kind == "next") then
+                        prerequisite.faction = node.faction
+                    end
+                end
+            end
+        end
+    end
+
+    -- At a fork, mark the first faction-specific quest rather than the rest of its branch.
+    for _, node in ipairs(quests) do
+        if node.requiredFaction and not node.faction then
+            for _, edge in ipairs(node.incoming) do
+                if edge.kind == "required" or edge.kind == "next" then
+                    local source = edge.from
+                    local sharedUnlock = source.id and not source.requiredFaction
+                    if source.operator then
+                        for _, input in ipairs(source.incoming) do
+                            if input.from.id and not input.from.requiredFaction then
+                                sharedUnlock = true
+                                break
+                            end
+                        end
+                    end
+                    if sharedUnlock then
+                        node.faction = node.requiredFaction
+                        break
+                    end
+                end
+            end
+        end
+    end
 
     return graph
 end

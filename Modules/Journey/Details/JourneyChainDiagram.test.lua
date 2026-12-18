@@ -226,6 +226,33 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
+    it("leaves emblems off quests in a single-faction chain", function()
+        fields[1] = {requiredRaces = ALLIANCE}
+        fields[2] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
+        fields[3] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
+        fields[4] = {requiredRaces = ALLIANCE, preQuestGroup = {2, 3}}
+        neededFor.BuildChains(function() end)
+
+        local graph = diagram.Build(4, {}, {})
+        for id = 1, 4 do
+            assert.is_nil(graph.byId[id].faction)
+        end
+    end)
+
+    it("marks the first faction-specific quest even when the shared unlock goes through a junction", function()
+        fields[1] = {}
+        fields[2] = {}
+        fields[3] = {requiredRaces = HORDE, preQuestGroup = {1, 2}}
+        fields[4] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
+        fields[5] = {requiredRaces = HORDE, preQuestSingle = {3}}
+        neededFor.BuildChains(function() end)
+
+        local graph = diagram.Build(1, {}, {})
+        assert.are.equal("Horde", graph.byId[3].faction)
+        assert.are.equal("Alliance", graph.byId[4].faction)
+        assert.is_nil(graph.byId[5].faction)
+    end)
+
     it("groups mutually exclusive breadcrumbs as XOR", function()
         fields[1646] = {breadcrumbs = {2997, 2999, 3000}}
         fields[2997] = {exclusiveTo = {2999, 3000}}
