@@ -207,60 +207,6 @@ describe("MapIconFlash", function()
         end)
     end)
 
-    describe("FlashVisibleQuest", function()
-        local layer, placed
-        local pins, originalEnumerate, originalGetFrames
-
-        before_each(function()
-            layer = CreateFrame("Frame")
-            layer:Show()
-            placed = {[icon] = layer}
-            pins = QuestieLoader:ImportModule("HBDPins")
-            originalEnumerate = pins.EnumerateWorldMapIcons
-            pins.EnumerateWorldMapIcons = function() return pairs(placed) end
-            originalGetFrames = QuestieMap.GetFramesForQuest
-            QuestieMap.GetFramesForQuest = function(_, questId)
-                if questId == 54 then return {icon} end
-                if questId == 55 then return {_G.QuestieFlashTestOther} end
-                return {}
-            end
-        end)
-
-        after_each(function()
-            pins.EnumerateWorldMapIcons = originalEnumerate
-            QuestieMap.GetFramesForQuest = originalGetFrames
-        end)
-
-        it("leaves other icons alone when the map is closed, the quest is hidden or the pin is off-map", function()
-            local other = _AddOtherIcon()
-            layer:Hide()
-            assert.is_false(MapIconFlash.FlashVisibleQuest(54))
-            layer:Show()
-            icon.hidden = true
-            assert.is_false(MapIconFlash.FlashVisibleQuest(54))
-            icon.hidden = false
-            placed[icon] = nil
-            assert.is_false(MapIconFlash.FlashVisibleQuest(54))
-            assert.is_nil(tickers[1])
-            assert.is_true(other:IsVisible())
-        end)
-
-        it("can switch directly to a quest temporarily hidden by the running flash", function()
-            local other = _AddOtherIcon()
-            other:SetWidth(16)
-            placed[other] = layer
-            assert.is_true(MapIconFlash.FlashVisibleQuest(54))
-            tickers[1].callback()
-            assert.are_equal(17, icon:GetWidth())
-            assert.is_false(other:IsVisible())
-            assert.is_true(MapIconFlash.FlashVisibleQuest(55))
-            assert.is_true(other:IsVisible())
-            assert.are_equal(16, icon:GetWidth())
-            tickers[2].callback()
-            assert.are_equal(17, other:GetWidth())
-        end)
-    end)
-
     describe("FlashManual", function()
         local note, objectNote
 

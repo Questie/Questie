@@ -124,5 +124,19 @@ function Questie.API.HighlightQuestOnMap(questId)
     if not _IsPositiveInteger(questId) then
         error("Questie.API.HighlightQuestOnMap: questId must be a positive integer", 2)
     end
-    return MapIconFlash.FlashVisibleQuest(questId)
+
+    -- Only flash icons already placed on the visible map. Journey can flash while opening a new map.
+    local _, placed = HBDPins.EnumerateWorldMapIcons()
+    local frames = {}
+    for _, frame in pairs(QuestieMap:GetFramesForQuest(questId)) do
+        local layer = placed[frame]
+        -- A previous flash temporarily hides other quests until Flash restores them.
+        if layer and layer:IsVisible() and MapIconFlash.IsFlashable(frame) and (frame:IsShown() or frame._hidden_by_flash) then
+            frames[#frames + 1] = frame
+        end
+    end
+    if #frames == 0 then return false end
+
+    MapIconFlash.Flash(frames)
+    return true
 end
