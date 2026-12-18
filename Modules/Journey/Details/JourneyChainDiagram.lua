@@ -103,6 +103,11 @@ local function _CanIncludeQuest(id, includeHidden, selectedClassMask)
         and _MatchesClass(id, selectedClassMask)
 end
 
+local function _CanIncludeRequirement(id, includeHidden)
+    local hidden = QuestieCorrections.hiddenQuests[id]
+    return JourneyChainDiagram.CanShow(id) and (includeHidden or not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP)
+end
+
 local function _IsCampingQuest(id)
     return QuestieDB.QueryQuestSingle(id, "zoneOrSort") == QuestieDB.sortKeys.CAMPING
 end
@@ -179,6 +184,11 @@ function JourneyChainDiagram.HasRelatedQuest(id)
 
     local nextId = _GetNextQuest(id)
     if CanShowFollowUp(nextId) then return true end
+    for _, inputs in ipairs({JourneyPrerequisites.GetAllOf(id), (JourneyPrerequisites.GetOneOf(id, true))}) do
+        for _, prerequisite in ipairs(inputs) do
+            if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
+        end
+    end
     for _, breadcrumb in ipairs(_GetBreadcrumbInputs(id)) do
         if CanShowRelated(breadcrumb) then return true end
     end
@@ -286,9 +296,9 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local includeHidden = _IncludeHiddenQuests(currentId)
     local isCamping = _IsCampingQuest(currentId)
 
-    local function AddQuest(id)
+    local function AddQuest(id, required)
         if graph.byId[id] then return graph.byId[id] end
-        if id == currentId then
+        if id == currentId or required then
             if not JourneyChainDiagram.CanShow(id) then return end
         elseif not _CanIncludeQuest(id, includeHidden, selectedClassMask) then
             return
@@ -343,10 +353,22 @@ function JourneyChainDiagram.Build(currentId, previous, following)
 
     local function AddRequirements(ids, target, operator, seen, edgeKind)
         local kind = edgeKind or "required"
+        local required = kind == "required"
+        local candidates = ids
+        if required then
+            local visible, matching = {}, {}
+            for _, id in ipairs(ids) do
+                if _CanIncludeRequirement(id, includeHidden) then
+                    visible[#visible + 1] = id
+                    if _MatchesClass(id, selectedClassMask) then matching[#matching + 1] = id end
+                end
+            end
+            candidates = #matching > 0 and matching or visible
+        end
         local sources, capped = {}, false
-        for _, id in ipairs(ids) do
+        for _, id in ipairs(candidates) do
             if not seen[id] then
-                local source, omitted = AddQuest(id)
+                local source, omitted = AddQuest(id, required)
                 capped = capped or omitted
                 if source and source ~= target and not _CanReach(target, source, {}) then
                     sources[#sources + 1] = source
@@ -368,7 +390,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             operator = _GetOperator(sourceIds, operator)
             local key
             -- Keep a group separate when filtering removed an input.
-            if #sources == #ids then
+            if #sources == #candidates then
                 table.sort(sourceIds)
                 key = kind .. operator .. ":" .. table.concat(sourceIds, ",")
                 local shared = junctions[key]

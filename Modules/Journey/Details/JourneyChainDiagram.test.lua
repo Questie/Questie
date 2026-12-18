@@ -75,10 +75,40 @@ describe("JourneyChainDiagram", function()
 
         assert.is_false(diagram.HasRelatedQuest(10))
         assert.is_nil(diagram.Build(10, {}, {11, 12}).byId[12])
-        assert.is_nil(diagram.Build(12, {10, 11}, {}).byId[10])
+        assert.is_not_nil(diagram.Build(12, {10, 11}, {}).byId[10])
         local selected = diagram.Build(11, {10}, {12})
         assert.is_not_nil(selected.byId[11])
         assert.are.equal(3, #selected.nodes)
+    end)
+
+    it("keeps the Demon Forge's class-restricted prerequisite without expanding unrelated class branches", function()
+        fields[5126] = {requiredClasses = 67}
+        fields[5127] = {preQuestSingle = {5126}}
+        fields[5128] = {preQuestSingle = {5126}, requiredClasses = 67}
+        player.HasRequiredClass = function() return false end
+        neededFor.BuildChains(function() end)
+
+        assert.is_true(diagram.HasRelatedQuest(5127))
+        for _, id in ipairs({5126, 5127}) do
+            local graph = diagram.Build(id, {}, {})
+            assert.are.equal(graph.byId[5126], graph.byId[5127].incoming[1].from)
+            if id == 5127 then assert.is_nil(graph.byId[5128]) end
+        end
+    end)
+
+    it("keeps every map-hidden prerequisite choice for Research Access", function()
+        QuestieLoader:ImportModule("QuestieQuestBlacklist").HIDE_ON_MAP = "HIDE_ON_MAP"
+        fields[97286] = {preQuestSingle = {}}
+        for id = 78124, 78163 do
+            fields[id], hidden[id] = {}, "HIDE_ON_MAP"
+            table.insert(fields[97286].preQuestSingle, id)
+        end
+        neededFor.BuildChains(function() end)
+        for _, id in ipairs({78124, 97286}) do
+            assert.is_true(diagram.HasRelatedQuest(id))
+            local graph = diagram.Build(id, {}, {})
+            assert.are.equal(40, #graph.byId[97286].incoming[1].from.incoming)
+        end
     end)
 
     it("shows the entire Warrior chain when a non-Warrior opens one of its quests", function()
@@ -312,7 +342,7 @@ describe("JourneyChainDiagram", function()
         neededFor.BuildChains(function() end)
 
         assert.is_true(diagram.HasRelatedQuest(267))
-        assert.is_false(diagram.HasRelatedQuest(217))
+        assert.is_true(diagram.HasRelatedQuest(217))
         for _, id in ipairs({217, 224, 237, 263, 267}) do
             local graph = diagram.Build(id, {}, {})
             assert.are.equal(6, #graph.nodes)
@@ -699,7 +729,7 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(1, #popup.canvas.boxes)
         end)
 
-        it("allows map-only hiding for the selected quest while filtering related quests", function()
+        it("keeps map-hidden quests when they are prerequisites", function()
             QuestieLoader:ImportModule("QuestieQuestBlacklist").HIDE_ON_MAP = "HIDE_ON_MAP"
             fields[1], fields[2], fields[3] = {preQuestGroup = {2, 3}}, {}, {}
             hidden[1], hidden[3] = "HIDE_ON_MAP", "HIDE_ON_MAP"
@@ -707,7 +737,7 @@ describe("JourneyChainDiagram", function()
             assert.is_false(diagram.CanShow(404))
             diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
-            assert.are.equal(2, #popup.canvas.boxes)
+            assert.are.equal(3, #popup.canvas.boxes)
             assert.are.equal("1", popup.canvas.boxes[1].label.text)
             assert.are.equal("2", popup.canvas.boxes[2].label.text)
             hidden[1] = true
