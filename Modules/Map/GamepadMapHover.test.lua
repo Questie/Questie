@@ -182,10 +182,34 @@ describe("GamepadMapHover", function()
         assert.spy(toggleFocus).was.not_called()
     end)
 
+    it("leaves native Back available over the same quest before and after holding LT", function()
+        pins = {QuestPin(8, 1)}
+        _GamepadMapHover.Update()
+        -- Forever can swallow unmodified B while the input frame is visible, even if OnButton returns true.
+        assert.is_falsy(input and input:IsShown())
+        held = true
+        _GamepadMapHover.Update()
+        assert.is_true(input:IsShown())
+        held = false
+        _GamepadMapHover.Update()
+        assert.is_false(input:IsShown())
+        assert.are.equal(pins[1].icon, GamepadMapHover.GetHoveredIcon())
+    end)
+
+    it("does not claim buttons for details without an available action", function()
+        local pin = QuestPin(8, 1)
+        pin.icon.data.ObjectiveData.IsPartyObjective = true
+        pins, held = {pin}, true
+        _GamepadMapHover.Update()
+        assert.is_true(tooltip.questieGamepad.expanded)
+        assert.is_falsy(input and input:IsShown())
+    end)
+
     it("only focuses the selected active quest while the map owns the modified press", function()
         local pin = QuestPin(8, 1)
-        pins = {pin}
+        pins, held = {pin}, true
         _GamepadMapHover.Update()
+        held = false -- Release between the hover update and the button press.
         assert.is_true(input:OnGamePadButtonDown("PAD1"))
         held = true
         assert.is_true(input:OnGamePadButtonDown("PAD2"))
@@ -293,6 +317,8 @@ describe("GamepadMapHover", function()
         end)
 
         it("confirms only the cycled quest with A after releasing the trigger", function()
+            _GamepadMapHover.Update()
+            assert.is_true(input:IsShown())
             local dialog = popup.GetTopDialog()
             assert.are.equal(12, dialog.data)
             assert.matches("Quest 12", dialog.Text:GetText())

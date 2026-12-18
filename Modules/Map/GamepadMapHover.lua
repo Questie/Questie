@@ -135,8 +135,7 @@ end
 
 local function _ShowInput(show)
     if show and not inputFrame then
-        -- Forever's FlyoutRadial propagates unhandled button downs by returning true. Listen on
-        -- our own frame, never changing the map's bindings. EnableGamePadButton is protected in combat.
+        -- EnableGamePadButton is protected in combat. Actions and confirmation are out of combat only.
         inputFrame = CreateFrame("Frame")
         inputFrame:SetScript("OnGamePadButtonDown", _GamepadMapHover.OnButton)
         inputFrame:EnableGamePadButton(true)
@@ -151,7 +150,9 @@ local function _Display(icon, position)
         _GamepadMapHover.Leave()
         _Enter(icon, hints)
     end
-    _ShowInput(not InCombatLockdown() and #choices > 0 and _GamepadMapHover.tooltip:IsShown())
+    -- On Forever 1.60.1 (71542) even returning true from OnGamePadButtonDown blocked Blizzard's
+    -- Back over a quest. Keep the listener hidden until a shortcut is actually offered.
+    _ShowInput((hints.action ~= nil or hints.canCycle) and _GamepadMapHover.tooltip:IsShown())
 end
 
 function _GamepadMapHover.Update()
