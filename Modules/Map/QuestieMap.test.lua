@@ -318,6 +318,15 @@ describe("QuestieMap", function()
             assert.spy(minimapIcon.FakeHide).was.not_called()
         end)
 
+        it("should hide new manual minimap icons when only quest icons are enabled", function()
+            Questie.db.profile.minimapQuestIconsOnly = true
+
+            QuestieMap:DrawManualIcon(data, 12, 50, 60)
+
+            assert.spy(mapIcon.FakeHide).was.not_called()
+            assert.spy(minimapIcon.FakeHide).was.called(1)
+        end)
+
         it("should show icons the user explicitly shows from search in an unexplored area", function()
             isExplored = false
 

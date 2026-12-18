@@ -532,6 +532,22 @@ function QuestieOptionsEngine.tabs.icons:Initialize()
                             QuestieQuest:ToggleNotes(value)
                         end,
                     },
+                    minimapQuestIconsOnly = {
+                        type = "checkbox",
+                        order = 4.15,
+                        title = "Show Quest Icons Only",
+                        width = "full",
+                        enabled = _IsMinimapEnabled,
+                        get = function() return Questie.db.profile.minimapQuestIconsOnly end,
+                        set = function(_, value)
+                            Questie.db.profile.minimapQuestIconsOnly = value
+                            if value then
+                                MapIconVisibility.HideManualIcons(true)
+                            else
+                                MapIconVisibility.ShowManualIcons(true)
+                            end
+                        end,
+                    },
                     alwaysGlowMinimap = {
                         type = "checkbox",
                         order = 4.2,

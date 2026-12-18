@@ -115,17 +115,18 @@ local function _ShouldShowManualIcon(icon)
     end
 
     if icon.miniMapIcon then
-        return profile.enableMiniMapIcons
+        return profile.enableMiniMapIcons and (not profile.minimapQuestIconsOnly)
     end
     return profile.enableMapIcons
 end
 
-function MapIconVisibility.ShowManualIcons()
+---@param minimapOnly? boolean
+function MapIconVisibility.ShowManualIcons(minimapOnly)
     for _, townsfolk in pairs(QuestieMap.manualFrames) do
         for _, frameList in pairs(townsfolk) do
             for _, frameName in pairs(frameList) do
                 local icon = _G[frameName];
-                if icon ~= nil and icon.hidden and _ShouldShowManualIcon(icon) then
+                if icon ~= nil and (not minimapOnly or icon.miniMapIcon) and icon.hidden and _ShouldShowManualIcon(icon) then
                     icon:FakeShow()
                 end
             end
@@ -133,12 +134,14 @@ function MapIconVisibility.ShowManualIcons()
     end
 end
 
-function MapIconVisibility.HideManualIcons()
+---@param minimapOnly? boolean
+function MapIconVisibility.HideManualIcons(minimapOnly)
     for _, townsfolk in pairs(QuestieMap.manualFrames) do
         for _, frameList in pairs(townsfolk) do
             for _, frameName in pairs(frameList) do
                 local icon = _G[frameName];
-                if icon ~= nil and (not icon.hidden) and (not _ShouldShowManualIcon(icon)) then
+                if icon ~= nil and (not minimapOnly or icon.miniMapIcon)
+                    and (not icon.hidden) and (not _ShouldShowManualIcon(icon)) then
                     icon:FakeHide()
                 end
             end
