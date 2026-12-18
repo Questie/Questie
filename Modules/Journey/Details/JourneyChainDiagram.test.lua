@@ -231,10 +231,11 @@ describe("JourneyChainDiagram", function()
         fields[2] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
         fields[3] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
         fields[4] = {requiredRaces = ALLIANCE, preQuestGroup = {2, 3}}
+        fields[5] = {requiredRaces = ALLIANCE, breadcrumbForQuestId = 4}
         neededFor.BuildChains(function() end)
 
         local graph = diagram.Build(4, {}, {})
-        for id = 1, 4 do
+        for id = 1, 5 do
             assert.is_nil(graph.byId[id].faction)
         end
     end)
@@ -1444,6 +1445,112 @@ describe("JourneyChainDiagram", function()
                 assert.are.same({0.91, 0.72, 0.35, 1}, wires.textures[1].color)
                 assert.are.equal(2, wires.textures[1]:GetWidth())
                 assert.are.equal(pattern.mark, wires.textures[1]:GetHeight())
+            end
+        end)
+
+        it("joins both factions' Orb of Orahil breadcrumbs in one exclusive group with faction emblems", function()
+            local factions = {[4965] = ALLIANCE, [4968] = ALLIANCE, [4967] = HORDE, [4969] = HORDE}
+            fields[1799] = {breadcrumbs = {4965, 4967, 4968, 4969}}
+            for id, races in pairs(factions) do
+                local exclusiveTo = {}
+                for other in pairs(factions) do
+                    if other ~= id then table.insert(exclusiveTo, other) end
+                end
+                fields[id] = {requiredRaces = races, breadcrumbForQuestId = 1799, exclusiveTo = exclusiveTo}
+            end
+            neededFor.BuildChains(function() end)
+            Questie.icons.faction_alliance = "Alliance crest"
+            Questie.icons.faction_horde = "Horde crest"
+
+            for _, faction in ipairs({"Alliance", "Horde"}) do
+                player.faction = faction
+                for _, selected in ipairs({1799, 4965, 4967, 4968, 4969}) do
+                    local graph = diagram.Build(selected, {}, {})
+                    local target = graph.byId[1799]
+                    assert.are.equal(1, #target.incoming)
+                    local junction = target.incoming[1].from
+                    assert.are.equal("breadcrumb", target.incoming[1].kind)
+                    assert.are.equal("XOR", junction.operator)
+                    assert.are.equal(4, #junction.incoming)
+                    for id in pairs(factions) do
+                        assert.are.equal(junction, graph.byId[id].outgoing[1].to)
+                    end
+                end
+                diagram.Show(1799, {}, {}, function(id) return {text = tostring(id)} end)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                local emblems = {}
+                for _, box in ipairs(popup.canvas.boxes) do
+                    if box.factionIcon:IsShown() then
+                        assert.is_true(box.icon:IsShown())
+                        emblems[tonumber(box.label.text)] = box.factionIcon:GetTexture()
+                    end
+                end
+                assert.are.same({[4965] = "Alliance crest", [4968] = "Alliance crest",
+                    [4967] = "Horde crest", [4969] = "Horde crest"}, emblems)
+            end
+        end)
+
+        it("uses one dashed purple fork for mutually exclusive child quests", function()
+            fields[1799] = {childQuests = {4962, 4963, 5000}, nextQuestInChain = 4961}
+            fields[4961] = {}
+            fields[5000] = {exclusiveTo = {4962}} -- A one-way exclusion is not a choice.
+            fields[4962] = {exclusiveTo = {4963}}
+            fields[4963] = {exclusiveTo = {4962}}
+            neededFor.BuildChains(function() end)
+
+            local graph, canvas = ShowGraph(1799)
+            local junction = graph.byId[4962].incoming[1].from
+            assert.are.equal("XOR", junction.operator)
+            assert.are.equal(1, #junction.incoming)
+            assert.are.equal(2, #junction.outgoing)
+            assert.are.equal(graph.byId[1799], junction.incoming[1].from)
+            assert.are.equal("parent", junction.incoming[1].kind)
+            for _, id in ipairs({4962, 4963}) do
+                local edge = graph.byId[id].incoming[1]
+                assert.are.equal("parent", edge.kind)
+                assert.are.equal(junction, edge.from)
+            end
+            assert.are.equal(graph.byId[1799], graph.byId[5000].incoming[1].from)
+            assert.are.equal(graph.byId[1799], graph.byId[4961].incoming[1].from)
+
+            local dash
+            for index = 1, canvas.wires.used do
+                local wire = canvas.wires.textures[index]
+                local _, _, _, _, y = wire:GetPoint(1)
+                if y == -junction.y and wire:GetHeight() == 2 and wire:GetWidth() == 7 then
+                    dash = wire
+                    break
+                end
+            end
+            assert.is_not_nil(dash)
+            assert.are.same({0.78, 0.57, 0.95, 1}, dash.color)
+        end)
+
+        it("keeps the Orb of Orahil child fork level and to the right of the prerequisite line", function()
+            fields[1799] = {childQuests = {4962, 4963}, breadcrumbs = {4965, 4967, 4968, 4969}}
+            fields[4962] = {exclusiveTo = {4963}}
+            fields[4963] = {exclusiveTo = {4962}}
+            fields[4961] = {preQuestGroup = {1799, 4962}}
+            fields[4976] = {preQuestSingle = {4961}}
+            fields[4964] = {preQuestGroup = {4976, 4962}}
+            fields[4975] = {preQuestGroup = {4976, 4963}}
+            for _, id in ipairs({4965, 4967, 4968, 4969}) do fields[id] = {} end
+            neededFor.BuildChains(function() end)
+
+            local graph = ShowGraph(1799)
+            local junction = graph.byId[4962].incoming[1].from
+            local mainPath = graph.byId[1799].outgoing[1].points
+            assert.are.equal(2, #mainPath)
+            assert.are.equal(mainPath[1].x, mainPath[2].x)
+            local stem = junction.incoming[1].points[1]
+            assert.is_true(stem.x > mainPath[1].x)
+            for _, edge in ipairs(junction.outgoing) do
+                local start, bend, finish = unpack(edge.points)
+                assert.are.equal(3, #edge.points)
+                assert.are.equal(start.y, bend.y)
+                assert.are.equal(bend.x, finish.x)
+                assert.are.equal(edge.to.y, finish.y)
+                assert.is_true(edge.to.x > mainPath[1].x)
             end
         end)
 

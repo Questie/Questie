@@ -26,8 +26,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 ---@class JourneyChainDiagram.Node
 ---@field id QuestId? Only quest nodes have an ID
----@field operator ("AND"|"OR"|"XOR")? Only prerequisite junctions have an operator
----@field firstTargetId QuestId? Lowest quest ID reached from a prerequisite junction
+---@field operator ("AND"|"OR"|"XOR")? Only junctions have an operator
+---@field firstTargetId QuestId? Lowest quest ID reached from a junction
 ---@field incoming JourneyChainDiagram.Edge[]
 ---@field outgoing JourneyChainDiagram.Edge[]
 ---@field row number
@@ -152,7 +152,7 @@ end
 local function _ForFaction(id, candidates, keepSharedBranches)
     if #candidates == 0 then return candidates end
     local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
-    -- A shared prerequisite can start a separate branch for each faction.
+    -- A shared quest can connect to a separate branch for each faction.
     if keepSharedBranches and not JourneyPrerequisites.GetOnlyFaction(races) then
         return candidates
     end
@@ -211,6 +211,48 @@ end
 
 local function _GetOperator(ids, defaultKind)
     return _AreMutuallyExclusive(ids) and "XOR" or defaultKind
+end
+
+local function _ConnectChildren(graph, parent, children)
+    local exclusions, groups, groupsByKey = {}, {}, {}
+    if #children > 1 then
+        for _, child in ipairs(children) do
+            exclusions[child.id] = QuestieDB.QueryQuestSingle(child.id, "exclusiveTo") or {}
+        end
+    end
+    local destinationByChild = {}
+    for _, child in ipairs(children) do
+        local ids = {child.id}
+        for _, otherId in ipairs(exclusions[child.id] or {}) do
+            if otherId ~= child.id and exclusions[otherId] and _Contains(exclusions[otherId], child.id)
+                and not _Contains(ids, otherId) then
+                ids[#ids + 1] = otherId
+            end
+        end
+        if #ids > 1 then
+            table.sort(ids)
+            local key = table.concat(ids, ",")
+            local group = groupsByKey[key]
+            if not group then
+                group = {id = ids[1], size = #ids, children = {}}
+                groupsByKey[key] = group
+                groups[#groups + 1] = group
+            end
+            group.children[#group.children + 1] = child
+        end
+    end
+    -- A single fork can express only a group whose members all exclude one another.
+    for _, group in ipairs(groups) do
+        if #group.children == group.size then
+            local junction = {operator = "XOR", firstTargetId = group.id, incoming = {}, outgoing = {}}
+            graph.nodes[#graph.nodes + 1] = junction
+            _Connect(graph, parent, junction, "parent")
+            for _, child in ipairs(group.children) do destinationByChild[child] = junction end
+        end
+    end
+    for _, child in ipairs(children) do
+        _Connect(graph, destinationByChild[child] or parent, child, "parent")
+    end
 end
 
 local function _GetRow(node)
@@ -356,7 +398,8 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         local breadcrumbs = QuestieDB.QueryQuestSingle(id, "breadcrumbs") or {}
         local breadcrumbIds = {}
-        for _, breadcrumbId in ipairs(_ForFaction(id, breadcrumbs)) do
+        -- Group both factions' breadcrumbs before forward links add standalone edges.
+        for _, breadcrumbId in ipairs(_ForFaction(id, breadcrumbs, true)) do
             local source = AddQuest(breadcrumbId)
             if source and not seen[breadcrumbId] then breadcrumbIds[#breadcrumbIds + 1] = breadcrumbId end
             seen[breadcrumbId] = true
@@ -371,10 +414,19 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
 
     for _, from in ipairs(quests) do
+        local children = {}
         for _, child in ipairs(JourneyNeededFor.GetQuestHierarchyIds(from.id, "child")) do
             local to = graph.byId[child]
-            if to then _Connect(graph, from, to, "parent") end
+            if to then
+                if _CanReach(to, from, {}) then
+                    graph.cyclic = true
+                else
+                    children[#children + 1] = to
+                    explicit[child][from.id] = true
+                end
+            end
         end
+        _ConnectChildren(graph, from, children)
     end
 
     local function ConnectForward(from, targetId, kind)
@@ -428,6 +480,24 @@ function JourneyChainDiagram.Build(currentId, previous, following)
                     if sharedUnlock then
                         node.faction = node.requiredFaction
                         break
+                    end
+                end
+            end
+        end
+    end
+
+    -- A shared quest can have faction-specific breadcrumbs, directly or through a junction.
+    for _, quest in ipairs(quests) do
+        if not quest.requiredFaction then
+            for _, edge in ipairs(quest.incoming) do
+                if edge.kind == "breadcrumb" then
+                    local source = edge.from
+                    if source.id then
+                        source.faction = source.requiredFaction
+                    else
+                        for _, input in ipairs(source.incoming) do
+                            input.from.faction = input.from.requiredFaction
+                        end
                     end
                 end
             end
@@ -860,6 +930,58 @@ local function _GetCenterSlot(row, column, preferredSlot)
     return bestSlot
 end
 
+local function _KeepChildChoicesTogether(row, center, middle)
+    if not center or not center.waypoint then return middle end
+    local groups, byJunction = {}, {}
+    local afterCenter = false
+    for _, point in ipairs(row) do
+        if point == center then afterCenter = true end
+        for _, edge in ipairs(point.incoming or {}) do
+            local junction = edge.from
+            if edge.kind == "parent" and junction.operator == "XOR" and junction.row + 1 == point.row
+                and junction.incoming[1].from == center.routeFrom then
+                local group = byJunction[junction]
+                if not group then
+                    group = {points = {}, left = 0, right = 0}
+                    byJunction[junction] = group
+                    groups[#groups + 1] = group
+                end
+                group.points[#group.points + 1] = point
+                if afterCenter then group.right = group.right + 1 else group.left = group.left + 1 end
+            end
+        end
+    end
+    for _, group in ipairs(groups) do
+        if group.left > 0 and group.right > 0 then
+            -- Keep the sibling boxes on one side of the parent's other connector.
+            -- Move as few boxes as possible, using the right side on a tie.
+            local moveRight = group.left <= group.right
+            local anchor = group.points[moveRight and group.left + 1 or group.left]
+            local moving = {}
+            local first = moveRight and 1 or group.left + 1
+            local last = moveRight and group.left or #group.points
+            for index = first, last do
+                moving[group.points[index]] = true
+            end
+            local slot
+            for index = #row, 1, -1 do
+                if moving[row[index]] then table.remove(row, index) end
+            end
+            for index, point in ipairs(row) do
+                if point == anchor then slot = index + (moveRight and 0 or 1) end
+            end
+            for _, point in ipairs(group.points) do
+                if moving[point] then
+                    table.insert(row, slot, point)
+                    slot = slot + 1
+                end
+            end
+            middle = middle + (moveRight and -group.left or group.right)
+        end
+    end
+    return middle
+end
+
 local function _OrderRows(graph)
     local rows = {}
     for rowIndex, row in ipairs(graph.rows) do
@@ -882,7 +1004,10 @@ local function _OrderRows(graph)
         edge.waypoints = {}
         local previous = edge.from
         for rowIndex = edge.from.row + 1, edge.to.row - 1 do
-            local point = {waypoint = true, row = rowIndex, layoutNext = {}, layoutKey = edge.from.layoutKey .. ">" .. edge.to.layoutKey}
+            local point = {
+                waypoint = true, row = rowIndex, layoutNext = {}, routeFrom = edge.from,
+                layoutKey = edge.from.layoutKey .. ">" .. edge.to.layoutKey,
+            }
             table.insert(rows[rowIndex], point)
             table.insert(edge.waypoints, point)
             table.insert(previous.layoutNext, point)
@@ -918,6 +1043,7 @@ local function _OrderRows(graph)
                 break
             end
         end
+        middle = _KeepChildChoicesTogether(row, centers[rowIndex], middle)
         for column, point in ipairs(row) do point.layoutColumn = column - middle end
     end
     if lastCenter then _PlaceTrailingBranches(rows, lastCenter) end
