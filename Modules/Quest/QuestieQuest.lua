@@ -421,8 +421,7 @@ function QuestieQuest:ShouldShowQuestNotes(questId)
     return QuestieQuest:IsQuestTracked(questId)
 end
 
----Whether a quest is ready to turn in, as UpdateQuest draws its finisher: the game flags it complete, or all its
----objectives are done while the flag is still 0. A failed quest is not, even with a stale completion flag.
+---Whether a quest is ready to turn in, including legacy objective-based completion. A failed quest is never ready.
 ---@param quest Quest
 ---@return boolean
 function QuestieQuest.IsReadyToTurnIn(quest)
@@ -491,9 +490,8 @@ local function _HasUnfinishedNativeObjective(objectives)
     return false
 end
 
----Whether all of a quest's objectives are finished while the game still flags it 0, so UpdateQuest simulates its
----completion. Sequenced quests can finish a visible stage before the next objectives appear. Only mapped objectives
----are counted, so a client row the database does not map must be finished too.
+---Whether mapped objectives can supply a missing completion flag on legacy clients. On Forever the cache
+---already handles the empty-row exceptions, so the map must respect its incomplete result.
 ---@param quest Quest
 ---@param questLogEntry? QuestLogCacheData @Borrowed, read-only snapshot. Omit to look up the latest entry.
 ---@return boolean allFinished @False with no mapped objectives, a sequenced quest or any unfinished native row.
@@ -510,10 +508,11 @@ local function _AreAllObjectivesFinished(quest, questLogEntry)
         end
     end
 
+    if Questie.IsForever or numCompleteObjectives ~= #quest.Objectives or QuestieCompat.IsQuestSequenced(quest.Id) then
+        return false, numCompleteObjectives
+    end
     questLogEntry = questLogEntry or QuestLogCache.TryGetQuest(quest.Id)
-    local allFinished = numCompleteObjectives == #quest.Objectives and not QuestieCompat.IsQuestSequenced(quest.Id)
-        and not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives)
-    return allFinished, numCompleteObjectives
+    return not _HasUnfinishedNativeObjective(questLogEntry and questLogEntry.objectives), numCompleteObjectives
 end
 
 ---Check whether a previously complete quest can keep its finisher while the game reports it as incomplete.
@@ -607,9 +606,7 @@ function QuestieQuest:UpdateQuest(questId)
                 Questie.db.char.collapsedQuests[questId] = nil
             end
         elseif isComplete == 0 then
-            -- Sometimes objective(s) are all complete but the quest doesn't get flagged as "1". So far the only
-            -- quests I've found that does this are quests involving an item(s). Checks all objective(s) and if they
-            -- are all complete, simulate a "Complete Quest" so the quest finisher appears on the map.
+            -- Legacy clients can leave the quest flag unset after all items have been collected.
             if quest.Objectives and #quest.Objectives > 0 then
                 local allObjectivesFinished, numCompleteObjectives = _AreAllObjectivesFinished(quest)
 
@@ -690,8 +687,7 @@ function QuestieQuest:AddToQuestLog(quest)
         end
     end
 
-    -- At login the game can still flag a quest 0 after all its objectives finish. Derive its completion as
-    -- UpdateQuest does, so the selectors below treat it as ready to turn in.
+    -- Apply the same legacy completion rule at login as in UpdateQuest.
     local inferredComplete = complete == 0 and _AreAllObjectivesFinished(quest)
     if inferredComplete then
         quest.isComplete = true
@@ -1523,8 +1519,11 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
 
     if (not questLogEntry) then return end
 
-    if questLogEntry.isComplete ~= nil and questLogEntry.isComplete == 1 then
+    if questLogEntry.isComplete == 1 then
         quest.isComplete = true
+    elseif Questie.IsForever then
+        -- Rebuilding the log can reuse a quest object that was previously ready to turn in.
+        quest.isComplete = nil
     end
 
     --Uses the category order to draw the quests and trusts the database order.

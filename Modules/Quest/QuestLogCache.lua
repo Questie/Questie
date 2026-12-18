@@ -121,10 +121,15 @@ local function GetNewObjectives(questId, oldObjectives, oldNumRows, isCompleteAc
         return nil, nil, isCompleteAccordingToBlizzard, false
     end
 
-    -- HaveQuestData can be true before individual rows have their type. Reject those snapshots before
-    -- reading any progress. Empty text rows are intentionally omitted below, preserving the existing client workaround.
+    -- Forever's QuestMapFrame uses C_QuestLog.IsComplete for turn-in readiness. All visible rows can finish
+    -- early (79242) or stay finished after banking a required item (3520). Keep the workaround for deliveries
+    -- and empty rows, and the existing behavior on Era through MoP (QuestLogFrame uses GetQuestLogTitle).
+    local canInferCompletion = not Questie.IsForever or #objectives == 0
     for _, objective in ipairs(objectives) do
-        if not objective.type and objective.text ~= "" then
+        if objective.text == "" then
+            canInferCompletion = true
+        elseif not objective.type then
+            -- HaveQuestData can be true before individual rows have their type.
             return nil, nil, isCompleteAccordingToBlizzard, false
         end
     end
@@ -209,7 +214,7 @@ local function GetNewObjectives(questId, oldObjectives, oldNumRows, isCompleteAc
     if (not isCompleteAccordingToBlizzard) then
         -- A finished visible stage is not a finished sequenced quest. Premature completion would also
         -- make the recovery guard reject the next stage. Keep the legacy empty-row workaround otherwise.
-        local allFinished = (not QuestieCompat.IsQuestSequenced(questId)) and allObjectivesFinished
+        local allFinished = canInferCompletion and allObjectivesFinished and not QuestieCompat.IsQuestSequenced(questId)
         -- Loading screens can return rows empty or without text. A vanished unfinished row is then missing data, also
         -- beside rows still unfinished: such a snapshot would end the recovery, and a later blank one would infer
         -- completion. A sequenced quest's rows change with its stage, and it infers no completion, so it is not held

@@ -74,7 +74,9 @@ The completion fix excludes positively classified sequenced quests from visible-
 
 Focused cases live in [QuestLogCache.test.lua](../Modules/Quest/QuestLogCache.test.lua), [QuestieQuest.test.lua](../Modules/Quest/QuestieQuest.test.lua), and [QuestieCompat.test.lua](../Modules/QuestieCompat.test.lua). They cover intermediate stages, final completion, missing mappings, empty/sparse rows, source items, recovery, and classification availability.
 
-Legacy inference remains when classification is false/unavailable. Its historical purpose was working around invalid empty Blizzard objective rows ([introducing commit](https://github.com/Questie/Questie/commit/2c0e402a817493e8a8d1a04ead454b4483a1c708)); this is not proof those quests expose every objective. Late classification from false/nil to true remains an unverified risk: completion might already have been inferred and retained by the recovery guard. The fix was not deployed during this live observation.
+For unclassified quests on Forever, `QuestLogCache` uses the quest-wide flag when every row has text. The last visible row of No Honor Among Thieves (79242) finished 37 seconds before the quest. Banking the bramble for Screecher Spirits (3520) cleared the quest flag while the row stayed at 3/3. The map follows the cache in both cases.
+
+The [legacy workaround](https://github.com/Questie/Questie/commit/2c0e402a817493e8a8d1a04ead454b4483a1c708) still covers deliveries with no rows and completed objectives alongside empty rows. A quest with only empty rows waits for the client. Era through MoP retain their previous inference rules. The fix was not deployed during this live observation.
 
 See [quest-completion-semantics.md](quest-completion-semantics.md) for the broader historical source/API investigation.
 

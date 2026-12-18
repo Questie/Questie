@@ -126,7 +126,7 @@ describe("QuestieQuest", function()
         end)
     end)
 
-    describe("sequenced completion overrides", function()
+    describe("quest completion overrides", function()
         local quest, compat, originalIsSequenced, finisher
         local originalSendMessage, originalThread
         local partyObjectives, originalScheduleUpdate
@@ -196,6 +196,55 @@ describe("QuestieQuest", function()
             assert.is_nil(quest.WasComplete)
             assert.spy(finisher.AddFinisher).was.not_called()
             assert.spy(QuestieQuest.UpdateObjectiveNotes).was.called_with(QuestieQuest, quest)
+        end)
+
+        describe("on Forever with a finished objective and an incomplete quest", function()
+            local originalIsForever, originalGetQuest
+
+            before_each(function()
+                originalIsForever = Questie.IsForever
+                originalGetQuest = QuestLogCache.GetQuest
+                Questie.IsForever = true
+                compat.IsQuestSequenced = function() return false end
+                local entry = {isComplete = 0, objectives = {{finished = true}}}
+                QuestLogCache.TryGetQuest = function() return entry end
+                QuestLogCache.GetQuest = QuestLogCache.TryGetQuest
+                QuestieQuest.GetAllLeaderBoardDetails = function() return {} end
+            end)
+
+            after_each(function()
+                Questie.IsForever = originalIsForever
+                QuestLogCache.GetQuest = originalGetQuest
+            end)
+
+            it("does not start cleanup or show a finisher when the last objective finishes early", function()
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+
+                QuestieQuest:UpdateQuest(quest.Id)
+
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.not_called()
+                assert.spy(finisher.AddFinisher).was.not_called()
+            end)
+
+            it("does not retain an inferred finisher after losing quest completion", function()
+                quest.WasComplete = true
+                quest.isComplete = true
+
+                assert.is_false(QuestieQuest.CanStillInferCompletion(quest))
+            end)
+
+            it("does not restore stale turn-in readiness on a log rebuild", function()
+                quest.isComplete = true
+                Questie.db.char.TrackerHiddenQuests = {}
+                Questie.db.char.TrackerHiddenObjectives = {}
+                QuestieQuest.PopulateObjectiveNotes = function() end
+
+                QuestieQuest:AddToQuestLog(quest)
+
+                assert.is_nil(quest.isComplete)
+                assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+            end)
         end)
 
         it("keeps the legacy all-objectives-complete workaround for unclassified quests", function()

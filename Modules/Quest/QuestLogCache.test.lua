@@ -46,6 +46,70 @@ describe("QuestLogCache", function()
         _G.HaveQuestData, _G.GetQuestLogTitle, _G.C_QuestLog = originalHaveQuestData, originalGetQuestLogTitle, originalQuestLog
     end)
 
+    describe("Forever quest completion", function()
+        local originalIsForever
+
+        before_each(function()
+            originalIsForever = Questie.IsForever
+            Questie.IsForever = true
+        end)
+
+        after_each(function()
+            Questie.IsForever = originalIsForever
+        end)
+
+        it("waits for the quest flag before announcing No Honor Among Thieves", function()
+            questLogTitles[1] = {"No Honor Among Thieves", 40, nil, false, false, nil, nil, 79242}
+            questObjectives[79242] = {{text = "0/1 Illari", type = "monster", numFulfilled = 0, numRequired = 1, finished = false}}
+            QuestLogCache.CheckForChanges(nil)
+
+            -- The only objective finished 37 seconds before the quest in the recording.
+            questObjectives[79242] = {{text = "1/1 Illari", type = "monster", numFulfilled = 1, numRequired = 1, finished = true}}
+            QuestLogCache.CheckForChanges(nil)
+            assert.is_true(QuestLogCache.GetQuest(79242).objectives[1].finished)
+            assert.are.equal(0, QuestLogCache.GetQuest(79242).isComplete)
+            assert.spy(Sounds.PlayQuestComplete).was.not_called()
+
+            questLogTitles[1][6] = 1
+            local cacheMiss, changes = QuestLogCache.CheckForChanges(nil)
+            assert.is_false(cacheMiss)
+            assert.are.same({[79242] = {1}}, changes)
+            assert.are.equal(1, QuestLogCache.GetQuest(79242).isComplete)
+            QuestLogCache.CheckForChanges(nil)
+            assert.spy(Sounds.PlayQuestComplete).was.called(1)
+        end)
+
+        it("reopens Screecher Spirits when the bramble is banked with all three spirits collected", function()
+            questLogTitles[1] = {"Screecher Spirits", 44, nil, false, false, 1, nil, 3520}
+            questObjectives[3520] = {{text = "3/3 Spirits", type = "monster", numFulfilled = 3, numRequired = 3, finished = true}}
+            QuestLogCache.CheckForChanges(nil)
+
+            questLogTitles[1][6] = nil
+            local cacheMiss, changes = QuestLogCache.CheckForChanges(nil)
+
+            assert.is_false(cacheMiss)
+            assert.are.same({[3520] = {1}}, changes)
+            assert.are.equal(0, QuestLogCache.GetQuest(3520).isComplete)
+            assert.is_true(QuestLogCache.GetQuest(3520).objectives[1].finished)
+        end)
+
+        it("preserves delivery and empty-row workarounds", function()
+            questLogTitles[1] = {"Deliver", 10, nil, false, false, nil, nil, QUEST_ID}
+            questObjectives[QUEST_ID] = {}
+            QuestLogCache.CheckForChanges(nil)
+            assert.are.equal(1, QuestLogCache.GetQuest(QUEST_ID).isComplete)
+
+            local blank = {text = "", type = "event", numFulfilled = 0, numRequired = 1, finished = false}
+            questObjectives[QUEST_ID] = {blank}
+            QuestLogCache.CheckForChanges(nil)
+            assert.are.equal(0, QuestLogCache.GetQuest(QUEST_ID).isComplete)
+
+            questObjectives[QUEST_ID][2] = {text = "1/1 Book", type = "item", numFulfilled = 1, numRequired = 1, finished = true}
+            QuestLogCache.CheckForChanges(nil)
+            assert.are.equal(1, QuestLogCache.GetQuest(QUEST_ID).isComplete)
+        end)
+    end)
+
     describe("sequenced quest completion", function()
         local compat, originalIsSequenced
 
