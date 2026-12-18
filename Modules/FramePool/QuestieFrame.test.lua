@@ -128,6 +128,102 @@ describe("QuestieFrame", function()
         _G.WorldMapFrame, _G.IsModifierKeyDown, _G.IsControlKeyDown = originalWorldMapFrame, originalIsModifierKeyDown, originalIsControlKeyDown
     end)
 
+    describe("quest diagram shortcut", function()
+        local open, link, waypoint, alt, ctrl, shift, chat, globals
+
+        before_each(function()
+            globals = {
+                WorldMapFrame = _G.WorldMapFrame, TomTom = _G.TomTom,
+                IsAltKeyDown = _G.IsAltKeyDown, IsControlKeyDown = _G.IsControlKeyDown, IsShiftKeyDown = _G.IsShiftKeyDown,
+                ChatEdit_GetActiveWindow = _G.ChatEdit_GetActiveWindow, ChatEdit_InsertLink = _G.ChatEdit_InsertLink,
+            }
+            dofile("Modules/Tracker/TrackerShortcuts.lua")
+            open = spy.new(function() end)
+            link = spy.new(function() end)
+            waypoint = spy.new(function() end)
+            alt, ctrl, shift, chat = false, false, false, nil
+            _G.IsAltKeyDown = function() return alt end
+            _G.IsControlKeyDown = function() return ctrl end
+            _G.IsShiftKeyDown = function() return shift end
+            _G.ChatEdit_GetActiveWindow = function() return chat end
+            _G.ChatEdit_InsertLink = link
+            _G.WorldMapFrame = {IsShown = function() return false end}
+            _G.TomTom = {AddWaypoint = waypoint}
+            QuestieLoader:ImportModule("QuestieLink").GetQuestLinkStringById = function() return "quest link" end
+            QuestieFrame.Initialize(open)
+            QuestieFrameInstance.UiMapID = 1
+            QuestieFrameInstance.x, QuestieFrameInstance.y = 25, 75
+            QuestieFrameInstance.data.QuestData = {Id = 123}
+            Questie.db.profile.trackerbindShowChainDiagram = "altleft"
+        end)
+
+        after_each(function()
+            _G.WorldMapFrame, _G.TomTom = globals.WorldMapFrame, globals.TomTom
+            _G.IsAltKeyDown, _G.IsControlKeyDown, _G.IsShiftKeyDown = globals.IsAltKeyDown, globals.IsControlKeyDown, globals.IsShiftKeyDown
+            _G.ChatEdit_GetActiveWindow, _G.ChatEdit_InsertLink = globals.ChatEdit_GetActiveWindow, globals.ChatEdit_InsertLink
+        end)
+
+        it("opens the diagram from world map and minimap quest pins", function()
+            alt = true
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+            QuestieFrameInstance.miniMapIcon = true
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+
+            assert.spy(open).was.called(2)
+            assert.spy(open).was.called_with(123)
+        end)
+
+        it("uses the current binding and runs only the matching map action", function()
+            ctrl = true
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+            assert.spy(waypoint).was.called(1)
+            assert.spy(open).was.not_called()
+
+            Questie.db.profile.trackerbindShowChainDiagram = "ctrlleft"
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+            assert.spy(waypoint).was.called(1)
+            assert.spy(open).was.called_with(123)
+        end)
+
+        it("keeps Shift-click linking to chat and leaves non-quest pins alone", function()
+            Questie.db.profile.trackerbindShowChainDiagram = "shiftleft"
+            shift, chat = true, {}
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+            assert.spy(link).was.called_with("quest link")
+
+            QuestieFrameInstance.data.QuestData = nil
+            QuestieFrameInstance.data.Type = "townsfolk"
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+            assert.spy(open).was.not_called()
+        end)
+
+        it("passes unmatched right clicks to Blizzard when the modifier changes or the pin hides", function()
+            local passes = true
+            QuestieFrameInstance.watchingRightShortcut = true
+            QuestieFrameInstance.ShouldButtonPassThrough = function() return passes end
+            QuestieFrameInstance.SetPassThroughButtons = function(_, button) passes = button == "RightButton" end
+            QuestieFrameInstance.UnregisterEvent = spy.new(function() end)
+            QuestieFrameInstance.glowTexture = {Hide = function() end}
+            Questie.db.profile.trackerbindShowChainDiagram = "altright"
+
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            assert.is_true(passes)
+            alt = true
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            assert.is_false(passes)
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "RightButton")
+            assert.spy(open).was.called_with(123)
+            alt = false
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            assert.is_true(passes)
+            alt = true
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            QuestieFrame.private.BaseOnHide(QuestieFrameInstance)
+            assert.is_true(passes)
+            assert.spy(QuestieFrameInstance.UnregisterEvent).was.called_with(QuestieFrameInstance, "MODIFIER_STATE_CHANGED")
+        end)
+    end)
+
     describe("EnsureRightClickPassThrough", function()
         local match = require("luassert.match")
         local stub = require("luassert.stub")
