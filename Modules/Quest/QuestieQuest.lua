@@ -1522,8 +1522,9 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
     if questLogEntry.isComplete == 1 then
         quest.isComplete = true
     elseif Questie.IsForever then
-        -- Rebuilding the log can reuse a quest object that was previously ready to turn in.
+        -- A log rebuild can reuse a previously complete quest. Its next completion needs fresh cleanup.
         quest.isComplete = nil
+        quest.WasComplete = nil
     end
 
     --Uses the category order to draw the quests and trusts the database order.

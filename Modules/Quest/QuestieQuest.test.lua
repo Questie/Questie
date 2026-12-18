@@ -199,14 +199,15 @@ describe("QuestieQuest", function()
         end)
 
         describe("on Forever with a finished objective and an incomplete quest", function()
-            local originalIsForever, originalGetQuest
+            local originalIsForever, originalGetQuest, entry
 
             before_each(function()
                 originalIsForever = Questie.IsForever
                 originalGetQuest = QuestLogCache.GetQuest
                 Questie.IsForever = true
                 compat.IsQuestSequenced = function() return false end
-                local entry = {isComplete = 0, objectives = {{finished = true}}}
+                entry = {isComplete = 0, objectives = {{finished = true}}}
+                quest.IsComplete = function() return entry.isComplete end
                 QuestLogCache.TryGetQuest = function() return entry end
                 QuestLogCache.GetQuest = QuestLogCache.TryGetQuest
                 QuestieQuest.GetAllLeaderBoardDetails = function() return {} end
@@ -235,15 +236,23 @@ describe("QuestieQuest", function()
             end)
 
             it("does not restore stale turn-in readiness on a log rebuild", function()
+                quest.WasComplete = true
                 quest.isComplete = true
                 Questie.db.char.TrackerHiddenQuests = {}
                 Questie.db.char.TrackerHiddenObjectives = {}
                 QuestieQuest.PopulateObjectiveNotes = function() end
+                QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
 
+                ActiveQuests.Reset()
                 QuestieQuest:AddToQuestLog(quest)
 
                 assert.is_nil(quest.isComplete)
                 assert.is_false(QuestieQuest.IsReadyToTurnIn(quest))
+
+                -- A later completion must clean up the new objectives, even on the same quest object.
+                entry.isComplete = 1
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(QuestieMap.UnloadLocalQuestFrames).was.called(1)
             end)
         end)
 
