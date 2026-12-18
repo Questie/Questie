@@ -1186,26 +1186,23 @@ end
 
 local function _GetRowGaps(rows, graph)
     -- Each hop crosses one row gap. Count it once, even on long connections with many waypoints.
-    local left, right = {}, {}
-    local function CountTurn(from, to)
-        local startX, endX = _CenterX(from), _CenterX(to)
-        if startX == endX then return end
-        local lanes = startX < endX and right or left
-        lanes[from.row] = (lanes[from.row] or 0) + 1
+    local turns = {}
+    local function CountTurn(row, startX, endX)
+        if startX ~= endX then turns[row] = (turns[row] or 0) + 1 end
     end
     for _, edge in ipairs(graph.edges) do
-        local previous = edge.from
+        local row, x = edge.from.row, edge.exitX
         for _, point in ipairs(edge.waypoints) do
-            CountTurn(previous, point)
-            previous = point
+            local nextX = _CenterX(point)
+            CountTurn(row, x, nextX)
+            row, x = point.row, nextX
         end
-        CountTurn(previous, edge.to)
+        CountTurn(row, x, edge.entryX)
     end
 
     local gaps = {}
     for row = 1, #rows - 1 do
-        local lanes = math.max(left[row] or 0, right[row] or 0)
-        gaps[row] = math.max(ROW_GAP, 18 + lanes * 7)
+        gaps[row] = math.max(ROW_GAP, TURN_TOP_INSET + TURN_BOTTOM_INSET + ((turns[row] or 0) + 1) * 4)
     end
     return gaps
 end
@@ -1392,20 +1389,30 @@ local function _RouteHops(graph)
 
     -- Stagger bends in the same direction from the outside in so parallel wires keep
     -- their order when they shift sideways in the same row gap.
-    local function PlaceBends(hops, gapTop, direction, gapHeight)
+    local function RankBends(hops, direction, ordered)
         table.sort(hops, function(a, b)
             if a.x1 ~= b.x1 then return direction * a.x1 < direction * b.x1 end
             return direction * a.x2 < direction * b.x2
         end)
         for index, hop in ipairs(hops) do
-            local turnSpace = gapHeight - TURN_TOP_INSET - TURN_BOTTOM_INSET
-            hop.bend = gapTop + TURN_TOP_INSET + turnSpace * index / (#hops + 1)
+            hop.rank = index / (#hops + 1)
+            ordered[#ordered + 1] = hop
         end
     end
     for row, gap in pairs(gaps) do
         local gapTop = graph.rowY[row] + graph.rowHeights[row]
-        PlaceBends(gap.left, gapTop, 1, graph.rowGaps[row])
-        PlaceBends(gap.right, gapTop, -1, graph.rowGaps[row])
+        local ordered = {}
+        RankBends(gap.left, 1, ordered)
+        RankBends(gap.right, -1, ordered)
+        table.sort(ordered, function(a, b)
+            if a.rank ~= b.rank then return a.rank < b.rank end
+            return a.x1 < b.x1
+        end)
+        -- One set of turn heights for both directions prevents unrelated wires sharing a horizontal segment.
+        local turnSpace = graph.rowGaps[row] - TURN_TOP_INSET - TURN_BOTTOM_INSET
+        for index, hop in ipairs(ordered) do
+            hop.bend = gapTop + TURN_TOP_INSET + turnSpace * index / (#ordered + 1)
+        end
     end
 
     for _, edge in ipairs(graph.edges) do
@@ -1672,6 +1679,10 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     _SpaceQuestRowsEvenly(rows, centers, graph, math.max(-leftBound, rightBound))
 
     leftBound, rightBound = _GetHorizontalBounds(rows)
+    for _, node in ipairs(graph.nodes) do
+        _PlacePorts(node, node.incoming, _PreviousPoint, true)
+        _PlacePorts(node, node.outgoing, _NextPoint, false)
+    end
     graph.rowGaps = _GetRowGaps(rows, graph)
     graph.rowY = {}
     graph.rowHeights = {}
@@ -1719,9 +1730,8 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
         for _, node in ipairs(row) do node.x = node.x - canvasLeft end
     end
     canvas:SetSize(canvasRight - canvasLeft, canvasHeight)
-    for _, node in ipairs(graph.nodes) do
-        _PlacePorts(node, node.incoming, _PreviousPoint, true)
-        _PlacePorts(node, node.outgoing, _NextPoint, false)
+    for _, edge in ipairs(graph.edges) do
+        edge.entryX, edge.exitX = edge.entryX - canvasLeft, edge.exitX - canvasLeft
     end
     _RouteHops(graph)
     return viewLeft - canvasLeft, top, defaultY

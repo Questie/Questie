@@ -1070,6 +1070,24 @@ describe("JourneyChainDiagram", function()
             return graph, popup.canvas
         end
 
+        it("gives unrelated Call of Earth turns separate lanes", function()
+            fields[1516] = {exclusiveTo = {1519}}
+            fields[1519] = {exclusiveTo = {1516}}
+            fields[1517] = {preQuestSingle = {1516, 1519}}
+            fields[1520] = {preQuestSingle = {1516, 1519}}
+            fields[1463], fields[1518] = {preQuestSingle = {1517}}, {preQuestSingle = {1517}}
+            fields[1462], fields[1521] = {preQuestSingle = {1520}}, {preQuestSingle = {1520}}
+            neededFor.BuildChains(function() end)
+
+            local graph = ShowGraph(1516)
+            local first, second = graph.byId[1518].incoming[1], graph.byId[1462].incoming[1]
+            assert.are.equal(1517, first.from.id)
+            assert.are.equal(1520, second.from.id)
+            assert.are.equal(4, #first.points)
+            assert.are.equal(4, #second.points)
+            assert.is_true(math.abs(first.points[2].y - second.points[2].y) >= 2)
+        end)
+
         it("shares Tharil'zun's prerequisite junction with Shadow Magic", function()
             fields[20], fields[98387] = {nextQuestInChain = 115}, {}
             fields[19], fields[115] = {preQuestGroup = {20, 98387}}, {preQuestGroup = {98387, 20}}
