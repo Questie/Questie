@@ -103,6 +103,20 @@ describe("QuestLifecycle", function()
             assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called_with(QuestieQuest, quest)
         end)
 
+        it("clears completion when a quest is abandoned during a rebuild and accepted again", function()
+            local quest = {Id = 100, WasComplete = true, isComplete = true}
+            QuestieDB.GetQuest = function() return quest end
+            ActiveQuests.Add(100, quest)
+            ActiveQuests.Reset()
+
+            QuestLifecycle:AbandonQuest(100)
+            QuestLifecycle:AcceptQuest(100)
+
+            assert.is_nil(quest.WasComplete)
+            assert.is_nil(quest.isComplete)
+            assert.are.equal(quest, ActiveQuests.Get(100).quest)
+        end)
+
         it("should reset stale quest state before re-accepting", function()
             local questId = 100
             local quest = {
@@ -351,8 +365,22 @@ describe("QuestLifecycle", function()
 
         it("should not run onComplete when the quest is not logged", function()
             QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
-            unloaded()
 
+            assert.spy(AvailableQuests.RemoveQuest).was.called_with(questId)
+            assert.spy(onComplete).was.not_called()
+        end)
+
+        it("allows another rebuild after a failed unload without drawing over the old frames", function()
+            local acceptance = ActiveQuests.Add(questId, quest)
+            local fail
+            AvailableQuests.RemoveQuest = function(_, _, onError) fail = onError end
+            QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
+            ActiveQuests.Reset()
+            assert.is_true(ActiveQuests.IsCurrent(acceptance))
+
+            fail("unload failed")
+            ActiveQuests.Reset()
+            assert.is_false(ActiveQuests.IsCurrent(acceptance))
             assert.spy(onComplete).was.not_called()
         end)
 
@@ -375,6 +403,7 @@ describe("QuestLifecycle", function()
             quest = {Id = questId, sourceItemId = 0, Objectives = {{}}, IsComplete = function() return 0 end}
             QuestieDB.GetQuest = spy.new(function() return quest end)
             ActiveQuests.Add(questId, quest)
+            QuestieQuest.HasLostCompletion = function(q) return q.WasComplete end
             QuestieQuest.UpdateQuest = spy.new(function() end)
             QuestieQuest.CheckQuestSourceItem = spy.new(function() return true end)
             AvailableQuests.RemoveQuest = spy.new(function(_, callback) unloaded = callback end)
@@ -393,6 +422,23 @@ describe("QuestLifecycle", function()
             QuestLifecycle:UpdateQuest(questId)
 
             assert.spy(QuestieQuest.UpdateQuest).was.not_called()
+        end)
+
+        it("keeps the same acceptance until the quest loses its completion evidence", function()
+            quest.WasComplete = true
+            quest.isComplete = true
+            local acceptance = ActiveQuests.Get(questId)
+            local finished = true
+            QuestieQuest.HasLostCompletion = function() return not finished end
+
+            QuestLifecycle:UpdateQuest(questId)
+            assert.is_true(ActiveQuests.IsCurrent(acceptance))
+            assert.spy(AvailableQuests.RemoveQuest).was.not_called()
+
+            finished = false
+            QuestLifecycle:UpdateQuest(questId)
+            assert.is_false(ActiveQuests.IsCurrent(acceptance))
+            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
         end)
 
         it("should reset and redraw a quest that is no longer complete", function()
@@ -416,6 +462,30 @@ describe("QuestLifecycle", function()
             assert.spy(Questie.SendMessage).was.called_with(Questie, "QC_ID_BROADCAST_QUEST_UPDATE", questId)
             assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called_with(QuestieQuest, quest)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+        end)
+
+        it("forgets an interrupted special draw when the quest becomes incomplete again", function()
+            local special = {AlreadySpawned = {[1] = {mapRefs = {}, minimapRefs = {}}}, spawnList = {{Id = 1}}}
+            quest.SpecialObjectives = {special}
+            quest.WasComplete = true
+
+            QuestLifecycle:UpdateQuest(questId)
+            unloaded()
+
+            assert.are.same({}, special.AlreadySpawned)
+            assert.are.equal(1, quest.SpecialObjectives[1].spawnList[1].Id)
+        end)
+
+        it("resets a quest that lost its source item even if all native objectives are finished", function()
+            quest.WasComplete = true
+            quest.sourceItemId = 254871
+            QuestieQuest.HasLostCompletion = function() return false end
+            QuestieQuest.CheckQuestSourceItem = function() return false end
+
+            QuestLifecycle:UpdateQuest(questId)
+
+            assert.is_nil(quest.WasComplete)
+            assert.spy(AvailableQuests.RemoveQuest).was.called(1)
         end)
 
         it("should reset and redraw a quest that lost its source item", function()
@@ -484,6 +554,21 @@ describe("QuestLifecycle", function()
 
             assert.is_nil(quest.WasComplete)
             assert.is_nil(quest.isComplete)
+        end)
+
+        it("clears a repeatable quest turned in before the rebuild restores it", function()
+            local quest = {Id = 100, WasComplete = true, isComplete = true}
+            quest.SpecialObjectives = {{AlreadySpawned = {[1] = {mapRefs = {}, minimapRefs = {}}}}}
+            QuestieDB.IsRepeatable = function() return true end
+            ActiveQuests.Add(100, quest)
+            ActiveQuests.Reset()
+
+            QuestLifecycle:CompleteQuest(100)
+
+            assert.is_nil(quest.WasComplete)
+            assert.is_nil(quest.isComplete)
+            assert.are.same({}, quest.SpecialObjectives[1].AlreadySpawned)
+            assert.is_false(Questie.db.char.complete[100])
         end)
 
         it("should mark non-repeatable quest as complete", function()

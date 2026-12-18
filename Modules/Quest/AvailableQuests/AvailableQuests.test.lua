@@ -84,6 +84,10 @@ describe("AvailableQuests", function()
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
         JourneyWindow.Refresh = spy.new(function() end)
         originalThread = ThreadLib.Thread
+        ThreadLib.Thread = function(work, _, _, finish)
+            work()
+            if finish then finish() end
+        end
         originalIsleOfQuelDanasQuests = IsleOfQuelDanas.quests
         originalQuestPointers = QuestieDB.QuestPointers
         originalQuestIdFrames = QuestieMap.questIdFrames
@@ -110,6 +114,17 @@ describe("AvailableQuests", function()
         IsleOfQuelDanas.quests = originalIsleOfQuelDanasQuests
         _G.GetQuestGreenRange = originalGetQuestGreenRange
         QuestieMap.questIdFrames = originalQuestIdFrames
+    end)
+
+    it("reports a failed frame unload without running the redraw callback", function()
+        local finish, fail = spy.new(function() end), spy.new(function() end)
+        QuestieTooltips.RemoveQuest = function() end
+        ThreadLib.Thread = function(_, _, _, _, onError) onError("unload failed") end
+
+        AvailableQuests.RemoveQuest(123, finish, fail)
+
+        assert.spy(fail).was.called_with("unload failed")
+        assert.spy(finish).was.not_called()
     end)
 
     describe("Initialize", function()

@@ -98,11 +98,10 @@ function QuestieMap:GetFramesForQuest(questId)
     return frames
 end
 
----Release this quest's map and minimap buttons in batches. Must run in a coroutine.
----A full unload clears spawn records and schedules a party redraw after the last batch.
 ---@param questId QuestId
----@param iconType? number @Limit removal to one IconData.Icon value and leave shared spawn records intact.
-function QuestieMap:UnloadQuestFrames(questId, iconType)
+---@param iconType number?
+---@param deferPartyUpdate boolean @Completion schedules its own update after checking the quest is still logged.
+local function _UnloadQuestFrames(questId, iconType, deferPartyUpdate)
     assert(coroutine.running(), "UnloadQuestFrames must be called from a coroutine")
 
     local names = QuestieMap.questIdFrames[questId]
@@ -118,8 +117,22 @@ function QuestieMap:UnloadQuestFrames(questId, iconType)
         -- Drop stale names without unloading a button that now belongs to a different quest.
         if not frame or not frame.data or frame.data.Id ~= questId then
             names[key] = nil
-        elseif not iconType or frame.data.Icon == iconType then
+        elseif iconType then
+            if frame.data.Icon == iconType then
+                pending[name] = frame.poolGeneration
+            end
+        elseif not (frame.data.ObjectiveData and frame.data.ObjectiveData.IsPartyObjective) then
+            -- A party draw can still be appending buttons to the same spawn. Only the party renderer
+            -- can retire that draw safely when it rechecks the quest after local cleanup.
             pending[name] = frame.poolGeneration
+        elseif not deferPartyUpdate and Questie.db.profile.hideUntrackedQuestsMapIcons then
+            -- Turn-in or abandonment clears local tracking. Unchanged party pins keep their buttons
+            -- through the scheduled update, so recheck their visibility here.
+            if frame:ShouldBeHidden() then
+                frame:FakeHide()
+            else
+                frame:FakeShow()
+            end
         end
     end
 
@@ -129,13 +142,17 @@ function QuestieMap:UnloadQuestFrames(questId, iconType)
         if QuestieMap.questIdFrames[questId] ~= names then break end
         local frame = _G[name]
         if names[name] and frame and frame.poolGeneration == generation then
-            -- Unload clears frame.data, so capture the objective before returning the button to the pool.
-            local objective = frame.data and frame.data.ObjectiveData
+            -- Unload clears frame.data. A special objective can already have a new draw for this same key.
+            local data = frame.data
             QuestieFramePool:UnloadFrame(frame)
             -- Remove each name before yielding. Clearing the entire set later would also erase new registrations.
             names[name] = nil
-            if not iconType and objective then
-                objective.AlreadySpawned = {}
+            if not iconType and data and data.AlreadySpawnedId then
+                local spawns = data.ObjectiveData.AlreadySpawned
+                local spawn = spawns[data.AlreadySpawnedId]
+                if spawn and spawn.data == data then
+                    spawns[data.AlreadySpawnedId] = nil
+                end
             end
 
             yieldCount = yieldCount + 1
@@ -150,9 +167,25 @@ function QuestieMap:UnloadQuestFrames(questId, iconType)
         if QuestieMap.questIdFrames[questId] == names and not next(names) then
             QuestieMap.questIdFrames[questId] = nil
         end
-        -- Party objectives share this quest's registrations and can redraw after the full unload.
-        QuestiePartyObjectives:ScheduleUpdate(questId)
+        if not deferPartyUpdate then
+            QuestiePartyObjectives:ScheduleUpdate(questId)
+        end
     end
+end
+
+---Release local map and minimap buttons in batches, then let the party renderer recheck which objectives are needed.
+---Must run in a coroutine. An explicit icon type still selects matching buttons from either owner and skips the recheck.
+---@param questId QuestId
+---@param iconType? number @Limit removal to one IconData.Icon value and leave shared spawn records intact.
+function QuestieMap:UnloadQuestFrames(questId, iconType)
+    _UnloadQuestFrames(questId, iconType, false)
+end
+
+---Unload local map and minimap icons in a coroutine. Party objectives share this quest ID and stay visible.
+---The completion callback schedules the party update, even if there were no local frames to remove.
+---@param questId QuestId
+function QuestieMap.UnloadLocalQuestFrames(questId)
+    _UnloadQuestFrames(questId, nil, true)
 end
 
 --Get the frames for manual note, this returns all of the frames/spawns

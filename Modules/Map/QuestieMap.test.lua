@@ -341,22 +341,114 @@ describe("QuestieMap", function()
             QuestiePartyObjectives.ScheduleUpdate = originalScheduleUpdate
         end)
 
+        ---@param objective QuestObjective
+        ---@param key number|string
+        local function registerSpawn(objective, key)
+            local data = {Id = 42, ObjectiveData = objective, AlreadySpawnedId = key}
+            objective.AlreadySpawned[key] = {data = data, mapRefs = {}, minimapRefs = {}}
+            return data
+        end
+
+        it("preserves a replacement spawn when a completion unload resumes on the same special objective", function()
+            local special = {AlreadySpawned = {}}
+            local old = registerSpawn(special, "o_123")
+            local names = {}
+            QuestieMap.questIdFrames[42] = names
+            for i = 1, 31 do
+                local name = "TestSpecial" .. i
+                _G[name] = {poolGeneration = 1, data = old}
+                names[name] = name
+            end
+
+            local task = coroutine.create(function() QuestieMap.UnloadLocalQuestFrames(42) end)
+            assert(coroutine.resume(task))
+            assert.are.equal("suspended", coroutine.status(task))
+            assert.is_nil(special.AlreadySpawned["o_123"])
+
+            -- A redraw reserves this target before its first buttons exist.
+            local replacement = registerSpawn(special, "o_123")
+            assert(coroutine.resume(task))
+            for i = 1, 31 do _G["TestSpecial" .. i] = nil end
+
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(31)
+            assert.are.equal(replacement, special.AlreadySpawned["o_123"] and special.AlreadySpawned["o_123"].data)
+        end)
+
+        it("leaves party-owned frames in place while unloading completed local objectives", function()
+            local party = {IsPartyObjective = true, AlreadySpawned = {}}
+            local localObj = {AlreadySpawned = {}}
+            local partyData = registerSpawn(party, 1)
+            local localData = registerSpawn(localObj, 1)
+            local names = {}
+            QuestieMap.questIdFrames[42] = names
+            for i = 1, 34 do
+                local name = "TestOwner" .. i
+                _G[name] = {poolGeneration = 1, data = i > 32 and partyData or localData}
+                names[name] = name
+            end
+            local task = coroutine.create(function() QuestieMap.UnloadLocalQuestFrames(42) end)
+            assert(coroutine.resume(task))
+            assert.are.equal("suspended", coroutine.status(task))
+            assert(coroutine.resume(task))
+            assert.are.same({TestOwner33 = "TestOwner33", TestOwner34 = "TestOwner34"}, names)
+            assert.are.equal(partyData, party.AlreadySpawned[1].data)
+            assert.are.same({}, localObj.AlreadySpawned)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(32)
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.not_called()
+            for i = 1, 34 do _G["TestOwner" .. i] = nil end
+        end)
+
+        it("rechecks retained party pins after turn-in clears tracking without overriding other filters", function()
+            local party = {IsPartyObjective = true, AlreadySpawned = {}}
+            local data = registerSpawn(party, 1)
+            local map = {data = data, hidden = true, ShouldBeHidden = function() return false end, FakeShow = spy.new(function() end)}
+            local mini = {data = data, ShouldBeHidden = function() return true end, FakeHide = spy.new(function() end)}
+            local oldSetting = Questie.db.profile.hideUntrackedQuestsMapIcons
+            Questie.db.profile.hideUntrackedQuestsMapIcons = true
+            _G.TestPartyMap, _G.TestPartyMini = map, mini
+            QuestieMap.questIdFrames[42] = {TestPartyMap = "TestPartyMap", TestPartyMini = "TestPartyMini"}
+
+            coroutine.wrap(function() QuestieMap:UnloadQuestFrames(42) end)()
+            _G.TestPartyMap, _G.TestPartyMini = nil, nil
+            Questie.db.profile.hideUntrackedQuestsMapIcons = oldSetting
+
+            assert.spy(map.FakeShow).was.called(1)
+            assert.spy(mini.FakeHide).was.called(1)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
+        end)
+
+        it("lets the party renderer recheck its own buttons after a local quest leaves the log", function()
+            local party = {IsPartyObjective = true, AlreadySpawned = {}}
+            local data = registerSpawn(party, 1)
+            _G.TestParty = {poolGeneration = 1, data = data}
+            _G.TestLocal = {poolGeneration = 1, data = {Id = 42}}
+            QuestieMap.questIdFrames[42] = {TestParty = "TestParty", TestLocal = "TestLocal"}
+
+            coroutine.wrap(function() QuestieMap:UnloadQuestFrames(42) end)()
+            _G.TestParty, _G.TestLocal = nil, nil
+
+            assert.are.same({TestParty = "TestParty"}, QuestieMap.questIdFrames[42])
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(1)
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 42)
+        end)
+
         it("should clear AlreadySpawned for objective frames on full unload", function()
-            local objective = {AlreadySpawned = {[123] = {}}}
-            _G.QuestieFrame1 = {poolGeneration = 1, data = {Id = 1, ObjectiveData = objective}}
-            _G.QuestieFrame2 = {poolGeneration = 1, data = {Id = 1, ObjectiveData = objective}}
-            QuestieMap.questIdFrames[1] = {
+            local objective = {AlreadySpawned = {}}
+            local data = registerSpawn(objective, 123)
+            _G.QuestieFrame1 = {poolGeneration = 1, data = data}
+            _G.QuestieFrame2 = {poolGeneration = 1, data = data}
+            QuestieMap.questIdFrames[42] = {
                 QuestieFrame1 = "QuestieFrame1",
                 QuestieFrame2 = "QuestieFrame2",
             }
 
             local thread = coroutine.create(function()
-                QuestieMap:UnloadQuestFrames(1)
+                QuestieMap:UnloadQuestFrames(42)
             end)
             coroutine.resume(thread)
 
             assert.are_same({}, objective.AlreadySpawned)
-            assert.is_nil(QuestieMap.questIdFrames[1])
+            assert.is_nil(QuestieMap.questIdFrames[42])
             assert.spy(QuestieFramePool.UnloadFrame).was.called_with(QuestieFramePool, _G.QuestieFrame1)
             assert.spy(QuestieFramePool.UnloadFrame).was.called_with(QuestieFramePool, _G.QuestieFrame2)
 
@@ -462,7 +554,7 @@ describe("QuestieMap", function()
                 QuestieMap:UnloadQuestFrames(1)
             end))
 
-            -- The party icons of the quest went with it, and are drawn again afterwards
+            -- The party renderer can now check which objectives the local player still needs.
             assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 1)
             assert.is_true(unloadedWhenScheduled)
         end)

@@ -24,6 +24,25 @@ local IsQuestFlaggedCompleted = QuestieCompat.IsQuestFlaggedCompleted
 local pairs, ipairs, tostring = pairs, ipairs, tostring
 local _GetIconData, _GetIcon, _GetIconScale, _RemoveDuplicateQuestTitle, _AddFinisherToMap, _IsFinisherDrawn
 
+---Untracking can remove the tooltip while the turn-in buttons stay hidden on the map.
+---@param quest Quest
+---@param finisher NPC|Object
+---@param key string
+---@param playerZone AreaId?
+---@return string
+local function _EnsureFinisherTooltip(quest, finisher, key, playerZone)
+    local entries = QuestieTooltips.lookupByKey[key]
+    if entries then
+        for _, entry in pairs(entries) do
+            if entry.questId == quest.Id and entry.type == "Finisher" then
+                return entry.name
+            end
+        end
+        _RemoveDuplicateQuestTitle(quest.Id, key, finisher.name, quest.SpecialObjectives[1], playerZone)
+    end
+    return QuestieTooltips:RegisterQuestStartTooltip(quest.Id, finisher.name, finisher.id, key, "Finisher")
+end
+
 ---@param quest Quest
 function QuestFinisher.AddFinisher(quest)
     local questId = quest.Id
@@ -47,11 +66,12 @@ function QuestFinisher.AddFinisher(quest)
         return
     end
 
-    if _IsFinisherDrawn(questId) then
-        -- Callers remove a quest's icons before requesting its finisher, so a turn-in icon still present was drawn by
-        -- another request in the same batch. A second set would stack on top of it.
-        Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest] Finisher already drawn for quest", questId)
-        return
+    local alreadyDrawn = _IsFinisherDrawn(questId)
+    local function _AddFinisher(finisher, key, playerZone)
+        local name = _EnsureFinisherTooltip(quest, finisher, key, playerZone)
+        if not alreadyDrawn then
+            _AddFinisherToMap(finisher, quest, key, name)
+        end
     end
 
     if quest.Finisher.NPC then
@@ -73,7 +93,7 @@ function QuestFinisher.AddFinisher(quest)
 
         -- Never hide the only turn-in of a quest, even if it is hostile
         for _, finisher in ipairs(#friendlyFinishers > 0 and friendlyFinishers or finishers) do
-            _AddFinisherToMap(finisher, quest, "m_" .. finisher.id)
+            _AddFinisher(finisher, "m_" .. finisher.id)
         end
     end
 
@@ -81,7 +101,7 @@ function QuestFinisher.AddFinisher(quest)
         local playerZone = QuestiePlayer:GetCurrentZoneId()
         for i = 1, #quest.Finisher.GameObject do
             local finisher = QuestieDB:GetObject(quest.Finisher.GameObject[i])
-            _AddFinisherToMap(finisher, quest, "o_" .. finisher.id, playerZone)
+            _AddFinisher(finisher, "o_" .. finisher.id, playerZone)
         end
     end
 end
@@ -89,17 +109,8 @@ end
 ---@param finisher NPC|Object
 ---@param quest Quest
 ---@param key string
----@param playerZone AreaId|nil
-_AddFinisherToMap = function(finisher, quest, key, playerZone)
-    -- todo: a quest finished at an object could show the cogwheel, as quest starters do (_GetStarterLook in QuestieFrame)
-
-    -- Clear duplicate keys if they exist
-    if QuestieTooltips.lookupByKey[key] then
-        _RemoveDuplicateQuestTitle(quest.Id, key, finisher.name, quest.SpecialObjectives[1], playerZone)
-    end
-
-    local finisherName = QuestieTooltips:RegisterQuestStartTooltip(quest.Id, finisher.name, finisher.id, key, "Finisher")
-
+---@param finisherName string
+_AddFinisherToMap = function(finisher, quest, key, finisherName)
     local finisherIcons = {}
     local finisherLocs = {}
 
