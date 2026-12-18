@@ -130,47 +130,55 @@ describe("BreadcrumbQuests", function()
             assert.spy(Questie.Print).was.not_called()
         end)
 
-        it("still protects a quest when one of its alternative prerequisites can be done first", function()
-            questFields[282].preQuestSingle = {994, 218}
-            questFields[287].exclusiveTo = {994}
-            questFields[994].exclusiveTo = {995, 287}
+        describe("synthetic prerequisite routes", function()
+            local sharedPrerequisite, blockedQuest, acceptedQuest = 900001, 900002, 900003
+            local opposingPrerequisite, substitutePrerequisite = 900004, 900005
 
-            BreadcrumbQuests.CheckQuestAcceptance(287)
+            before_each(function()
+                questFields = {
+                    [sharedPrerequisite] = {},
+                    [blockedQuest] = {name = "Blocked quest", exclusiveTo = {acceptedQuest}, preQuestSingle = {sharedPrerequisite}},
+                    [acceptedQuest] = {name = "Accepted quest", exclusiveTo = {opposingPrerequisite}},
+                    [opposingPrerequisite] = {exclusiveTo = {substitutePrerequisite, acceptedQuest}},
+                    [substitutePrerequisite] = {exclusiveTo = {opposingPrerequisite}},
+                }
+                QuestieDB.QuestPointers = questFields
+                questLogIndexes = {[acceptedQuest] = 4}
+            end)
 
-            assert.spy(_G.AbandonQuest).was.called(1)
-        end)
+            it("still protects a quest when one of its alternative prerequisites can be done first", function()
+                questFields[blockedQuest].preQuestSingle = {opposingPrerequisite, sharedPrerequisite}
 
-        it("skips a quest whose required group includes a strict prerequisite on the opposing route", function()
-            questFields[282].preQuestSingle = nil
-            questFields[282].preQuestGroup = {218, -994}
-            questFields[287].exclusiveTo = {994}
-            questFields[994].exclusiveTo = {995, 287}
+                BreadcrumbQuests.CheckQuestAcceptance(acceptedQuest)
 
-            BreadcrumbQuests.CheckQuestAcceptance(287)
+                assert.spy(_G.AbandonQuest).was.called(1)
+            end)
 
-            assert.spy(_G.AbandonQuest).was.not_called()
-        end)
+            it("skips a quest whose required group includes a strict prerequisite on the opposing route", function()
+                questFields[blockedQuest].preQuestSingle = nil
+                questFields[blockedQuest].preQuestGroup = {sharedPrerequisite, -opposingPrerequisite}
 
-        it("still protects a quest whose group prerequisite can be fulfilled by an exclusive alternative", function()
-            questFields[282].preQuestSingle = nil
-            questFields[282].preQuestGroup = {218, 994}
-            questFields[287].exclusiveTo = {994}
-            questFields[994].exclusiveTo = {995, 287}
+                BreadcrumbQuests.CheckQuestAcceptance(acceptedQuest)
 
-            BreadcrumbQuests.CheckQuestAcceptance(287)
+                assert.spy(_G.AbandonQuest).was.not_called()
+            end)
 
-            assert.spy(_G.AbandonQuest).was.called(1)
-        end)
+            it("still protects a quest whose group prerequisite can be fulfilled by an exclusive alternative", function()
+                questFields[blockedQuest].preQuestSingle = nil
+                questFields[blockedQuest].preQuestGroup = {sharedPrerequisite, opposingPrerequisite}
 
-        it("protects a one-way quest even when the accepted quest has a separate reciprocal exclusion", function()
-            questFields[287].exclusiveTo = {994}
-            questFields[994].exclusiveTo = {995, 287}
+                BreadcrumbQuests.CheckQuestAcceptance(acceptedQuest)
 
-            BreadcrumbQuests.CheckQuestAcceptance(287)
+                assert.spy(_G.AbandonQuest).was.called(1)
+            end)
 
-            assert.spy(_G.AbandonQuest).was.called(1)
-            assert.spy(Questie.Print).was.called_with(Questie,
-                "Automatically abandoned quest Frostmane Hold because accepting it would make Senir's Observations unavailable.")
+            it("protects a one-way quest even when the accepted quest has a separate reciprocal exclusion", function()
+                BreadcrumbQuests.CheckQuestAcceptance(acceptedQuest)
+
+                assert.spy(_G.AbandonQuest).was.called(1)
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Automatically abandoned quest Accepted quest because accepting it would make Blocked quest unavailable.")
+            end)
         end)
 
         it("allows acceptance when the blocked quest is already active or belongs to another race", function()
