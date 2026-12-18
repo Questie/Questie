@@ -32,6 +32,12 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 
 ---@alias StarterType "itemFromMonster"|"itemFromObject"|"Object"
 
+---@class HoveredPinColor
+---@field icon IconFrame
+---@field data IconData Owner at the time of tinting.
+---@field color number[] Red, green, blue and alpha before the tint.
+---@field faded boolean? Focus fade state before the tint.
+
 ---@class IconData
 ---@field Id QuestId
 ---@field Type string
@@ -41,6 +47,9 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@field QuestData Quest
 ---@field Name string
 ---@field IsObjectiveNote boolean
+---@field ObjectiveData QuestObjective?
+---@field ObjectiveIndex integer? Zero for special objectives.
+---@field touchedPins HoveredPinColor[]? Pins tinted by this hover until ResetHoverHighlights.
 ---@field StarterType StarterType? What starts an available quest when it is not an NPC handing it out.
 ---@field waypointPaths WaypointPath[]? Patrol paths of the NPC, shared by all icons with this data.
 ---@field DropperRank number? The cmangos rank of a monster killed for the item starting the quest: 0 normal, 1 elite, 2 rare elite, 3 boss, 4 rare.
@@ -61,6 +70,7 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     ---@class IconFrame : Button
     ---@field poolGeneration number? @Assigned on first checkout and incremented on every reuse, even for the same quest.
     ---@field isManualIcon boolean
+    ---@field faded boolean? True while faded by quest focus.
     ---@field data IconData
     ---@field minimapTwin IconFrame? A world map icon's minimap icon; its waypoint paths follow it on the minimap.
     ---@field _size number? @Width saved by MapIconFlash until the animation ends or the button unloads.
@@ -171,17 +181,23 @@ function _QuestieFrame.OnLeave(self)
     GameTooltip.ShownAsMapIcon = false
 end
 
----@param self IconFrame
+---Restore the original hover's colors even if its owning frame has since been reused.
+---@param self {data: IconData?} The frame or its captured hover data.
 function QuestieFrame.ResetHoverHighlights(self)
+    -- A mouse leave can arrive after Unload has released the icon.
+    if not self.data then return end
     QuestieWaypoints.SetHighlighted(self.data, false)
 
     if self.data.touchedPins then
         for i = #self.data.touchedPins, 1, -1 do
             local entry = self.data.touchedPins[i]
-            local icon = entry.icon;
-            -- A pin unloaded or recycled since was tinted for someone else: its color is not ours to restore
+            local icon = entry.icon
+            -- A recycled pin belongs to its new quest. On the original pin, a focus change can
+            -- finish fading after the tooltip opens, so preserve the newer alpha in that case.
             if icon.data == entry.data then
-                icon.texture:SetVertexColor(unpack(entry.color));
+                local r, g, b, alpha = unpack(entry.color)
+                if icon.faded ~= entry.faded then alpha = icon.texture.a end
+                icon.texture:SetVertexColor(r, g, b, alpha)
             end
         end
         self.data.touchedPins = nil;

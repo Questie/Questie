@@ -1,16 +1,12 @@
 ---@class QuestFocusButton
 local QuestFocusButton = QuestieLoader:CreateModule("QuestFocusButton")
 
----@type QuestieTracker
-local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type TrackerMapEligibility
 local TrackerMapEligibility = QuestieLoader:ImportModule("TrackerMapEligibility")
 ---@type TrackerFadeTicker
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
----@type MapIconVisibility
-local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieCompat
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
@@ -23,67 +19,30 @@ QuestFocusButton.TEXTURES = {
     completeFocused = ICON_PATH .. "poi_complete_focused.png",
 }
 
+---@type QuestFocusQuery
+local isQuestFocused
+---@type QuestFocusToggle
+local toggleFocus
+
+---Bind once before the tracker creates its rows. Each recycled button queries the current
+---quest on assignment and toggles the quest it was showing when clicked.
+---@param query QuestFocusQuery
+---@param toggle QuestFocusToggle
+function QuestFocusButton.Initialize(query, toggle)
+    isQuestFocused, toggleFocus = query, toggle
+end
+
 ---Same size as the quest focus button slot in TrackerLayout.
 ---@return number
 local function _GetButtonSize()
     return Questie.db.profile.trackerFontSizeQuest + 3
 end
 
----The quest this button super tracked itself, so it stays focused while following Blizzard is disabled.
----@type QuestId?
-local buttonSuperTrackedQuestId
-
----Super tracked by Blizzard, but only counts when following is enabled or this button selected it.
----@param questId QuestId
----@return boolean
-local function _IsSuperTracked(questId)
-    local superTrackedQuestId = QuestieCompat.GetSuperTrackedQuestID()
-    if buttonSuperTrackedQuestId and buttonSuperTrackedQuestId ~= superTrackedQuestId then
-        -- Something else replaced the selection of this button.
-        buttonSuperTrackedQuestId = nil
-    end
-    if superTrackedQuestId ~= questId then
-        return false
-    end
-    return Questie.db.profile.trackerFollowSuperTracking or buttonSuperTrackedQuestId == questId
-end
-
----Focused in Questie, or super tracked by Blizzard, which also covers quests missing from the Questie database.
----@param questId QuestId
----@return boolean
-function QuestFocusButton.IsFocused(questId)
-    return Questie.db.char.TrackerFocus == questId or _IsSuperTracked(questId)
-end
-
----Only tracker clicks should navigate. The controller already points at the desired map location.
----@param questId QuestId
----@param expectedQuest Quest?
----@return "questie"|"blizzard"|nil source Newly focused quest's map data, nil when clearing focus.
-function QuestFocusButton.ToggleFocus(questId, expectedQuest)
-    local source
-    if Questie.db.char.TrackerFocus == questId then
-        TrackerUtils:UnFocus()
-        MapIconVisibility.ToggleQuestNotes(true)
-    elseif _IsSuperTracked(questId) then
-        buttonSuperTrackedQuestId = nil
-        QuestieCompat.ClearSuperTrackedQuest()
-    elseif TrackerUtils:FocusQuest(questId, expectedQuest) then
-        MapIconVisibility.ToggleQuestNotes(false)
-        source = "questie"
-    else
-        -- Questie can not focus the quest, e.g. it is missing from the database; Blizzard super tracking still can.
-        buttonSuperTrackedQuestId = questId
-        QuestieCompat.SetSuperTrackedQuestID(questId)
-        source = "blizzard"
-    end
-    QuestieTracker.QueueUpdate()
-    return source
-end
-
+---@param self Button
 local function _OnClick(self)
     -- A tracker update can reuse the row. Navigate to the quest that was clicked.
     local questId, quest = self.questId, self.expectedQuest
-    local source = QuestFocusButton.ToggleFocus(questId, quest)
+    local source = toggleFocus(questId, quest)
     if not WorldMapFrame or not WorldMapFrame:IsShown() then return end
     if source == "questie" then
         TrackerUtils.ShowQuestOnMap(questId, quest)
@@ -116,7 +75,7 @@ function QuestFocusButton.New(index, parent)
         self.questId = quest.Id
         self.expectedQuest = quest.enrichment
 
-        local isFocused = QuestFocusButton.IsFocused(quest.Id)
+        local isFocused = isQuestFocused(quest.Id)
         local canFocus = QuestieCompat.IsSuperTrackingSupported() or TrackerMapEligibility.GetCapabilities(quest).canFocusQuest
         -- A focused quest keeps its button even when it lost eligibility, so it can still be unfocused.
         if (not Questie.db.profile.trackerShowQuestFocusButtons) or (not (canFocus or isFocused)) then

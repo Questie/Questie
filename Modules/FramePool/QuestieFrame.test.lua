@@ -277,6 +277,12 @@ describe("QuestieFrame", function()
             assert.is_nil(QuestieFrameInstance.data.touchedPins)
         end)
 
+        it("accepts a late mouse leave after the hovered frame has unloaded", function()
+            QuestieFrameInstance.data = nil
+            QuestieFrame.ResetHoverHighlights(QuestieFrameInstance)
+            assert.spy(QuestieWaypoints.SetHighlighted).was.not_called()
+        end)
+
         it("should do nothing without highlights", function()
             QuestieFrame.ResetHoverHighlights(QuestieFrameInstance)
 

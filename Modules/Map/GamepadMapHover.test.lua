@@ -35,6 +35,11 @@ describe("GamepadMapHover", function()
         return pin
     end
 
+    ---@param id QuestId
+    local function _IsFocused(id)
+        return Questie.db.char.TrackerFocus == id
+    end
+
     before_each(function()
         saved = {}
         for _, name in ipairs(globals) do saved[name] = _G[name] end
@@ -123,19 +128,21 @@ describe("GamepadMapHover", function()
             table.insert(resetData, icon.data)
         end
 
+        dofile("Modules/Map/GamepadMapSelection.lua")
         dofile("Modules/Map/GamepadMapHover.lua")
         GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
         _GamepadMapHover = GamepadMapHover.private
         -- The loader retains the private module table between test cases.
         _GamepadMapHover.tooltip = nil
         _GamepadMapHover.updateFrame = nil
+        ---@param id QuestId
         toggleFocus = spy.new(function(id) Questie.db.char.TrackerFocus = id end)
-        GamepadMapHover.Initialize(function(id) return Questie.db.char.TrackerFocus == id end, toggleFocus)
+        GamepadMapHover.Initialize(_IsFocused, toggleFocus)
     end)
 
     it("should not poll until gamepad mode is enabled and should stop and clean up when it is disabled", function()
         gamepadUIEnabled = false
-        GamepadMapHover.Initialize()
+        GamepadMapHover.Initialize(_IsFocused, toggleFocus)
         local frame = _GamepadMapHover.updateFrame
         assert.is_nil(frame.OnUpdate)
         assert.is_true(frame.events.INPUT_DEVICE_INTERFACE_TRANSITION)
@@ -183,7 +190,7 @@ describe("GamepadMapHover", function()
         _GamepadMapHover.updateFrame = nil
         local createFrame = spy.on(_G, "CreateFrame")
 
-        GamepadMapHover.Initialize()
+        GamepadMapHover.Initialize(_IsFocused, toggleFocus)
 
         assert.spy(createFrame).was.not_called()
         assert.is_nil(_GamepadMapHover.updateFrame)
@@ -209,6 +216,52 @@ describe("GamepadMapHover", function()
         end
         return pin
     end
+
+    it("releases input on hide and starts at the nearest marker when the same map reopens", function()
+        local frame = _GamepadMapHover.updateFrame
+        held, pins = true, {QuestPin(11), QuestPin(12, nil, 102)}
+        frame:OnUpdate(0.05)
+        input:OnGamePadButtonDown("PAD3")
+        assert.are.equal(pins[2].icon, GamepadMapHover.GetHoveredIcon())
+
+        mapShown = false
+        frame:OnHide()
+        assert.is_false(input:IsShown())
+        assert.is_nil(frame.OnUpdate)
+
+        mapShown = true
+        frame:OnShow()
+        frame:OnUpdate(0.05)
+        assert.are.equal(pins[1].icon, GamepadMapHover.GetHoveredIcon())
+        assert.is_true(input:IsShown())
+    end)
+
+    it("lets townsfolk regain priority over a cycled quest when the cursor moves closer", function()
+        local town = CreatePin(110, 100)
+        town.icon.data = {Id = 7, Type = "manual"}
+        pins, held = {QuestPin(1, 1), QuestPin(2, 1, 102), town}, true
+        _GamepadMapHover.Update()
+        input:OnGamePadButtonDown("PAD3")
+        assert.are.equal(2, GamepadMapHover.GetHoveredIcon().data.Id)
+
+        cursorX = 110
+        _GamepadMapHover.Update()
+
+        assert.are.equal(town.icon, GamepadMapHover.GetHoveredIcon())
+        assert.is_false(input:IsShown())
+    end)
+
+    it("releases Back immediately when a party refresh invalidates the hover", function()
+        pins, held = {QuestPin(1, 1)}, true
+        _GamepadMapHover.Update()
+        assert.is_true(input:IsShown())
+
+        cursorX = 200
+        GamepadMapHover.RefreshQuest(1)
+
+        assert.is_nil(GamepadMapHover.GetHoveredIcon())
+        assert.is_false(input:IsShown())
+    end)
 
     it("expands and collapses the same pin when the configured modifier changes", function()
         pins = {QuestPin(1)}
@@ -423,9 +476,10 @@ describe("GamepadMapHover", function()
             assert.spy(quest.HideQuest).was.not_called()
         end)
 
-        it("drops the decision on map close", function()
+        it("drops the decision immediately on map close without waiting for another tick", function()
             mapShown = false
-            _GamepadMapHover.Update()
+            _GamepadMapHover.updateFrame:OnHide()
+            assert.is_nil(_GamepadMapHover.updateFrame.OnUpdate)
             assert.is_nil(popup.GetTopDialog())
             assert.is_false(input.shown)
             assert.spy(quest.HideQuest).was.not_called()

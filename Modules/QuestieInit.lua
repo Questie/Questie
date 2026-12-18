@@ -43,6 +43,8 @@ local HBDHooks = QuestieLoader:ImportModule("HBDHooks")
 local GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
 ---@type QuestFocusButton
 local QuestFocusButton = QuestieLoader:ImportModule("QuestFocusButton")
+---@type QuestFocus
+local QuestFocus = QuestieLoader:ImportModule("QuestFocus")
 ---@type TaintWatch
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type ChatFilter
@@ -320,6 +322,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
     QuestieCombatQueue.Initialize()
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage3] QuestieTracker initializing.")
+    QuestFocusButton.Initialize(QuestFocus.IsFocused, QuestFocus.ToggleFocus)
     QuestieTracker.Initialize()
     Hooks:HookQuestLogTitle()
     coYield()
@@ -445,7 +448,7 @@ function QuestieInit.OnAddonLoaded()
         if startupFailed then return end
         HBDHooks:Init()
         if Questie.IsForever then
-            GamepadMapHover.Initialize(QuestFocusButton.IsFocused, QuestFocusButton.ToggleFocus)
+            GamepadMapHover.Initialize(QuestFocus.IsFocused, QuestFocus.ToggleFocus)
             TaintWatch.Initialize()
         end
         QuestieShutUp:ToggleFilters(Questie.db.profile.questieShutUp)

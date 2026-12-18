@@ -8,6 +8,7 @@ local Popup = QuestieLoader:ImportModule("QuestiePopup")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
+---Check that the map canvas owns gamepad input before reading the crosshair or accepting a press.
 -- Only Forever has WorldMapMixin:SetupGamepad (checked Era, TBC, Titan, Cata, Mists and Forever).
 -- Its canvas keeps its focus flag behind other windows and submenus. Check the actual owner as well.
 ---@return boolean
@@ -61,10 +62,11 @@ local function _CanHide(questId)
 end
 
 ---@alias GamepadQuestAction "hide"|"focus"|"unfocus"
+---@type table<GamepadQuestAction, string>
 local ACTION_BUTTON = {hide = "PAD2", focus = "PAD1", unfocus = "PAD1"}
 
 ---@param data IconData
----@param isFocused fun(questId: QuestId): boolean
+---@param isFocused QuestFocusQuery
 ---@return GamepadQuestAction?
 local function _GetAction(data, isFocused)
     if data.Type == "manual" or not data.Id or not data.QuestData then return end
@@ -81,58 +83,90 @@ local function _GetAction(data, isFocused)
     end
 end
 
----@class GamepadMapHints
+---@class GamepadMapControls
+---@field modifier string? Nil when Shift emulation has no button.
 ---@field expanded boolean
----@field detailHint string?
----@field actionHint string?
----@field cycleHint string?
----@field modifier string?
 ---@field action GamepadQuestAction?
 ---@field actionButton string?
+---@field canCycle boolean
+
+---Read the current chord and quest state again on each press. The last displayed hint can be a tick old.
+---@param data IconData
+---@param count integer Number of distinct quest markers under the crosshair.
+---@param isFocused QuestFocusQuery
+---@return GamepadMapControls
+function GamepadMapActions.GetControls(data, count, isFocused)
+    local modifier, held = _ReadModifier()
+    local enabled = held and not InCombatLockdown()
+    local action = enabled and _GetAction(data, isFocused) or nil
+    -- A remapped modifier cannot also be the button that triggers the shortcut.
+    if ACTION_BUTTON[action] == modifier then action = nil end
+    return {
+        modifier = modifier,
+        expanded = held or not modifier,
+        action = action,
+        actionButton = ACTION_BUTTON[action],
+        canCycle = enabled and count > 1 and modifier ~= "PAD3",
+    }
+end
+
+---@class GamepadMapHints
+---@field modifier string?
+---@field expanded boolean
+---@field action GamepadQuestAction?
+---@field canCycle boolean
 ---@field position integer
 ---@field count integer
 ---@field style string
----@field canCycle boolean
+---@field detailHint string?
+---@field actionHint string?
+---@field cycleHint string?
 
----Keep the existing rows while the controller, selection and available actions stay the same.
+---The hover reuses its tooltip while this returns the same table. A controller style change
+---also invalidates the rows because the glyphs come from the active device.
 ---@param previous GamepadMapHints?
----@param data IconData
+---@param controls GamepadMapControls
 ---@param position integer
 ---@param count integer
----@param isFocused fun(questId: QuestId): boolean
 ---@return GamepadMapHints
-function GamepadMapActions.GetHints(previous, data, position, count, isFocused)
-    local modifier, held = _ReadModifier()
-    local expanded = held or not modifier
-    local enabled = held and not InCombatLockdown()
-    local canCycle = enabled and count > 1 and modifier ~= "PAD3"
-    local action = enabled and _GetAction(data, isFocused) or nil
-    if ACTION_BUTTON[action] == modifier then action = nil end
+function GamepadMapActions.GetHints(previous, controls, position, count)
     local style = InputDeviceIconSetManager:GetActiveInputDeviceIconSet()
-    if previous and previous.modifier == modifier and previous.expanded == expanded and previous.style == style
-        and previous.action == action and previous.canCycle == canCycle and previous.position == position and previous.count == count then
+    if previous and previous.modifier == controls.modifier and previous.expanded == controls.expanded
+        and previous.action == controls.action and previous.canCycle == controls.canCycle
+        and previous.style == style and previous.position == position and previous.count == count then
         return previous
     end
 
-    local hints = {modifier = modifier, expanded = expanded, style = style, action = action, actionButton = ACTION_BUTTON[action],
-        canCycle = canCycle, position = position, count = count}
-    if not expanded then
-        hints.detailHint = l10n("Hold %s", _Glyph(modifier))
+    local hints = {
+        modifier = controls.modifier, expanded = controls.expanded, action = controls.action, canCycle = controls.canCycle,
+        style = style, position = position, count = count,
+    }
+    local action = controls.action
+    if not controls.expanded then
+        hints.detailHint = l10n("Hold %s", _Glyph(controls.modifier))
     end
     if action then
         local label = action == "hide" and l10n("Hide Quest") or action == "focus" and l10n("Focus Quest") or l10n("Unfocus")
-        hints.actionHint = _Glyph(hints.actionButton) .. " " .. label
+        hints.actionHint = _Glyph(controls.actionButton) .. " " .. label
     end
-    if canCycle then
+    if controls.canCycle then
         hints.cycleHint = _Glyph("PAD3") .. " " .. l10n("Next marker") .. " (" .. position .. "/" .. count .. ")"
     end
     return hints
 end
 
 -- Only a decision opened by the controller gets an A shortcut. The dialog owns B as usual.
+---@class GamepadHideDecision
+---@field frame DialogFrame
+---@field generation integer Each use of a pooled frame gets a new generation, even for the same quest.
+---@field id QuestId
+---@field mapID number
+
+---@type GamepadHideDecision?
 local pendingHide
 
----@param frame DialogFrame?
+---Keep the controller shortcut only for the lifetime of this hide decision.
+---@param frame DialogFrame? Nil if the popup could not open.
 function GamepadMapActions.BeginHide(frame)
     if not frame or not frame.active then return end
     pendingHide = {frame = frame, generation = frame.generation, id = frame.data, mapID = WorldMapFrame:GetMapID()}
@@ -141,7 +175,8 @@ function GamepadMapActions.BeginHide(frame)
     frame:Resize()
 end
 
----A reused popup belongs to its new caller. Never confirm or dismiss it on behalf of the map.
+---Cancel an obsolete hide decision while the original dialog is still ours. A recycled frame
+---belongs to its new caller even if it is the topmost dialog again.
 ---@param mapActive boolean
 ---@return DialogFrame? top
 ---@return boolean canConfirm

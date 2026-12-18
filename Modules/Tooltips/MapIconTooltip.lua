@@ -181,6 +181,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
         if tint and (not icon.miniMapIcon) and not (iconData.Type == "available" or iconData.Type == "complete") and self.data.Id == iconData.Id then -- Recolor hovered icons
             local entry = {}
             entry.color = {icon.texture.r, icon.texture.g, icon.texture.b, icon.texture.a};
+            entry.faded = icon.faded
             entry.icon = icon;
             entry.data = iconData; -- Icons are pooled, so a reset can tell whether the icon is still the tinted one
             if Questie.db.profile.questObjectiveColors then
@@ -190,9 +191,13 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
             end
             tinsert(self.data.touchedPins, entry);
         end
-        -- Keep the normal cluster until the controller shows actions. Only the selected marker
-        -- belongs on the expanded tooltip then, so the player sees exactly which quest will change.
-        if gamepad and (gamepad.action or gamepad.canCycle) and icon ~= self then return end
+        -- Compact rows show the cluster. When a shortcut targets one marker, retain all nearby
+        -- sources of its objective. PopulateObjective shares ObjectiveData across those spawns.
+        if gamepad and (gamepad.action or gamepad.canCycle) and icon ~= self then
+            if iconData.Id ~= self.data.Id or not iconData.ObjectiveData or iconData.ObjectiveData ~= self.data.ObjectiveData then
+                return
+            end
+        end
 
         -- Listed icons count wherever they are; others only within the cluster distance of the hovered icon.
         local near = listed
@@ -318,10 +323,16 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
         end
     end
 
+    ---@param self GameTooltip
     Tooltip._Rebuild = function(self)
         -- Build rows first so description wrapping cannot change the width used to wrap itself.
-        local shift = gamepad and gamepad.expanded or (not gamepad and IsShiftKeyDown())
-        local detailHint = not shift and (l10n("(") .. (gamepad and gamepad.detailHint or l10n("Hold Shift")) .. l10n(")"))
+        local expanded
+        if gamepad then
+            expanded = gamepad.expanded
+        else
+            expanded = IsShiftKeyDown()
+        end
+        local detailHint = not expanded and (l10n("(") .. (gamepad and gamepad.detailHint or l10n("Hold Shift")) .. l10n(")"))
         local haveGiver = false -- hack
         local firstLine = true;
         local tooltipRows = TooltipLayout:CreateRows()
@@ -337,14 +348,14 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
             local rankIcon = self.giverRankIcons[npcOrObjectName]
             local giverLabel = rankIcon and (npcOrObjectName .. " " .. rankIcon) or npcOrObjectName
             haveGiver = true
-            if shift and (not firstLine) then
+            if expanded and (not firstLine) then
                 -- Spacer between NPCs
                 tooltipRows:AddLine("             ")
             end
-            if (firstLine and not shift) then
+            if (firstLine and not expanded) then
                 tooltipRows:AddDoubleLine(giverLabel, detailHint, 0.2, 1, 0.2, 0.43, 0.43, 0.43)
                 firstLine = false;
-            elseif (firstLine and shift) then
+            elseif (firstLine and expanded) then
                 tooltipRows:AddLine(giverLabel, 0.2, 1, 0.2);
                 firstLine = false;
             else
@@ -361,7 +372,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                 if questData.title ~= nil then
                     local quest = QuestieDB.GetQuest(questData.questId)
                     local rewardString = ""
-                    if (quest and shift) then
+                    if (quest and expanded) then
                         local xpReward = QuestXP:GetQuestLogRewardXP(questData.questId, Questie.db.profile.showQuestXpAtMaxLevel)
                         if xpReward > 0 then
                             rewardString = QuestieLib:PrintDifficultyColor(quest.level, l10n("(") .. l10n("%s xp", FormatLargeNumber(xpReward)) .. l10n(")") .. " ",
@@ -375,10 +386,10 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     end
                     rewardString = rewardString .. questData.type
 
-                    if (not shift) and next(reputationReward) then
+                    if (not expanded) and next(reputationReward) then
                         tooltipRows:AddDoubleLine(REPUTATION_ICON_TEXTURE .. " " .. questData.title, rewardString, 1, 1, 1, 1, 1, 0);
                     else
-                        if shift then
+                        if expanded then
                             tooltipRows:AddDoubleLine(questData.title, rewardString, 1, 1, 1, 1, 1, 0);
                         else
                             -- We indent the same width as the reputation icon
@@ -386,7 +397,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                         end
                     end
                     -- Add dungeon information if this is a dungeon quest
-                    if shift and quest then
+                    if expanded and quest then
                         local zoneOrSort = quest.zoneOrSort
                         if zoneOrSort and zoneOrSort > 0 then
                             local localizedDungeonName = ZoneDB:GetLocalizedDungeonName(zoneOrSort)
@@ -396,7 +407,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                         end
                     end
                 end
-                if questData.subData and shift then
+                if questData.subData and expanded then
                     local dataType = type(questData.subData)
                     if dataType == "table" then
                         for _, rawLine in pairs(questData.subData) do
@@ -407,13 +418,13 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     end
                 end
 
-                if shift and next(reputationReward) then
+                if expanded and next(reputationReward) then
                     local rewardString = QuestieReputation.GetReputationRewardString(reputationReward)
                     -- Apply color through AddLine args so description wrapping cannot split color escape sequences.
                     tooltipRows:AddDescription(REPUTATION_ICON_TEXTURE .. " " .. rewardString, indentTwo, Questie:ColorizeRGB("reputationBlue"))
                 end
 
-                if shift and Questie.db.profile.enableTooltipsBreadcrumbQuests then
+                if expanded and Questie.db.profile.enableTooltipsBreadcrumbQuests then
                     local breadcrumbs = QuestieDB.QueryQuestSingle(questData.questId, "breadcrumbs")
                     if breadcrumbs then
                         local firstBreadcrumb = true
@@ -448,7 +459,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     end
                 end
 
-                if shift and Questie.db.profile.enableTooltipsNextInChain then
+                if expanded and Questie.db.profile.enableTooltipsNextInChain then
                     _AddNextInChainRows(tooltipRows, questData.questId)
                 end
             end
@@ -465,7 +476,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                 QuestieLib:PrintDifficultyColor(quest.level, l10n("(") .. l10n("%s xp", FormatLargeNumber(xpReward)) .. l10n(")") .. " ",
                     QuestieDB.IsRepeatable(questId), QuestieEvent.IsEventQuest(questId), QuestieDB.IsPvPQuest(questId), questId) or ""
             if haveGiver then
-                if shift and xpReward > 0 then
+                if expanded and xpReward > 0 then
                     tooltipRows:AddLine(" ");
                     tooltipRows:AddDoubleLine(questTitle, rewardString .. l10n("(") .. l10n("Active") .. l10n(")"), 0.2, 1, 0.2, 1, 1, 0);
                     haveGiver = false -- looks better when only the first one shows (active)
@@ -475,10 +486,10 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     haveGiver = false -- looks better when only the first one shows (active)
                 end
             else
-                if (quest and shift and xpReward > 0) then
+                if (quest and expanded and xpReward > 0) then
                     tooltipRows:AddDoubleLine(questTitle, rewardString, 0.2, 1, 0.2, 1, 0, 1); -- magenta to spot any missing text color
                     firstLine = false;
-                elseif (firstLine and not shift) then
+                elseif (firstLine and not expanded) then
                     tooltipRows:AddDoubleLine(questTitle, detailHint, 0.2, 1, 0.2, 0.43, 0.43, 0.43)
                     firstLine = false;
                 else
@@ -490,7 +501,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
             local defaultQuestColor = QuestieLib:GetRGBForObjective({})
 
             -- Add what dungeon this is in if this is a dungeon quest
-            if shift and quest then
+            if expanded and quest then
                 local zoneOrSort = quest.zoneOrSort
                 if zoneOrSort and zoneOrSort > 0 then
                     local localizedDungeonName = ZoneDB:GetLocalizedDungeonName(zoneOrSort)
@@ -500,7 +511,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                 end
             end
 
-            if shift then
+            if expanded then
                 local creatureLevels = QuestieDB:GetCreatureLevels(quest) -- Data for min and max level
                 local addedCreatureNames = {}
                 for _, textData in pairs(textList) do
@@ -531,7 +542,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
             end
 
             -- Below the objectives, so they stay right under the quest they belong to.
-            if shift and Questie.db.profile.enableTooltipsNextInChain and Questie.db.profile.enableTooltipsNextInChainOnActiveQuests then
+            if expanded and Questie.db.profile.enableTooltipsNextInChain and Questie.db.profile.enableTooltipsNextInChainOnActiveQuests then
                 _AddNextInChainRows(tooltipRows, questId)
             end
         end

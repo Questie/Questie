@@ -50,8 +50,12 @@ describe("QuestFocusButton", function()
         QuestieCompat.SetSuperTrackedQuestID = spy.new(function() end)
         QuestieCompat.ClearSuperTrackedQuest = spy.new(function() end)
 
+        dofile("Modules/Tracker/QuestFocus.lua")
         dofile("Modules/Tracker/LinePool/QuestFocusButton.lua")
         QuestFocusButton = QuestieLoader:ImportModule("QuestFocusButton")
+        ---@type QuestFocus
+        local focus = QuestieLoader:ImportModule("QuestFocus")
+        QuestFocusButton.Initialize(focus.IsFocused, focus.ToggleFocus)
     end)
 
     describe("New", function()
@@ -202,24 +206,6 @@ describe("QuestFocusButton", function()
     describe("OnClick", function()
         after_each(function()
             _G.WorldMapFrame = nil
-        end)
-
-        it("toggles focus from the controller without navigating the open map", function()
-            _G.WorldMapFrame = {IsShown = function() return true end}
-            TrackerUtils.FocusQuest = function(_, id, expected)
-                assert.are.equal(enrichedQuest, expected)
-                Questie.db.char.TrackerFocus = id
-                return true
-            end
-            assert.is_false(QuestFocusButton.IsFocused(123))
-            QuestFocusButton.ToggleFocus(123, enrichedQuest)
-            assert.is_true(QuestFocusButton.IsFocused(123))
-            QuestFocusButton.ToggleFocus(123, enrichedQuest)
-            assert.spy(TrackerUtils.UnFocus).was.called(1)
-            assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)
-            assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
-            assert.spy(TrackerUtils.ShowQuestOnMap).was.not_called()
-            assert.spy(QuestieCompat.OpenWorldMap).was.not_called()
         end)
 
         it("should not show the quest on the map when focusing fails while the world map is open", function()

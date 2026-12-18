@@ -43,28 +43,35 @@ describe("GamepadMapActions", function()
 
     local available = {Id = 12, Type = "available", QuestData = {}}
 
+    ---@param previous GamepadMapHints?
+    ---@param position integer
+    ---@param count integer
+    local function _Hints(previous, position, count)
+        return Actions.GetHints(previous, Actions.GetControls(available, count, function() return false end), position, count)
+    end
+
     it("reads a remapped trigger from the mapped button array when the UI consumes it", function()
-        local hints = Actions.GetHints(nil, available, 2, 4)
+        local hints = _Hints(nil, 2, 4)
         assert.are.equal("Hold <Letters-PADRTRIGGER>", hints.detailHint)
-        assert.are.equal(hints, Actions.GetHints(hints, available, 2, 4))
+        assert.are.equal(hints, _Hints(hints, 2, 4))
         buttons[3] = true
-        hints = Actions.GetHints(hints, available, 2, 4)
+        hints = _Hints(hints, 2, 4)
         assert.is_true(hints.expanded)
         assert.are.equal("<Letters-PAD2> Hide Quest", hints.actionHint)
         assert.are.equal("<Letters-PAD3> Next marker (2/4)", hints.cycleHint)
         style = "Shapes"
-        hints = Actions.GetHints(hints, available, 2, 4)
+        hints = _Hints(hints, 2, 4)
         assert.are.equal("<Shapes-PAD2> Hide Quest", hints.actionHint)
     end)
 
     it("uses a readable fallback for a custom modifier without Blizzard artwork", function()
         InputIconTextureSetUtility.GetActiveInputIconButtonTextures = function() end
-        assert.are.equal("Hold PADRTRIGGER", Actions.GetHints(nil, available, 1, 1).detailHint)
+        assert.are.equal("Hold PADRTRIGGER", _Hints(nil, 1, 1).detailHint)
     end)
 
     it("shows details without taking over unmodified buttons when Shift emulation is disabled", function()
         key = "NONE"
-        local hints = Actions.GetHints(nil, available, 1, 2)
+        local hints = _Hints(nil, 1, 2)
         assert.is_true(hints.expanded)
         assert.is_nil(hints.detailHint)
         assert.is_nil(hints.action)
@@ -73,7 +80,7 @@ describe("GamepadMapActions", function()
 
     it("does not cycle on the modifier itself", function()
         key, buttons[1] = "PAD3", true
-        local hints = Actions.GetHints(nil, available, 1, 2)
+        local hints = _Hints(nil, 1, 2)
         assert.is_true(hints.expanded)
         assert.is_false(hints.canCycle)
     end)
@@ -83,24 +90,24 @@ describe("GamepadMapActions", function()
         local data = {Id = 12, Type = "monster", QuestData = quest}
         local function IsFocused() return false end
         buttons[3] = true
-        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        assert.is_nil(Actions.GetControls(data, 1, IsFocused).action)
         active.Add(12, quest)
         _G.C_QuestLog.IsOnQuest = function() return true end
         data.ObjectiveData = {IsPartyObjective = true}
-        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        assert.is_nil(Actions.GetControls(data, 1, IsFocused).action)
         data.ObjectiveData = nil
         data.Type = "manual"
-        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        assert.is_nil(Actions.GetControls(data, 1, IsFocused).action)
         data.Type = "complete"
-        assert.are.equal("focus", Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        assert.are.equal("focus", Actions.GetControls(data, 1, IsFocused).action)
         active.Add(12, {})
-        assert.is_nil(Actions.GetHints(nil, data, 1, 1, IsFocused).action)
+        assert.is_nil(Actions.GetControls(data, 1, IsFocused).action)
     end)
 
     it("does not offer to hide a quest accepted since the marker was drawn", function()
         buttons[3] = true
-        assert.are.equal("hide", Actions.GetHints(nil, available, 1, 1).action)
+        assert.are.equal("hide", Actions.GetControls(available, 1, function() return false end).action)
         _G.C_QuestLog.IsOnQuest = function() return true end
-        assert.is_nil(Actions.GetHints(nil, available, 1, 1).action)
+        assert.is_nil(Actions.GetControls(available, 1, function() return false end).action)
     end)
 end)
