@@ -2,7 +2,7 @@ dofile("setupTests.lua")
 
 describe("native icon options", function()
     local QuestieQuest, QuestieTooltips, MapIconVisibility
-    local option, loggedQuests
+    local option, objectivesToggle, loggedQuests
 
     ---@param questId number
     ---@param complete number @What IsComplete returns
@@ -64,7 +64,23 @@ describe("native icon options", function()
         local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
         QuestieOptionsEngine.tabs = {}
         dofile("Modules/Options/NativeOptions/NativeOptionsIcons.lua")
-        option = QuestieOptionsEngine.tabs.icons:Initialize().items.icon_options_group.items.showUntrackedTurnInIconsToggle
+        local groups = QuestieOptionsEngine.tabs.icons:Initialize().items
+        option = groups.icon_options_group.items.showUntrackedTurnInIconsToggle
+        objectivesToggle = groups.icon_toggles_group.items.showObjectivesToggle
+    end)
+
+    it("applies the Objectives setting to local notes and queues a party rebuild", function()
+        ---@type QuestiePartyObjectives
+        local party = QuestieLoader:ImportModule("QuestiePartyObjectives")
+        party.ScheduleRebuild = spy.new(function() end)
+        QuestieQuest.ToggleNotes = spy.new(function() end)
+        QuestieLoader:ImportModule("QuestieOptionsUtils").DetermineTheme = function() end
+
+        objectivesToggle.set(nil, false)
+
+        assert.is_false(Questie.db.profile.enableObjectives)
+        assert.spy(QuestieQuest.ToggleNotes).was.called_with(QuestieQuest, false)
+        assert.spy(party.ScheduleRebuild).was.called(1)
     end)
 
     describe("show completed turn-in icons", function()

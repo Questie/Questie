@@ -259,14 +259,55 @@ describe("CommsVisibility", function()
     end)
 
     describe("OnCommReceived", function()
+        ---@param snapshot QuestieCommsVisibilitySnapshot
+        local function receiveSnapshot(snapshot)
+            CommsEncoding.DecodePayload = function() return snapshot end
+            CommsVisibility.OnCommReceived("QuestieV1", "msg", "PARTY", "FriendName")
+        end
+
         it("should store snapshot for valid message from group member", function()
             local snapshot = {[100] = true, [200] = false}
-            CommsEncoding.DecodePayload = function() return snapshot end
 
-            CommsVisibility.OnCommReceived("QuestieV1", "msg", "PARTY", "FriendName")
+            receiveSnapshot(snapshot)
 
             assert.are_same(snapshot, CommsVisibility.remoteQuestVisibility["FriendName"])
-            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called()
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives)
+        end)
+
+        it("only schedules the new quest when a group member accepts it", function()
+            CommsVisibility.remoteQuestVisibility.FriendName = {[100] = true, [200] = false}
+            receiveSnapshot({[100] = true, [200] = false, [300] = true})
+
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called(1)
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 300)
+        end)
+
+        it("updates each quest hidden by omission, untracked or newly tracked once", function()
+            CommsVisibility.remoteQuestVisibility.FriendName = {[100] = true, [200] = true, [300] = false}
+            receiveSnapshot({[200] = false, [300] = true})
+
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called(3)
+            for _, id in ipairs({100, 200, 300}) do
+                assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, id)
+            end
+        end)
+
+        it("stores the new snapshot without redraws when false and omitted entries trade places", function()
+            CommsVisibility.remoteQuestVisibility.FriendName = {[100] = true, [200] = false}
+            local snapshot = {[100] = true, [300] = false}
+
+            receiveSnapshot(snapshot)
+            receiveSnapshot(snapshot)
+
+            assert.are.equal(snapshot, CommsVisibility.remoteQuestVisibility.FriendName)
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.not_called()
+        end)
+
+        it("leaves icon capacity decisions to the party renderer", function()
+            CommsVisibility.remoteQuestVisibility.FriendName = {[100] = true, [200] = true}
+            receiveSnapshot({[200] = true})
+
+            assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 100)
         end)
 
         it("should reject messages with wrong prefix", function()

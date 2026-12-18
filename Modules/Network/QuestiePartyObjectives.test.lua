@@ -7,6 +7,8 @@ describe("QuestiePartyObjectives", function()
     local QuestieComms
     ---@type QuestieQuest
     local QuestieQuest
+    ---@type QuestieDBMIntegration
+    local QuestieDBMIntegration
     ---@type QuestieDB
     local QuestieDB
     ---@type QuestieLib
@@ -48,6 +50,13 @@ describe("QuestiePartyObjectives", function()
         for _, body in ipairs(queued) do
             body()
         end
+    end
+
+    -- Run one batch. Work it schedules stays queued for the next runPendingThreads call.
+    ---@param questId? QuestId @Omit for a roster refresh.
+    local function runUpdate(questId)
+        QuestiePartyObjectives:ScheduleUpdate(questId)
+        runPendingThreads()
     end
 
     -- Capture the callbacks passed to ContinueOnQuestObjectivesLoad so a test can invoke them
@@ -138,7 +147,11 @@ describe("QuestiePartyObjectives", function()
 
         QuestieComms = QuestieLoader:ImportModule("QuestieComms")
         QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+        QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
+        QuestieDBMIntegration.private.hudEnabled = false
+        QuestieDBMIntegration.RegisterMapIcon = spy.new(function() end)
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+        -- Use only the pure GetFullObjectiveText helper. Each test controls delivery of the objective rows.
         dofile("Modules/Libs/QuestieLib.lua")
         QuestieLib = QuestieLoader:ImportModule("QuestieLib")
         QuestieFramePool = QuestieLoader:ImportModule("QuestieFramePool")
@@ -184,6 +197,24 @@ describe("QuestiePartyObjectives", function()
     end)
 
     describe("Update", function()
+        it("only registers accepted party icons while HUD integration is active", function()
+            givenPartyQuest(2)
+            QuestieDBMIntegration.private.hudEnabled = false
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+
+            QuestieDBMIntegration.private.hudEnabled = true
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+
+            QuestieDBMIntegration.private.hudEnabled = false
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+        end)
+
         it("should record what it drew so Clear can unload it", function()
             givenPartyQuest(3)
 
@@ -265,6 +296,7 @@ describe("QuestiePartyObjectives", function()
         end)
 
         it("should reject an objective that on its own exceeds the icon budget", function()
+            QuestieDBMIntegration.private.hudEnabled = true
             -- The scheduling loop can only check the budget against what is already adopted; an
             -- objective's own icon count is unknown until PopulateObjective has run.
             givenPartyQuest(MAX_PARTY_ICONS + 1)
@@ -274,6 +306,7 @@ describe("QuestiePartyObjectives", function()
 
             -- Every frame it drew is released: map + minimap.
             assert.spy(QuestieFramePool.UnloadFrame).was.called((MAX_PARTY_ICONS + 1) * 2)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
 
             -- And none of it was adopted, so there is nothing left for Clear to find.
             QuestieFramePool.UnloadFrame = spy.new(function() end)
@@ -296,6 +329,112 @@ describe("QuestiePartyObjectives", function()
             runPendingThreads()
 
             assert.is_equal(1, #drawnObjectives)
+        end)
+
+        it("publishes a refused objective once when another quest releases enough slots", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuests({[11] = 2, [12] = 2})
+            Questie.db.profile.partyIconLimit = 3
+            runUpdate(11)
+            runUpdate(12)
+            QuestieComms.remoteQuestLogs[12].Partymember[1].fulfilled = 1
+            runUpdate(12)
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+
+            QuestieComms.remoteQuestLogs[11].Partymember[1].finished = true
+            runUpdate(11)
+
+            assert.are.equal(3, #drawnObjectives)
+            local spawn = drawnObjectives[3].AlreadySpawned[1]
+            assert.are.equal(12, drawnObjectives[3].questId)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(4)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called_with(spawn.mapRefs[2], spawn.minimapRefs[2])
+        end)
+
+        -- Pause after the frame pairs exist but before the party renderer accepts them.
+        ---@return fun()[] @Resume once to spawn each pair and again to test adoption.
+        local function pauseAfterSpawning()
+            ---@type fun()[]
+            local draws = {}
+            ---@param body fun()
+            ThreadLib.Thread = function(body)
+                draws[#draws + 1] = coroutine.wrap(body)
+            end
+            local populate = QuestieQuest.PopulateObjective
+            ---@param ... any @Forward the method receiver and objective arguments unchanged.
+            QuestieQuest.PopulateObjective = function(...)
+                populate(...)
+                coroutine.yield()
+            end
+            return draws
+        end
+
+        it("rejects an interleaved objective that no longer fits, without registering its HUD markers", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuests({[QUEST_ID] = 2, [43] = 2})
+            Questie.db.profile.partyIconLimit = 3
+            local draws = pauseAfterSpawning()
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            QuestiePartyObjectives:ScheduleUpdate(43)
+            draws[1]()
+            draws[2]()
+
+            draws[1]()
+            assert.are.equal(2, #drawnObjectives[1].AlreadySpawned[1].mapRefs)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+            draws[2]()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(2)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+            QuestiePartyObjectives:Clear()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(8)
+        end)
+
+        it("does not register an in-flight draw cleared while yielding", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuest(1)
+            local draws = pauseAfterSpawning()
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            draws[1]()
+            QuestiePartyObjectives:Clear()
+            draws[1]()
+
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(2)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+        end)
+
+        for _, refs in ipairs({"mapRefs", "minimapRefs"}) do
+            it("rejects the whole HUD batch if the last button in " .. refs .. " was recycled", function()
+                QuestieDBMIntegration.private.hudEnabled = true
+                givenPartyQuest(2)
+                local draws = pauseAfterSpawning()
+                QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+                draws[1]()
+                local reused = drawnObjectives[1].AlreadySpawned[1][refs][2]
+                reused.data = {}
+                draws[1]()
+
+                assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+                assert.spy(QuestieFramePool.UnloadFrame).was.called(3)
+                assert.spy(QuestieFramePool.UnloadFrame).was.not_called_with(QuestieFramePool, reused)
+            end)
+        end
+
+        it("retries when a local quest clears the in-flight objective's frame list", function()
+            QuestieDBMIntegration.private.hudEnabled = true
+            givenPartyQuest(1)
+            local draws = pauseAfterSpawning()
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            draws[1]()
+            drawnObjectives[1].AlreadySpawned = {}
+            draws[1]()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.not_called()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(2)
+
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            draws[2]()
+            draws[2]()
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(1)
         end)
 
         it("should not draw a quest the local player also has", function()
@@ -455,6 +594,57 @@ describe("QuestiePartyObjectives", function()
     end)
 
     describe("incremental redraw", function()
+        it("preserves the current holder during progress and new arrivals while its replacement is loading", function()
+            givenPartyQuests({[11] = 2, [12] = 2, [13] = 2})
+            Questie.db.profile.partyIconLimit = 2
+            runUpdate(11)
+            runUpdate(12)
+            local resume
+            ---@param id QuestId
+            ---@param ready fun(rows: table<ObjectiveIndex, QuestObjectiveInfo>)
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(id, ready)
+                if id == 11 then resume = ready else ready({}) end
+            end
+            givenFinishedObjective(11)
+            runUpdate(11)
+            QuestieComms.remoteQuestLogs[12].Partymember[1].fulfilled = 1
+            runUpdate(12)
+            runUpdate(13)
+            resume({})
+            runPendingThreads()
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(11, drawnObjectives[2].questId)
+        end)
+
+        it("forgets a rejected objective's old size on a settings rebuild", function()
+            local sizes = {[11] = 11}
+            givenPartyQuests(sizes)
+            Questie.db.profile.partyIconLimit = 10
+            runUpdate(11)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(22)
+
+            -- A per-type icon limit changes the draw size without changing the party's quest data.
+            sizes[11] = 2
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(2, #drawnObjectives[2].AlreadySpawned[1].mapRefs)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(22)
+        end)
+
+        it("checks the old and current roster without rebuilding unchanged quests", function()
+            givenPartyQuests({[11] = 2, [12] = 2})
+            runUpdate()
+            QuestieComms.remoteQuestLogs[11] = nil
+            runUpdate()
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+            QuestiePartyObjectives:Update()
+            runPendingThreads()
+            assert.are.equal(3, #drawnObjectives)
+        end)
+
         -- A second needed objective, drawn from the database like the first one
         local function givenSecondObjective()
             QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[2] = {finished = false, type = "m", id = 101}
@@ -694,19 +884,58 @@ describe("QuestiePartyObjectives", function()
             assert.is_equal(1, #drawnObjectives)
         end)
 
+        ---Deliver rows on the next test tick. The ThreadLib stub reports both read and delivery errors to the party renderer.
+        ---@param read fun(questId: QuestId): table<ObjectiveIndex, QuestObjectiveInfo>
+        local function queueObjectiveText(read)
+            ---@param questId QuestId
+            ---@param onSuccess fun(rows: table<ObjectiveIndex, QuestObjectiveInfo>)
+            ---@param _onTimeout fun()
+            ---@param _tickSpeed number?
+            ---@param onError fun(err: any)
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, onSuccess, _onTimeout, _tickSpeed, onError)
+                ThreadLib.Thread(function()
+                    onSuccess(read(questId))
+                end, 0, nil, nil, onError)
+            end
+        end
+
+        it("releases the old reservation if the asynchronous text read throws", function()
+            givenPartyQuests({[11] = 10, [12] = 2})
+            Questie.db.profile.partyIconLimit = 10
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            runPendingThreads()
+            QuestiePartyObjectives:ScheduleUpdate(12)
+            runPendingThreads()
+
+            ---@param id QuestId
+            queueObjectiveText(function(id)
+                if id == 11 then error("broken read", 0) end
+                return {}
+            end)
+            givenFinishedObjective(11)
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            assert.has_error(runPendingThreads, "broken read")
+            runPendingThreads() -- waiting quest's text
+            runPendingThreads() -- its draw
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(12, drawnObjectives[2].questId)
+        end)
+
         it("should redraw a quest whose loaded objective text failed to be used", function()
-            givenPartyQuestWithUnloadedText()
-            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
-            local onLoaded = pendingObjectiveLoadSuccess
+            givenPartyQuest(1)
+            queueObjectiveText(function() return {{text = "Wolf slain: 1/5", type = "monster"}} end)
             local getFullText = QuestieLib.GetFullObjectiveText
             QuestieLib.GetFullObjectiveText = function() error("broken text") end
-            assert.has_error(function() onLoaded({{text = "Wolf slain: 1/5", type = "monster"}}) end)
-            QuestieLib.GetFullObjectiveText = getFullText
-            pendingObjectiveLoadSuccess = nil
 
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            assert.has_error(runPendingThreads, "broken text")
+            QuestieLib.GetFullObjectiveText = getFullText
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            runPendingThreads()
+            runPendingThreads()
 
-            assert.is_not_nil(pendingObjectiveLoadSuccess)
+            assert.are.equal(1, #drawnObjectives)
         end)
 
         it("should redraw a quest when an objective got finished", function()
@@ -778,13 +1007,133 @@ describe("QuestiePartyObjectives", function()
             QuestieComms.remoteQuestLogs[QUEST_ID] = nil
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
             runPendingThreads()
+            assert.is_equal(2, #drawnObjectives)
+            assert.is_equal(otherQuest, drawnObjectives[2].questId)
+
+            -- The next packet must not duplicate the automatic retry.
             QuestiePartyObjectives:ScheduleUpdate(otherQuest)
             runPendingThreads()
 
             assert.is_equal(2, #drawnObjectives)
         end)
 
-        it("should redraw a quest whose draw was cut short by the icon budget", function()
+        ---@return table<QuestId, number> @Mutable draw sizes. The first quest owns both slots and quest 43 is waiting.
+        local function givenBlockedQuest()
+            local sizes = {[QUEST_ID] = 2, [43] = 1}
+            givenPartyQuests(sizes)
+            Questie.db.profile.partyIconLimit = 2
+            runUpdate(QUEST_ID)
+            runUpdate(43)
+            return sizes
+        end
+
+        it("should not retry a blocked quest against a holder's temporary redraw refund", function()
+            givenBlockedQuest()
+
+            givenFinishedObjective(QUEST_ID)
+            runUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(QUEST_ID, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
+            QuestieFramePool.UnloadFrame = spy.new(function() end)
+            QuestiePartyObjectives:Clear()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+        end)
+
+        it("should retry blocked quests after a replacement draw finishes with fewer icons", function()
+            local spec = givenBlockedQuest()
+
+            spec[QUEST_ID] = 1
+            givenFinishedObjective(QUEST_ID)
+            runUpdate(QUEST_ID)
+            runPendingThreads()
+
+            assert.are.equal(3, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[3].questId)
+            assert.are.equal(0, #pendingThreads)
+        end)
+
+        it("should not lend a later quest's temporary redraw budget to an earlier blocked quest", function()
+            givenPartyQuests({[1] = 1, [2] = 2})
+            Questie.db.profile.partyIconLimit = 2
+            runUpdate(2)
+            runUpdate(1)
+            givenFinishedObjective(2)
+
+            runUpdate()
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(2, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
+            QuestieFramePool.UnloadFrame = spy.new(function() end)
+            QuestiePartyObjectives:Clear()
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+        end)
+
+        it("should retry blocked quests if a replacement is removed before its asynchronous draw finishes", function()
+            givenBlockedQuest()
+            local load = QuestieLib.ContinueOnQuestObjectivesLoad
+            local onLoaded
+            ---@param questId QuestId
+            ---@param onSuccess fun(rows: table<ObjectiveIndex, QuestObjectiveInfo>)
+            ---@param onFailure fun()
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, onSuccess, onFailure)
+                if questId == QUEST_ID then
+                    onLoaded = onSuccess
+                else
+                    load(questId, onSuccess, onFailure)
+                end
+            end
+            givenFinishedObjective(QUEST_ID)
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            assert.is_not_nil(onLoaded)
+
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+            runUpdate(QUEST_ID)
+            onLoaded({})
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
+        end)
+
+        it("should forget budget refusals when all party icons are cleared", function()
+            givenBlockedQuest()
+            QuestiePartyObjectives:Clear()
+            runUpdate(QUEST_ID)
+
+            QuestieComms.remoteQuestLogs[QUEST_ID] = nil
+            runUpdate(QUEST_ID)
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(0, #pendingThreads)
+        end)
+
+        it("should process a budget retry even when the refunding quest's redraw raises an error", function()
+            givenBlockedQuest()
+            local load = QuestieLib.ContinueOnQuestObjectivesLoad
+            ---@param questId QuestId
+            ---@param ... any @Remaining load callbacks and polling interval.
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(questId, ...)
+                if questId == QUEST_ID then
+                    error("broken load")
+                end
+                load(questId, ...)
+            end
+            givenFinishedObjective(QUEST_ID)
+
+            runUpdate(QUEST_ID)
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(43, drawnObjectives[2].questId)
+            assert.are.equal(0, #pendingThreads)
+        end)
+
+        it("does not redraw a quest with a rejected objective on an unchanged update", function()
             givenPartyQuest(MAX_PARTY_ICONS)
             givenSecondObjective()
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
@@ -793,7 +1142,8 @@ describe("QuestiePartyObjectives", function()
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
             runPendingThreads()
 
-            assert.is_equal(4, #drawnObjectives)
+            assert.is_equal(2, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(MAX_PARTY_ICONS * 2)
         end)
 
         it("should redraw a quest whose objective text failed to load", function()
@@ -1050,6 +1400,58 @@ describe("QuestiePartyObjectives", function()
                 callback()
             end
         end
+
+        it("coalesces settings changes and preserves the rebuild across a roster refresh", function()
+            givenPartyQuest(2)
+            runUpdate(QUEST_ID)
+            deferTimers()
+            QuestiePartyObjectives:ScheduleRebuild()
+            QuestiePartyObjectives:ScheduleUpdate()
+            QuestiePartyObjectives:ScheduleRebuild()
+            assert.are.equal(1, #pendingTimers)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
+
+            runNextFrame()
+            runPendingThreads()
+            runNextFrame()
+            assert.are.equal(2, #drawnObjectives)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+            assert.are.equal(0, #pendingTimers)
+        end)
+
+        it("skips a settings rebuild while party objectives are disabled", function()
+            deferTimers()
+            Questie.db.profile.showPartyQuestObjectives = false
+            QuestiePartyObjectives:ScheduleRebuild()
+            assert.are.equal(0, #pendingTimers)
+        end)
+
+        it("recovers a visibility swap when an earlier draw fills the limit during the debounce", function()
+            givenPartyQuests({[11] = 10, [12] = 10})
+            Questie.db.profile.partyIconLimit = 10
+            local visible = 11
+            ---@param _self CommsVisibility
+            ---@param _player string
+            ---@param id QuestId
+            CommsVisibility.ShouldShowPartyObjective = function(_self, _player, id) return id == visible end
+            QuestiePartyObjectives:ScheduleUpdate(11)
+
+            deferTimers()
+            visible = 12
+            QuestiePartyObjectives:ScheduleUpdate(12)
+            QuestiePartyObjectives:ScheduleUpdate(11)
+            runPendingThreads() -- The old draw completes before the visibility update runs.
+            assert.are.equal(11, drawnObjectives[1].questId)
+
+            runNextFrame() -- Process both IDs, in either order.
+            runNextFrame() -- Release old frames and process any refused draw.
+            runPendingThreads()
+
+            assert.are.equal(2, #drawnObjectives)
+            assert.are.equal(12, drawnObjectives[2].questId)
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(20)
+            assert.are.equal(0, #pendingTimers)
+        end)
 
         it("should unload the icons of a cleared group over several frames", function()
             givenPartyQuest(60)
