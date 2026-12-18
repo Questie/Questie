@@ -2,140 +2,176 @@
 local GamepadMapHover = QuestieLoader:CreateModule("GamepadMapHover")
 local _GamepadMapHover = GamepadMapHover.private
 
+---@type GamepadMapActions
+local Actions = QuestieLoader:ImportModule("GamepadMapActions")
 ---@type MapIconTooltip
 local MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
 ---@type QuestieFrame
 local QuestieFrame = QuestieLoader:ImportModule("QuestieFrame")
-
----@type HBDPins
-local HBDPins = QuestieLoader:ImportModule("HBDPins")
-
--- Blizzard's gamepad cursor can't see Questie pins (see HBDHooks), so we find the hovered icon ourselves.
+---@type GamepadMapSelection
+local Selection = QuestieLoader:ImportModule("GamepadMapSelection")
 
 local UPDATE_INTERVAL = 0.05
-local MAX_DISTANCE_SQUARED = 12 * 12 -- same range as Blizzard's gamepad cursor
 
 local elapsedSinceUpdate = 0
+---@type QuestFocusQuery
+local isFocused
+---@type QuestFocusToggle
+local toggleFocus
+local inputFrame
 ---@type IconFrame?
 local hoveredIcon
 ---@type IconData? Icons are pooled and can get other data while hovered
 local hoveredData
+local mapID
 
-function GamepadMapHover.Initialize()
+---Start polling the map. Retain the focus callbacks for the session, querying on hover
+---and toggling only after the current pin and quest have been revalidated on a press.
+---@param getFocus QuestFocusQuery
+---@param toggle QuestFocusToggle
+function GamepadMapHover.Initialize(getFocus, toggle)
+    isFocused, toggleFocus = getFocus, toggle
     _GamepadMapHover.updateFrame = CreateFrame("Frame")
     _GamepadMapHover.updateFrame:SetScript("OnUpdate", _GamepadMapHover.OnUpdate)
 end
 
+---Return the frame from the last hover tick. Its data may already have been recycled.
 ---@return IconFrame?
 function GamepadMapHover.GetHoveredIcon()
     return hoveredIcon
 end
 
----Rebuilds the tooltip of the hovered icon if the quest is the icon's or listed on the tooltip. A tooltip is only
----built when an icon is entered, so it would not show changed progress of the quest while the icon stays.
----@param questId QuestId
-function GamepadMapHover.RefreshQuest(questId)
-    local questOrder = _GamepadMapHover.tooltip and _GamepadMapHover.tooltip.questOrder
-    if hoveredIcon and hoveredData and (hoveredData.Id == questId or (questOrder and questOrder[questId])) then
-        local icon, data = hoveredIcon, hoveredData
-        _GamepadMapHover.Leave()
-        -- Only enter the icon if the next Update would find it again: icons are pooled, and the cursor, the map and
-        -- the tooltip setting can change between two updates
-        if icon.data == data and _GamepadMapHover.IsActive() and _GamepadMapHover.FindIconUnderCursor() == icon then
-            _GamepadMapHover.Enter(icon)
-        end
-    end
-end
-
-function _GamepadMapHover.OnUpdate(_, elapsed)
-    elapsedSinceUpdate = elapsedSinceUpdate + elapsed
-    if elapsedSinceUpdate < UPDATE_INTERVAL then
-        return
-    end
-    elapsedSinceUpdate = 0
-    _GamepadMapHover.Update()
-end
-
-function _GamepadMapHover.Update()
-    local icon
-    if _GamepadMapHover.IsActive() then
-        icon = _GamepadMapHover.FindIconUnderCursor()
-    end
-
-    if icon ~= hoveredIcon or (icon and icon.data ~= hoveredData) then
-        _GamepadMapHover.Leave()
-        if icon then
-            _GamepadMapHover.Enter(icon)
-        end
-    end
-end
-
----@return boolean
-function _GamepadMapHover.IsActive()
-    -- GamepadDisableTooltips is toggled with the right stick
-    return WorldMapFrame:IsShown() and InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() and not GetCVarBool("GamepadDisableTooltips")
-end
-
----@param icon IconFrame?
----@return boolean
-local function _IsIconVisible(icon)
-    return icon ~= nil and icon.data ~= nil and icon:IsVisible() and (not icon.hidden)
-        and select(4, icon.texture:GetVertexColor()) > 0
-end
-
----@return IconFrame?
-function _GamepadMapHover.FindIconUnderCursor()
-    -- The cursor position is 0, 0 while the soft cursor is hidden
-    if not SoftCursor:IsShown() then
-        return nil
-    end
-    local cursorX, cursorY = WorldMapFrame.ScrollContainer:GetGamepadCursorPosition()
-    -- Forever's scroll controller reads SoftCursor:GetRect(). GetCenter uses the icon's own scaled units.
-    local cursorScale = SoftCursor:GetEffectiveScale()
-
-    local closestIcon, closestDistance
-    for icon in HBDPins.EnumerateWorldMapIcons() do
-        if _IsIconVisible(icon) then
-            local x, y = icon:GetCenter()
-            if x then
-                local scale = icon:GetEffectiveScale() / cursorScale
-                local dx, dy = x * scale - cursorX, y * scale - cursorY
-                local distance = dx * dx + dy * dy
-                if distance <= MAX_DISTANCE_SQUARED and ((not closestDistance) or distance < closestDistance) then
-                    closestIcon, closestDistance = icon, distance
-                end
-            end
-        end
-    end
-    return closestIcon
-end
-
 ---@param icon IconFrame
-function _GamepadMapHover.Enter(icon)
-    hoveredIcon = icon
-    hoveredData = icon.data
+---@param hints GamepadMapHints
+local function _Enter(icon, hints)
+    hoveredIcon, hoveredData = icon, icon.data
     local tooltip = _GamepadMapHover.tooltip
     if not tooltip then
-        -- Showing the tooltip on GameTooltip from here taints the gamepad UI
+        -- Showing the tooltip on GameTooltip from here taints the gamepad UI.
         tooltip = CreateFrame("GameTooltip", "QuestieGamepadMapTooltip", UIParent, "GameTooltipTemplate")
         _GamepadMapHover.tooltip = tooltip
     end
+    tooltip.questieGamepad = hints
     MapIconTooltip.ShowOnTooltip(icon, tooltip)
     if tooltip:IsShown() then
-        -- There is no mouse cursor to anchor to in gamepad mode
         tooltip:SetAnchorType("ANCHOR_RIGHT")
         tooltip:Show()
     end
 end
 
-function _GamepadMapHover.Leave()
-    if not hoveredIcon then
-        return
+-- On Forever 1.60.1 (71542) even returning true from OnGamePadButtonDown blocked Blizzard's
+-- Back over a quest. Hide the listener as soon as the last shortcut goes away.
+---@param show boolean
+local function _ShowInput(show)
+    if show and not inputFrame then
+        -- EnableGamePadButton is protected in combat. Actions and confirmation are out of combat only.
+        inputFrame = CreateFrame("Frame")
+        inputFrame:SetScript("OnGamePadButtonDown", _GamepadMapHover.OnButton)
+        inputFrame:EnableGamePadButton(true)
     end
-    if hoveredData then
-        QuestieFrame.ResetHoverHighlights({data = hoveredData})
-    end
+    if inputFrame and inputFrame:IsShown() ~= show then inputFrame:SetShown(show) end
+end
+
+local function _Leave()
+    if not hoveredIcon then return end
+    _ShowInput(false)
+    -- The frame may now belong to a different quest. Release the original hover's highlights.
+    QuestieFrame.ResetHoverHighlights({data = hoveredData})
     _GamepadMapHover.tooltip:Hide()
-    hoveredIcon = nil
-    hoveredData = nil
+    hoveredIcon, hoveredData = nil, nil
+end
+
+---@param icon IconFrame
+---@param position integer
+---@param count integer
+local function _Display(icon, position, count)
+    local previous = _GamepadMapHover.tooltip and _GamepadMapHover.tooltip.questieGamepad
+    local controls = Actions.GetControls(icon.data, count, isFocused)
+    local hints = Actions.GetHints(previous, controls, position, count)
+    if icon ~= hoveredIcon or icon.data ~= hoveredData or previous ~= hints then
+        _Leave()
+        _Enter(icon, hints)
+    end
+    _ShowInput((controls.action ~= nil or controls.canCycle) and _GamepadMapHover.tooltip:IsShown())
+end
+
+function _GamepadMapHover.Update()
+    local active = Actions.IsMapActive()
+    if not active and not mapID then return end
+    local dialog, canConfirm = Actions.CheckDialog(active)
+    local currentMap = active and WorldMapFrame:GetMapID() or nil
+    if currentMap ~= mapID or dialog then
+        Selection.Reset()
+        mapID = currentMap
+        _Leave()
+    end
+    if active and not dialog then
+        local icon, position, count = Selection.Find()
+        if icon then
+            _Display(icon, position, count)
+            return
+        end
+    end
+    _Leave()
+    _ShowInput(canConfirm)
+end
+
+---Only consume the exact chord for a current, visible target. A cursor move or a recycled frame
+---between the last hover tick and the press must never act on the replacement.
+---@param _ Frame
+---@param button string
+---@return boolean propagate
+function _GamepadMapHover.OnButton(_, button)
+    if button ~= "PAD1" and button ~= "PAD2" and button ~= "PAD3" then return true end
+    local active = Actions.IsMapActive()
+    local dialog, canConfirm = Actions.CheckDialog(active)
+    if dialog then
+        if canConfirm and button == "PAD1" then
+            dialog:Choose(1)
+            return false
+        end
+        return true
+    end
+    if not active or InCombatLockdown() or not hoveredIcon or mapID ~= WorldMapFrame:GetMapID()
+        or not _GamepadMapHover.tooltip:IsShown() or hoveredIcon.data ~= hoveredData then return true end
+
+    local icon, position, count = Selection.Find()
+    if icon ~= hoveredIcon then return true end
+    local controls = Actions.GetControls(hoveredData, count, isFocused)
+    if button == "PAD3" and controls.canCycle then
+        _Display(Selection.Cycle(position))
+    elseif button == controls.actionButton then
+        if controls.action == "hide" then
+            Actions.BeginHide(QuestieFrame.ConfirmHideQuest(hoveredData.Id))
+        else
+            toggleFocus(hoveredData.Id, hoveredData.QuestData)
+        end
+        _GamepadMapHover.Update()
+    else
+        return true
+    end
+    return false
+end
+
+---A still cursor also needs new objective progress when a party member updates.
+---@param questId QuestId
+function GamepadMapHover.RefreshQuest(questId)
+    local questOrder = _GamepadMapHover.tooltip and _GamepadMapHover.tooltip.questOrder
+    if hoveredData and (hoveredData.Id == questId or (questOrder and questOrder[questId])) then
+        local icon, data = hoveredIcon, hoveredData
+        _Leave()
+        if icon.data == data and Actions.IsMapActive() and mapID == WorldMapFrame:GetMapID() and not Actions.CheckDialog(true) then
+            local current, position, count = Selection.Find()
+            if current == icon then _Display(icon, position, count) end
+        end
+    end
+end
+
+---@param _ Frame
+---@param elapsed number Seconds since the previous frame.
+function _GamepadMapHover.OnUpdate(_, elapsed)
+    elapsedSinceUpdate = elapsedSinceUpdate + elapsed
+    if elapsedSinceUpdate < UPDATE_INTERVAL then return end
+    elapsedSinceUpdate = 0
+    _GamepadMapHover.Update()
 end

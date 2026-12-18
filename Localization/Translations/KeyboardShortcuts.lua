@@ -122,6 +122,42 @@ local keyboardShortcutLocales = {
         ["zhCN"] = true,
         ["zhTW"] = true,
     },
+    ["Hold %s"] = {
+        ["enUS"] = true,
+        ["deDE"] = "%s halten", -- AI 🤖
+        ["esES"] = "Mantener %s", -- AI 🤖
+        ["esMX"] = "Mantener %s", -- AI 🤖
+        ["frFR"] = "Maintenir %s", -- AI 🤖
+        ["koKR"] = "%s 길게누르기", -- AI 🤖
+        ["ptBR"] = "Manter %s", -- AI 🤖
+        ["ruRU"] = "Зажмите %s", -- AI 🤖
+        ["zhCN"] = "按住%s", -- AI 🤖
+        ["zhTW"] = "按住%s", -- AI 🤖
+    },
+    ["Hide Quest"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Quest ausblenden", -- AI 🤖
+        ["esES"] = "Ocultar misión", -- AI 🤖
+        ["esMX"] = "Ocultar misión", -- AI 🤖
+        ["frFR"] = "Masquer la quête", -- AI 🤖
+        ["koKR"] = "퀘스트 숨기기", -- AI 🤖
+        ["ptBR"] = "Ocultar missão", -- AI 🤖
+        ["ruRU"] = "Скрыть задание", -- AI 🤖
+        ["zhCN"] = "隐藏任务", -- AI 🤖
+        ["zhTW"] = "隱藏任務", -- AI 🤖
+    },
+    ["Next marker"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Nächste Markierung", -- AI 🤖
+        ["esES"] = "Siguiente marcador", -- AI 🤖
+        ["esMX"] = "Siguiente marcador", -- AI 🤖
+        ["frFR"] = "Marqueur suivant", -- AI 🤖
+        ["koKR"] = "다음 표시", -- AI 🤖
+        ["ptBR"] = "Próximo marcador", -- AI 🤖
+        ["ruRU"] = "Следующая метка", -- AI 🤖
+        ["zhCN"] = "下一个标记", -- AI 🤖
+        ["zhTW"] = "下一個標記", -- AI 🤖
+    },
     ["Hold Shift"] = {
         ["enUS"] = true,
         ["deDE"] = "Shift halten",

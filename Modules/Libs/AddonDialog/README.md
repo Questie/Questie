@@ -27,6 +27,7 @@ Dialog.Show("CONFIRM_ACTION", "this operation", nil, {
 ## Interface
 
 - `Show(key, arg1, arg2, data)`, `FindVisible(key)`, `Hide(key)`, `IsShown(key)`, `IsAnyDialogShown()`.
+- `GetTopDialog()` returns the newest active decision or nil. Check its visibility before handling a shortcut.
 - One lazily created frame per definition; different purposes never share controls.
 - Body text, optional warning icon (`showAlert`), and `button1`/`button2`.
 - `OnShow(dialog, data)`, `OnAccept(dialog, data)`, and `OnCancel(dialog, data, reason)`.

@@ -533,6 +533,7 @@ describe("QuestieInit", function()
                 local consumers = {
                     QuestieTooltips = "Initialize", SecretUnitTooltip = "Initialize", QuestieLink = "Initialize",
                     DropDB = "Initialize",
+                    QuestFocusButton = "Initialize",
                     TrackerQuestTimers = "Initialize", ChallengeModeTimer = "Initialize", QuestieMap = "InitializeQueue",
                     QuestieCombatQueue = "Initialize", QuestieTracker = "Initialize", Hooks = "HookQuestLogTitle",
                     BreadcrumbQuests = "CheckAllQuestBreadcrumbs", CommsEncoding = "Init", CommsVisibility = "Initialize",
@@ -557,6 +558,45 @@ describe("QuestieInit", function()
             after_each(function()
                 _G.C_Timer, _G.debugstack = originalCTimer, originalDebugstack
                 QuestieLoader:ImportModule("ThreadLib").Thread = originalThread
+            end)
+
+            it("binds the shared focus callbacks before the tracker creates its buttons", function()
+                ---@type QuestFocus
+                local focus = QuestieLoader:ImportModule("QuestFocus")
+                focus.IsFocused, focus.ToggleFocus = function() end, function() end
+                ---@type QuestFocusButton
+                local button = QuestieLoader:ImportModule("QuestFocusButton")
+                button.Initialize = spy.new(function() end)
+                QuestieLoader:ImportModule("QuestieTracker").Initialize = function()
+                    assert.spy(button.Initialize).was.called_with(focus.IsFocused, focus.ToggleFocus)
+                end
+                QuestieLoader:ImportModule("AvailableQuests").CalculateAndDrawAll = function() end
+
+                _RunStage(1)
+                assert.spy(button.Initialize).was.called(1)
+            end)
+
+            it("connects Forever's map controls to the shared focus actions", function()
+                local previous = Questie.IsForever
+                Questie.IsForever, Questie.IsSoD = true, false
+                ---@type QuestFocus
+                local focus = QuestieLoader:ImportModule("QuestFocus")
+                focus.IsFocused, focus.ToggleFocus = function() end, function() end
+                ---@type GamepadMapHover
+                local hover = QuestieLoader:ImportModule("GamepadMapHover")
+                hover.Initialize = spy.new(function() end)
+                QuestieLoader:ImportModule("HBDHooks").Init = function() end
+                QuestieLoader:ImportModule("TaintWatch").Initialize = function() end
+                QuestieLoader:ImportModule("QuestieShutUp").ToggleFilters = function() end
+                QuestieLoader:ImportModule("QuestieCoords").Initialize = function() end
+                QuestieLoader:ImportModule("QuestieSlash").RegisterSlashCommands = function() end
+                QuestieLoader:ImportModule("IsleOfQuelDanas").Initialize = function() end
+                QuestieLoader:ImportModule("QuestieOptionsEngine").Initialize = function() end
+                QuestieInit.OnAddonLoaded()
+                tickers[1].callback()
+                Questie.IsForever = previous
+                assert.is_nil(QuestieStatus.GetBadgeIssue())
+                assert.spy(hover.Initialize).was.called_with(focus.IsFocused, focus.ToggleFocus)
             end)
 
             it("keeps a nil Lua error renderable in the status tooltip", function()
