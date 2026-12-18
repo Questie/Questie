@@ -1749,6 +1749,71 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
+        it("keeps the Orb of Orahil's required choice level and its long routes straight through the middle tiers", function()
+            fields[1799] = {childQuests = {4962, 4963}, breadcrumbs = {4965, 4967, 4968, 4969}}
+            fields[4962] = {exclusiveTo = {4963}}
+            fields[4963] = {exclusiveTo = {4962}}
+            fields[4961] = {preQuestGroup = {1799, 4962}}
+            fields[4976] = {preQuestSingle = {4961}}
+            fields[4964] = {preQuestGroup = {4976, -4962}}
+            fields[4975] = {preQuestGroup = {4976, -4963}}
+            for _, id in ipairs({4965, 4967, 4968, 4969}) do fields[id] = {} end
+            neededFor.BuildChains(function() end)
+
+            local graph, canvas = ShowGraph(1799)
+            local left, right, parent = graph.byId[4962], graph.byId[4963], graph.byId[1799]
+            assert.are.equal(parent.x, (left.x + right.x) / 2)
+            local fork = left.incoming[1].from
+            assert.are.equal("XOR", fork.operator)
+            assert.are.equal(fork, right.incoming[1].from)
+            for _, edge in ipairs(fork.outgoing) do
+                assert.are.equal(3, #edge.points)
+                assert.are.equal(fork.y, edge.points[2].y)
+                assert.are.equal(edge.to.y, edge.points[3].y)
+            end
+
+            local all = graph.byId[4961].incoming[1].from
+            assert.are.equal("AND", all.operator)
+            local bypass, alternative = all.incoming[1], all.incoming[2].from
+            assert.are.equal("XOR", alternative.operator)
+            local shardJoin, questArrow = alternative.outgoing[1].points, all.outgoing[1].points
+            assert.are.equal(2, #shardJoin)
+            assert.are.equal(questArrow[1].x, shardJoin[1].x)
+            assert.are.same(questArrow[1], shardJoin[2])
+            local boxCenter = parent.x + parent.width / 2
+            local purpleExit = fork.incoming[1].points[1].x
+            assert.is_true(bypass.points[1].x < boxCenter)
+            assert.are.equal(boxCenter - bypass.points[1].x, purpleExit - boxCenter)
+
+            assert.are.equal(5, #bypass.points)
+            assert.are.equal(bypass.points[3].x, bypass.points[4].x)
+            assert.is_true(bypass.points[3].x < left.x)
+            assert.are.equal(all.y, bypass.points[4].y)
+            for _, shard in ipairs({left, right}) do
+                for _, edge in ipairs(shard.outgoing) do
+                    assert.are.equal(3, #edge.points)
+                    assert.are.equal(edge.points[1].x, edge.points[2].x)
+                    assert.are.equal(edge.to.y, edge.points[2].y)
+                end
+            end
+
+            local throughX = left.outgoing[1].exitX
+            for _, edge in ipairs(left.outgoing) do
+                if edge.to.outgoing[1].to.id == 4964 then throughX = edge.exitX end
+            end
+            local leftEnd, rightStart = false, false
+            for index = 1, canvas.wires.used do
+                local wire = canvas.wires.textures[index]
+                local _, _, _, x, y = wire:GetPoint(1)
+                if y == -math.floor(all.y + 0.5) and wire:GetHeight() == 2 then
+                    assert.is_false(x <= throughX and throughX < x + wire:GetWidth())
+                    leftEnd = leftEnd or math.abs(x + wire:GetWidth() - throughX) <= 5
+                    rightStart = rightStart or math.abs(x - throughX) <= 7
+                end
+            end
+            assert.is_true(leftEnd and rightStart)
+        end)
+
         it("uses blue dashes for mutually exclusive breadcrumbs and keeps their quest icons", function()
             fields[1] = {breadcrumbs = {2, 3, 4}}
             fields[2] = {exclusiveTo = {3, 4}}

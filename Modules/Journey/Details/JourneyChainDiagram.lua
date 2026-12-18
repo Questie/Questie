@@ -474,7 +474,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         local destination = target
         if #inputs > 1 then
-            destination = {operator = "AND", firstTargetId = target.id, incoming = {}, outgoing = {}}
+            destination = {operator = "AND", firstTargetId = target.id, incoming = {}, outgoing = {}, nestedPrerequisites = true}
             table.insert(graph.nodes, destination)
             _Connect(graph, destination, target, "required")
         end
@@ -692,6 +692,28 @@ local function _DrawEdge(canvas, edge)
     end
 end
 
+local function _GetJunctionBreaks(node)
+    local breaks
+    for _, edge in ipairs(node.incoming) do
+        local approach, tip = edge.points[#edge.points - 1], edge.points[#edge.points]
+        if edge.crossingEdges and approach.y == node.y then
+            local left, right = math.min(approach.x, tip.x), math.max(approach.x, tip.x)
+            for other in pairs(edge.crossingEdges) do
+                for i = 2, #other.points do
+                    local start, finish = other.points[i - 1], other.points[i]
+                    if start.x == finish.x and start.x > left + 4 and start.x < right - 4
+                        and start.y < node.y and finish.y > node.y then
+                        breaks = breaks or {}
+                        breaks[#breaks + 1] = start.x
+                    end
+                end
+            end
+        end
+    end
+    if breaks then table.sort(breaks) end
+    return breaks
+end
+
 local function _DrawJunction(canvas, node)
     local left, right = math.huge, -math.huge
     for _, edge in ipairs(node.outgoing) do
@@ -705,7 +727,16 @@ local function _DrawJunction(canvas, node)
         left = math.min(left, tip.x, approach.y == node.y and approach.x or tip.x)
         right = math.max(right, tip.x, approach.y == node.y and approach.x or tip.x)
     end
-    _Segment(canvas, left, node.y, right + 2, node.y, EDGE_COLORS[node.outgoing[1].kind], LINE_PATTERNS[node.operator])
+    local color = EDGE_COLORS[node.outgoing[1].kind]
+    local breaks = node.operator == "AND" and _GetJunctionBreaks(node)
+    if breaks then
+        -- Leave a break at a through-wire so it cannot be mistaken for an input to the solid bus.
+        for _, x in ipairs(breaks) do
+            if x - 4 > left then _Segment(canvas, left, node.y, x - 4, node.y, color) end
+            left = math.max(left, x + 6)
+        end
+    end
+    _Segment(canvas, left, node.y, right + 2, node.y, color, LINE_PATTERNS[node.operator])
 end
 
 local function _UpdateBoxBorder(box)
@@ -1112,6 +1143,30 @@ local function _KeepChildChoicesTogether(row, center, middle)
     return middle
 end
 
+local function _GetNestedChoiceCenter(row, center)
+    for _, input in ipairs(center.routeTo.incoming) do
+        local choice = input.from
+        if choice.operator then
+            local first, last, outside
+            for column, point in ipairs(row) do
+                if point.id then
+                    local feedsChoice
+                    for _, edge in ipairs(point.outgoing) do
+                        if edge.to == choice then feedsChoice = true end
+                    end
+                    if feedsChoice then
+                        first, last = first or column, column
+                    else
+                        outside = true
+                    end
+                end
+            end
+            -- Balance a row occupied by alternatives around their own midpoint, excluding through-wires.
+            if first and last > first and not outside then return (first + last) / 2 end
+        end
+    end
+end
+
 local function _OrderRows(graph)
     local rows = {}
     for rowIndex, row in ipairs(graph.rows) do
@@ -1136,7 +1191,7 @@ local function _OrderRows(graph)
         local previous = edge.from
         for rowIndex = edge.from.row + 1, edge.to.row - 1 do
             local point = {
-                waypoint = true, row = rowIndex, layoutNext = {}, routeFrom = edge.from,
+                waypoint = true, row = rowIndex, layoutNext = {}, routeFrom = edge.from, routeTo = edge.to,
                 layoutKey = edge.from.layoutKey .. ">" .. edge.to.layoutKey,
             }
             table.insert(rows[rowIndex], point)
@@ -1174,7 +1229,21 @@ local function _OrderRows(graph)
                 break
             end
         end
-        middle = _KeepChildChoicesTogether(row, centers[rowIndex], middle)
+        local nestedCenter
+        if not centers[rowIndex] or centers[rowIndex].waypoint then
+            for _, point in ipairs(row) do
+                if point.waypoint and point.routeTo.nestedPrerequisites then
+                    nestedCenter = _GetNestedChoiceCenter(row, point)
+                    if nestedCenter then break end
+                end
+            end
+        end
+        if nestedCenter then
+            middle = nestedCenter
+            centers[rowIndex] = nil
+        else
+            middle = _KeepChildChoicesTogether(row, centers[rowIndex], middle)
+        end
         for column, point in ipairs(row) do point.layoutColumn = column - middle end
     end
     if lastCenter then _PlaceTrailingBranches(rows, lastCenter) end
@@ -1218,8 +1287,36 @@ local function _AddPoint(points, x, y)
     end
 end
 
-local function _IsRouteClear(graph, edge, points, siblings)
+local function _Crosses(a, b, c, d, inset)
+    if a.x == b.x and c.y == d.y then
+        return a.x > math.min(c.x, d.x) + inset and a.x < math.max(c.x, d.x) - inset
+            and c.y > a.y + inset and c.y < b.y - inset
+    elseif a.y == b.y and c.x == d.x then
+        return _Crosses(c, d, a, b, inset)
+    end
+    return false
+end
+
+local function _GetCrossings(graph, edge)
+    local crossings = {}
+    for _, other in ipairs(graph.edges) do
+        if other ~= edge and other.points[1].y < edge.points[#edge.points].y
+            and edge.points[1].y < other.points[#other.points].y then
+            for index = 2, #edge.points do
+                for i = 2, #other.points do
+                    if _Crosses(edge.points[index - 1], edge.points[index], other.points[i - 1], other.points[i], 0) then
+                        crossings[other] = (crossings[other] or 0) + 1
+                    end
+                end
+            end
+        end
+    end
+    return crossings
+end
+
+local function _IsRouteClear(graph, edge, points, siblings, crossings)
     local clearance = 4 -- Leave room for the line and its arrowhead.
+    local usedCrossings = crossings and {}
     for index = 2, #points do
         local from, to = points[index - 1], points[index]
         local left = math.min(from.x, to.x) - clearance
@@ -1240,13 +1337,17 @@ local function _IsRouteClear(graph, edge, points, siblings)
                     local a, b = other.points[i - 1], other.points[i]
                     if a.y > bottom then break end
                     if b.y >= top and math.min(a.x, b.x) <= right and math.max(a.x, b.x) >= left then
-                        return false
+                        if not crossings or not _Crosses(from, to, a, b, clearance)
+                            or (usedCrossings[other] or 0) >= (crossings[other] or 0) then
+                            return false
+                        end
+                        usedCrossings[other] = (usedCrossings[other] or 0) + 1
                     end
                 end
             end
         end
     end
-    return true
+    return true, usedCrossings
 end
 
 local function _ShortcutBetween(graph, edge, first, last, budget)
@@ -1303,6 +1404,45 @@ local function _SimplifyRoute(graph, edge, budget)
     end
 end
 
+local function _StraightenJunctionInputs(graph, junction, budget)
+    for _, edge in ipairs(junction.incoming) do
+        local points = edge.points
+        if #points > 5 and #edge.waypoints > 0 and budget.remaining > 0 then
+            budget.remaining = budget.remaining - 1
+            -- Shortcuts may retain crossings with the same wires, within their original count.
+            local crossings = _GetCrossings(graph, edge)
+            local start = points[1]
+            local direct = {{x = start.x, y = start.y}}
+            _AddPoint(direct, start.x, junction.y)
+            _AddPoint(direct, edge.entryX, junction.y)
+            local clear, retained = _IsRouteClear(graph, edge, direct, nil, crossings)
+            if clear then
+                edge.points = direct
+                edge.crossingEdges = retained
+            else
+                -- Use one of the reserved lanes for the entire drop instead of changing lanes every row.
+                local bendY = start.y + TURN_TOP_INSET
+                for _, waypoint in ipairs(edge.waypoints) do
+                    if budget.remaining == 0 then break end
+                    budget.remaining = budget.remaining - 1
+                    local lane = _CenterX(waypoint)
+                    local route = {{x = start.x, y = start.y}}
+                    _AddPoint(route, start.x, bendY)
+                    _AddPoint(route, lane, bendY)
+                    _AddPoint(route, lane, junction.y)
+                    _AddPoint(route, edge.entryX, junction.y)
+                    clear, retained = _IsRouteClear(graph, edge, route, nil, crossings)
+                    if clear then
+                        edge.points = route
+                        edge.crossingEdges = retained
+                        break
+                    end
+                end
+            end
+        end
+    end
+end
+
 local function _JoinJunctionInputs(graph, junction)
     for _, edge in ipairs(junction.incoming) do
         local points = edge.points
@@ -1313,6 +1453,7 @@ local function _JoinJunctionInputs(graph, junction)
             _AddPoint(direct, edge.entryX, junction.y)
             if _IsRouteClear(graph, edge, direct) then
                 edge.points = direct
+                edge.crossingEdges = nil
             elseif #points > 3 then
                 -- Keep earlier detours when the source cannot drop straight to the junction.
                 local approach = {}
@@ -1321,7 +1462,10 @@ local function _JoinJunctionInputs(graph, junction)
                 end
                 _AddPoint(approach, approach[#approach].x, junction.y)
                 _AddPoint(approach, edge.entryX, junction.y)
-                if _IsRouteClear(graph, edge, approach) then edge.points = approach end
+                if _IsRouteClear(graph, edge, approach) then
+                    edge.points = approach
+                    edge.crossingEdges = nil
+                end
             end
         end
     end
@@ -1421,7 +1565,7 @@ local function _RouteHops(graph)
 
     for _, edge in ipairs(graph.edges) do
         local startY = edge.from.y + (edge.from.id and BOX_HEIGHT or 0)
-        edge.sharedSegments = nil
+        edge.sharedSegments, edge.crossingEdges = nil, nil
         edge.points = {{x = edge.exitX, y = startY}}
         for _, hop in ipairs(routes[edge]) do
             if hop.bend then
@@ -1434,8 +1578,18 @@ local function _RouteHops(graph)
     -- Waypoints already provide a route. Bound the optional search for shorter ones per layout.
     local shortcutBudget = {remaining = MAX_SHORTCUT_TRIALS}
     for _, edge in ipairs(graph.edges) do _SimplifyRoute(graph, edge, shortcutBudget) end
+    for index = #graph.nodes, 1, -1 do
+        local node = graph.nodes[index]
+        if node.operator then _StraightenJunctionInputs(graph, node, shortcutBudget) end
+    end
     for _, node in ipairs(graph.nodes) do
         if node.operator then _JoinJunctionInputs(graph, node) end
+    end
+    for _, edge in ipairs(graph.edges) do
+        if edge.kind == "parent" and edge.from.operator then
+            -- The cleared side lanes can let both exclusive branches turn on the same bar.
+            _SimplifyRoute(graph, edge, shortcutBudget)
+        end
     end
 
     graph.forks = {}
@@ -1469,11 +1623,15 @@ end
 
 local function _PlacePorts(node, edges, neighbor, isIncoming)
     table.sort(edges, function(a, b) return _CenterX(neighbor(a)) < _CenterX(neighbor(b)) end)
+    local separateExits = not isIncoming and #edges == 2 and edges[1].kind ~= edges[2].kind
     local centerPort
     if node.layoutColumn == 0 then
         for index, edge in ipairs(edges) do
             if edge.onMainChain and neighbor(edge).layoutColumn == 0 then
-                centerPort = index
+                -- A branch bypass already turns sideways. Leave equal room for both exits.
+                if not (separateExits and edge.to.nestedPrerequisites and #edge.waypoints > 0) then
+                    centerPort = index
+                end
                 break
             end
         end
@@ -1492,6 +1650,25 @@ local function _PlacePorts(node, edges, neighbor, isIncoming)
             edge.entryX = node.x + port
         else
             edge.exitX = node.x + port
+        end
+    end
+end
+
+local function _AlignNestedJunctionPorts(node)
+    if not node.nestedPrerequisites or #node.outgoing ~= 1 then return end
+    local output = node.outgoing[1]
+    local x = output.exitX
+    if x ~= output.entryX or output.to.row ~= node.row + 1 then return end
+
+    for index, edge in ipairs(node.incoming) do
+        local choice = edge.from
+        if choice.operator and #choice.outgoing == 1 and choice.row + 1 == node.row
+            and x >= choice.x + 8 and x <= choice.x + choice.width - 8 then
+            local previous, following = node.incoming[index - 1], node.incoming[index + 1]
+            if (not previous or previous.entryX + 8 <= x) and (not following or x <= following.entryX - 8) then
+                -- Join the dashed choice to the solid bar in line with the quest's arrow.
+                edge.exitX, edge.entryX = x, x
+            end
         end
     end
 end
@@ -1692,6 +1869,7 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
         _PlacePorts(node, node.incoming, _PreviousPoint, true)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
     end
+    for _, node in ipairs(graph.nodes) do _AlignNestedJunctionPorts(node) end
     graph.rowGaps = _GetRowGaps(rows, graph)
     graph.rowY = {}
     graph.rowHeights = {}
