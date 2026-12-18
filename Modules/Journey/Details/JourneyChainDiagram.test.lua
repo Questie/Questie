@@ -25,8 +25,7 @@ describe("JourneyChainDiagram", function()
         neededFor = QuestieLoader:ImportModule("JourneyNeededFor")
         player = QuestieLoader:ImportModule("QuestiePlayer")
         QuestieLoader:ImportModule("LibQuestieDB").Enum = {raceMaskById = {1, 2, 4, 8, 16, 32, 64, 128, 4294967296, 8589934592}}
-        local prerequisites = dofile("Modules/Journey/Data/JourneyPrerequisites.lua")
-        prerequisites.GetAllOf = function(id) return fields[id].preQuestGroup or {} end
+        dofile("Modules/Journey/Data/JourneyPrerequisites.lua")
         dofile("Modules/Journey/Details/JourneyChainDiagram.lua")
         diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
     end)
@@ -201,6 +200,28 @@ describe("JourneyChainDiagram", function()
 
         local graph = diagram.Build(990, {}, {})
         assert.are.equal("XOR", graph.byId[990].incoming[1].from.operator)
+    end)
+
+    it("shows both shards as one required choice and keeps signed prerequisites exact", function()
+        fields[1799] = {childQuests = {4962, 4963}}
+        fields[4961] = {preQuestGroup = {1799, 4962}}
+        fields[4962] = {exclusiveTo = {4963}}
+        fields[4963] = {exclusiveTo = {4962}}
+        fields[4964], fields[4975] = {preQuestGroup = {-4962}}, {preQuestGroup = {-4963}}
+        neededFor.BuildChains(function() end)
+
+        for _, selected in ipairs({4961, 4963}) do
+            local graph = diagram.Build(selected, {}, {})
+            local all = graph.byId[4961].incoming[1].from
+            assert.are.equal("AND", all.operator)
+            assert.are.equal(graph.byId[1799], all.incoming[1].from)
+            local choice = all.incoming[2].from
+            assert.are.equal("XOR", choice.operator)
+            assert.are.equal(graph.byId[4962], choice.incoming[1].from)
+            assert.are.equal(graph.byId[4963], choice.incoming[2].from)
+            assert.are.equal(graph.byId[4962], graph.byId[4964].incoming[1].from)
+            assert.are.equal(graph.byId[4963], graph.byId[4975].incoming[1].from)
+        end
     end)
 
     it("shows the active-or-finished unlock for Parts of the Swarm from either end", function()
@@ -1631,10 +1652,11 @@ describe("JourneyChainDiagram", function()
             fields[1799] = {childQuests = {4962, 4963}, breadcrumbs = {4965, 4967, 4968, 4969}}
             fields[4962] = {exclusiveTo = {4963}}
             fields[4963] = {exclusiveTo = {4962}}
-            fields[4961] = {preQuestGroup = {1799, 4962}}
+            -- Keep this fixture focused on the fork geometry, independently of nested group inputs.
+            fields[4961] = {preQuestGroup = {1799, -4962}}
             fields[4976] = {preQuestSingle = {4961}}
-            fields[4964] = {preQuestGroup = {4976, 4962}}
-            fields[4975] = {preQuestGroup = {4976, 4963}}
+            fields[4964] = {preQuestGroup = {4976, -4962}}
+            fields[4975] = {preQuestGroup = {4976, -4963}}
             for _, id in ipairs({4965, 4967, 4968, 4969}) do fields[id] = {} end
             neededFor.BuildChains(function() end)
 

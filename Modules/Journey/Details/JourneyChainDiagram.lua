@@ -163,9 +163,23 @@ local function _ForFaction(id, candidates, keepSharedBranches)
     return JourneyPrerequisites.GetForFaction(races, candidates)
 end
 
+local function _GroupMemberChoices(signedId)
+    local id = math.abs(signedId)
+    local choices = {id}
+    if signedId > 0 then
+        for _, alternative in ipairs(QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}) do
+            if not _Contains(choices, alternative) then choices[#choices + 1] = alternative end
+        end
+    end
+    return choices
+end
+
 local function _NeedsQuest(dependent, prerequisite)
-    return _Contains(JourneyPrerequisites.GetAllOf(dependent), prerequisite)
-        or _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite)
+    if _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite) then return true end
+    for _, member in ipairs(QuestieDB.QueryQuestSingle(dependent, "preQuestGroup") or {}) do
+        if _Contains(_GroupMemberChoices(member), prerequisite) then return true end
+    end
+    return false
 end
 
 local _GetBreadcrumbInputs
@@ -190,8 +204,11 @@ function JourneyChainDiagram.HasRelatedQuest(id)
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetAvailableStartingWithFollowUps(id), true)) do
         if CanShowFollowUp(followUp) then return true end
     end
-    for _, inputs in ipairs({JourneyPrerequisites.GetAllOf(id), (JourneyPrerequisites.GetOneOf(id, true))}) do
-        for _, prerequisite in ipairs(inputs) do
+    for _, prerequisite in ipairs(JourneyPrerequisites.GetOneOf(id, true)) do
+        if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
+    end
+    for _, member in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestGroup") or {}) do
+        for _, prerequisite in ipairs(_GroupMemberChoices(member)) do
             if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
         end
     end
@@ -360,8 +377,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if not AddQuest(previous[index]) then break end
     end
 
-    local function AddRequirements(ids, target, operator, seen, edgeKind)
-        local kind = edgeKind or "required"
+    local function CollectSources(ids, target, seen, kind)
         local required = kind == "required"
         local candidates = ids
         if required then
@@ -390,8 +406,15 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if capped then
             -- Suppress fallback next links too. A partial group would show the wrong unlock.
             for _, id in ipairs(ids) do seen[id] = true end
-            return target
+            return nil
         end
+        return sources, #sources == #candidates
+    end
+
+    local function AddRequirements(ids, target, operator, seen, edgeKind)
+        local kind = edgeKind or "required"
+        local sources, complete = CollectSources(ids, target, seen, kind)
+        if not sources then return target end
         local destination = target
         if #sources > 1 then
             local sourceIds = {}
@@ -399,7 +422,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             operator = _GetOperator(sourceIds, operator)
             local key
             -- Keep a group separate when filtering removed an input.
-            if #sources == #candidates then
+            if complete then
                 table.sort(sourceIds)
                 key = kind .. operator .. ":" .. table.concat(sourceIds, ",")
                 local shared = junctions[key]
@@ -420,6 +443,54 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         return destination
     end
 
+    local function AddRequiredGroup(target, seen)
+        local ids, clauses, hasSubstitutes = {}, {}, false
+        for _, member in ipairs(QuestieDB.QueryQuestSingle(target.id, "preQuestGroup") or {}) do
+            local choices = _GroupMemberChoices(member)
+            ids[#ids + 1], clauses[#clauses + 1] = choices[1], choices
+            hasSubstitutes = hasSubstitutes or #choices > 1
+        end
+        if not hasSubstitutes then
+            AddRequirements(ids, target, "AND", seen)
+            return
+        end
+
+        local inputs = {}
+        for _, choices in ipairs(clauses) do
+            -- A quest may fulfill several clauses. Deduplicate within each clause only.
+            local candidates = _ForFaction(target.id, choices, true)
+            local sources = CollectSources(#candidates > 0 and candidates or choices, target, {}, "required")
+            if not sources then
+                for _, clause in ipairs(clauses) do
+                    for _, id in ipairs(clause) do seen[id] = true end
+                end
+                return
+            end
+            if #sources > 0 then
+                inputs[#inputs + 1] = sources
+                for _, source in ipairs(sources) do seen[source.id] = true end
+            end
+        end
+        local destination = target
+        if #inputs > 1 then
+            destination = {operator = "AND", firstTargetId = target.id, incoming = {}, outgoing = {}}
+            table.insert(graph.nodes, destination)
+            _Connect(graph, destination, target, "required")
+        end
+        for _, sources in ipairs(inputs) do
+            if #sources == 1 then
+                _Connect(graph, sources[1], destination, "required")
+            else
+                local sourceIds = {}
+                for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
+                local choice = {operator = _GetOperator(sourceIds, "OR"), firstTargetId = target.id, incoming = {}, outgoing = {}}
+                table.insert(graph.nodes, choice)
+                _Connect(graph, choice, destination, "required")
+                for _, source in ipairs(sources) do _Connect(graph, source, choice, "required") end
+            end
+        end
+    end
+
     -- Every newly discovered quest is visited in both directions, including
     -- prerequisites whose other follow-ups are sibling branches.
     for _, target in ipairs(quests) do
@@ -427,8 +498,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         local id = target.id
         local seen = {}
         explicit[id] = seen
-        local allOf = JourneyPrerequisites.GetAllOf(id)
-        AddRequirements(allOf, target, "AND", seen)
+        AddRequiredGroup(target, seen)
         local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true)
         local covered = false
         for _, alternative in ipairs(alternatives) do
@@ -1048,7 +1118,8 @@ local function _OrderRows(graph)
         for _, node in ipairs(row) do
             node.layoutNext = {}
             if node.operator then
-                node.layoutKey = ("%010d:%s:%010d"):format(node.firstTargetId, node.operator, node.incoming[1].from.id)
+                local source = node.incoming[1].from
+                node.layoutKey = ("%010d:%s:%010d"):format(node.firstTargetId, node.operator, source.id or source.firstTargetId)
             else
                 node.layoutKey = ("%010d"):format(node.id)
             end
