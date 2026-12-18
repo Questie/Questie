@@ -148,7 +148,7 @@ local function _AreTilesStacked(width)
     return width < 2 * MIN_TILE_WIDTH + TILE_GAP
 end
 
----@type table<string, Button> The tile of a hint, by its key. Rows are reused, so it can show something else by now.
+---@type table<string, Frame> The tile or zone row of a hint, by its key. Rows are reused, so it can show something else by now.
 local hintTiles = {}
 
 ---@param row Frame
@@ -232,10 +232,13 @@ local function _UpdateTile(tile, data)
 end
 
 ---@param key string
----@return Button? tile The one that is marked with the hint key, as long as it shows that
+---@return Frame? frame The tile or the zone row that is marked with the hint key, as long as it shows that
 function JourneyOverviewRows.GetHintTile(key)
-    local tile = hintTiles[key]
-    return tile and tile.data and tile.data.hintKey == key and tile or nil
+    local frame = hintTiles[key]
+    local data = frame and frame.data
+    if data and (data.hintKey == key or (data.zone and data.zone.hintKey == key)) then
+        return frame
+    end
 end
 
 ---One or two tiles next to each other, or below each other when the row is too narrow for that.
@@ -460,6 +463,7 @@ local LOG_LEFT, SUITED_LEFT, BAR_LEFT = -LOG_X + COUNT_WIDTH, -SUITED_X + COUNT_
 ---@field completed number
 ---@field total number
 ---@field isOdd boolean Has a slightly brighter background
+---@field hintKey string? Marks the row for a hint, see GetHintTile
 ---@field onClick fun()
 ---@field showTooltip fun()
 
@@ -523,6 +527,10 @@ JourneyDetails.AddRowType("zone", {
     end,
     Update = function(part, data, width)
         local zone = data.zone
+        if zone.hintKey then
+            hintTiles[zone.hintKey] = part
+            C_Timer.After(0, function() JourneyHints.Update() end)
+        end
         part.Background:SetShown(zone.isOdd)
         JourneyIcon.Set(part.Icon, not zone.isHere and zone.icon or nil)
         part.Here:SetShown(zone.isHere)

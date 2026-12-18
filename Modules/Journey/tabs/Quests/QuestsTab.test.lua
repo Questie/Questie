@@ -1185,6 +1185,7 @@ describe("The Quests tab", function()
             local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
             JourneyHints.Acknowledge("entry")
             JourneyHints.Acknowledge("zone")
+            JourneyHints.Acknowledge("search")
             JourneyHints.Acknowledge("plus")
 
             info.onAcknowledgeCallback()

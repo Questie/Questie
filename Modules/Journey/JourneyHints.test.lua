@@ -6,7 +6,7 @@ describe("JourneyHints", function()
     local shown, hidden
     local anchors
 
-    local STEP_KEYS = {"entry", "zone", "plus", "categories", "search", "history"}
+    local STEP_KEYS = {"entry", "zone", "search", "plus", "categories", "dungeon", "history"}
     local MINIMAP_TEXT = "The Journey has been rebuilt! Click the Questie icon to take a look."
     local WORLDMAP_TEXT = "The Journey has been rebuilt! Click this button to take a look."
 
@@ -47,7 +47,7 @@ describe("JourneyHints", function()
 
         Register("entry", Anchor(true), "minimap")
         Register("entry", Anchor(false), "worldmap")
-        for _, key in ipairs({"zone", "plus", "categories", "search", "history"}) do
+        for _, key in ipairs({"zone", "search", "plus", "categories", "dungeon", "history"}) do
             Register(key, Anchor(true))
         end
     end)
@@ -65,7 +65,7 @@ describe("JourneyHints", function()
             assert.are.equal(MINIMAP_TEXT, shown[1].info.text)
         end)
 
-        it("should show the hints in the order entry, zone, plus, categories, search, history", function()
+        it("should show the hints in the order entry, zone, search, plus, categories, dungeon, history", function()
             local texts = {}
             for _, key in ipairs(STEP_KEYS) do
                 JourneyHints.Update()
@@ -76,9 +76,10 @@ describe("JourneyHints", function()
             assert.are_same({
                 MINIMAP_TEXT,
                 "Here you find the quests of your current zone.",
-                "Click + to start a new tab and browse all quest categories.",
-                "Pick a category, like Dungeons, then choose a dungeon on the right to see its quests.",
                 "Search quests, NPCs, objects and items by name or ID.",
+                "Click + to start a new tab and browse all quest categories.",
+                "Pick a category, like Dungeons, to list the places in it.",
+                "Choose a dungeon to see its quests. The numbers show quests that suit your level and those in your log.",
                 "Your History moved here.",
             }, texts)
         end)
@@ -118,7 +119,7 @@ describe("JourneyHints", function()
         it("should only show one hint when it is updated again", function()
             JourneyHints.Update()
             JourneyHints.Update()
-            Acknowledge({"entry", "zone", "plus", "categories", "search"})
+            Acknowledge({"entry", "zone", "search", "plus", "categories", "dungeon"})
 
             local last = shown[#shown]
             assert.are.equal(anchors.history, last.anchor)
@@ -140,24 +141,37 @@ describe("JourneyHints", function()
 
     describe("the categories", function()
         it("should point at the category from its right, above the window", function()
-            Acknowledge({"entry", "zone", "plus"})
+            Acknowledge({"entry", "zone", "search", "plus"})
 
             assert.are.equal(anchors.categories, shown[#shown].anchor)
             assert.are.equal(8, LastShown().targetPoint)
             assert.is_true(LastShown().useParentStrata)
         end)
 
-        it("should hold back the search until the categories are shown", function()
-            Register("categories", Anchor(false))
-            Acknowledge({"entry", "zone", "plus"})
+        it("should be followed by the hint of the dungeon list", function()
+            Acknowledge({"entry", "zone", "search", "plus", "categories"})
+
+            assert.are.equal(anchors.dungeon, shown[#shown].anchor)
+        end)
+
+        it("should hold back the hint of the dungeon list until the dungeons are shown", function()
+            Register("dungeon", Anchor(false))
+            Acknowledge({"entry", "zone", "search", "plus", "categories"})
             local count = #shown
 
             JourneyHints.Update()
             assert.are.equal(count, #shown)
 
-            Register("categories", Anchor(true))
+            Register("dungeon", Anchor(true))
             JourneyHints.Update()
-            assert.are.equal(anchors.categories, shown[#shown].anchor)
+            assert.are.equal(anchors.dungeon, shown[#shown].anchor)
+        end)
+
+        it("should place the hint of the dungeon list below the row, above the window", function()
+            Acknowledge({"entry", "zone", "search", "plus", "categories"})
+
+            assert.are.equal(5, LastShown().targetPoint)
+            assert.is_true(LastShown().useParentStrata)
         end)
     end)
 
@@ -167,7 +181,7 @@ describe("JourneyHints", function()
         before_each(function()
             parent = Anchor(true)
             JourneyHints.Register("categories", function() return anchors.categories, parent end)
-            Acknowledge({"entry", "zone", "plus"})
+            Acknowledge({"entry", "zone", "search", "plus"})
         end)
 
         it("should be a child of the parent and point at the anchor", function()

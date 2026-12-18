@@ -28,9 +28,10 @@ local STEPS = {
         },
     },
     {key = "zone", text = "Here you find the quests of your current zone.", point = "BottomEdgeCenter", useParentStrata = true},
-    {key = "plus", text = "Click + to start a new tab and browse all quest categories.", point = "BottomEdgeCenter", useParentStrata = true},
-    {key = "categories", text = "Pick a category, like Dungeons, then choose a dungeon on the right to see its quests.", point = "RightEdgeCenter", useParentStrata = true},
     {key = "search", text = "Search quests, NPCs, objects and items by name or ID.", point = "BottomEdgeCenter", useParentStrata = true},
+    {key = "plus", text = "Click + to start a new tab and browse all quest categories.", point = "BottomEdgeCenter", useParentStrata = true},
+    {key = "categories", text = "Pick a category, like Dungeons, to list the places in it.", point = "RightEdgeCenter", useParentStrata = true},
+    {key = "dungeon", text = "Choose a dungeon to see its quests. The numbers show quests that suit your level and those in your log.", point = "BottomEdgeCenter", useParentStrata = true},
     {key = "history", text = "Your History moved here.", point = "RightEdgeCenter", useParentStrata = true},
 }
 

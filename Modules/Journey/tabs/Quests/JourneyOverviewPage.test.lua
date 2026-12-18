@@ -17,7 +17,7 @@ describe("JourneyOverviewPage", function()
     local counts
     local summaries
     local met, unmet, closest
-    local found, searches, renamed, redrawOnItemLoaded
+    local found, searches, renamed, redrawOnItemLoaded, acknowledged
 
     -- Blizzard's texts, in English
     local GLOBAL_STRINGS = {
@@ -208,7 +208,8 @@ describe("JourneyOverviewPage", function()
         StubSearch()
         dofile("Modules/Journey/tabs/Quests/JourneyPage.lua")
         QuestieLoader:ImportModule("JourneyHints").Update = function() end
-        QuestieLoader:ImportModule("JourneyHints").Acknowledge = function() end
+        acknowledged = {}
+        QuestieLoader:ImportModule("JourneyHints").Acknowledge = function(key) table.insert(acknowledged, key) end
         dofile("Modules/Journey/tabs/Quests/JourneyOverviewRows.lua")
         dofile("Modules/Journey/tabs/Quests/JourneyOverviewPage.lua")
         JourneyPage = QuestieLoader:ImportModule("JourneyPage")
@@ -470,6 +471,62 @@ describe("JourneyOverviewPage", function()
             Open()
 
             assert.is_true(Tile("Overview").isFullWidth)
+        end)
+    end)
+
+    describe("the dungeons", function()
+        ---@return table[] zones The rows of the places that are shown
+        local function ZoneRows()
+            local zones = {}
+            for _, row in ipairs(ShownRows(detailsArea)) do
+                if row.zone then table.insert(zones, row.zone) end
+            end
+            return zones
+        end
+
+        before_each(function()
+            Open()
+            acknowledged = {}
+        end)
+
+        it("should mark only the first place for the hint", function()
+            Select(keys.DUNGEONS)
+
+            local zones = ZoneRows()
+            assert.is_true(#zones > 1)
+            assert.are.equal("dungeon", zones[1].hintKey)
+            assert.is_nil(zones[2].hintKey)
+        end)
+
+        it("should not mark a place of another category", function()
+            Select(keys.EASTERN_KINGDOMS)
+
+            for _, zone in ipairs(ZoneRows()) do
+                assert.is_nil(zone.hintKey)
+            end
+        end)
+
+        it("should end the hint of the list when something else is shown, which it can't point at then", function()
+            Select(keys.DUNGEONS)
+            assert.are_same({}, acknowledged)
+
+            Select(keys.EASTERN_KINGDOMS)
+
+            assert.are_same({"dungeon"}, acknowledged)
+        end)
+
+        it("should end the hint of the list when a place is opened", function()
+            Select(keys.DUNGEONS)
+
+            ZoneRows()[1].onClick()
+
+            assert.are_same({"dungeon"}, acknowledged)
+        end)
+
+        it("should end the hint of the categories when its tile is clicked", function()
+            Tile("Dungeons").onClick()
+
+            assert.are_same({"categories"}, acknowledged)
         end)
     end)
 

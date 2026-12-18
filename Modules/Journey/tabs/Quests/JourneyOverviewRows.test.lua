@@ -452,6 +452,16 @@ describe("JourneyOverviewRows", function()
             end)
         end
 
+        it("should give the row marked for a hint, as long as it shows that", function()
+            local part = Show(JourneyOverviewRows.GetZone(Zone({hintKey = "dungeon"})), 600)
+
+            assert.are.equal(part, JourneyOverviewRows.GetHintTile("dungeon"))
+
+            Show(JourneyOverviewRows.GetZone(Zone()), 600)
+
+            assert.is_nil(JourneyOverviewRows.GetHintTile("dungeon"))
+        end)
+
         -- The levels are next to it, so it can't be wider
         it("should make the name as wide as its text", function()
             local part = Show(JourneyOverviewRows.GetZone(Zone()), 600)
