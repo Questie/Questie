@@ -124,6 +124,21 @@ describe("ActiveQuests", function()
 
             assert.are.equal(acceptance, ActiveQuests.Restore(1, {}))
         end)
+
+        it("keeps a special objective's pending draw on restore but releases it on adoption", function()
+            local pending = {mapRefs = {}, minimapRefs = {}}
+            local special = {AlreadySpawned = {[7] = pending}}
+            local quest = {SpecialObjectives = {special}}
+            ActiveQuests.Add(1, quest)
+            ActiveQuests.Reset()
+            ActiveQuests.Restore(1, quest)
+            assert.are.equal(pending, special.AlreadySpawned[7])
+
+            ActiveQuests.Reset()
+            ActiveQuests.Add(1, quest)
+            assert.is_nil(special.AlreadySpawned[7])
+        end)
+
         it("retains cleanup ownership through a rebuild but retires it on replacement or removal", function()
             local first = ActiveQuests.Add(1, {})
             ActiveQuests.Reset()

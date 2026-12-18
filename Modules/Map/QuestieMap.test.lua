@@ -398,6 +398,25 @@ describe("QuestieMap", function()
             for i = 1, 34 do _G["TestOwner" .. i] = nil end
         end)
 
+        it("rechecks retained party pins after turn-in clears tracking without overriding other filters", function()
+            local party = {IsPartyObjective = true, AlreadySpawned = {}}
+            local data = registerSpawn(party, 1)
+            local map = {data = data, hidden = true, ShouldBeHidden = function() return false end, FakeShow = spy.new(function() end)}
+            local mini = {data = data, ShouldBeHidden = function() return true end, FakeHide = spy.new(function() end)}
+            local oldSetting = Questie.db.profile.hideUntrackedQuestsMapIcons
+            Questie.db.profile.hideUntrackedQuestsMapIcons = true
+            _G.TestPartyMap, _G.TestPartyMini = map, mini
+            QuestieMap.questIdFrames[42] = {TestPartyMap = "TestPartyMap", TestPartyMini = "TestPartyMini"}
+
+            coroutine.wrap(function() QuestieMap:UnloadQuestFrames(42) end)()
+            _G.TestPartyMap, _G.TestPartyMini = nil, nil
+            Questie.db.profile.hideUntrackedQuestsMapIcons = oldSetting
+
+            assert.spy(map.FakeShow).was.called(1)
+            assert.spy(mini.FakeHide).was.called(1)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
+        end)
+
         it("lets the party renderer recheck its own buttons after a local quest leaves the log", function()
             local party = {IsPartyObjective = true, AlreadySpawned = {}}
             local data = registerSpawn(party, 1)

@@ -2154,6 +2154,58 @@ describe("QuestieQuest", function()
                 assert.are.equal(0, #draws)
             end)
 
+            it("redraws an item that finished and reopened while its quest was untracked", function()
+                local row = {text = "Pelts: 4/5", type = "item", numFulfilled = 4, numRequired = 5}
+                local entry = {isComplete = 0, objectives = {row, {type = "log", finished = false}}}
+                Questie.db.char.complete = {}
+                Questie.db.char.AutoUntrackedQuests = {}
+                Questie.db.profile.trackerEnabled = true
+                Questie.db.profile.autoTrackQuests = true
+                Questie.db.profile.hideUntrackedQuestsMapIcons = true
+                replace(Questie, "SendMessage", function() end)
+                replace(Questie, "IsForever", true)
+                replace(QuestieDB, "GetQuest", function() return quest end)
+                replace(QuestieDB, "QueryItemSingle", function() end)
+                replace(QuestLogCache, "GetQuest", function() return entry end)
+                replace(QuestieQuest, "GetAllLeaderBoardDetails", function() return entry.objectives end)
+                replace(QuestieLoader:ImportModule("QuestieLib"), "GetFullObjectiveText", function(text) return text end)
+                quest.IsComplete = function() return entry.isComplete end
+                quest.Objectives = {objective}
+                quest.SpecialObjectives = {}
+                objective.questId = quest.Id
+                objective.Update = QuestieQuest.private.ObjectiveUpdate
+
+                populateUntilDone(function()
+                    assert.is_table(objective.AlreadySpawned[1])
+                    Questie.db.char.AutoUntrackedQuests[42] = true
+                    row.numFulfilled, row.finished = 5, true
+                    QuestieQuest:SetObjectivesDirty(42)
+                    QuestieQuest:UpdateQuest(42)
+                end)
+                assert.are.equal(0, #draws)
+
+                row.numFulfilled, row.finished = 4, false
+                QuestieQuest:SetObjectivesDirty(42)
+                QuestieQuest:UpdateQuest(42)
+                Questie.db.char.AutoUntrackedQuests[42] = nil
+                populateUntilDone(function() end)
+                assert.are.equal(100, #draws)
+            end)
+
+            it("can draw targets reserved before a log rebuild replaced the acceptance", function()
+                quest.Objectives = {objective}
+                populateUntilDone(function()
+                    assert.is_table(objective.AlreadySpawned[1])
+                    ActiveQuests.Reset()
+                    ActiveQuests.Add(quest.Id, quest)
+                end)
+                assert.are.equal(0, #draws)
+
+                acceptance = ActiveQuests.Get(quest.Id)
+                populateUntilDone(function() end)
+                assert.are.equal(100, #draws)
+            end)
+
             it("stops a draw when its objective finishes before the quest", function()
                 populateUntilDone(function()
                     objective.Completed = true

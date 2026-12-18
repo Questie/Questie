@@ -125,6 +125,14 @@ local function _UnloadQuestFrames(questId, iconType, deferPartyUpdate)
             -- A party draw can still be appending buttons to the same spawn. Only the party renderer
             -- can retire that draw safely when it rechecks the quest after local cleanup.
             pending[name] = frame.poolGeneration
+        elseif not deferPartyUpdate and Questie.db.profile.hideUntrackedQuestsMapIcons then
+            -- Turn-in or abandonment clears local tracking. Unchanged party pins keep their buttons
+            -- through the scheduled update, so recheck their visibility here.
+            if frame:ShouldBeHidden() then
+                frame:FakeHide()
+            else
+                frame:FakeShow()
+            end
         end
     end
 

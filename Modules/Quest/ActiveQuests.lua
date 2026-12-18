@@ -48,14 +48,20 @@ function ActiveQuests.IsRetained(acceptance)
     return acceptances[questId] == acceptance or previous[questId] == acceptance
 end
 
+---A cancelled draw can leave a spawn record without a frame for the map to unload.
+---@param objectives table<ObjectiveIndex, QuestObjective>?
+local function _ClearSpawnReservations(objectives)
+    for _, objective in pairs(objectives or {}) do
+        objective.AlreadySpawned = {}
+    end
+end
+
 ---Clears the progress Questie derived for a quest, so the next population starts from the quest log.
 ---@param quest Quest
 function ActiveQuests.ResetProgress(quest)
     quest.Objectives = {}
-    -- Specials survive the reset. A cancelled draw can leave a spawn record without a frame to unload.
-    for _, special in pairs(quest.SpecialObjectives or {}) do
-        special.AlreadySpawned = {}
-    end
+    -- Specials survive the reset.
+    _ClearSpawnReservations(quest.SpecialObjectives)
     quest.WasComplete = nil
     quest.isComplete = nil
 end
@@ -65,6 +71,13 @@ end
 ---@param quest Quest?
 ---@return Acceptance
 function ActiveQuests.Add(questId, quest)
+    -- Adoption during a yielding log rebuild replaces the draw that reserved these targets.
+    -- Restore keeps that draw alive, so only a new acceptance should release its reservations.
+    local old = previous[questId]
+    if quest and old and old.quest == quest then
+        _ClearSpawnReservations(quest.Objectives)
+        _ClearSpawnReservations(quest.SpecialObjectives)
+    end
     previous[questId] = nil
     local acceptance = _Create(questId, quest)
     _Store(acceptance)

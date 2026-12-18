@@ -582,6 +582,17 @@ local function _ShowFinisher(quest, wasComplete)
     ThreadLib.Thread(_UnloadLocalObjectives, 0, nil, _Finish, function() _Finish(true) end)
 end
 
+---Untracked quests skip PopulateObjective. A row can finish mid-draw and reopen before retracking,
+---so release its buttons and any targets reserved before the draw yielded.
+---@param objectives table<ObjectiveIndex, QuestObjective>
+local function _UnloadFinishedObjectives(objectives)
+    for _, objective in pairs(objectives) do
+        if objective.Completed and objective.AlreadySpawned and next(objective.AlreadySpawned) then
+            _UnloadAlreadySpawnedIcons(objective)
+        end
+    end
+end
+
 ---Draws a logged quest for its current state: its finisher once complete, as available again once failed, else its
 ---objectives. Resetting a quest that is no longer complete is a lifecycle change, see QuestLifecycle:UpdateQuest.
 ---@param questId number
@@ -649,6 +660,9 @@ function QuestieQuest:UpdateQuest(questId)
                     -- Keep in-progress notes current, including a finished stage of an incomplete sequenced quest.
                     if QuestieQuest:ShouldShowQuestNotes(questId) then
                         QuestieQuest:UpdateObjectiveNotes(quest)
+                    else
+                        _UnloadFinishedObjectives(quest.Objectives)
+                        _UnloadFinishedObjectives(quest.SpecialObjectives)
                     end
                     Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
                 end
