@@ -89,6 +89,17 @@ describe("QuestieFrame", function()
             "Are you sure you want to hide the quest 'Quest 123'?\nIf this quest isn't actually available, please report it to us!", nil, 123)
     end)
 
+    it("returns the exact hide decision to the controller for confirmation", function()
+        local frame = {}
+        QuestieLoader:ImportModule("QuestieLib").GetColoredQuestName = function() return "Quest 123" end
+        QuestieLoader:ImportModule("QuestiePopup").Show = function(_, _, _, id)
+            frame.data = id
+            return frame
+        end
+        assert.are.equal(frame, QuestieFrame.ConfirmHideQuest(123))
+        assert.are.equal(123, frame.data)
+    end)
+
     it("should not change the world map on right click", function()
         local originalWorldMapFrame, originalIsModifierKeyDown, originalIsControlKeyDown = _G.WorldMapFrame, _G.IsModifierKeyDown, _G.IsControlKeyDown
         _G.WorldMapFrame = {

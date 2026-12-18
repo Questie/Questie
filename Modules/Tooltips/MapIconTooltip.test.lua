@@ -703,6 +703,30 @@ describe("MapIconTooltip objective wording", function()
             end
         end)
 
+        it("uses the controller hint and modifier independently of keyboard Shift", function()
+            GameTooltip.questieGamepad = {expanded = false, detailHint = "Hold <LT>"}
+            MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+            assert.are_same({"Quest 1", "(Hold <LT>)"}, rendered[1])
+            assert.are.equal(2, #rendered)
+        end)
+
+        it("shows details and actions for just the cycled objective, even beside a giver", function()
+            _G.IsShiftKeyDown = function() return false end
+            GameTooltip.questieGamepad = {
+                expanded = true, action = "focus", actionHint = "<A> Focus Quest", cycleHint = "<X> Next marker (2/2)",
+            }
+            local giver = {x = 50, y = 50, AreaID = 1, texture = icon.texture,
+                data = {Id = 2, Type = "complete", Name = "Giver", QuestData = {}}}
+            pins.EnumerateWorldMapIcons = function() return pairs({[icon] = true, [giver] = true}) end
+            MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+            assert.are.equal("Quest 1", rendered[1])
+            assert.are.equal("|cFFDDDDDDWindstone", rendered[2])
+            assert.are.equal("<A> Focus Quest", rendered[#rendered - 1])
+            assert.are.equal("<X> Next marker (2/2)", rendered[#rendered])
+        end)
+
         it("should list the next quests of an active quest below its objectives with Shift", function()
             MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
 

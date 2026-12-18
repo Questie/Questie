@@ -51,35 +51,46 @@ end
 ---Focused in Questie, or super tracked by Blizzard, which also covers quests missing from the Questie database.
 ---@param questId QuestId
 ---@return boolean
-local function _IsFocused(questId)
+function QuestFocusButton.IsFocused(questId)
     return Questie.db.char.TrackerFocus == questId or _IsSuperTracked(questId)
 end
 
-local function _OnClick(self)
-    if Questie.db.char.TrackerFocus == self.questId then
+---Only tracker clicks should navigate. The controller already points at the desired map location.
+---@param questId QuestId
+---@param expectedQuest Quest?
+---@return "questie"|"blizzard"|nil source Newly focused quest's map data, nil when clearing focus.
+function QuestFocusButton.ToggleFocus(questId, expectedQuest)
+    local source
+    if Questie.db.char.TrackerFocus == questId then
         TrackerUtils:UnFocus()
         MapIconVisibility.ToggleQuestNotes(true)
-    elseif _IsSuperTracked(self.questId) then
+    elseif _IsSuperTracked(questId) then
         buttonSuperTrackedQuestId = nil
         QuestieCompat.ClearSuperTrackedQuest()
-    elseif TrackerUtils:FocusQuest(self.questId, self.expectedQuest) then
+    elseif TrackerUtils:FocusQuest(questId, expectedQuest) then
         MapIconVisibility.ToggleQuestNotes(false)
-        if WorldMapFrame and WorldMapFrame:IsShown() then
-            TrackerUtils.ShowQuestOnMap(self.questId, self.expectedQuest)
-        end
+        source = "questie"
     else
         -- Questie can not focus the quest, e.g. it is missing from the database; Blizzard super tracking still can.
-        buttonSuperTrackedQuestId = self.questId
-        QuestieCompat.SetSuperTrackedQuestID(self.questId)
-        if WorldMapFrame and WorldMapFrame:IsShown() then
-            -- Without Questie's map data, Blizzard's map of the quest is the best target. There are no Questie icons to flash.
-            local uiMapId = QuestieCompat.GetQuestUiMapID(self.questId)
-            if uiMapId then
-                QuestieCompat.OpenWorldMap(uiMapId)
-            end
-        end
+        buttonSuperTrackedQuestId = questId
+        QuestieCompat.SetSuperTrackedQuestID(questId)
+        source = "blizzard"
     end
     QuestieTracker.QueueUpdate()
+    return source
+end
+
+local function _OnClick(self)
+    -- A tracker update can reuse the row. Navigate to the quest that was clicked.
+    local questId, quest = self.questId, self.expectedQuest
+    local source = QuestFocusButton.ToggleFocus(questId, quest)
+    if not WorldMapFrame or not WorldMapFrame:IsShown() then return end
+    if source == "questie" then
+        TrackerUtils.ShowQuestOnMap(questId, quest)
+    elseif source == "blizzard" then
+        local uiMapId = QuestieCompat.GetQuestUiMapID(questId)
+        if uiMapId then QuestieCompat.OpenWorldMap(uiMapId) end
+    end
 end
 
 local function _OnEnter()
@@ -105,7 +116,7 @@ function QuestFocusButton.New(index, parent)
         self.questId = quest.Id
         self.expectedQuest = quest.enrichment
 
-        local isFocused = _IsFocused(quest.Id)
+        local isFocused = QuestFocusButton.IsFocused(quest.Id)
         local canFocus = QuestieCompat.IsSuperTrackingSupported() or TrackerMapEligibility.GetCapabilities(quest).canFocusQuest
         -- A focused quest keeps its button even when it lost eligibility, so it can still be unfocused.
         if (not Questie.db.profile.trackerShowQuestFocusButtons) or (not (canFocus or isFocused)) then

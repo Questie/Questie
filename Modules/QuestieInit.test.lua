@@ -559,6 +559,27 @@ describe("QuestieInit", function()
                 QuestieLoader:ImportModule("ThreadLib").Thread = originalThread
             end)
 
+            it("connects Forever's map controls to the tracker's focus actions", function()
+                local previous = Questie.IsForever
+                Questie.IsForever, Questie.IsSoD = true, false
+                local focus = QuestieLoader:ImportModule("QuestFocusButton")
+                focus.IsFocused, focus.ToggleFocus = function() end, function() end
+                local hover = QuestieLoader:ImportModule("GamepadMapHover")
+                hover.Initialize = spy.new(function() end)
+                QuestieLoader:ImportModule("HBDHooks").Init = function() end
+                QuestieLoader:ImportModule("TaintWatch").Initialize = function() end
+                QuestieLoader:ImportModule("QuestieShutUp").ToggleFilters = function() end
+                QuestieLoader:ImportModule("QuestieCoords").Initialize = function() end
+                QuestieLoader:ImportModule("QuestieSlash").RegisterSlashCommands = function() end
+                QuestieLoader:ImportModule("IsleOfQuelDanas").Initialize = function() end
+                QuestieLoader:ImportModule("QuestieOptionsEngine").Initialize = function() end
+                QuestieInit.OnAddonLoaded()
+                tickers[1].callback()
+                Questie.IsForever = previous
+                assert.is_nil(QuestieStatus.GetBadgeIssue())
+                assert.spy(hover.Initialize).was.called_with(focus.IsFocused, focus.ToggleFocus)
+            end)
+
             it("keeps a nil Lua error renderable in the status tooltip", function()
                 QuestieLoader:ImportModule("HBDHooks").Init = function() error(nil, 0) end
                 QuestieInit.OnAddonLoaded()

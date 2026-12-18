@@ -204,6 +204,24 @@ describe("QuestFocusButton", function()
             _G.WorldMapFrame = nil
         end)
 
+        it("toggles focus from the controller without navigating the open map", function()
+            _G.WorldMapFrame = {IsShown = function() return true end}
+            TrackerUtils.FocusQuest = function(_, id, expected)
+                assert.are.equal(enrichedQuest, expected)
+                Questie.db.char.TrackerFocus = id
+                return true
+            end
+            assert.is_false(QuestFocusButton.IsFocused(123))
+            QuestFocusButton.ToggleFocus(123, enrichedQuest)
+            assert.is_true(QuestFocusButton.IsFocused(123))
+            QuestFocusButton.ToggleFocus(123, enrichedQuest)
+            assert.spy(TrackerUtils.UnFocus).was.called(1)
+            assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(false)
+            assert.spy(MapIconVisibility.ToggleQuestNotes).was.called_with(true)
+            assert.spy(TrackerUtils.ShowQuestOnMap).was.not_called()
+            assert.spy(QuestieCompat.OpenWorldMap).was.not_called()
+        end)
+
         it("should not show the quest on the map when focusing fails while the world map is open", function()
             _G.WorldMapFrame = {IsShown = function() return true end}
             TrackerUtils.FocusQuest = spy.new(function() return false end)
@@ -354,6 +372,8 @@ describe("QuestFocusButton", function()
             _G.WorldMapFrame = {IsShown = function() return true end}
             local button = QuestFocusButton.New(1, CreateFrame("Button"))
             button:SetQuest(quest, false)
+            -- A synchronous tracker redraw can give the same button to a different quest.
+            QuestieTracker.QueueUpdate = function() button:SetQuest({Id = 999}, false) end
 
             button.scripts.OnClick(button)
 
