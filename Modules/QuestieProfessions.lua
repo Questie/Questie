@@ -47,7 +47,7 @@ function QuestieProfessions:Update()
     --- Used to compare to be able to detect if a profession has been learned
     local temporaryPlayerProfessions = {}
 
-    QuestieCompat.ExpandAllSkillHeaders()
+    local collapsedHeaders = QuestieCompat.ExpandAllSkillHeaders()
     -- MoP's "Ways of Cooking" add skill lines before the weapon skills.
     local maxSkillLineToCheck = Expansions.Current >= Expansions.MoP and 20 or 14
     for i = 1, QuestieCompat.GetNumSkillLines() do
@@ -65,6 +65,8 @@ function QuestieProfessions:Update()
             temporaryPlayerProfessions[professionId] = {skillName, skillRank}
         end
     end
+
+    QuestieCompat.CollapseSkillHeaders(collapsedHeaders)
 
     for professionId, _ in pairs(temporaryPlayerProfessions) do
         if not playerProfessions[professionId] then

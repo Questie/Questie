@@ -24,3 +24,6 @@ function GetNumSkillLines() end
 ---@return string skillDescription  @Localized skill description text
 ---[Documentation](https://warcraft.wiki.gg/wiki/API_GetSkillLineInfo)
 function GetSkillLineInfo(index) end
+---@param index number
+---[Documentation](https://warcraft.wiki.gg/wiki/API_CollapseSkillHeader)
+function CollapseSkillHeader(index) end
