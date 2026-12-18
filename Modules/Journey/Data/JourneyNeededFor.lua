@@ -20,7 +20,7 @@ local questIdsByKind = {item = {}, npc = {}, object = {}}
 local questItemIdsByKind = {npc = {}, object = {}}
 local dependentQuestIds = {}
 local questHierarchy = {parent = {}, child = {}}
-local chainPredecessors, breadcrumbFollowUps = {}, {}
+local chainPredecessors, breadcrumbFollowUps, breadcrumbInputs = {}, {}, {}
 -- The first waiter starts the scan. Once the index is published, new requests run immediately.
 local waitingForChains = {}
 ---Whether it was started building already
@@ -75,14 +75,15 @@ end
 function JourneyNeededFor.BuildChains(yieldIfNeeded)
     local dependents = {}
     local hierarchy = {parent = {}, child = {}}
-    local predecessors, breadcrumbs = {}, {}
+    local predecessors, breadcrumbs, inputs = {}, {}, {}
     for questId in pairs(QuestieDB.QuestPointers) do
         -- Some relationships are recorded at only one end in QuestieDB.
         local nextId = QuestieDB.GetNextQuestInChain(questId)
-        if nextId and nextId > 0 then _Add(predecessors, nextId, questId) end
         local breadcrumbTarget = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId")
-        if breadcrumbTarget and breadcrumbTarget > 0 and breadcrumbTarget ~= nextId then
-            _Add(predecessors, breadcrumbTarget, questId)
+        if nextId and nextId > 0 and nextId ~= breadcrumbTarget then _Add(predecessors, nextId, questId) end
+        if breadcrumbTarget and breadcrumbTarget > 0 then
+            _Add(inputs, breadcrumbTarget, questId)
+            _Add(breadcrumbs, questId, breadcrumbTarget)
         end
         for _, breadcrumbId in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
             _Add(breadcrumbs, breadcrumbId, questId)
@@ -111,7 +112,7 @@ function JourneyNeededFor.BuildChains(yieldIfNeeded)
     end
     dependentQuestIds = dependents
     questHierarchy = hierarchy
-    chainPredecessors, breadcrumbFollowUps = predecessors, breadcrumbs
+    chainPredecessors, breadcrumbFollowUps, breadcrumbInputs = predecessors, breadcrumbs, inputs
     local callbacks = waitingForChains
     waitingForChains = nil
     for _, callback in ipairs(callbacks or {}) do xpcall(callback, CallErrorHandler) end
@@ -204,6 +205,12 @@ end
 ---@return QuestId[]
 function JourneyNeededFor.GetBreadcrumbFollowUpIds(questId)
     return _SortedUnique(breadcrumbFollowUps[questId])
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetBreadcrumbInputs(questId)
+    return _Unique(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}, _SortedUnique(breadcrumbInputs[questId]))
 end
 
 ---@param questId QuestId

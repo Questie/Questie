@@ -35,7 +35,6 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field requiredFaction string?
 ---@field faction string?
 ---@field nextId QuestId?
----@field breadcrumbId QuestId?
 
 ---@class JourneyChainDiagram.Graph
 ---@field nodes JourneyChainDiagram.Node[]
@@ -108,12 +107,11 @@ local function _IsCampingQuest(id)
     return QuestieDB.QueryQuestSingle(id, "zoneOrSort") == QuestieDB.sortKeys.CAMPING
 end
 
-local function _GetForwardLinks(id)
+local function _GetNextQuest(id)
     local nextId = QuestieDB.GetNextQuestInChain(id)
     local breadcrumbId = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
     -- A shared destination is optional. Distinct targets need both links.
-    return nextId and nextId > 0 and nextId ~= breadcrumbId and nextId or nil,
-        breadcrumbId and breadcrumbId > 0 and breadcrumbId or nil
+    return nextId and nextId > 0 and nextId ~= breadcrumbId and nextId or nil
 end
 
 local function _CanReach(from, to, visited)
@@ -164,6 +162,8 @@ local function _NeedsQuest(dependent, prerequisite)
         or _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite)
 end
 
+local _GetBreadcrumbInputs
+
 ---@param id QuestId
 ---@return boolean
 function JourneyChainDiagram.HasRelatedQuest(id)
@@ -177,8 +177,11 @@ function JourneyChainDiagram.HasRelatedQuest(id)
         return CanShowRelated(related) and _IsCampingQuest(related) == isCamping
     end
 
-    local nextId, breadcrumbId = _GetForwardLinks(id)
-    if CanShowFollowUp(nextId) or CanShowFollowUp(breadcrumbId) then return true end
+    local nextId = _GetNextQuest(id)
+    if CanShowFollowUp(nextId) then return true end
+    for _, breadcrumb in ipairs(_GetBreadcrumbInputs(id)) do
+        if CanShowRelated(breadcrumb) then return true end
+    end
     for _, parent in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do
         if CanShowRelated(parent) then return true end
     end
@@ -189,7 +192,7 @@ function JourneyChainDiagram.HasRelatedQuest(id)
         if CanShowRelated(predecessor) then return true end
     end
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetBreadcrumbFollowUpIds(id))) do
-        if CanShowFollowUp(followUp) then return true end
+        if CanShowFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp), id) then return true end
     end
     for _, dependent in ipairs(_ForFaction(id, JourneyNeededFor.GetDependentQuestIds(id), true)) do
         if CanShowFollowUp(dependent) and _NeedsQuest(dependent, id) then return true end
@@ -211,6 +214,12 @@ end
 
 local function _GetOperator(ids, defaultKind)
     return _AreMutuallyExclusive(ids) and "XOR" or defaultKind
+end
+
+function _GetBreadcrumbInputs(id)
+    local inputs = JourneyNeededFor.GetBreadcrumbInputs(id)
+    -- Keep cross-faction versions of a shared exclusive choice together.
+    return _ForFaction(id, inputs, _AreMutuallyExclusive(inputs))
 end
 
 local function _ConnectChildren(graph, parent, children)
@@ -290,7 +299,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         local faction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
         local node = {id = id, incoming = {}, outgoing = {}, requiredFaction = faction}
-        node.nextId, node.breadcrumbId = _GetForwardLinks(id)
+        node.nextId = _GetNextQuest(id)
         quests[#quests + 1] = node
         graph.nodes[#graph.nodes + 1] = node
         graph.byId[id] = node
@@ -308,7 +317,6 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         -- prerequisites visible without expanding into their separate follow-ups.
         if _IsCampingQuest(quest.id) ~= isCamping then return end
         if CanFollowUp(quest.nextId) then AddQuest(quest.nextId) end
-        if CanFollowUp(quest.breadcrumbId) then AddQuest(quest.breadcrumbId) end
         -- This pass only discovers quests. Each target adds its own incoming edges, even if several
         -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
         for _, dependent in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id), true)) do
@@ -320,7 +328,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             if CanFollowUp(child) then AddQuest(child) end
         end
         for _, followUp in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetBreadcrumbFollowUpIds(quest.id))) do
-            if CanFollowUp(followUp) then AddQuest(followUp) end
+            if CanFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp), quest.id) then AddQuest(followUp) end
         end
     end
 
@@ -403,17 +411,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
                 end
             end
         end
-        local breadcrumbs = QuestieDB.QueryQuestSingle(id, "breadcrumbs") or {}
-        local breadcrumbIds = {}
-        -- Group both factions' breadcrumbs before forward links add standalone edges.
-        for _, breadcrumbId in ipairs(_ForFaction(id, breadcrumbs, true)) do
-            local source = AddQuest(breadcrumbId)
-            if source and not seen[breadcrumbId] then breadcrumbIds[#breadcrumbIds + 1] = breadcrumbId end
-            seen[breadcrumbId] = true
-        end
-        if #breadcrumbIds > 0 then
-            AddRequirements(breadcrumbIds, target, "OR", {}, "breadcrumb")
-        end
+        AddRequirements(_GetBreadcrumbInputs(id), target, "OR", seen, "breadcrumb")
         for _, parent in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do AddQuest(parent) end
         for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
             AddQuest(predecessor)
@@ -444,7 +442,6 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
     for _, from in ipairs(quests) do
         ConnectForward(from, from.nextId, "next")
-        ConnectForward(from, from.breadcrumbId, "breadcrumb")
     end
 
     local rows = {}

@@ -426,6 +426,7 @@ describe("JourneyChainDiagram", function()
     it("keeps distinct forward targets and draws a shared destination only once as optional", function()
         fields[1] = {nextQuestInChain = 2, breadcrumbForQuestId = 3}
         fields[2], fields[3] = {}, {}
+        neededFor.BuildChains(function() end)
         local graph = diagram.Build(1, {}, {})
         assert.are.equal(2, #graph.edges)
         assert.are.equal("next", graph.byId[2].incoming[1].kind)
@@ -433,6 +434,7 @@ describe("JourneyChainDiagram", function()
         assert.are.equal(2, graph.byId[1].nextId)
 
         fields[1].breadcrumbForQuestId = 2
+        neededFor.BuildChains(function() end)
         graph = diagram.Build(1, {}, {})
         assert.are.equal(1, #graph.edges)
         assert.are.equal("breadcrumb", graph.byId[2].incoming[1].kind)
@@ -440,10 +442,25 @@ describe("JourneyChainDiagram", function()
 
     it("treats a breadcrumb's own follow-up as optional when there is no reverse entry", function()
         fields[1], fields[2] = {breadcrumbForQuestId = 2}, {}
+        neededFor.BuildChains(function() end)
 
         local graph = diagram.Build(1, {}, {2})
         assert.are.equal("breadcrumb", graph.edges[1].kind)
         assert.is_true(graph.byId[1].breadcrumb)
+    end)
+
+    it("filters faction breadcrumbs before they can introduce an opposite-faction edge", function()
+        fields[6607] = {breadcrumbs = {6609}}
+        fields[6608] = {breadcrumbForQuestId = 6607, requiredRaces = HORDE}
+        fields[6609] = {breadcrumbForQuestId = 6607, requiredRaces = ALLIANCE}
+        neededFor.BuildChains(function() end)
+        for faction, breadcrumb in pairs({Alliance = 6609, Horde = 6608}) do
+            player.faction = faction
+            local graph = diagram.Build(6607, {}, {})
+            assert.are.equal(2, #graph.nodes)
+            assert.are.equal(1, #graph.edges)
+            assert.are.equal(breadcrumb, graph.edges[1].from.id)
+        end
     end)
 
     describe("the diagram popup", function()
@@ -1484,7 +1501,7 @@ describe("JourneyChainDiagram", function()
 
         it("joins both factions' Orb of Orahil breadcrumbs in one exclusive group with faction emblems", function()
             local factions = {[4965] = ALLIANCE, [4968] = ALLIANCE, [4967] = HORDE, [4969] = HORDE}
-            fields[1799] = {breadcrumbs = {4965, 4967, 4968, 4969}}
+            fields[1799] = {breadcrumbs = {4965, 4968}}
             for id, races in pairs(factions) do
                 local exclusiveTo = {}
                 for other in pairs(factions) do
