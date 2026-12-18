@@ -365,8 +365,22 @@ describe("QuestLifecycle", function()
 
         it("should not run onComplete when the quest is not logged", function()
             QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
-            unloaded()
 
+            assert.spy(AvailableQuests.RemoveQuest).was.called_with(questId)
+            assert.spy(onComplete).was.not_called()
+        end)
+
+        it("allows another rebuild after a failed unload without drawing over the old frames", function()
+            local acceptance = ActiveQuests.Add(questId, quest)
+            local fail
+            AvailableQuests.RemoveQuest = function(_, _, onError) fail = onError end
+            QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
+            ActiveQuests.Reset()
+            assert.is_true(ActiveQuests.IsCurrent(acceptance))
+
+            fail("unload failed")
+            ActiveQuests.Reset()
+            assert.is_false(ActiveQuests.IsCurrent(acceptance))
             assert.spy(onComplete).was.not_called()
         end)
 

@@ -256,6 +256,19 @@ describe("QuestieQuest", function()
             end)
         end)
 
+        it("restores an inferred turn-in on retracking without another cleanup", function()
+            quest.isComplete = true
+            quest.WasComplete = true
+            quest.Color = {}
+            quest.sourceItemId = nil
+            QuestieMap.UnloadLocalQuestFrames = spy.new(function() end)
+
+            QuestieQuest:PopulateObjectiveNotes(quest)
+
+            assert.spy(finisher.AddFinisher).was.called_with(quest)
+            assert.spy(QuestieMap.UnloadLocalQuestFrames).was.not_called()
+        end)
+
         it("keeps the legacy all-objectives-complete workaround for unclassified quests", function()
             compat.IsQuestSequenced = function() return false end
             QuestieQuest.PopulateQuestLogInfo = function() end
@@ -521,6 +534,24 @@ describe("QuestieQuest", function()
                 jobs[1].work()
                 jobs[1].finish()
                 assert.spy(finisher.AddFinisher).was.called(1)
+            end)
+
+            it("keeps a turn-in hidden if untracked during cleanup and restores it once retracked", function()
+                local tracked = true
+                QuestieQuest.ShouldShowQuestNotes = function() return tracked end
+                Questie.db.profile.showUntrackedTurnInIcons = false
+                QuestieQuest:UpdateQuest(quest.Id)
+                jobs[1].work()
+                tracked = false
+                jobs[1].finish()
+                QuestieQuest:UpdateQuest(quest.Id)
+                assert.spy(finisher.AddFinisher).was.not_called()
+
+                tracked = true
+                quest.sourceItemId = nil
+                QuestieQuest:PopulateObjectiveNotes(quest)
+                assert.spy(finisher.AddFinisher).was.called(1)
+                assert.are.equal(1, #jobs)
             end)
 
             it("requests one party update after cleanup even when there were no frames", function()
@@ -1333,7 +1364,7 @@ describe("QuestieQuest", function()
             assert.is_nil(ActiveQuests.Get(removedQuestId))
         end)
 
-        it("lets a quest adopted during the rebuild finish unloading before drawing and broadcasting", function()
+        local function adoptDuringRebuild()
             local co, questId = startRebuild()
             local quest = {
                 Id = questId, WasComplete = true, isComplete = true, IsComplete = function() return 0 end,
@@ -1351,16 +1382,40 @@ describe("QuestieQuest", function()
             dofile("Modules/Quest/Lifecycle/QuestLifecycle.lua")
             QuestieLoader:ImportModule("QuestLifecycle"):AdoptQuest(questId)
 
-            finishRebuild(co)
-            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
-
             Questie.SendMessage = spy.new(function() end)
-            unloaded()
+            finishRebuild(co)
+            return questId, unloaded
+        end
 
+        local function checkAdoption(questId)
             assert.spy(QuestieQuest.PopulateObjectiveNotes).was.called(1)
             assert.spy(Questie.SendMessage).was.called(1)
             assert.spy(Questie.SendMessage).was.called_with(Questie, "QC_ID_BROADCAST_QUEST_UPDATE", questId)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
+        end
+
+        it("lets a quest adopted during the rebuild finish unloading before drawing and broadcasting", function()
+            local questId, unloaded = adoptDuringRebuild()
+            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
+            unloaded()
+            checkAdoption(questId)
+        end)
+
+        it("keeps the adoption callback when another rebuild finishes before the unload", function()
+            local questId, unloaded = adoptDuringRebuild()
+            finishRebuild(coroutine.create(function() QuestieQuest:GetAllQuestIds() end))
+            assert.spy(QuestieQuest.PopulateObjectiveNotes).was.not_called()
+            unloaded()
+            checkAdoption(questId)
+        end)
+
+        it("keeps the adoption callback when the unload finishes during a second rebuild", function()
+            local questId, unloaded = adoptDuringRebuild()
+            local second = coroutine.create(function() QuestieQuest:GetAllQuestIds() end)
+            assert(coroutine.resume(second))
+            unloaded()
+            finishRebuild(second)
+            checkAdoption(questId)
         end)
     end)
 
@@ -2080,6 +2135,43 @@ describe("QuestieQuest", function()
             it("stops a local draw that yielded before completion", function()
                 populateUntilDone(function() quest.WasComplete = true end)
                 assert.are.same({}, draws)
+            end)
+
+            it("finishes an in-flight draw while a rebuild has temporarily set the quest aside", function()
+                populateUntilDone(function() ActiveQuests.Reset() end)
+
+                assert.are.equal(100, #draws)
+                assert.are.equal(acceptance, ActiveQuests.Restore(quest.Id, quest))
+            end)
+
+            it("drops the old draw when a quest leaves and returns during a rebuild", function()
+                populateUntilDone(function()
+                    ActiveQuests.Reset()
+                    ActiveQuests.Remove(quest.Id)
+                    ActiveQuests.Add(quest.Id, quest)
+                end)
+
+                assert.are.equal(0, #draws)
+            end)
+
+            it("stops a draw when its objective finishes before the quest", function()
+                populateUntilDone(function()
+                    objective.Completed = true
+                    coroutine.wrap(function() QuestieQuest:PopulateObjective(quest, 1, objective, false, acceptance) end)()
+                end)
+                assert.are.equal(0, #draws)
+                assert.are.same({}, objective.AlreadySpawned)
+            end)
+
+            it("does not append stale buttons after the same objective reopens", function()
+                populateUntilDone(function()
+                    objective.Completed = true
+                    coroutine.wrap(function() QuestieQuest:PopulateObjective(quest, 1, objective, false, acceptance) end)()
+                    objective.Completed = false
+                    populateUntilDone(function() end)
+                end)
+                assert.are.equal(100, #draws)
+                assert.are.equal(100, #objective.AlreadySpawned[1].mapRefs)
             end)
 
             it("still draws a party objective after local completion", function()

@@ -6,6 +6,7 @@ local pairs = pairs
 ---One acceptance of a quest in the player's quest log. Deferred work captures it and runs only while it is current, so
 ---work started for a quest that was turned in, abandoned or accepted again in the meantime is dropped.
 ---@class Acceptance
+---@field redrawPending boolean? @The lifecycle will redraw and broadcast after the previous frames unload.
 ---@field removingObjectives boolean? @True while completion is unloading local frames. A log rebuild keeps this flag with the acceptance.
 ---@field questId QuestId
 ---@field quest Quest? @nil when Questie's database lacks the quest
@@ -39,7 +40,7 @@ function ActiveQuests.IsCurrent(acceptance)
 end
 
 ---Cleanup still owns the old buttons while a yielding log rebuild has the acceptance set aside.
----Drawing requires IsCurrent instead. Remove and Add both retire the previous acceptance.
+---An in-flight draw may finish too. Starting a new draw requires IsCurrent. Remove and Add retire the old acceptance.
 ---@param acceptance Acceptance
 ---@return boolean
 function ActiveQuests.IsRetained(acceptance)
@@ -93,12 +94,18 @@ function ActiveQuests.Remove(questId)
     return acceptance
 end
 
----Empties the log before it is rebuilt from the game's quest log. Restore brings back the acceptance of each quest.
+---Set aside quests for Restore. An in-flight redraw must stay current across every rebuild until its
+---unload callback runs. Remove and Add can still retire it if the quest leaves or is accepted again.
 function ActiveQuests.Reset()
+    local pending = {}
     for questId, acceptance in pairs(acceptances) do
-        previous[questId] = acceptance
+        if acceptance.redrawPending then
+            pending[questId] = acceptance
+        else
+            previous[questId] = acceptance
+        end
     end
-    acceptances = {}
+    acceptances = pending
 end
 
 ---@param questId QuestId

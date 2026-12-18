@@ -164,12 +164,22 @@ end
 ---@param onComplete function
 function QuestLifecycle.RemoveFramesOfLoggedQuest(questId, onComplete)
     local acceptance = ActiveQuests.Get(questId)
+    if not acceptance then
+        AvailableQuests.RemoveQuest(questId)
+        return
+    end
+
+    acceptance.redrawPending = true
+    local function _ReleaseRedraw()
+        acceptance.redrawPending = nil
+    end
     AvailableQuests.RemoveQuest(questId, function()
+        _ReleaseRedraw()
         if (not ActiveQuests.IsCurrent(acceptance)) or (not QuestLogCache.TryGetQuest(questId)) then
             return
         end
         onComplete()
-    end)
+    end, _ReleaseRedraw)
 end
 
 ---Update a logged quest. If the game reports 0 after completion, keep the finisher while the objective rows still justify it.

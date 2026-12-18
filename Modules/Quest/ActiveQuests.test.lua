@@ -146,6 +146,22 @@ describe("ActiveQuests", function()
             assert.are_not.equal(acceptance, ActiveQuests.Restore(1, {}))
         end)
 
+        it("keeps a pending redraw current through overlapping resets until it finishes", function()
+            local pending = ActiveQuests.Add(1, {})
+            local other = ActiveQuests.Add(2, {})
+            pending.redrawPending = true
+
+            ActiveQuests.Reset()
+            ActiveQuests.Reset()
+            assert.is_true(ActiveQuests.IsCurrent(pending))
+            assert.is_false(ActiveQuests.IsCurrent(other))
+
+            pending.redrawPending = nil
+            ActiveQuests.Reset()
+            assert.is_false(ActiveQuests.IsCurrent(pending))
+            assert.are.equal(pending, ActiveQuests.Restore(1, {}))
+        end)
+
         it("should unlog every quest on Reset", function()
             local acceptance = ActiveQuests.Add(1, {})
 

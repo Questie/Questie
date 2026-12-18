@@ -77,13 +77,20 @@ local _UnloadAlreadySpawnedIcons
 local _RegisterObjectiveTooltips, _DetermineIconsToDraw, _GetIconsSortedByDistance
 local _DrawObjectiveIcons, _DrawObjectiveWaypoints
 
----A local draw can yield while the quest completes, leaves the log or is accepted again.
----Drawing without an acceptance (party objectives) never stops here.
+---A row can finish and reopen while the same quest is still active. Its new draw owns a different spawn record.
+---Party draws have their own objective and do not depend on the local quest's completion.
 ---@param acceptance Acceptance?
+---@param objective QuestObjective
+---@param data QuestObjectiveIconData?
 ---@return boolean
-local function _ShouldStopDrawing(acceptance)
+local function _ShouldStopDrawing(acceptance, objective, data)
+    if objective.Completed then return true end
+    if data then
+        local spawn = objective.AlreadySpawned[data.AlreadySpawnedId]
+        if not spawn or spawn.data ~= data then return true end
+    end
     if not acceptance then return false end
-    return not ActiveQuests.IsCurrent(acceptance) or (acceptance.quest ~= nil and acceptance.quest.WasComplete == true)
+    return not ActiveQuests.IsRetained(acceptance) or (acceptance.quest ~= nil and acceptance.quest.WasComplete == true)
 end
 
 ---@type HBD
@@ -528,6 +535,14 @@ function QuestieQuest.HasLostCompletion(quest)
     return not finished
 end
 
+---Tracking can change during cleanup. Only restore tooltips for turn-ins that should still be visible.
+---@param quest Quest
+local function _AddVisibleFinisher(quest)
+    if QuestieQuest:ShouldShowQuestNotes(quest.Id) or QuestieQuest.KeepsUntrackedTurnIn(quest.Id) then
+        QuestFinisher.AddFinisher(quest)
+    end
+end
+
 ---On the first completion remove local icons, keeping the tooltips and party icons. Further updates wait for that unload.
 ---Once it finishes, AddFinisher can restore a missing turn-in without another cleanup.
 ---@param quest Quest
@@ -537,7 +552,7 @@ local function _ShowFinisher(quest, wasComplete)
     local acceptance = ActiveQuests.Get(questId)
     if not acceptance or acceptance.removingObjectives then return end
     if wasComplete then
-        QuestFinisher.AddFinisher(quest)
+        _AddVisibleFinisher(quest)
         return
     end
 
@@ -552,7 +567,7 @@ local function _ShowFinisher(quest, wasComplete)
             quest.WasComplete = nil
             quest.isComplete = nil
         elseif quest.WasComplete and ActiveQuests.IsCurrent(acceptance) then
-            QuestFinisher.AddFinisher(quest)
+            _AddVisibleFinisher(quest)
         end
     end
 
@@ -697,19 +712,13 @@ function QuestieQuest:AddToQuestLog(quest)
     end
 
     -- Apply the same legacy completion rule at login as in UpdateQuest.
-    local inferredComplete = complete == 0 and _AreAllObjectivesFinished(quest)
-    if inferredComplete then
+    if complete == 0 and _AreAllObjectivesFinished(quest) then
         quest.isComplete = true
     end
 
     -- An untracked quest ready to turn in keeps its finisher and tooltips. Its objective icons stay hidden,
     -- see _QuestieFrame.ShouldBeHidden.
     if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest.KeepsUntrackedTurnIn(questId) then
-        -- If cleanup finished during Reset, the finisher had to wait for Restore. Native completion goes
-        -- through UpdateQuest in PopulateObjectiveNotes, but an inferred turn-in still has a game flag of 0.
-        if inferredComplete and quest.WasComplete then
-            _ShowFinisher(quest, true)
-        end
         QuestieQuest:PopulateObjectiveNotes(quest)
     else
         QuestieTooltips:RemoveQuest(questId)
@@ -1261,7 +1270,7 @@ _DetermineIconsToDraw = function(quest, objective, objectiveIndex, objectiveCent
                         if yieldCount >= TICKS_PER_YIELD then
                             yieldCount = 0
                             coYield()
-                            if _ShouldStopDrawing(acceptance) then
+                            if _ShouldStopDrawing(acceptance, objective, data) then
                                 return nil
                             end
                         end
@@ -1352,6 +1361,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
         local coords = {icon.x, icon.y}
         if zoneKey and _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey], minDist) then
             local spawn = objective.AlreadySpawned[icon.data.AlreadySpawnedId]
+            if not spawn or spawn.data ~= icon.data then return nil, nil end
             local spawnsMapRefs, spawnsMinimapRefs = spawn.mapRefs, spawn.minimapRefs
 
             local x, y = icon.x, icon.y
@@ -1398,7 +1408,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType, acce
         if yieldCount >= (TICKS_PER_YIELD * 2) then
             yieldCount = 0
             coYield()
-            if _ShouldStopDrawing(acceptance) then
+            if _ShouldStopDrawing(acceptance, objective, icon.data) then
                 return nil, nil
             end
         end
@@ -1482,7 +1492,7 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
                 if yieldCount >= TICKS_PER_YIELD then
                     yieldCount = 0
                     coYield() -- We declare the yieldCount at the top level, but increment it every time we try to draw a point, because otherwise we could draw 29x 29-point paths and never call a coYield when TICKS_PER_YIELD is 30.
-                    if _ShouldStopDrawing(acceptance) then
+                    if _ShouldStopDrawing(acceptance, objective, icon and icon.data) then
                         return
                     end
                 end
@@ -1499,7 +1509,8 @@ function QuestieQuest:PopulateObjectiveNotes(quest) -- this should be renamed to
         return
     end
 
-    if quest:IsComplete() == 1 then
+    local complete = quest:IsComplete()
+    if complete == 1 then
         Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:PopulateObjectiveNotes] Quest Complete! Adding Finisher for:", quest.Id)
 
         QuestieQuest:UpdateQuest(quest.Id)
@@ -1508,6 +1519,11 @@ function QuestieQuest:PopulateObjectiveNotes(quest) -- this should be renamed to
         _AddSpellItemObjective(quest)
 
         return
+    end
+
+    -- Rebuilding and retracking also restore inferred turn-ins, whose native flag is still 0.
+    if complete == 0 and quest.isComplete and quest.WasComplete then
+        _ShowFinisher(quest, true)
     end
 
     if (not quest.Color) then
