@@ -197,6 +197,7 @@ Modules\Map\MapIconFlash.lua
 Modules\Map\QuestieMapUtils.lua
 Modules\Map\MapIconVisibility.lua
 Modules\Map\HBDHooks.lua
+Modules\Libs\GamepadButtons.lua
 Modules\Map\GamepadMapActions.lua
 Modules\Map\GamepadMapSelection.lua
 Modules\Map\GamepadMapHover.lua
@@ -323,6 +324,8 @@ Modules\Tracker\LinePool\SpokenPlayButton.lua
 Modules\Tracker\LinePool\TrackerLine.lua
 Modules\Tracker\LinePool\TrackerLinePool.lua
 Modules\Tracker\LinePool\LineBuilder.lua
+Modules\Tracker\GamepadTrackerView.lua
+Modules\Tracker\GamepadTracker.lua
 
 # Tutorial
 Modules\Tutorial\ChooseObjectiveType.lua

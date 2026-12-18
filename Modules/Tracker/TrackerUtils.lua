@@ -798,8 +798,9 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
     return true
 end
 
----@return boolean @true if the Tracker tracks a quest, false if not
+---@return boolean @Whether the tracker has content to show.
 function TrackerUtils.HasQuest()
+    if QuestSection.showAll and next(TrackerData.GetQuests()) then return true end
     local hasQuest
 
     if (QuestieTracker.GetNumTrackedQuests() == 0) then

@@ -1,6 +1,8 @@
 ---@class GamepadMapActions
 local GamepadMapActions = QuestieLoader:CreateModule("GamepadMapActions")
 
+---@type GamepadButtons
+local GamepadButtons = QuestieLoader:ImportModule("GamepadButtons")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 ---@type QuestiePopup
@@ -41,17 +43,6 @@ local function _ReadModifier()
     if IsKeyDown(key) then return key, true end
     local state = C_GamePad.GetDeviceMappedState()
     return key, state ~= nil and state.buttons[index + 1] == true
-end
-
--- SharedTooltipTemplates uses the normal atlas from the active device's texture set.
--- The normal-atlas helper indexes the result unconditionally, but custom keys can lack artwork.
----@param key string
----@return string
-local function _Glyph(key)
-    local textures = InputIconTextureSetUtility.GetActiveInputIconButtonTextures(key)
-    local atlas = textures and textures[1]
-    if type(atlas) == "string" then return CreateAtlasMarkup(atlas, 24, 24) end
-    return GetBindingText(key, "KEY_")
 end
 
 ---@param questId QuestId
@@ -143,14 +134,14 @@ function GamepadMapActions.GetHints(previous, controls, position, count)
     }
     local action = controls.action
     if not controls.expanded then
-        hints.detailHint = l10n("Hold %s", _Glyph(controls.modifier))
+        hints.detailHint = l10n("Hold %s", GamepadButtons.Glyph(controls.modifier))
     end
     if action then
         local label = action == "hide" and l10n("Hide Quest") or action == "focus" and l10n("Focus Quest") or l10n("Unfocus")
-        hints.actionHint = _Glyph(controls.actionButton) .. " " .. label
+        hints.actionHint = GamepadButtons.Glyph(controls.actionButton) .. " " .. label
     end
     if controls.canCycle then
-        hints.cycleHint = _Glyph("PAD3") .. " " .. l10n("Next marker") .. " (" .. position .. "/" .. count .. ")"
+        hints.cycleHint = GamepadButtons.Glyph("PAD3") .. " " .. l10n("Next marker") .. " (" .. position .. "/" .. count .. ")"
     end
     return hints
 end
@@ -170,8 +161,8 @@ local pendingHide
 function GamepadMapActions.BeginHide(frame)
     if not frame or not frame.active then return end
     pendingHide = {frame = frame, generation = frame.generation, id = frame.data, mapID = WorldMapFrame:GetMapID()}
-    frame.Button1:SetText(_Glyph("PAD1") .. " " .. YES)
-    frame.Button2:SetText(_Glyph("PAD2") .. " " .. NO)
+    frame.Button1:SetText(GamepadButtons.Glyph("PAD1") .. " " .. YES)
+    frame.Button2:SetText(GamepadButtons.Glyph("PAD2") .. " " .. NO)
     frame:Resize()
 end
 
