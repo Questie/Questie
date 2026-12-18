@@ -1602,6 +1602,9 @@ local function _SpaceQuestRow(row, fixed, axisPoint, radius)
             elseif offset < 0 then
                 minStride = math.max(minStride, (maximum - anchorX) / offset)
                 maxStride = math.min(maxStride, (minimum - anchorX) / offset)
+            elseif anchorX < minimum or anchorX > maximum then
+                -- Changing the stride cannot move the middle box away from a reserved lane.
+                return
             end
         end
     end

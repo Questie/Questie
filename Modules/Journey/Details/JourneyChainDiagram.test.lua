@@ -1070,6 +1070,31 @@ describe("JourneyChainDiagram", function()
             return graph, popup.canvas
         end
 
+        local function FindUpvalue(fn, name)
+            local index = 1
+            while true do
+                local key, value = debug.getupvalue(fn, index)
+                assert(key, "Missing upvalue " .. name)
+                if key == name then return value, index end
+                index = index + 1
+            end
+        end
+
+        local function GetLayout()
+            return FindUpvalue(FindUpvalue(diagram.Show, "_DrawGraph"), "_Layout")
+        end
+
+        it("preserves junction departure space beside the middle quest in a row", function()
+            local spaceRows = FindUpvalue(GetLayout(), "_SpaceQuestRowsEvenly")
+            local zahlia = {id = 10020, x = 220, width = 172}
+            local junction = {operator = "OR", x = 414, width = 64}
+            local row = {{id = 10019, x = 0, width = 172}, zahlia, junction, {id = 10021, x = 600, width = 172}}
+
+            spaceRows({row}, {}, {edges = {}}, 900)
+
+            assert.is_true(zahlia.x + zahlia.width + 22 <= junction.x)
+        end)
+
         it("gives unrelated Call of Earth turns separate lanes", function()
             fields[1516] = {exclusiveTo = {1519}}
             fields[1519] = {exclusiveTo = {1516}}
