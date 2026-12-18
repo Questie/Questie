@@ -2990,7 +2990,6 @@ globals = {
     "TooltipDataProcessor.AddTooltipPostCall",
     "TooltipUtil.GetDisplayedUnit",
     "SOUNDKIT",
-    "BOSS",
     -----------------------------------------------------> External Addons
     "AtlasToggleFromWorldMap",
     "Krowi_WorldMapButtons1",
@@ -3043,7 +3042,6 @@ globals = {
     "Questie_Toggle",
     "QuestieConfig",
     "QuestieProfilerEnabled",
-    "ReloadUI",
     "SLASH_QUESTIEPROFILER1",
     "SlashCmdList",
     "QuestieJourneyMapButtonMixin",
