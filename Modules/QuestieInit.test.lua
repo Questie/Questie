@@ -533,6 +533,7 @@ describe("QuestieInit", function()
                 local consumers = {
                     QuestieTooltips = "Initialize", SecretUnitTooltip = "Initialize", QuestieLink = "Initialize",
                     DropDB = "Initialize",
+                    QuestFocusButton = "Initialize",
                     TrackerQuestTimers = "Initialize", ChallengeModeTimer = "Initialize", QuestieMap = "InitializeQueue",
                     QuestieCombatQueue = "Initialize", QuestieTracker = "Initialize", Hooks = "HookQuestLogTitle",
                     BreadcrumbQuests = "CheckAllQuestBreadcrumbs", CommsEncoding = "Init", CommsVisibility = "Initialize",
@@ -559,11 +560,29 @@ describe("QuestieInit", function()
                 QuestieLoader:ImportModule("ThreadLib").Thread = originalThread
             end)
 
-            it("connects Forever's map controls to the tracker's focus actions", function()
+            it("binds the shared focus callbacks before the tracker creates its buttons", function()
+                ---@type QuestFocus
+                local focus = QuestieLoader:ImportModule("QuestFocus")
+                focus.IsFocused, focus.ToggleFocus = function() end, function() end
+                ---@type QuestFocusButton
+                local button = QuestieLoader:ImportModule("QuestFocusButton")
+                button.Initialize = spy.new(function() end)
+                QuestieLoader:ImportModule("QuestieTracker").Initialize = function()
+                    assert.spy(button.Initialize).was.called_with(focus.IsFocused, focus.ToggleFocus)
+                end
+                QuestieLoader:ImportModule("AvailableQuests").CalculateAndDrawAll = function() end
+
+                _RunStage(1)
+                assert.spy(button.Initialize).was.called(1)
+            end)
+
+            it("connects Forever's map controls to the shared focus actions", function()
                 local previous = Questie.IsForever
                 Questie.IsForever, Questie.IsSoD = true, false
-                local focus = QuestieLoader:ImportModule("QuestFocusButton")
+                ---@type QuestFocus
+                local focus = QuestieLoader:ImportModule("QuestFocus")
                 focus.IsFocused, focus.ToggleFocus = function() end, function() end
+                ---@type GamepadMapHover
                 local hover = QuestieLoader:ImportModule("GamepadMapHover")
                 hover.Initialize = spy.new(function() end)
                 QuestieLoader:ImportModule("HBDHooks").Init = function() end

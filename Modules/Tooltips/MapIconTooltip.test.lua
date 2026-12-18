@@ -703,6 +703,54 @@ describe("MapIconTooltip objective wording", function()
             end
         end)
 
+        it("lists every nearby source of the selected objective without mixing in other objectives", function()
+            local other = {x = 50, y = 50, AreaID = 1, texture = icon.texture,
+                data = {Id = 1, Type = "item", ObjectiveIndex = 3, ObjectiveData = objective, Name = "Other mob"}}
+            local unrelated = {x = 50, y = 50, AreaID = 1, texture = icon.texture,
+                data = {Id = 1, Type = "item", ObjectiveIndex = 4, ObjectiveData = {Description = "Other item"}, Name = "Wrong mob"}}
+            pins.EnumerateWorldMapIcons = function() return pairs({[icon] = true, [other] = true, [unrelated] = true}) end
+            GameTooltip.questieGamepad = {expanded = true, action = "focus"}
+
+            MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+
+            assert.are.equal(1, #GameTooltip.questOrder[1])
+            local _, sources = next(GameTooltip.questOrder[1][1])
+            assert.are.same({Windstone = true, ["Other mob"] = true}, sources)
+        end)
+
+        ---@param alpha number
+        local function _Texture(alpha)
+            local texture = {r = 0.2, g = 0.3, b = 0.4, a = alpha}
+            function texture:GetVertexColor() return self.r, self.g, self.b, self.a end
+            ---@param r number
+            ---@param g number
+            ---@param b number
+            ---@param a number
+            function texture:SetVertexColor(r, g, b, a)
+                self.r, self.g, self.b, self.a = r, g, b, a
+            end
+            return texture
+        end
+
+        for _, fade in ipairs({"FadeIn", "FadeOut"}) do
+            it("restores the original color but keeps a " .. fade .. " that completed during hover", function()
+                dofile("Modules/FramePool/QuestieFrame.lua")
+                local frame = QuestieLoader:ImportModule("QuestieFrame")
+                QuestieLoader:ImportModule("QuestieWaypoints").OwnerChanged = function() end
+                Questie.db.profile.iconFadeLevel = 0.3
+                local initial = fade == "FadeIn" and 0.3 or 1
+                icon.texture, icon.glowTexture = _Texture(initial), _Texture(initial)
+                if fade == "FadeIn" then icon.faded = true end
+                GameTooltip.questieGamepad = {expanded = true, action = "focus"}
+
+                MapIconTooltip.ShowOnTooltip(icon, GameTooltip)
+                frame.private[fade](icon)
+                frame.ResetHoverHighlights(icon)
+
+                assert.are.same({0.2, 0.3, 0.4, fade == "FadeIn" and 1 or 0.3}, {icon.texture:GetVertexColor()})
+            end)
+        end
+
         it("uses the controller hint and modifier independently of keyboard Shift", function()
             GameTooltip.questieGamepad = {expanded = false, detailHint = "Hold <LT>"}
             MapIconTooltip.ShowOnTooltip(icon, GameTooltip)

@@ -113,6 +113,7 @@ describe("GamepadMapHover", function()
             table.insert(resetData, icon.data)
         end
 
+        dofile("Modules/Map/GamepadMapSelection.lua")
         dofile("Modules/Map/GamepadMapHover.lua")
         GamepadMapHover = QuestieLoader:ImportModule("GamepadMapHover")
         _GamepadMapHover = GamepadMapHover.private
@@ -142,6 +143,33 @@ describe("GamepadMapHover", function()
         end
         return pin
     end
+
+    it("lets townsfolk regain priority over a cycled quest when the cursor moves closer", function()
+        local town = CreatePin(110, 100)
+        town.icon.data = {Id = 7, Type = "manual"}
+        pins, held = {QuestPin(1, 1), QuestPin(2, 1, 102), town}, true
+        _GamepadMapHover.Update()
+        input:OnGamePadButtonDown("PAD3")
+        assert.are.equal(2, GamepadMapHover.GetHoveredIcon().data.Id)
+
+        cursorX = 110
+        _GamepadMapHover.Update()
+
+        assert.are.equal(town.icon, GamepadMapHover.GetHoveredIcon())
+        assert.is_false(input:IsShown())
+    end)
+
+    it("releases Back immediately when a party refresh invalidates the hover", function()
+        pins, held = {QuestPin(1, 1)}, true
+        _GamepadMapHover.Update()
+        assert.is_true(input:IsShown())
+
+        cursorX = 200
+        GamepadMapHover.RefreshQuest(1)
+
+        assert.is_nil(GamepadMapHover.GetHoveredIcon())
+        assert.is_false(input:IsShown())
+    end)
 
     it("expands and collapses the same pin when the configured modifier changes", function()
         pins = {QuestPin(1)}
