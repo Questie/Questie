@@ -102,6 +102,18 @@ local function _IndexQuestLinks()
     end
 end
 
+function BreadcrumbQuests.AreMutuallyExclusive(questIds)
+    if #questIds < 2 then return false end
+    _IndexQuestLinks()
+    for _, blocker in ipairs(questIds) do
+        local blocked = blockedQuestsByBlocker[blocker]
+        for _, candidate in ipairs(questIds) do
+            if candidate ~= blocker and (not blocked or not blocked[candidate]) then return false end
+        end
+    end
+    return true
+end
+
 --- Collect both declarations of a breadcrumb relationship and ignore self-links.
 function BreadcrumbQuests.GetBreadcrumbIds(questId)
     _IndexQuestLinks()

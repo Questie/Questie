@@ -1562,17 +1562,31 @@ describe("AutoQuesting", function()
 
             before_each(function()
                 _G.GetQuestID = function() return 6383 end
+                Questie.db.char.complete[882] = true
                 questFields = {
-                    [235] = {name = "The Ashenvale Hunt"},
-                    [742] = {name = "The Ashenvale Hunt"},
+                    [235] = {name = "The Ashenvale Hunt", exclusiveTo = {742, 6382}},
+                    [742] = {name = "The Ashenvale Hunt", exclusiveTo = {235, 6382}},
+                    [6382] = {name = "The Ashenvale Hunt", exclusiveTo = {235, 742}, preQuestSingle = {882},
+                        availableUntilCompleted = 6383},
                     [6383] = {name = "The Ashenvale Hunt", breadcrumbs = {235, 742}},
                 }
                 QuestieDB.QuestPointers = questFields
                 QuestieDB.QueryQuestSingle = function(questId, key) return questFields[questId][key] end
-                QuestieDB.IsDoable = function() return true end
+                QuestieDB.IsDoable = function(id)
+                    local quest = questFields[id]
+                    for _, prerequisite in ipairs(quest.preQuestSingle or {}) do
+                        if not Questie.db.char.complete[prerequisite] then return false end
+                    end
+                    for _, other in ipairs(quest.exclusiveTo or {}) do
+                        if QuestieCompat.GetQuestLogIndexByID(other) > 0 or QuestieCompat.IsQuestFlaggedCompleted(other) then
+                            return false
+                        end
+                    end
+                    return true
+                end
             end)
 
-            it("blocks a manual turn-in and lists both eligible Ashenvale Hunt breadcrumbs", function()
+            it("asks for one of the three mutually exclusive Ashenvale Hunt leads", function()
                 Questie.db.profile.autocomplete = false
 
                 AutoQuesting.OnQuestComplete()
@@ -1580,17 +1594,24 @@ describe("AutoQuesting", function()
                 assert.spy(_G.CloseQuest).was.called(1)
                 assert.spy(_G.GetQuestReward).was.not_called()
                 assert.spy(Questie.Print).was.called_with(Questie,
-                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)> because it would make these quests unavailable: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (742)>. Accept them first.")
+                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)>. Accept one of these quests first: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>.")
             end)
 
-            it("allows the turn-in once an eligible breadcrumb is accepted and the other becomes unavailable", function()
-                QuestieCompat.GetQuestLogIndexByID = function(questId) return questId == 235 and 5 or 0 end
-                QuestieDB.IsDoable = function(questId) return questId == 235 end
-
-                AutoQuesting.OnQuestComplete()
+            it("allows the turn-in once any Ashenvale Hunt lead is accepted", function()
+                for _, id in ipairs({235, 742, 6382}) do
+                    QuestieCompat.GetQuestLogIndexByID = function(questId) return questId == id and 5 or 0 end
+                    AutoQuesting.OnQuestComplete()
+                end
 
                 assert.spy(_G.CloseQuest).was.not_called()
-                assert.spy(_G.GetQuestReward).was.called_with(1)
+                assert.spy(_G.GetQuestReward).was.called(3)
+            end)
+
+            it("keeps the plural instruction when the Ashenvale Hunt locks are independent", function()
+                for _, id in ipairs({235, 742, 6382}) do questFields[id].exclusiveTo = nil end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)> because it would make these quests unavailable: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>. Accept them first.")
             end)
 
             it("allows the turn-in once an eligible breadcrumb is completed", function()

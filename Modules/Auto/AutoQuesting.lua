@@ -89,11 +89,12 @@ local function _ProtectQuestTurnIn()
     end
 
     local inLog = QuestieCompat.GetQuestLogIndexByID(questId) > 0
-    local protectedNames, requiresAbandon = {}, {}
+    local protectedNames, readyCandidates, requiresAbandon = {}, {}, {}
     for candidate in pairs(protectedIds) do
         local name = _GetProtectedQuestName(candidate)
         if name then
             table.insert(protectedNames, _GetQuestLabel(candidate, name))
+            table.insert(readyCandidates, candidate)
         elseif inLog and acceptanceLocks[candidate] then
             name = _GetProtectedQuestName(candidate, questId)
             if name then table.insert(requiresAbandon, _GetQuestLabel(candidate, name)) end
@@ -112,8 +113,13 @@ local function _ProtectQuestTurnIn()
     CloseQuest()
     if #protectedNames > 0 then
         table.sort(protectedNames)
-        Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
-            turnInLabel, table.concat(protectedNames, ", ")))
+        local names = table.concat(protectedNames, ", ")
+        if BreadcrumbQuests.AreMutuallyExclusive(readyCandidates) then
+            Questie:Print(l10n("Automatically prevented turning in quest %s. Accept one of these quests first: %s.", turnInLabel, names))
+        else
+            Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
+                turnInLabel, names))
+        end
     end
     if #requiresAbandon > 0 then
         table.sort(requiresAbandon)
