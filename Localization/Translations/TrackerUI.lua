@@ -215,6 +215,18 @@ local trackerUILocales = {
         ["zhCN"] = "开启任务日志",
         ["zhTW"] = "顯示任務內容",
     },
+    ["Show in Questie Journey"] = {
+        ["enUS"] = true,
+        ["deDE"] = "In Questie Reise anzeigen",
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = false,
+        ["zhTW"] = false,
+    },
     ["Show in Achievements Log"] = {
         ["enUS"] = true,
         ["deDE"] = "Im Erfolgsprotokoll anzeigen",

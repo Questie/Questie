@@ -118,7 +118,7 @@ describe("TrackerMenu", function()
                 labels[#labels + 1] = entry.text
             end
             assert.are.same({
-                "Nibbled-On Book", "Minimize Quest", "Show in Quest Log", "Link Quest to chat",
+                "Nibbled-On Book", "Minimize Quest", "Show in Quest Log", "Show in Questie Journey", "Link Quest to chat",
                 "Untrack Quest", "Abandon Quest", "|cFF39c0edWoWHead URL|r", "Lock Tracker", CANCEL,
             }, labels)
         end)
