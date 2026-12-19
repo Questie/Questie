@@ -306,6 +306,33 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.AbandonQuest).was.called(2)
         end)
 
+        it("protects verified skippable leads without reversing ordinary chain links", function()
+            local Expansions = QuestieLoader:ImportModule("Expansions")
+            local previous, wotlk, cata, mop = Expansions.Current, Expansions.Wotlk, Expansions.Cata, Expansions.MoP
+            Expansions.Wotlk, Expansions.Cata, Expansions.MoP = 3, 4, 5
+            local cases = {{12795, 12503, 3}, {12469, 12044, 3}, {12542, 12545, 3}, {13227, 13036, 3},
+                {26176, 26842, 5}, {24632, 24684, 5}}
+            local abandonCounts = {}
+            for _, case in ipairs(cases) do
+                local lead, target, expansion = unpack(case)
+                Expansions.Current = expansion
+                questFields[lead], questFields[target] = {nextQuestInChain = target}, {}
+                questLogIndexes = {[target] = 1}
+                _G.AbandonQuest:clear()
+                BreadcrumbQuests.CheckQuestAcceptance(target)
+                Questie.db.char.complete[lead] = true
+                BreadcrumbQuests.CheckQuestAcceptance(target)
+                abandonCounts[#abandonCounts + 1] = #_G.AbandonQuest.calls
+            end
+            questFields[800], questFields[801] = {nextQuestInChain = 801}, {preQuestSingle = {800}}
+            questLogIndexes = {[801] = 1}
+            _G.AbandonQuest:clear()
+            BreadcrumbQuests.CheckQuestAcceptance(801)
+            Expansions.Current, Expansions.Wotlk, Expansions.Cata, Expansions.MoP = previous, wotlk, cata, mop
+            assert.same({1, 1, 1, 1, 1, 1}, abandonCounts)
+            assert.spy(_G.AbandonQuest).was.not_called()
+        end)
+
         it("still protects a blocked quest hidden by the player", function()
             Questie.db.char.hidden[282] = true
 

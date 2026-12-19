@@ -20,10 +20,30 @@ local QuestieAnnounce = QuestieLoader:ImportModule("QuestieAnnounce")
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+---@type Expansions
+local Expansions = QuestieLoader:ImportModule("Expansions")
 
 local indexedQuestPointers
 local blockedQuestsByBlocker = {}
 local breadcrumbsByTarget = {}
+
+-- These optional leads are represented only as nextQuestInChain in older
+-- providers. Ordinary next links also describe required steps and alternatives.
+local WRATH_OPTIONAL_LEADS = {[12503] = 12795, [12044] = 12469, [12545] = 12542, [13036] = 13227}
+local CATA_MOP_OPTIONAL_LEADS = {[26842] = 26176, [24684] = 24632}
+
+local function _GetLegacyOptionalLead(questId)
+    local leads
+    if Expansions.Current == Expansions.Wotlk then
+        leads = WRATH_OPTIONAL_LEADS
+    elseif Expansions.Current == Expansions.Cata or Expansions.Current == Expansions.MoP then
+        leads = CATA_MOP_OPTIONAL_LEADS
+    end
+    local lead = leads and leads[questId]
+    if lead and QuestieDB.QuestPointers[lead] and QuestieDB.QueryQuestSingle(lead, "nextQuestInChain") == questId then
+        return lead
+    end
+end
 
 local function _AbandonQuest(questId)
     local questLogIndex = QuestieCompat.GetQuestLogIndexByID(questId)
@@ -87,7 +107,9 @@ function BreadcrumbQuests.GetBreadcrumbIds(questId)
         if not seen[id] then reverse[#reverse + 1] = id end
     end
     table.sort(reverse)
-    for _, id in ipairs(reverse) do ids[#ids + 1] = id end
+    for _, id in ipairs(reverse) do ids[#ids + 1], seen[id] = id, true end
+    local lead = _GetLegacyOptionalLead(questId)
+    if lead and not seen[lead] then ids[#ids + 1] = lead end
     return ids
 end
 
