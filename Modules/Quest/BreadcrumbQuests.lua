@@ -57,25 +57,51 @@ local SELECTED_QUEST_VARIANTS = {
     [31441] = {[31087] = 31679}, -- Extending Our Coverage
 }
 
+-- The route was chosen by completing the preceding quest, before this
+-- follow-up could be accepted. Verify that both versions rejoin the same step.
+local VARIANT_HANDOFFS = {
+    [7784] = {[11596] = {selector = 7783, alternate = 11595, continuation = 11598}},
+}
+
+local function _RequiresPredecessor(questId, predecessor)
+    local single = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
+    if single then
+        return #single == 1 and single[1] == predecessor
+    end
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
+        if math.abs(id) == predecessor then return true end
+    end
+    return false
+end
+
 local function _SelectsVariant(selector, blockedId)
     local variants = SELECTED_QUEST_VARIANTS[selector]
     local alternate = variants and variants[blockedId]
-    if not alternate or not QuestieDB.QuestPointers[alternate] then return false end
-    local requiresSelector = false
-    local single = QuestieDB.QueryQuestSingle(alternate, "preQuestSingle")
-    if single then
-        requiresSelector = #single == 1 and single[1] == selector
-    else
-        for _, id in ipairs(QuestieDB.QueryQuestSingle(alternate, "preQuestGroup") or {}) do
-            if math.abs(id) == selector then requiresSelector = true end
-        end
-    end
-    if requiresSelector then
+    if alternate and QuestieDB.QuestPointers[alternate] and _RequiresPredecessor(alternate, selector) then
         for _, id in ipairs(QuestieDB.QueryQuestSingle(alternate, "exclusiveTo") or {}) do
             if id == blockedId then return true end
         end
     end
     return false
+end
+
+local function _KeepsHandoffVariant(questId, blockedId, completed)
+    local handoffs = VARIANT_HANDOFFS[questId]
+    local handoff = handoffs and handoffs[blockedId]
+    if not handoff or not completed[handoff.selector] then return false end
+    local alternate, continuation = handoff.alternate, handoff.continuation
+    if not QuestieDB.QuestPointers[alternate] or not QuestieDB.QuestPointers[continuation]
+        or not _RequiresPredecessor(questId, handoff.selector) or not _RequiresPredecessor(alternate, handoff.selector)
+        or QuestieDB.QueryQuestSingle(alternate, "nextQuestInChain") ~= continuation
+        or QuestieDB.QueryQuestSingle(blockedId, "nextQuestInChain") ~= continuation then
+        return false
+    end
+    local hasAlternate, hasOriginal
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(continuation, "preQuestSingle") or {}) do
+        hasAlternate = hasAlternate or id == alternate
+        hasOriginal = hasOriginal or id == blockedId
+    end
+    return hasAlternate and hasOriginal
 end
 
 function BreadcrumbQuests.GetOptionalActiveChild(questId)
@@ -397,7 +423,8 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion, st
 
     local protectedIds = {}
     for blockedId in pairs(blockedQuests) do
-        if not opposingChoices[blockedId] and not _SelectsVariant(questId, blockedId) and BreadcrumbQuests.IsOneTimeQuest(blockedId)
+        if not opposingChoices[blockedId] and not _SelectsVariant(questId, blockedId)
+            and not _KeepsHandoffVariant(questId, blockedId, state.completed) and BreadcrumbQuests.IsOneTimeQuest(blockedId)
             and _CanStillCompleteQuest(blockedId, state, questId, impliedCompletion)
             and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, state.completed, {})) then
             protectedIds[#protectedIds + 1] = blockedId

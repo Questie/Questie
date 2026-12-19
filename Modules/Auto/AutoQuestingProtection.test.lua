@@ -155,6 +155,30 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(5)
     end)
 
+    it("keeps The Lord of Blackrock on the selected Warsong Hold route", function()
+        expansions.Current = expansions.Wotlk
+        Seed({
+            [7783] = {nextQuestInChain = 7784}, [7784] = {preQuestSingle = {7783}},
+            [11585] = {}, [11595] = {preQuestGroup = {7783, 11585}, nextQuestInChain = 11598, requiredLevel = 68},
+            [11596] = {preQuestSingle = {11585}, exclusiveTo = {7784}, nextQuestInChain = 11598, requiredLevel = 68},
+            [11598] = {preQuestSingle = {11595, 11596}},
+        })
+        assert.are.same({11596}, breadcrumbs.GetOneWayLockedQuestIds(7784))
+        rewardQuest, nativeActive[7784], nativeComplete[7783] = 7784, 3, true
+        local player = QuestieLoader:ImportModule("QuestiePlayer")
+        player.GetPlayerLevel = function() return 60 end
+        breadcrumbs.CheckQuestAcceptance(7784)
+        auto.OnQuestComplete()
+
+        player.GetPlayerLevel = function() return 78 end
+        Questie.db.char.complete[11585], Questie.db.char.complete[11595] = true, true
+        breadcrumbs.CheckQuestAcceptance(7784)
+        auto.OnQuestComplete()
+        assert.spy(_G.AbandonQuest).was.not_called()
+        assert.spy(_G.CloseQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(2)
+    end)
+
     it("protects a verified child while its parent is only in the native log", function()
         Seed({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
             [800] = {}, [801] = {parentQuest = 800}})
