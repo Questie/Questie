@@ -246,14 +246,20 @@ local function _AreMutuallyExclusive(ids)
     return true
 end
 
-local function _GetOperator(ids, defaultKind)
+local function _GetOperator(ids, defaultKind, edgeKind)
+    if edgeKind == "breadcrumb" and #ids == 2 then
+        local firstFaction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(ids[1], "requiredRaces"))
+        local secondFaction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(ids[2], "requiredRaces"))
+        -- One breadcrumb per faction is an exclusive choice even without exclusiveTo links.
+        if firstFaction and secondFaction and firstFaction ~= secondFaction then return "XOR" end
+    end
     return _AreMutuallyExclusive(ids) and "XOR" or defaultKind
 end
 
 function _GetBreadcrumbInputs(id)
     local inputs = JourneyNeededFor.GetBreadcrumbInputs(id)
     -- Keep cross-faction versions of a shared exclusive choice together.
-    return _ForFaction(id, inputs, _AreMutuallyExclusive(inputs))
+    return _ForFaction(id, inputs, _GetOperator(inputs, "OR", "breadcrumb") == "XOR")
 end
 
 local function _ConnectChildren(graph, parent, children)
@@ -420,7 +426,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if #sources > 1 then
             local sourceIds = {}
             for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
-            operator = _GetOperator(sourceIds, operator)
+            operator = _GetOperator(sourceIds, operator, kind)
             local key
             -- Keep a group separate when filtering removed an input.
             if complete then

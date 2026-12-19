@@ -518,17 +518,18 @@ describe("JourneyChainDiagram", function()
         assert.is_true(graph.byId[1].breadcrumb)
     end)
 
-    it("filters faction breadcrumbs before they can introduce an opposite-faction edge", function()
-        fields[6607] = {breadcrumbs = {6609}}
-        fields[6608] = {breadcrumbForQuestId = 6607, requiredRaces = HORDE}
-        fields[6609] = {breadcrumbForQuestId = 6607, requiredRaces = ALLIANCE}
+    it("keeps an opposite-faction breadcrumb out of a faction-specific quest", function()
+        fields[1] = {requiredRaces = ALLIANCE, breadcrumbs = {2, 3}}
+        fields[2] = {breadcrumbForQuestId = 1, requiredRaces = HORDE}
+        fields[3] = {breadcrumbForQuestId = 1, requiredRaces = ALLIANCE}
         neededFor.BuildChains(function() end)
-        for faction, breadcrumb in pairs({Alliance = 6609, Horde = 6608}) do
+        for _, faction in ipairs({"Alliance", "Horde"}) do
             player.faction = faction
-            local graph = diagram.Build(6607, {}, {})
+            local graph = diagram.Build(1, {}, {})
             assert.are.equal(2, #graph.nodes)
             assert.are.equal(1, #graph.edges)
-            assert.are.equal(breadcrumb, graph.edges[1].from.id)
+            assert.are.equal(3, graph.edges[1].from.id)
+            assert.is_false(diagram.HasRelatedQuest(2))
         end
     end)
 
@@ -1639,6 +1640,50 @@ describe("JourneyChainDiagram", function()
                 assert.are.same({0.91, 0.72, 0.35, 1}, wires.textures[1].color)
                 assert.are.equal(2, wires.textures[1]:GetWidth())
                 assert.are.equal(pattern.mark, wires.textures[1]:GetHeight())
+            end
+        end)
+
+        it("centers Nat Pagle below both factions' breadcrumbs with one dashed blue junction", function()
+            fields[6607] = {breadcrumbs = {6609}}
+            fields[6608] = {breadcrumbForQuestId = 6607, nextQuestInChain = 6607, requiredRaces = HORDE}
+            fields[6609] = {breadcrumbForQuestId = 6607, nextQuestInChain = 6607, requiredRaces = ALLIANCE}
+            neededFor.BuildChains(function() end)
+
+            for _, faction in ipairs({"Alliance", "Horde"}) do
+                player.faction = faction
+                for _, selected in ipairs({6607, 6608, 6609}) do
+                    assert.is_true(diagram.HasRelatedQuest(selected))
+                    local graph = diagram.Build(selected, {}, {})
+                    local target = graph.byId[6607]
+                    assert.are.equal(1, #target.incoming)
+                    local junction = target.incoming[1].from
+                    assert.are.equal("XOR", junction.operator)
+                    assert.are.equal(3, #graph.edges)
+                    for _, edge in ipairs(graph.edges) do assert.are.equal("breadcrumb", edge.kind) end
+                    assert.are.equal(junction, graph.byId[6608].outgoing[1].to)
+                    assert.are.equal(junction, graph.byId[6609].outgoing[1].to)
+                    assert.are.equal("Horde", graph.byId[6608].faction)
+                    assert.are.equal("Alliance", graph.byId[6609].faction)
+
+                    diagram.Show(selected, {}, {}, function(id) return {text = tostring(id)} end)
+                    local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                    local centers, tops = {}, {}
+                    for _, box in ipairs(popup.canvas.boxes) do
+                        local id = tonumber(box.label.text)
+                        local _, _, _, x, y = box:GetPoint(1)
+                        centers[id] = x + box:GetWidth() / 2 - popup.scroll.scrollX
+                        tops[id] = y
+                        assert.are.equal(id ~= 6607, box.icon:IsShown())
+                    end
+                    assert.are.equal(tops[6608], tops[6609])
+                    assert.is_true(tops[6607] < tops[6608])
+                    assert.is_true(centers[6608] < centers[6609])
+                    assert.are.equal((centers[6608] + centers[6609]) / 2, centers[6607])
+                    assert.are.equal(popup.scroll:GetWidth() / 2, centers[6607])
+                    local firstMark = popup.canvas.wires.textures[1]
+                    assert.are.same({0.50, 0.75, 0.93, 1}, firstMark.color)
+                    assert.are.equal(7, firstMark:GetHeight())
+                end
             end
         end)
 
