@@ -129,10 +129,11 @@ describe("QuestieFrame", function()
     end)
 
     describe("quest diagram shortcut", function()
-        local open, link, waypoint, alt, ctrl, shift, chat, globals
+        local open, link, waypoint, alt, ctrl, shift, chat, globals, queueMock
 
         before_each(function()
             globals = {
+                InCombatLockdown = _G.InCombatLockdown,
                 WorldMapFrame = _G.WorldMapFrame, TomTom = _G.TomTom,
                 IsAltKeyDown = _G.IsAltKeyDown, IsControlKeyDown = _G.IsControlKeyDown, IsShiftKeyDown = _G.IsShiftKeyDown,
                 ChatEdit_GetActiveWindow = _G.ChatEdit_GetActiveWindow, ChatEdit_InsertLink = _G.ChatEdit_InsertLink,
@@ -158,6 +159,9 @@ describe("QuestieFrame", function()
         end)
 
         after_each(function()
+            if queueMock then queueMock:revert() end
+            queueMock = nil
+            _G.InCombatLockdown = globals.InCombatLockdown
             _G.WorldMapFrame, _G.TomTom = globals.WorldMapFrame, globals.TomTom
             _G.IsAltKeyDown, _G.IsControlKeyDown, _G.IsShiftKeyDown = globals.IsAltKeyDown, globals.IsControlKeyDown, globals.IsShiftKeyDown
             _G.ChatEdit_GetActiveWindow, _G.ChatEdit_InsertLink = globals.ChatEdit_GetActiveWindow, globals.ChatEdit_InsertLink
@@ -195,6 +199,38 @@ describe("QuestieFrame", function()
             QuestieFrameInstance.data.Type = "townsfolk"
             QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
             assert.spy(open).was.not_called()
+        end)
+
+        it("ignores an unmatched captured right click while pass-through waits for combat to end", function()
+            local passes, locked = true, false
+            local remove = spy.new(function() end)
+            local retry
+            queueMock = require("luassert.stub")(QuestieLoader:ImportModule("QuestieCombatQueue"), "Queue", function(_, callback, frame)
+                retry = function() callback(frame) end
+                return true
+            end)
+            _G.InCombatLockdown = function() return locked end
+            _G.TomTom.RemoveWaypoint = remove
+            local saved = {1, 0.5, 0.5}
+            Questie.db.char._tom_waypoint = saved
+            QuestieFrameInstance.watchingRightShortcut = true
+            QuestieFrameInstance.ShouldButtonPassThrough = function() return passes end
+            QuestieFrameInstance.SetPassThroughButtons = function(_, button) passes = button == "RightButton" end
+            Questie.db.profile.trackerbindShowChainDiagram = "altright"
+            alt = true
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+
+            locked, alt, ctrl = true, false, true
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            assert.is_false(passes)
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "RightButton")
+            assert.spy(open).was.not_called()
+            assert.spy(remove).was.not_called()
+            assert.spy(waypoint).was.not_called()
+            assert.are.equal(saved, Questie.db.char._tom_waypoint)
+            locked = false
+            retry()
+            assert.is_true(passes)
         end)
 
         it("passes unmatched right clicks to Blizzard when the modifier changes or the pin hides", function()

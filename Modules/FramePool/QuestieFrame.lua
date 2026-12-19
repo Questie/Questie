@@ -275,14 +275,17 @@ function _QuestieFrame.OnClick(self, button)
         openChainDiagram(self.data.Id)
         return
     end
+    -- All other pin actions are left-click actions, even if lockdown deferred
+    -- restoring right-button pass-through after the diagram modifier changed.
+    if button ~= "LeftButton" then return end
 
     if uiMapId and WorldMapFrame:IsShown() and (not IsModifierKeyDown()) and (not self.miniMapIcon) then
-        if button == "LeftButton" and uiMapId ~= WorldMapFrame:GetMapID() then
+        if uiMapId ~= WorldMapFrame:GetMapID() then
             QuestieCompat.OpenWorldMap(uiMapId)
         end
     else
         -- This will work in either the WorldMapFrame or the MiniMapFrame as long as there is an icon
-        if uiMapId and button == "LeftButton" then
+        if uiMapId then
             local frameData = self.data
             if ChatEdit_GetActiveWindow() and frameData.QuestData then
                 ChatEdit_InsertLink(QuestieLink.GetQuestLinkStringById(frameData.Id))
