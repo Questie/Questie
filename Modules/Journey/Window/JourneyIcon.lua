@@ -54,6 +54,15 @@ local function _IsSDEnabled()
     return gameRules and gameRules.AccountHasSDEnabled and gameRules.AccountHasSDEnabled()
 end
 
+local function _GetRaceAtlasPicture(race)
+    local getRaceAtlas = _G.GetRaceAtlas
+    if not getRaceAtlas or not _G.C_Texture or not _G.C_Texture.GetAtlasInfo then return end
+    -- GetRaceAtlas's third argument selects the HD artwork. Unlike the raw
+    -- race data, it follows the account's SD/HD setting on Forever.
+    local atlas = getRaceAtlas(race, "male", not _IsSDEnabled())
+    if atlas and _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+end
+
 local function _GetCharacterCreationRacePicture(raceId, race)
     -- Forever's character-creation atlas is the HD portrait. Use the legacy
     -- race texture for SD, except for Skyborne, which has no SD portrait yet.
@@ -86,6 +95,9 @@ function JourneyIcon.GetRacePicture(raceId, raceFile)
     if race == "scourge" then race = "undead" end
     -- Pandaren has separate IDs for its faction variants but one portrait.
     if raceId == 25 or raceId == 26 then race = "pandaren" end
+
+    local raceAtlasPicture = race ~= "skyborne" and _GetRaceAtlasPicture(race)
+    if raceAtlasPicture then return raceAtlasPicture end
 
     local characterCreationPicture = _GetCharacterCreationRacePicture(raceId, race)
     if characterCreationPicture then return characterCreationPicture end
