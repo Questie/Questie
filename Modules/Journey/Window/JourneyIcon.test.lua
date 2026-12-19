@@ -49,8 +49,11 @@ describe("JourneyIcon", function()
     end)
 
     it("uses the character creation portrait selected by the SD or HD setting", function()
-        local useSD = true
-        _G.C_Texture = {GetAtlasInfo = function(atlas) return atlas end}
+        local useSD = false
+        _G.C_GameRules = {AccountHasSDEnabled = function() return useSD end}
+        _G.C_Texture = {GetAtlasInfo = function(atlas)
+            return atlas:match("^raceicon%-skyborne%-[hd][hd]%-")
+        end}
         _G.C_CharacterCreation = {
             GetRaceDataByID = function(id)
                 return {createScreenIconAtlas = (useSD and "raceicon-skyborne-sd-" or "raceicon-skyborne-hd-") .. id}
@@ -58,25 +61,26 @@ describe("JourneyIcon", function()
         }
 
         local picture = JourneyIcon.GetRacePicture(95, "Skyborne")
-        assert.are.equal("raceicon-skyborne-sd-95", picture.atlas)
-        picture = JourneyIcon.GetRacePicture(96, "Skyborne")
-        assert.are.equal("raceicon-skyborne-sd-96", picture.atlas)
-
-        useSD = false
-        picture = JourneyIcon.GetRacePicture(95, "Skyborne")
         assert.are.equal("raceicon-skyborne-hd-95", picture.atlas)
         picture = JourneyIcon.GetRacePicture(96, "Skyborne")
         assert.are.equal("raceicon-skyborne-hd-96", picture.atlas)
+
+        useSD = true
+        Questie.icons.faction_alliance = "Alliance crest"
+        picture = JourneyIcon.GetRacePicture(4, "NightElf")
+        assert.are.equal("Interface\\Icons\\Achievement_Character_nightelf_Male", picture)
     end)
 
-    it("keeps the two Skyborne races distinct when character portraits are unavailable", function()
+    it("keeps Skyborne portraits instead of replacing them with faction crests", function()
         _G.C_CharacterCreation = nil
-        _G.C_Texture = nil
+        _G.C_Texture = {GetAtlasInfo = function(atlas)
+            return atlas == "raceicon-skyborne-male-alliance" or atlas == "raceicon-skyborne-male-horde"
+        end}
         Questie.icons.faction_alliance = "Alliance crest"
         Questie.icons.faction_horde = "Horde crest"
 
-        assert.are.equal("Alliance crest", JourneyIcon.GetRacePicture(95, "Skyborne"))
-        assert.are.equal("Horde crest", JourneyIcon.GetRacePicture(96, "Skyborne"))
+        assert.are.equal("raceicon-skyborne-male-alliance", JourneyIcon.GetRacePicture(95, "Skyborne").atlas)
+        assert.are.equal("raceicon-skyborne-male-horde", JourneyIcon.GetRacePicture(96, "Skyborne").atlas)
     end)
 
     it("should show that something is hidden in gray", function()

@@ -47,16 +47,34 @@ local raceFallbackFiles = {
     goblin = "Achievement_Goblinhead",
     worgen = "Achievement_Worganhead",
     pandaren = "Achievement_Character_Pandaren_Female",
-    skyborne = "Achievement_RaidPrimalist_WindElemental",
 }
 
-local function _GetCharacterCreationRacePicture(raceId)
+local function _IsSDEnabled()
+    local gameRules = _G.C_GameRules
+    return gameRules and gameRules.AccountHasSDEnabled and gameRules.AccountHasSDEnabled()
+end
+
+local function _GetCharacterCreationRacePicture(raceId, race)
+    -- Forever's character-creation atlas is the HD portrait. Use the legacy
+    -- race texture for SD, except for Skyborne, which has no SD portrait yet.
+    if _IsSDEnabled() and race ~= "skyborne" then return end
+
     local characterCreation = _G.C_CharacterCreation
     if not characterCreation or not characterCreation.GetRaceDataByID then return end
     local raceData = characterCreation.GetRaceDataByID(raceId)
-    local atlas = raceData and raceData.createScreenIconAtlas
-    if atlas and _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas) then
-        return {atlas = atlas}
+    local atlases = {}
+    if race == "skyborne" then
+        local faction = raceId == 95 and "alliance" or raceId == 96 and "horde"
+        if faction then atlases[#atlases + 1] = "raceicon-skyborne-male-" .. faction end
+        if faction then atlases[#atlases + 1] = "raceicon-skyborne-" .. faction .. "-male" end
+    end
+    if raceData and raceData.createScreenIconAtlas then
+        atlases[#atlases + 1] = raceData.createScreenIconAtlas
+    end
+    if _G.C_Texture and _G.C_Texture.GetAtlasInfo then
+        for _, atlas in ipairs(atlases) do
+            if _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+        end
     end
 end
 
@@ -64,21 +82,28 @@ end
 ---@param raceFile string
 ---@return string|{atlas: string}
 function JourneyIcon.GetRacePicture(raceId, raceFile)
-    local characterCreationPicture = _GetCharacterCreationRacePicture(raceId)
-    if characterCreationPicture then return characterCreationPicture end
-
     local race = raceFile:lower()
     if race == "scourge" then race = "undead" end
-    -- Pandaren has separate IDs for its faction variants but one portrait. Skyborne does not.
+    -- Pandaren has separate IDs for its faction variants but one portrait.
     if raceId == 25 or raceId == 26 then race = "pandaren" end
-    if raceId == 95 then return Questie.icons.faction_alliance end
-    if raceId == 96 then return Questie.icons.faction_horde end
 
-    local atlas = "raceicon-" .. race .. "-male"
-    if _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    local characterCreationPicture = _GetCharacterCreationRacePicture(raceId, race)
+    if characterCreationPicture then return characterCreationPicture end
 
-    atlas = "raceicon-" .. race .. "-male"
-    if _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    local atlases = {}
+    if race == "skyborne" then
+        -- Prefer faction-specific Skyborne portraits when a client exposes
+        -- them, then fall back to the shared race portrait.
+        local faction = raceId == 95 and "alliance" or raceId == 96 and "horde"
+        if faction then atlases[#atlases + 1] = "raceicon-skyborne-male-" .. faction end
+        if faction then atlases[#atlases + 1] = "raceicon-skyborne-" .. faction .. "-male" end
+    end
+    atlases[#atlases + 1] = "raceicon-" .. race .. "-male"
+    if _G.C_Texture and _G.C_Texture.GetAtlasInfo then
+        for _, atlas in ipairs(atlases) do
+            if _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+        end
+    end
     return "Interface\\Icons\\" .. (raceFallbackFiles[race] or ("Achievement_Character_" .. race .. "_Male"))
 end
 
