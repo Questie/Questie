@@ -179,6 +179,55 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(2)
     end)
 
+    it("protects optional leads when their breadcrumb is supplied by the provider", function()
+        local faction
+        local player = QuestieLoader:ImportModule("QuestiePlayer")
+        player.HasRequiredRace = function(mask) return not mask or mask == faction end
+        Seed({
+            [11984] = {}, [12412] = {}, [12212] = {},
+            [12208] = {breadcrumbForQuestId = 11984, preQuestSingle = {12412}, requiredRaces = 2},
+            [12210] = {breadcrumbForQuestId = 11984, preQuestSingle = {12212}, requiredRaces = 1},
+            [1218] = {breadcrumbs = {11177}}, [11177] = {requiredRaces = 1, breadcrumbForQuestId = 1218},
+            [11225] = {breadcrumbForQuestId = 1218, requiredRaces = 2},
+            [11999] = {}, [11996] = {breadcrumbForQuestId = 11999, requiredRaces = 2},
+        })
+        Questie.db.char.complete = {[12412] = true, [12212] = true}
+        local cases = {
+            {"Wotlk", 11984, 12208, 2}, {"Wotlk", 11984, 12210, 1},
+            {"Tbc", 1218, 11177, 1}, {"Tbc", 1218, 11225, 2}, {"Wotlk", 1218, 11177, 1}, {"Wotlk", 1218, 11225, 2},
+            {"Cata", 11999, 11996, 2}, {"MoP", 11999, 11996, 2},
+        }
+        for _, case in ipairs(cases) do
+            local flavor, target, lead, race = unpack(case)
+            faction = race
+            expansions.Current = expansions[flavor]
+            rewardQuest, nativeActive, nativeComplete = target, {[target] = 3}, {}
+            _G.AbandonQuest:clear()
+            _G.CloseQuest:clear()
+            _G.GetQuestReward:clear()
+            breadcrumbs.CheckQuestAcceptance(target)
+            auto.OnQuestComplete()
+            assert.spy(_G.AbandonQuest).was.called(1)
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.not_called()
+
+            nativeComplete[lead] = true
+            breadcrumbs.CheckQuestAcceptance(target)
+            auto.OnQuestComplete()
+            assert.spy(_G.AbandonQuest).was.called(1)
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.called(1)
+        end
+
+        nativeComplete = {}
+        Seed({[11999] = {preQuestSingle = {11996}}, [11996] = {nextQuestInChain = 11999, requiredRaces = 2}})
+        assert.are.same({}, breadcrumbs.GetBreadcrumbIds(11999, true))
+        breadcrumbs.CheckQuestAcceptance(11999)
+        auto.OnQuestComplete()
+        assert.spy(_G.AbandonQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(2)
+    end)
+
     it("protects a verified child while its parent is only in the native log", function()
         Seed({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
             [800] = {}, [801] = {parentQuest = 800}})
@@ -229,7 +278,7 @@ describe("Quest protection with production eligibility", function()
     it("protects Taking a Stand before Defend the Stand while its earlier prerequisite is pending", function()
         expansions.Current = expansions.Wotlk
         Seed({[12503] = {name = "Defend the Stand"}, [12630] = {name = "Kickin' Nass and Takin' Manes", preQuestSingle = {12884}},
-            [12795] = {name = "Taking a Stand", preQuestSingle = {12630}, nextQuestInChain = 12503}, [12884] = {}})
+            [12795] = {name = "Taking a Stand", preQuestSingle = {12630}, breadcrumbForQuestId = 12503}, [12884] = {}})
         Questie.db.char.complete[12884] = true
         ExpectPendingThenReadyThenComplete(12503, 12630, 12795,
             "Complete Kickin' Nass and Takin' Manes to unlock Taking a Stand before turning in Defend the Stand.")

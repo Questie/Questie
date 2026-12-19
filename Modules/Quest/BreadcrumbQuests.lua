@@ -20,8 +20,6 @@ local QuestieAnnounce = QuestieLoader:ImportModule("QuestieAnnounce")
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
----@type Expansions
-local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 
@@ -31,17 +29,6 @@ local REWARD_LOCK = "availableUntilCompleted"
 local linkIndexes = {}
 local warmingLinks, warmupRequested
 
--- These optional leads are represented only as nextQuestInChain in older
--- providers. Ordinary next links also describe required steps and alternatives.
-local WRATH_OPTIONAL_LEADS = {
-    [11313] = {11302, 11312}, -- Spirits of the Ice
-    [11999] = {11996}, -- Rifle the Bodies
-    [12044] = {12469},
-    [12503] = {12795},
-    [13036] = {13226, 13227}, -- Judgment Day Comes!, Alliance and Horde
-}
-local CATA_MOP_OPTIONAL_LEADS = {[26842] = {26176}, [24684] = {24632}}
-local OPTIONAL_CRUSADE_LEAD = {12542}
 -- Other parent/child links can be scripted objectives, repeatables, or route choices.
 local OPTIONAL_ACTIVE_CHILDREN = {[533] = 535, [11789] = 11920}
 
@@ -108,14 +95,6 @@ function BreadcrumbQuests.GetOptionalActiveChild(questId)
     local child = OPTIONAL_ACTIVE_CHILDREN[questId]
     if child and QuestieDB.QuestPointers[child] and QuestieDB.QueryQuestSingle(child, "parentQuest") == questId then
         return child
-    end
-end
-
-local function _GetLegacyOptionalLeads(questId)
-    if Expansions.Current == Expansions.Wotlk then
-        return WRATH_OPTIONAL_LEADS[questId] or (questId == 12545 and OPTIONAL_CRUSADE_LEAD)
-    elseif Expansions.Current == Expansions.Cata or Expansions.Current == Expansions.MoP then
-        return CATA_MOP_OPTIONAL_LEADS[questId] or (questId == 12545 and OPTIONAL_CRUSADE_LEAD)
     end
 end
 
@@ -290,12 +269,7 @@ function BreadcrumbQuests.GetBreadcrumbIds(questId, requireComplete)
         if not seen[id] then reverse[#reverse + 1] = id end
     end
     table.sort(reverse)
-    for _, id in ipairs(reverse) do ids[#ids + 1], seen[id] = id, true end
-    for _, lead in ipairs(_GetLegacyOptionalLeads(questId) or {}) do
-        if not seen[lead] and QuestieDB.QuestPointers[lead] and QuestieDB.QueryQuestSingle(lead, "nextQuestInChain") == questId then
-            ids[#ids + 1] = lead
-        end
-    end
+    for _, id in ipairs(reverse) do ids[#ids + 1] = id end
     return ids
 end
 

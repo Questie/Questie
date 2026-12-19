@@ -1493,14 +1493,14 @@ describe("AutoQuesting", function()
             end
         end)
 
-        it("protects the matching faction's legacy leads at reward time", function()
+        it("protects the matching faction's provider breadcrumbs at reward time", function()
             local expansions = QuestieLoader:ImportModule("Expansions")
             local saved = expansions.Current
             expansions.Current = expansions.Wotlk
             local fields = {[13036] = {}, [11313] = {}, [11999] = {}}
             local leads = {{13226, 13036, 1}, {13227, 13036, 2}, {11302, 11313, 1}, {11312, 11313, 2}, {11996, 11999, 2}}
             for _, entry in ipairs(leads) do
-                fields[entry[1]] = {requiredRaces = entry[3], nextQuestInChain = entry[2]}
+                fields[entry[1]] = {requiredRaces = entry[3], breadcrumbForQuestId = entry[2]}
             end
             SetQuestFields(fields)
             for _, entry in ipairs(leads) do

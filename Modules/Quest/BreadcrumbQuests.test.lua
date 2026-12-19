@@ -320,7 +320,7 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.AbandonQuest).was.called(2)
         end)
 
-        it("protects verified skippable leads without reversing ordinary chain links", function()
+        it("protects declared breadcrumbs without reversing ordinary chain links", function()
             local Expansions = QuestieLoader:ImportModule("Expansions")
             local previous, wotlk, cata, mop = Expansions.Current, Expansions.Wotlk, Expansions.Cata, Expansions.MoP
             Expansions.Wotlk, Expansions.Cata, Expansions.MoP = 3, 4, 5
@@ -332,7 +332,7 @@ describe("BreadcrumbQuests", function()
                 local lead, target, expansion = unpack(case)
                 Expansions.Current = expansion
                 Questie.db.char.complete[lead] = nil
-                questFields[lead], questFields[target] = {nextQuestInChain = target}, {}
+                questFields[lead], questFields[target] = {nextQuestInChain = target}, {breadcrumbs = {lead}}
                 questLogIndexes = {[target] = 1}
                 _G.AbandonQuest:clear()
                 BreadcrumbQuests.CheckQuestAcceptance(target)
