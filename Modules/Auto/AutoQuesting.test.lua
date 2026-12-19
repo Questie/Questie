@@ -1,5 +1,6 @@
 dofile("setupTests.lua")
 dofile("Modules/Quest/ActiveQuests.lua")
+dofile("Modules/Quest/DailyQuests/DailyQuests.lua")
 dofile("Modules/Quest/BreadcrumbQuests.lua")
 
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
@@ -1526,6 +1527,34 @@ describe("AutoQuesting", function()
             AutoQuesting.OnQuestComplete()
             assert.spy(_G.CloseQuest).was.called(1)
             assert.spy(_G.GetQuestReward).was.called(2)
+        end)
+
+        it("protects both Anglers introductions until a daily has completed the tracking quest", function()
+            dofile("Modules/Quest/DailyQuests/QuestHubs.lua")
+            local DailyQuests = QuestieLoader:ImportModule("DailyQuests")
+            DailyQuests.Initialize()
+            SetQuestFields({[31369] = {requiredRaces = 1, exclusiveTo = {31371}},
+                [31370] = {requiredRaces = 2, exclusiveTo = {31371}}})
+            for faction, introduction in ipairs({31369, 31370}) do
+                QuestiePlayer.HasRequiredRace = function(mask) return not mask or mask == faction end
+                QuestieCompat.IsQuestFlaggedCompleted = function() return false end
+                _G.CloseQuest:clear()
+                _G.GetQuestReward:clear()
+                for _, daily in ipairs(DailyQuests.hubs.THE_ANGLERS.quests) do
+                    _G.GetQuestID = function() return daily end
+                    AutoQuesting.OnQuestComplete()
+                end
+                assert.spy(_G.CloseQuest).was.called(14)
+                assert.spy(_G.GetQuestReward).was.not_called()
+
+                _G.GetQuestID = function() return 30613 end
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == introduction end
+                AutoQuesting.OnQuestComplete()
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == 31371 end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(14)
+                assert.spy(_G.GetQuestReward).was.called(2)
+            end
         end)
 
         describe("quests turned in directly", function()

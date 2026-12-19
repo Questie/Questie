@@ -9,6 +9,7 @@ local DailyQuests = QuestieLoader:ImportModule("DailyQuests")
 ---@field exclusiveHubs table<HubId, boolean> A list of other hubs that are exclusive to this hub. If the player has quests from any of these hubs, they cannot have quests from this hub.
 ---@field preQuestHubsSingle table<HubId, boolean> A list of other hubs that must be completed before this hub can be accessed. Only a single hub needs to be complete to unlock this hub.
 ---@field preQuestHubsGroup table<HubId, boolean> A list of other hubs that must be completed before this hub can be accessed. All these hubs need to be complete to unlock this hub.
+---@field turnInMarker? QuestId Tracking quest completed by the first reward from this hub.
 ---@field IsActive? function(completedQuests: table<QuestId, boolean>, questLog: table<QuestId, Quest>): boolean A function that returns true if the hub is active, false otherwise.
 
 ---@format disable
@@ -30,6 +31,7 @@ DailyQuests.hubs = {
     },
     THE_ANGLERS = {
         quests = {30584,30585,30586,30588,30598,30613,30658,30678,30698,30700,30701,30753,30754,30763},
+        turnInMarker = 31371,
         limit = 3,
         exclusiveHubs = {},
         preQuestHubsSingle = {},

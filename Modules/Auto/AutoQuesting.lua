@@ -17,6 +17,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 ---@type BreadcrumbQuests
 local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
+---@type DailyQuests
+local DailyQuests = QuestieLoader:ImportModule("DailyQuests")
 
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
@@ -79,6 +81,12 @@ local function _ProtectQuestTurnIn()
     for _, candidate in ipairs(turnInLocks or {}) do protectedIds[candidate] = true end
     local optionalChild = BreadcrumbQuests.GetOptionalActiveChild(questId)
     if optionalChild then protectedIds[optionalChild] = true end
+    local marker = DailyQuests.GetTurnInMarker(questId)
+    if marker and not QuestieCompat.IsQuestFlaggedCompleted(marker) and not Questie.db.char.complete[marker] then
+        for _, candidate in ipairs(BreadcrumbQuests.GetOneWayLockedQuestIds(marker)) do
+            protectedIds[candidate] = true
+        end
+    end
 
     local inLog = QuestieCompat.GetQuestLogIndexByID(questId) > 0
     local protectedNames, requiresAbandon = {}, {}
