@@ -77,7 +77,7 @@ local window
 ---@param id QuestId
 ---@return boolean
 function JourneyChainDiagram.CanShow(id)
-    return not not QuestieDB.QuestPointers[id]
+    return not not QuestieDB.QuestPointers[JourneyNeededFor.ResolveQuestId(id)]
 end
 
 local function _IsCompletedQuest(id)
@@ -103,29 +103,23 @@ end
 local function _IncludeHiddenQuests(selectedId)
     local hidden = QuestieCorrections.hiddenQuests[selectedId]
     -- When inspecting a hidden quest, its prerequisites and follow-ups may be hidden too.
-    return hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP
+    return hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP and not QuestieCorrections.phaseHiddenQuests[selectedId]
 end
 
 local function _CanIncludeQuest(id, includeHidden, selectedClassMask)
     return id and JourneyChainDiagram.CanShow(id)
-        and (includeHidden or not QuestieCorrections.hiddenQuests[id])
+        and (includeHidden or not QuestieCorrections.hiddenQuests[id] or QuestieCorrections.phaseHiddenQuests[id])
         and _MatchesClass(id, selectedClassMask)
 end
 
 local function _CanIncludeRequirement(id, includeHidden)
     local hidden = QuestieCorrections.hiddenQuests[id]
-    return JourneyChainDiagram.CanShow(id) and (includeHidden or not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP)
+    return JourneyChainDiagram.CanShow(id)
+        and (includeHidden or not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP or QuestieCorrections.phaseHiddenQuests[id])
 end
 
 local function _IsCampingQuest(id)
     return QuestieDB.QueryQuestSingle(id, "zoneOrSort") == QuestieDB.sortKeys.CAMPING
-end
-
-local function _GetNextQuest(id)
-    local nextId = QuestieDB.GetNextQuestInChain(id)
-    local breadcrumbId = QuestieDB.QueryQuestSingle(id, "breadcrumbForQuestId")
-    -- A shared destination is optional. Distinct targets need both links.
-    return nextId and nextId > 0 and nextId ~= breadcrumbId and nextId or nil
 end
 
 local function _CanReach(from, to, visited)
@@ -172,10 +166,11 @@ local function _ForFaction(id, candidates, keepSharedBranches)
 end
 
 local function _GroupMemberChoices(signedId)
-    local id = math.abs(signedId)
+    local id = JourneyNeededFor.ResolveQuestId(math.abs(signedId))
     local choices = {id}
     if signedId > 0 then
         for _, alternative in ipairs(QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}) do
+            alternative = JourneyNeededFor.ResolveQuestId(alternative)
             if not _Contains(choices, alternative) then choices[#choices + 1] = alternative end
         end
     end
@@ -183,7 +178,7 @@ local function _GroupMemberChoices(signedId)
 end
 
 local function _NeedsQuest(dependent, prerequisite)
-    if _Contains(JourneyPrerequisites.GetOneOf(dependent, true), prerequisite) then return true end
+    if _Contains(JourneyPrerequisites.GetOneOf(dependent, true, JourneyNeededFor.ResolveQuestId), prerequisite) then return true end
     for _, member in ipairs(QuestieDB.QueryQuestSingle(dependent, "preQuestGroup") or {}) do
         if _Contains(_GroupMemberChoices(member), prerequisite) then return true end
     end
@@ -195,6 +190,8 @@ local _GetBreadcrumbInputs
 ---@param id QuestId
 ---@return boolean
 function JourneyChainDiagram.HasRelatedQuest(id)
+    id = JourneyNeededFor.ResolveQuestId(id)
+    if not JourneyChainDiagram.CanShow(id) then return false end
     local selectedClassMask = _GetSelectedClassMask(id)
     local includeHidden = _IncludeHiddenQuests(id)
     local isCamping = _IsCampingQuest(id)
@@ -205,14 +202,14 @@ function JourneyChainDiagram.HasRelatedQuest(id)
         return CanShowRelated(related) and _IsCampingQuest(related) == isCamping
     end
 
-    local nextId = _GetNextQuest(id)
+    local nextId = JourneyNeededFor.GetNextQuest(id)
     if CanShowFollowUp(nextId) then return true end
     local start = JourneyNeededFor.GetAvailableStartingWith(id)
     if start and start ~= id and _CanIncludeRequirement(start, includeHidden) then return true end
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetAvailableStartingWithFollowUps(id), true)) do
         if CanShowFollowUp(followUp) then return true end
     end
-    for _, prerequisite in ipairs(JourneyPrerequisites.GetOneOf(id, true)) do
+    for _, prerequisite in ipairs(JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)) do
         if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
     end
     for _, member in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestGroup") or {}) do
@@ -382,6 +379,12 @@ end
 ---@return JourneyChainDiagram.Graph
 function JourneyChainDiagram.Build(currentId, previous, following)
     local graph = {nodes = {}, edges = {}, byId = {}}
+    local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
+    if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
+    if not JourneyChainDiagram.CanShow(currentId) then
+        graph.rows = {}
+        return graph
+    end
     local quests, explicit, junctions = {}, {}, {}
     local selectedClassMask = _GetSelectedClassMask(currentId)
     local includeHidden = _IncludeHiddenQuests(currentId)
@@ -400,7 +403,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         local faction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
         local node = {id = id, incoming = {}, outgoing = {}, requiredFaction = faction}
-        node.nextId = _GetNextQuest(id)
+        node.nextId = JourneyNeededFor.GetNextQuest(id)
         quests[#quests + 1] = node
         graph.nodes[#graph.nodes + 1] = node
         graph.byId[id] = node
@@ -438,11 +441,12 @@ function JourneyChainDiagram.Build(currentId, previous, following)
 
     AddQuest(currentId)
     for _, id in ipairs(following) do
+        id = JourneyNeededFor.ResolveQuestId(id)
         if not CanFollowUp(id) or not AddQuest(id) then break end
     end
     -- Stop a precomputed route at a filtered step so it cannot leave stray quests.
     for index = #previous, 1, -1 do
-        if not AddQuest(previous[index]) then break end
+        if not AddQuest(JourneyNeededFor.ResolveQuestId(previous[index])) then break end
     end
 
     local function CollectSources(ids, target, seen, kind)
@@ -565,7 +569,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         local seen = {}
         explicit[id] = seen
         AddRequiredGroup(target, seen)
-        local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true)
+        local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)
         local covered = false
         for _, alternative in ipairs(alternatives) do
             if seen[alternative] then covered = true end
@@ -2693,6 +2697,8 @@ end
 ---@param makeStep fun(questId: QuestId, isCurrent: boolean): JourneyDetails.Row
 ---@param onSelectQuest (fun(questId: QuestId))?
 function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSelectQuest)
+    local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
+    if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
     if not JourneyChainDiagram.CanShow(currentId) then return end
     if JourneyThread.IsInCombat() then
         Questie:Print(l10n("Can't open the quest chain diagram while in combat."))

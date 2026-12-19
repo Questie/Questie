@@ -5,8 +5,11 @@ local ALLIANCE, HORDE = 4294967373, 8589934770
 
 describe("JourneyChainDiagram", function()
     local diagram, fields, db, hidden, neededFor, player, inCombat
+    local wasForever
 
     before_each(function()
+        wasForever = Questie.IsForever
+        Questie.IsForever = false
         _G.C_CharacterCreation = nil
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Database/Constants.lua")
@@ -19,6 +22,7 @@ describe("JourneyChainDiagram", function()
         db.QueryQuestSingle = function(id, key) return fields[id] and fields[id][key] end
         db.GetNextQuestInChain = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") end
         QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = hidden
+        QuestieLoader:ImportModule("QuestieCorrections").phaseHiddenQuests = {}
         local journeyThread = QuestieLoader:ImportModule("JourneyThread")
         journeyThread.StartInBackground = function(_, work) work(function() end) end
         inCombat = false
@@ -31,6 +35,23 @@ describe("JourneyChainDiagram", function()
         dofile("Modules/Journey/Details/JourneyChainDiagram.lua")
         diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
     end)
+
+    after_each(function()
+        Questie.IsForever = wasForever
+    end)
+
+    local function LoadForeverBlacklist()
+        Questie.IsForever = true
+        local expansions = QuestieLoader:ImportModule("Expansions")
+        expansions.Era, expansions.Tbc, expansions.Wotlk, expansions.Cata, expansions.MoP = 1, 2, 3, 4, 5
+        expansions.Current = expansions.Era
+        dofile("Database/Corrections/ContentPhases/ContentPhases.lua")
+        dofile("Database/Corrections/ContentPhases/Forever.lua")
+        dofile("Database/Corrections/QuestieQuestBlacklist.lua")
+        local corrections = QuestieLoader:ImportModule("QuestieCorrections")
+        local blacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
+        corrections.hiddenQuests, corrections.phaseHiddenQuests = blacklist:Load()
+    end
 
     it("filters the Mindless Ones branches by class while preserving faction rules", function()
         local undead, priest, mage, paladin = 16, 16, 128, 2
@@ -137,10 +158,8 @@ describe("JourneyChainDiagram", function()
     end)
 
     it("shows the Conqueror chain from any of its quests while phase-hidden on Forever", function()
-        dofile("Database/Corrections/ContentPhases/ContentPhases.lua")
-        dofile("Database/Corrections/ContentPhases/Forever.lua")
-        local contentPhases = QuestieLoader:ImportModule("ContentPhases")
-        contentPhases.BlacklistForeverQuestsByPhase(hidden, 2)
+        LoadForeverBlacklist()
+        local phaseHidden = QuestieLoader:ImportModule("QuestieCorrections").phaseHiddenQuests
 
         fields[8752] = {}
         for id = 8753, 8756 do fields[id] = {preQuestSingle = {id - 1}} end
@@ -148,7 +167,7 @@ describe("JourneyChainDiagram", function()
 
         assert.is_true(diagram.HasRelatedQuest(8752))
         for id = 8752, 8756 do
-            assert.is_true(hidden[id])
+            assert.is_true(phaseHidden[id])
             assert.is_true(diagram.CanShow(id))
             local graph = diagram.Build(id, {}, {})
             assert.are.equal(5, #graph.nodes)
@@ -156,6 +175,22 @@ describe("JourneyChainDiagram", function()
                 assert.are.equal(graph.byId[step - 1], graph.byId[step].incoming[1].from)
             end
         end
+    end)
+
+    it("follows phase-gated Molten Core and AQ40 steps from an available quest", function()
+        LoadForeverBlacklist()
+        fields[100] = {nextQuestInChain = 6822}
+        fields[6822] = {preQuestSingle = {100}}
+        fields[8556] = {preQuestGroup = {6822}}
+        fields[6606] = {preQuestSingle = {6822}} -- Permanently hidden.
+        neededFor.BuildChains(function() end)
+
+        assert.is_true(diagram.HasRelatedQuest(100))
+        local graph = diagram.Build(100, {}, {})
+        assert.are.equal(3, #graph.nodes)
+        assert.are.equal(graph.byId[100], graph.byId[6822].incoming[1].from)
+        assert.are.equal(graph.byId[6822], graph.byId[8556].incoming[1].from)
+        assert.is_nil(graph.byId[6606])
     end)
 
     it("follows one-sided chain and breadcrumb links from either end for hidden quests", function()
@@ -1144,6 +1179,37 @@ describe("JourneyChainDiagram", function()
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             return graph, popup.canvas
         end
+
+        it("opens the Forever replacements and draws one connected node per step", function()
+            LoadForeverBlacklist()
+            fields[8906], fields[84148] = {nextQuestInChain = 8922}, {}
+            fields[8922] = {preQuestSingle = {8906, 84148}, nextQuestInChain = 8938}
+            fields[8938], fields[84172] = {preQuestSingle = {8922}, nextQuestInChain = 8930}, {}
+            fields[8930] = {preQuestSingle = {8938, 84172}}
+            neededFor.BuildChains(function() end)
+
+            assert.is_true(diagram.HasRelatedQuest(8906))
+            for oldId, replacementId in pairs({[8906] = 84148, [8938] = 84172}) do
+                local graph, canvas = ShowGraph(oldId, {}, {8938, 8930})
+                assert.are.equal(4, #graph.nodes)
+                assert.are.equal(3, #graph.edges)
+                assert.are.equal(graph.byId[84148], graph.byId[8922].incoming[1].from)
+                assert.are.equal(graph.byId[8922], graph.byId[84172].incoming[1].from)
+                assert.are.equal(graph.byId[84172], graph.byId[8930].incoming[1].from)
+                assert.is_nil(graph.byId[8906])
+                assert.is_nil(graph.byId[8938])
+                for _, box in ipairs(canvas.boxes) do
+                    if box.isCurrent then assert.are.equal(replacementId, box.questId) end
+                end
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                assert.are.equal("Chain  /  " .. replacementId, popup.title)
+            end
+
+            Questie.IsForever = false
+            neededFor.BuildChains(function() end)
+            local graph = ShowGraph(8906)
+            assert.is_not_nil(graph.byId[8906])
+        end)
 
         it("centers ordinary parallel prerequisites around their split and merge", function()
             fields[5154] = {}

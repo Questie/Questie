@@ -7,6 +7,8 @@ local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieCorrections
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+---@type QuestieQuestBlacklist
+local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 ---@type JourneyThread
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 
@@ -71,6 +73,25 @@ local function _IsStartedBy(questId, itemId)
     return false
 end
 
+---Resolve legacy quest references for Journey's chain graph.
+---@param questId QuestId?
+---@return QuestId?
+function JourneyNeededFor.ResolveQuestId(questId)
+    if Questie.IsForever then
+        return QuestieQuestBlacklist.foreverReplacements[questId] or questId
+    end
+    return questId
+end
+
+---@param questId QuestId
+---@return QuestId?
+function JourneyNeededFor.GetNextQuest(questId)
+    local nextId = JourneyNeededFor.ResolveQuestId(QuestieDB.GetNextQuestInChain(questId))
+    local breadcrumbId = JourneyNeededFor.ResolveQuestId(QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId"))
+    -- A shared destination is optional. Distinct targets need both links.
+    return nextId and nextId > 0 and nextId ~= questId and nextId ~= breadcrumbId and nextId or nil
+end
+
 ---@async
 ---@param yieldIfNeeded async fun()
 function JourneyNeededFor.BuildChains(yieldIfNeeded)
@@ -79,36 +100,41 @@ function JourneyNeededFor.BuildChains(yieldIfNeeded)
     local hierarchy = {parent = {}, child = {}}
     local predecessors, breadcrumbs, inputs = {}, {}, {}
     for questId in pairs(QuestieDB.QuestPointers) do
-        -- Some relationships are recorded at only one end in QuestieDB.
-        local nextId = QuestieDB.GetNextQuestInChain(questId)
-        local breadcrumbTarget = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId")
-        if nextId and nextId > 0 and nextId ~= breadcrumbTarget then _Add(predecessors, nextId, questId) end
-        if breadcrumbTarget and breadcrumbTarget > 0 then
-            _Add(inputs, breadcrumbTarget, questId)
-            _Add(breadcrumbs, questId, breadcrumbTarget)
-        end
-        for _, breadcrumbId in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
-            _Add(breadcrumbs, breadcrumbId, questId)
-        end
-        local parent = QuestieDB.QueryQuestSingle(questId, "parentQuest")
-        local start = JourneyNeededFor.GetAvailableStartingWith(questId)
-        if start then _Add(startLinks, start, questId) end
-        if parent and parent > 0 then
-            _Add(hierarchy.parent, questId, parent)
-            _Add(hierarchy.child, parent, questId)
-        end
-        for _, child in ipairs(QuestieDB.QueryQuestSingle(questId, "childQuests") or {}) do
-            _Add(hierarchy.child, questId, child)
-            _Add(hierarchy.parent, child, questId)
-        end
-        for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
-            _Add(dependents, prerequisite, questId)
-        end
-        for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
-            _Add(dependents, math.abs(prerequisite), questId)
-            if prerequisite > 0 and QuestieDB.QuestPointers[prerequisite] then
-                for _, alternative in ipairs(QuestieDB.QueryQuestSingle(prerequisite, "exclusiveTo") or {}) do
-                    _Add(dependents, alternative, questId)
+        -- The replacement's own row describes the current chain. Other current rows can still reference legacy IDs.
+        if JourneyNeededFor.ResolveQuestId(questId) == questId then
+            -- Some relationships are recorded at only one end in QuestieDB.
+            local nextId = JourneyNeededFor.GetNextQuest(questId)
+            local breadcrumbTarget = JourneyNeededFor.ResolveQuestId(QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId"))
+            if nextId then _Add(predecessors, nextId, questId) end
+            if breadcrumbTarget and breadcrumbTarget > 0 then
+                _Add(inputs, breadcrumbTarget, questId)
+                _Add(breadcrumbs, questId, breadcrumbTarget)
+            end
+            for _, breadcrumbId in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
+                _Add(breadcrumbs, JourneyNeededFor.ResolveQuestId(breadcrumbId), questId)
+            end
+            local parent = JourneyNeededFor.ResolveQuestId(QuestieDB.QueryQuestSingle(questId, "parentQuest"))
+            local start = JourneyNeededFor.GetAvailableStartingWith(questId)
+            if start then _Add(startLinks, start, questId) end
+            if parent and parent > 0 then
+                _Add(hierarchy.parent, questId, parent)
+                _Add(hierarchy.child, parent, questId)
+            end
+            for _, child in ipairs(QuestieDB.QueryQuestSingle(questId, "childQuests") or {}) do
+                child = JourneyNeededFor.ResolveQuestId(child)
+                _Add(hierarchy.child, questId, child)
+                _Add(hierarchy.parent, child, questId)
+            end
+            for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
+                _Add(dependents, JourneyNeededFor.ResolveQuestId(prerequisite), questId)
+            end
+            for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
+                local requiredId = JourneyNeededFor.ResolveQuestId(math.abs(prerequisite))
+                _Add(dependents, requiredId, questId)
+                if prerequisite > 0 and QuestieDB.QuestPointers[requiredId] then
+                    for _, alternative in ipairs(QuestieDB.QueryQuestSingle(requiredId, "exclusiveTo") or {}) do
+                        _Add(dependents, JourneyNeededFor.ResolveQuestId(alternative), questId)
+                    end
                 end
             end
         end
@@ -215,14 +241,18 @@ end
 ---@param questId QuestId
 ---@return QuestId[]
 function JourneyNeededFor.GetBreadcrumbInputs(questId)
-    return _Unique(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}, _SortedUnique(breadcrumbInputs[questId]))
+    local ids = {}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
+        ids[#ids + 1] = JourneyNeededFor.ResolveQuestId(id)
+    end
+    return _Unique(ids, _SortedUnique(breadcrumbInputs[questId]))
 end
 
 ---@param questId QuestId
 ---@return QuestId?
 function JourneyNeededFor.GetAvailableStartingWith(questId)
     local start = QuestieDB.QueryQuestSingle(questId, "availableStartingWith")
-    return start and start > 0 and start or nil
+    return start and start > 0 and JourneyNeededFor.ResolveQuestId(start) or nil
 end
 
 ---@param questId QuestId

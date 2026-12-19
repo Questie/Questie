@@ -166,6 +166,17 @@ describe("JourneyPrerequisites", function()
             assert.are_same({79366}, JourneyPrerequisites.GetOneOf(QUEST))
         end)
 
+        it("checks resolved prerequisite IDs for availability and deduplicates aliases", function()
+            preQuestSingle[QUEST] = {NOT_IN_DATABASE, 79366}
+            local function ResolveId(id)
+                return id == NOT_IN_DATABASE and 79366 or id
+            end
+
+            assert.are_same({79366}, JourneyPrerequisites.GetOneOf(QUEST, true, ResolveId))
+            preQuestSingle[QUEST] = {NOT_IN_DATABASE}
+            assert.are_same({79366}, JourneyPrerequisites.GetOneOf(QUEST, true, ResolveId))
+        end)
+
         -- The race masks would leave out every one, which they are wrong for then
         it("should still show the other faction's quest when the only other one isn't in the database", function()
             requiredRaces = {[QUEST] = HORDE, [96135] = ALLIANCE}

@@ -77,13 +77,16 @@ end
 ---The diagram can request both faction routes for a shared quest, with faction labels for those inputs.
 ---@param questId QuestId
 ---@param showBothFactions boolean?
+---@param resolveId (fun(id: QuestId): QuestId)?
 ---@return QuestId[]
 ---@return table<QuestId, string>? factions
-function JourneyPrerequisites.GetOneOf(questId, showBothFactions)
-    local inDatabase = {}
+function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
+    local inDatabase, seen = {}, {}
     for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
-        if QuestieDB.QuestPointers[id] then
+        if resolveId then id = resolveId(id) end
+        if QuestieDB.QuestPointers[id] and not seen[id] then
             table.insert(inDatabase, id)
+            seen[id] = true
         end
     end
     local races = QuestieDB.QueryQuestSingle(questId, "requiredRaces")

@@ -150,6 +150,20 @@ describe("JourneyNeededFor", function()
     end)
 
     describe("GetDependentQuestIds", function()
+        it("indexes the current rows and resolves legacy prerequisite IDs on Forever", function()
+            local wasForever = Questie.IsForever
+            Questie.IsForever = true
+            QuestieLoader:ImportModule("QuestieQuestBlacklist").foreverReplacements = {[8938] = 84172}
+            quests[8938], quests[84172] = {preQuestSingle = {1}}, {}
+            quests[8930] = {preQuestGroup = {-8938}}
+            JourneyNeededFor.BuildChains(NoYield)
+            Questie.IsForever = wasForever
+
+            assert.are_same({8930}, JourneyNeededFor.GetDependentQuestIds(84172))
+            assert.are_same({}, JourneyNeededFor.GetDependentQuestIds(8938))
+            assert.are_same({}, JourneyNeededFor.GetDependentQuestIds(1))
+        end)
+
         it("indexes both prerequisite fields, including exact IDs and possible group substitutions", function()
             quests[10], quests[11] = {exclusiveTo = {11}}, {exclusiveTo = {10}}
             quests[100] = {preQuestGroup = {10}, preQuestSingle = {10}}
