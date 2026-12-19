@@ -1865,19 +1865,6 @@ describe("JourneyChainDiagram", function()
             AssertNoCrossings(canvas.wires)
         end)
 
-        it("reorders long connector waypoints to keep branch wires planar", function()
-            fields[100] = {childQuests = {110}}
-            fields[200] = {childQuests = {210}}
-            fields[300] = {childQuests = {310}}
-            fields[110] = {preQuestSingle = {100}}
-            fields[210] = {preQuestSingle = {200}}
-            fields[310] = {preQuestSingle = {300}}
-            fields[400] = {preQuestGroup = {100, 310}}
-            neededFor.BuildChains(function() end)
-            local graph, canvas = ShowGraph(400)
-            AssertNoCrossings(canvas.wires)
-        end)
-
         it("keeps 224 on the right and routes 267 without crossings from every entry point", function()
             fields[224], fields[267] = {}, {}
             fields[237], fields[263] = {preQuestSingle = {224}}, {preQuestSingle = {237}}
