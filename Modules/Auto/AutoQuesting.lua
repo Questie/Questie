@@ -44,10 +44,10 @@ local function _GetQuestsLockedByTurnIn(questId)
     return questsByTurnIn[questId]
 end
 
-local function _GetProtectedQuestName(questId, ignoredActiveBlocker)
+local function _GetProtectedQuestName(questId, state, ignoredActiveBlocker)
     if not QuestieDB.QuestPointers[questId] or not BreadcrumbQuests.IsOneTimeQuest(questId)
-        or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
-        or not QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker) then
+        or state.active[questId] or state.completed[questId]
+        or not QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker, state) then
         return
     end
 
@@ -71,9 +71,10 @@ local function _ProtectQuestTurnIn()
     end
 
     local turnInLocks = _GetQuestsLockedByTurnIn(questId)
+    local state = BreadcrumbQuests.GetProtectionState()
     -- A logged quest may have been adopted on startup without running acceptance protection.
     local acceptanceLocks = {}
-    for _, candidates in ipairs({BreadcrumbQuests.GetBreadcrumbIds(questId), BreadcrumbQuests.GetOneWayLockedQuestIds(questId)}) do
+    for _, candidates in ipairs({BreadcrumbQuests.GetBreadcrumbIds(questId), BreadcrumbQuests.GetOneWayLockedQuestIds(questId, nil, state)}) do
         for _, candidate in ipairs(candidates) do acceptanceLocks[candidate] = true end
     end
     local protectedIds = {}
@@ -82,21 +83,21 @@ local function _ProtectQuestTurnIn()
     local optionalChild = BreadcrumbQuests.GetOptionalActiveChild(questId)
     if optionalChild then protectedIds[optionalChild] = true end
     local marker = DailyQuests.GetTurnInMarker(questId)
-    if marker and not QuestieCompat.IsQuestFlaggedCompleted(marker) and not Questie.db.char.complete[marker] then
-        for _, candidate in ipairs(BreadcrumbQuests.GetOneWayLockedQuestIds(marker)) do
+    if marker and not state.completed[marker] then
+        for _, candidate in ipairs(BreadcrumbQuests.GetOneWayLockedQuestIds(marker, nil, state)) do
             protectedIds[candidate] = true
         end
     end
 
-    local inLog = QuestieCompat.GetQuestLogIndexByID(questId) > 0
+    local inLog = state.active[questId]
     local protectedNames, readyCandidates, requiresAbandon, abandonCandidates = {}, {}, {}, {}
     for candidate in pairs(protectedIds) do
-        local name = _GetProtectedQuestName(candidate)
+        local name = _GetProtectedQuestName(candidate, state)
         if name then
             table.insert(protectedNames, _GetQuestLabel(candidate, name))
             table.insert(readyCandidates, candidate)
         elseif inLog and acceptanceLocks[candidate] then
-            name = _GetProtectedQuestName(candidate, questId)
+            name = _GetProtectedQuestName(candidate, state, questId)
             if name then
                 table.insert(requiresAbandon, _GetQuestLabel(candidate, name))
                 table.insert(abandonCandidates, candidate)

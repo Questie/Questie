@@ -1,0 +1,104 @@
+dofile("setupTests.lua")
+
+local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
+
+describe("Quest protection with production eligibility", function()
+    local db, mock, auto, breadcrumbs, active, expansions
+    local nativeActive, nativeComplete, rewardQuest
+    local globals
+
+    local function Seed(rows)
+        for id, fields in pairs(rows) do
+            local row = {[db.questKeys.name] = fields.name or tostring(id)}
+            for key, value in pairs(fields) do row[db.questKeys[key]] = value end
+            mock.SetBaseRow("Quest", id, row)
+        end
+        db.Initialize()
+    end
+
+    before_each(function()
+        globals = {}
+        for _, key in ipairs({"CloseQuest", "GetQuestReward", "GetQuestID", "GetNumQuestChoices", "UnitGUID", "GetQuestLogIndexByID",
+            "SelectQuestLogEntry", "SetAbandonQuest", "AbandonQuest", "C_QuestLog"}) do
+            globals[#globals + 1] = {key, _G[key]}
+        end
+        dofile("Modules/Libs/QuestieLoader.lua")
+        mock = LoadQuestieDBMock()
+        expansions = QuestieLoader:ImportModule("Expansions")
+        expansions.Era, expansions.Tbc, expansions.Wotlk, expansions.Cata, expansions.MoP = 1, 2, 3, 4, 5
+        expansions.Current = expansions.Era
+        Questie.db.char.complete, Questie.db.char.hidden = {}, {}
+        Questie.db.profile.autocomplete = true
+        Questie.db.profile.autoModifier = "disabled"
+        Questie.db.profile.autoAccept = {abandonBreadcrumbFollowup = true}
+        Questie.Print = spy.new(function() end)
+
+        nativeActive, nativeComplete = {}, {}
+        _G.C_QuestLog = {
+            IsQuestFlaggedCompleted = function(id) return nativeComplete[id] == true end,
+            GetLogIndexForQuestID = function(id) return nativeActive[id] end,
+        }
+        _G.GetQuestID = function() return rewardQuest end
+        _G.GetNumQuestChoices = function() return 1 end
+        _G.UnitGUID = function() end
+        _G.CloseQuest, _G.GetQuestReward = spy.new(function() end), spy.new(function() end)
+        _G.SelectQuestLogEntry, _G.SetAbandonQuest = function() end, function() end
+        _G.AbandonQuest = spy.new(function() end)
+
+        QuestieLoader:ImportModule("SupportValidation").ValidateFactionTemplates = function() return true end
+        QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {}
+        local player = QuestieLoader:ImportModule("QuestiePlayer")
+        player.HasRequiredRace, player.HasRequiredClass = function() return true end, function() return true end
+        player.GetPlayerLevel = function() return 90 end
+        local lib = QuestieLoader:ImportModule("QuestieLib")
+        lib.TableMemoizeFunction = function(_, fn) return setmetatable({}, {__index = function(_, key) return fn(key) end}) end
+        lib.GetEffectiveQuestLevel = function(id)
+            return 30, db.QueryQuestSingle(id, "requiredLevel") or 1, db.QueryQuestSingle(id, "requiredMaxLevel")
+        end
+        QuestieLoader:ImportModule("QuestieLink").GetQuestHyperLink = function() end
+        QuestieLoader:ImportModule("TaintWatch").Note = function() end
+        dofile("Localization/l10n.lua")
+        dofile("Modules/QuestieCompat.lua")
+        dofile("Modules/Quest/ActiveQuests.lua")
+        dofile("Modules/Quest/DailyQuests/DailyQuests.lua")
+        dofile("Database/QuestieDB.lua")
+        db = QuestieLoader:ImportModule("QuestieDB")
+        db.private.InitializeQuestTagInfoCorrections = function() end
+        dofile("Modules/Quest/BreadcrumbQuests.lua")
+        dofile("Modules/Auto/AutoQuesting.lua")
+        active = QuestieLoader:ImportModule("ActiveQuests")
+        breadcrumbs = QuestieLoader:ImportModule("BreadcrumbQuests")
+        auto = QuestieLoader:ImportModule("AutoQuesting")
+        auto.private.disallowedQuests = {turnIn = {}}
+    end)
+
+    after_each(function()
+        for _, entry in ipairs(globals) do _G[entry[1]] = entry[2] end
+    end)
+
+    it("keeps Riverpaw Gnoll Bounty when Westbrook completed in the native state only", function()
+        Seed({[11] = {breadcrumbs = {239}}, [76] = {}, [239] = {preQuestSingle = {76}, exclusiveTo = {11}}})
+        Questie.db.char.complete[76], nativeActive[11], nativeComplete[239] = true, 4, true
+        breadcrumbs.CheckQuestAcceptance(11)
+        assert.spy(_G.AbandonQuest).was.not_called()
+        assert.is_nil(Questie.db.char.complete[239])
+        nativeComplete[239] = false
+        breadcrumbs.CheckQuestAcceptance(11)
+        assert.spy(_G.AbandonQuest).was.called(1)
+    end)
+
+    it("pays out Ashenvale Hunt while the native-only lead already rules out its rivals", function()
+        Seed({[235] = {exclusiveTo = {742, 6382}}, [742] = {exclusiveTo = {235, 6382}}, [882] = {},
+            [6382] = {exclusiveTo = {235, 742}, preQuestSingle = {882}, availableUntilCompleted = 6383},
+            [6383] = {breadcrumbs = {235, 742}}})
+        rewardQuest, Questie.db.char.complete[882], nativeActive[235] = 6383, true, 3
+        assert.is_nil(active.Get(235))
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(1)
+        nativeActive[235] = nil
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(1)
+    end)
+end)

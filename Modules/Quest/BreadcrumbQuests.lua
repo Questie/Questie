@@ -146,27 +146,44 @@ function BreadcrumbQuests.GetBreadcrumbIds(questId)
     return ids
 end
 
-local function _CanStillCompleteQuest(questId, ignoredExclusiveId, impliedCompletion)
+---A short-lived view for destructive guards. Query the native log only on
+---a cache miss for a quest or one of its requirements and remember that answer
+---for this interaction. A cached false completion intentionally allows a repeat.
+function BreadcrumbQuests.GetProtectionState()
+    local function Reconcile(cache, read)
+        return setmetatable({}, {__index = function(state, id)
+            local cached = cache and cache[id]
+            if cached == nil then cached = read(id) end
+            state[id] = not not cached
+            return state[id]
+        end})
+    end
+    return {
+        completed = Reconcile(Questie.db.char.complete, QuestieCompat.IsQuestFlaggedCompleted),
+        active = Reconcile(ActiveQuests.GetAll(), function(id) return (QuestieCompat.GetQuestLogIndexByID(id) or 0) > 0 end),
+    }
+end
+
+local function _CanStillCompleteQuest(questId, state, ignoredExclusiveId, impliedCompletion)
     if not QuestieDB.QuestPointers[questId] then return false end
     local hidden = QuestieCorrections.hiddenQuests[questId]
     if hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP then return false end
     local maxLevel = QuestieDB.QueryQuestSingle(questId, "requiredMaxLevel")
     if maxLevel and maxLevel > 0 and QuestiePlayer.GetPlayerLevel() > maxLevel then return false end
 
-    local completedQuests = Questie.db.char.complete
-    if completedQuests[questId] or ActiveQuests.Get(questId)
+    if state.completed[questId] or state.active[questId]
         or not QuestiePlayer.HasRequiredRace(QuestieDB.QueryQuestSingle(questId, "requiredRaces"))
         or not QuestiePlayer.HasRequiredClass(QuestieDB.QueryQuestSingle(questId, "requiredClasses")) then
         return false
     end
 
     for _, exclusiveId in ipairs(QuestieDB.QueryQuestSingle(questId, "exclusiveTo") or {}) do
-        if exclusiveId ~= ignoredExclusiveId and (exclusiveId == impliedCompletion or completedQuests[exclusiveId] or ActiveQuests.Get(exclusiveId)) then
+        if exclusiveId ~= ignoredExclusiveId and (exclusiveId == impliedCompletion or state.completed[exclusiveId] or state.active[exclusiveId]) then
             return false
         end
     end
     local availableUntilCompleted = QuestieDB.QueryQuestSingle(questId, "availableUntilCompleted")
-    return not (availableUntilCompleted and completedQuests[availableUntilCompleted])
+    return not (availableUntilCompleted and state.completed[availableUntilCompleted])
 end
 
 local function _GetQuestLabel(questId)
@@ -179,8 +196,8 @@ function BreadcrumbQuests.IsOneTimeQuest(questId)
 end
 
 -- Pending prerequisites can still be done first unless every route to them needs an opposing starter.
-local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
-    if Questie.db.char.complete[questId] then
+local function _RequiresOpposingChoice(questId, opposingChoices, completed, visiting)
+    if completed[questId] then
         return false
     end
     if opposingChoices[questId] then
@@ -196,18 +213,18 @@ local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
     if preQuestSingle then
         requiresChoice = #preQuestSingle > 0
         for _, prerequisiteId in ipairs(preQuestSingle) do
-            if not _RequiresOpposingChoice(prerequisiteId, opposingChoices, visiting) then
+            if not _RequiresOpposingChoice(prerequisiteId, opposingChoices, completed, visiting) then
                 requiresChoice = false
                 break
             end
         end
     else
         for _, prerequisiteId in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
-            local requiresPrerequisite = _RequiresOpposingChoice(math.abs(prerequisiteId), opposingChoices, visiting)
+            local requiresPrerequisite = _RequiresOpposingChoice(math.abs(prerequisiteId), opposingChoices, completed, visiting)
             if requiresPrerequisite and prerequisiteId > 0 then
                 -- Positive group entries can also be fulfilled by completing an exclusive alternative.
                 for _, alternativeId in ipairs(QuestieDB.QueryQuestSingle(prerequisiteId, "exclusiveTo") or {}) do
-                    if not _RequiresOpposingChoice(alternativeId, opposingChoices, visiting) then
+                    if not _RequiresOpposingChoice(alternativeId, opposingChoices, completed, visiting) then
                         requiresPrerequisite = false
                         break
                     end
@@ -224,7 +241,7 @@ local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
 end
 
 --- Find outstanding locks after removing legitimate choices and temporary rotations.
-function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion)
+function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion, state)
     -- Repeatable rotations can close a route until reset without permanently locking it out.
     if QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId) then
         return {}
@@ -234,6 +251,7 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion)
     if not blockedQuests then
         return {}
     end
+    state = state or BreadcrumbQuests.GetProtectionState()
 
     local opposingChoices = {}
     for blockedId in pairs(blockedQuests) do
@@ -254,13 +272,9 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion)
     local protectedIds = {}
     for blockedId in pairs(blockedQuests) do
         if not opposingChoices[blockedId] and BreadcrumbQuests.IsOneTimeQuest(blockedId)
-            and _CanStillCompleteQuest(blockedId, questId, impliedCompletion)
-            and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, {})) then
-            -- The native log can include an accepted quest before its objectives load into Questie.
-            local blockedLogIndex = QuestieCompat.GetQuestLogIndexByID(blockedId)
-            if not blockedLogIndex or blockedLogIndex <= 0 then
-                protectedIds[#protectedIds + 1] = blockedId
-            end
+            and _CanStillCompleteQuest(blockedId, state, questId, impliedCompletion)
+            and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, state.completed, {})) then
+            protectedIds[#protectedIds + 1] = blockedId
         end
     end
     table.sort(protectedIds)
@@ -290,11 +304,12 @@ function BreadcrumbQuests.CheckQuestBreadcrumbs(questId)
     end
 
     local breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId)
-    if breadcrumbs then
+    if #breadcrumbs > 0 then
+        local state = BreadcrumbQuests.GetProtectionState()
         local lastIncompleteBreadcrumbId = nil
         for _, breadcrumbQuestId in ipairs(breadcrumbs) do
             -- We want to let users know when they picked up a quest without finishing its breadcrumb
-            if _CanStillCompleteQuest(breadcrumbQuestId) then
+            if _CanStillCompleteQuest(breadcrumbQuestId, state) then
                 if Questie.db.profile.questAnnounceIncompleteBreadcrumb then
                     QuestieAnnounce.IncompleteBreadcrumbQuest(questId, breadcrumbQuestId)
                 end
@@ -318,8 +333,7 @@ function BreadcrumbQuests.CheckQuestAcceptance(questId, impliedCompletion)
         if _ProtectOneWayExclusiveQuests(questId, impliedCompletion) then return end
         -- Valik supplies the missive. Warn before the player picks up a copy from a mob.
         local child = questId == 533 and BreadcrumbQuests.GetOptionalActiveChild(questId)
-        if child and BreadcrumbQuests.IsOneTimeQuest(child) and _CanStillCompleteQuest(child)
-            and (QuestieCompat.GetQuestLogIndexByID(child) or 0) <= 0 then
+        if child and BreadcrumbQuests.IsOneTimeQuest(child) and _CanStillCompleteQuest(child, BreadcrumbQuests.GetProtectionState()) then
             Questie:Print(l10n("Complete %s before turning in %s.", _GetQuestLabel(child), _GetQuestLabel(questId)))
         end
     end

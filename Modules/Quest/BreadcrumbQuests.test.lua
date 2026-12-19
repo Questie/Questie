@@ -21,6 +21,7 @@ describe("BreadcrumbQuests", function()
     local playerLevel
 
     before_each(function()
+        _G.GetQuestLogIndexByID = function(id) return id == QUEST_ID and 1 or 0 end
         Questie.db.profile.questAnnounceIncompleteBreadcrumb = false
         Questie.db.profile.autoAccept = {enabled = false, abandonBreadcrumbFollowup = false}
         Questie.db.char.complete = {}
@@ -559,7 +560,7 @@ describe("BreadcrumbQuests", function()
         QuestiePlayer.HasRequiredClass = function() return true end
 
         local abandonCalls = 0
-        _G.GetQuestLogIndexByID = function() return 1 end
+        _G.GetQuestLogIndexByID = function(id) return id == QUEST_ID and 1 or 0 end
         _G.SelectQuestLogEntry = function() end
         _G.SetAbandonQuest = function() end
         _G.AbandonQuest = function() abandonCalls = abandonCalls + 1 end
