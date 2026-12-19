@@ -156,6 +156,14 @@ local function _ProtectOneWayExclusiveQuests(questId)
         end
     end
 
+    -- Completing an exclusive prerequisite can prevent the chosen quest even if the
+    -- prerequisite itself does not declare the exclusion in the other direction.
+    local opposingPrerequisites = {}
+    for id in pairs(opposingChoices) do opposingPrerequisites[id] = true end
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "exclusiveTo") or {}) do
+        opposingPrerequisites[id] = true
+    end
+
     local protectedIds = {}
     local playerLevel = QuestiePlayer.GetPlayerLevel()
     for blockedId in pairs(blockedQuests) do
@@ -165,7 +173,7 @@ local function _ProtectOneWayExclusiveQuests(questId)
         local isOverLevel = requiredMaxLevel and requiredMaxLevel > 0 and playerLevel > requiredMaxLevel
         if not opposingChoices[blockedId] and not isBlacklisted and not isOverLevel and BreadcrumbQuests.IsOneTimeQuest(blockedId)
             and _CanStillCompleteQuest(blockedId, questId)
-            and (not next(opposingChoices) or not _RequiresOpposingChoice(blockedId, opposingChoices, {})) then
+            and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, {})) then
             -- The native log can include an accepted quest before its objectives load into Questie.
             local blockedLogIndex = QuestieCompat.GetQuestLogIndexByID(blockedId)
             if not blockedLogIndex or blockedLogIndex <= 0 then

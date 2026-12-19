@@ -155,6 +155,18 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.AbandonQuest).was.not_called()
         end)
 
+        it("allows the normal and Nefarian versions of The Defense of Warsong Hold", function()
+            questFields[8745] = {}
+            questFields[11595] = {exclusiveTo = {8745}}
+            questFields[11596] = {exclusiveTo = {8745}}
+            questFields[11597] = {exclusiveTo = {11595, 11596}, preQuestGroup = {8745}}
+            for _, id in ipairs({11595, 11596}) do
+                questLogIndexes = {[id] = 1}
+                BreadcrumbQuests.CheckQuestAcceptance(id)
+            end
+            assert.spy(_G.AbandonQuest).was.not_called()
+        end)
+
         describe("synthetic prerequisite routes", function()
             local sharedPrerequisite, blockedQuest, acceptedQuest = 900001, 900002, 900003
             local opposingPrerequisite, substitutePrerequisite = 900004, 900005
