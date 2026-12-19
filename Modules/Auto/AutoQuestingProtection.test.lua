@@ -87,6 +87,30 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.AbandonQuest).was.called(1)
     end)
 
+    it("protects a verified child while its parent is only in the native log", function()
+        Seed({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
+            [800] = {}, [801] = {parentQuest = 800}})
+        for _, pair in ipairs({{533, 535}, {11789, 11920}}) do
+            local parent, child = unpack(pair)
+            rewardQuest, nativeActive[parent] = parent, 3
+            assert.is_nil(active.Get(parent))
+            assert.is_false(db.IsDoable(child))
+            _G.CloseQuest:clear()
+            _G.GetQuestReward:clear()
+            auto.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.not_called()
+            nativeComplete[child] = true
+            auto.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.called(1)
+        end
+        rewardQuest, nativeActive[800] = 800, 3
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(2)
+    end)
+
     it("pays out Ashenvale Hunt while the native-only lead already rules out its rivals", function()
         Seed({[235] = {exclusiveTo = {742, 6382}}, [742] = {exclusiveTo = {235, 6382}}, [882] = {},
             [6382] = {exclusiveTo = {235, 742}, preQuestSingle = {882}, availableUntilCompleted = 6383},

@@ -81,7 +81,10 @@ local function _ProtectQuestTurnIn()
     for candidate in pairs(acceptanceLocks) do protectedIds[candidate] = true end
     for _, candidate in ipairs(turnInLocks or {}) do protectedIds[candidate] = true end
     local optionalChild = BreadcrumbQuests.GetOptionalActiveChild(questId)
-    if optionalChild then protectedIds[optionalChild] = true end
+    if optionalChild then
+        protectedIds[optionalChild] = true
+        state.optionalActiveChild = optionalChild
+    end
     local marker = DailyQuests.GetTurnInMarker(questId)
     if marker and not state.completed[marker] then
         for _, candidate in ipairs(BreadcrumbQuests.GetOneWayLockedQuestIds(marker, nil, state)) do
