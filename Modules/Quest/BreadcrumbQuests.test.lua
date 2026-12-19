@@ -333,6 +333,18 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.AbandonQuest).was.not_called()
         end)
 
+        it("warns about Valik when Infiltration is accepted, before the missive is looted", function()
+            questFields[533] = {name = "Infiltration"}
+            questFields[535] = {name = "Valik", parentQuest = 533}
+            questLogIndexes = {[533] = 1}
+            BreadcrumbQuests.CheckQuestAcceptance(533)
+            assert.spy(_G.AbandonQuest).was.not_called()
+            assert.spy(Questie.Print).was.called_with(Questie, "Complete Valik before turning in Infiltration.")
+            Questie.db.char.complete[535] = true
+            BreadcrumbQuests.CheckQuestAcceptance(533)
+            assert.spy(Questie.Print).was.called(1)
+        end)
+
         it("still protects a blocked quest hidden by the player", function()
             Questie.db.char.hidden[282] = true
 

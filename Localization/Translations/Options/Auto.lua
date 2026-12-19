@@ -2,6 +2,9 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local autoOptionsLocales = {
+    ["Complete %s before turning in %s."] = {
+        ["enUS"] = true,
+    },
     ["Abandon %s first to make these quests available again: %s."] = {
         ["enUS"] = true,
     },

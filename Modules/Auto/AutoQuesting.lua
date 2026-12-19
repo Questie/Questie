@@ -77,6 +77,8 @@ local function _ProtectQuestTurnIn()
     local protectedIds = {}
     for candidate in pairs(acceptanceLocks) do protectedIds[candidate] = true end
     for _, candidate in ipairs(turnInLocks or {}) do protectedIds[candidate] = true end
+    local optionalChild = BreadcrumbQuests.GetOptionalActiveChild(questId)
+    if optionalChild then protectedIds[optionalChild] = true end
 
     local inLog = QuestieCompat.GetQuestLogIndexByID(questId) > 0
     local protectedNames, requiresAbandon = {}, {}

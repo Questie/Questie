@@ -31,6 +31,15 @@ local breadcrumbsByTarget = {}
 -- providers. Ordinary next links also describe required steps and alternatives.
 local WRATH_OPTIONAL_LEADS = {[12503] = 12795, [12044] = 12469, [12545] = 12542, [13036] = 13227}
 local CATA_MOP_OPTIONAL_LEADS = {[26842] = 26176, [24684] = 24632}
+-- Other parent/child links can be scripted objectives, repeatables, or route choices.
+local OPTIONAL_ACTIVE_CHILDREN = {[533] = 535, [11789] = 11920}
+
+function BreadcrumbQuests.GetOptionalActiveChild(questId)
+    local child = OPTIONAL_ACTIVE_CHILDREN[questId]
+    if child and QuestieDB.QuestPointers[child] and QuestieDB.QueryQuestSingle(child, "parentQuest") == questId then
+        return child
+    end
+end
 
 local function _GetLegacyOptionalLead(questId)
     local leads
@@ -278,8 +287,14 @@ end
 --- Applies the configured protection to a newly accepted quest.
 ---@param questId number
 function BreadcrumbQuests.CheckQuestAcceptance(questId)
-    if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup and _ProtectOneWayExclusiveQuests(questId) then
-        return
+    if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup then
+        if _ProtectOneWayExclusiveQuests(questId) then return end
+        -- Valik supplies the missive. Warn before the player picks up a copy from a mob.
+        local child = questId == 533 and BreadcrumbQuests.GetOptionalActiveChild(questId)
+        if child and BreadcrumbQuests.IsOneTimeQuest(child) and _CanStillCompleteQuest(child)
+            and (QuestieCompat.GetQuestLogIndexByID(child) or 0) <= 0 then
+            Questie:Print(l10n("Complete %s before turning in %s.", _GetQuestLabel(child), _GetQuestLabel(questId)))
+        end
     end
     BreadcrumbQuests.CheckQuestBreadcrumbs(questId)
 end
