@@ -309,20 +309,68 @@ describe("JourneyChainDiagram", function()
 
     it("does not draw half of a capped AND or OR group as a single prerequisite", function()
         for _, field in ipairs({"preQuestGroup", "preQuestSingle"}) do
-            local following = {}
-            fields[1] = {[field] = {2, 65}}
-            fields[2] = {nextQuestInChain = 1}
-            for id = 2, 64 do
-                fields[id] = fields[id] or {}
-                following[#following + 1] = id
+            local inputs = {}
+            fields[1] = {[field] = inputs}
+            for id = 2, 65 do
+                fields[id] = {nextQuestInChain = 1}
+                inputs[#inputs + 1] = id
             end
-            fields[65] = {}
-            local graph = diagram.Build(1, {}, following)
+            local graph = diagram.Build(1, {2}, {})
             assert.is_true(graph.limited)
-            assert.is_not_nil(graph.byId[2])
-            assert.is_nil(graph.byId[65])
+            assert.are.equal(1, #graph.nodes)
+            assert.are.equal(0, #graph.edges)
             assert.are.equal(0, #graph.byId[1].incoming)
         end
+    end)
+
+    it("reserves complete Great Outdoors alternatives before filling the quest budget with Camping follow-ups", function()
+        local versions = {96101, 96102, 96103, 96104}
+        for _, id in ipairs(versions) do fields[id] = {zoneOrSort = db.sortKeys.CAMPING} end
+        for id = 96030, 96097 do
+            fields[id] = {zoneOrSort = db.sortKeys.CAMPING, preQuestSingle = versions}
+        end
+        -- The first dependent also requires a separate group that cannot fit,
+        -- so it must use none of the space available to the others.
+        fields[96030].preQuestGroup = {}
+        for id = 96400, 96463 do
+            fields[id] = {}
+            table.insert(fields[96030].preQuestGroup, id)
+        end
+        neededFor.BuildChains(function() end)
+
+        for _, selected in ipairs({96101, 96031}) do
+            local graph = diagram.Build(selected, {}, {})
+            assert.is_true(graph.limited)
+            assert.is_nil(graph.byId[96030])
+            assert.is_nil(graph.byId[96400])
+            local choice = graph.byId[96031].incoming[1].from
+            assert.are.equal("OR", choice.operator)
+            assert.are.equal(#versions, #choice.incoming)
+            for _, id in ipairs(versions) do assert.is_not_nil(graph.byId[id]) end
+            local reachable, queue = {[graph.byId[selected]] = true}, {graph.byId[selected]}
+            for _, node in ipairs(queue) do
+                for _, edges in ipairs({node.incoming, node.outgoing}) do
+                    for _, edge in ipairs(edges) do
+                        local neighbor = edge.from == node and edge.to or edge.from
+                        if not reachable[neighbor] then
+                            reachable[neighbor] = true
+                            queue[#queue + 1] = neighbor
+                        end
+                    end
+                end
+            end
+            assert.are.equal(#graph.nodes, #queue)
+            assert.is_true(#choice.outgoing > 1)
+        end
+    end)
+
+    it("discards a precomputed route component that has no relationship to the selected quest", function()
+        fields[1], fields[2], fields[3] = {}, {nextQuestInChain = 3}, {preQuestSingle = {2}}
+        local graph = diagram.Build(1, {}, {2, 3})
+        assert.are.equal(1, #graph.nodes)
+        assert.are.equal(0, #graph.edges)
+        assert.is_nil(graph.byId[2])
+        assert.is_nil(graph.byId[3])
     end)
 
     it("classifies only the visible prerequisites for Bodley's Unfortunate Fate", function()
@@ -847,7 +895,7 @@ describe("JourneyChainDiagram", function()
             diagram.Show(1, {}, {}, Step)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             assert.are.equal("Incomplete chain  /  1", popup.title)
-            assert.are.equal(64, #popup.canvas.boxes)
+            assert.are.equal(1, #popup.canvas.boxes)
 
             table.remove(ids)
             diagram.Show(1, {}, {}, Step)
@@ -855,7 +903,7 @@ describe("JourneyChainDiagram", function()
         end)
 
         it("outlines completed quests in green and keeps the selected quest distinguishable", function()
-            fields[1], fields[2] = {}, {}
+            fields[1], fields[2] = {nextQuestInChain = 2}, {}
             local function MakeStep(id) return {text = "Quest " .. id} end
 
             diagram.Show(1, {}, {2}, MakeStep)

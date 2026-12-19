@@ -378,6 +378,41 @@ local function _AlignTerminalFollowUps(node)
     end
 end
 
+local function _KeepSelectedComponent(graph, quests, selected)
+    local connected, pending = {[selected] = true}, {selected}
+    for _, node in ipairs(pending) do
+        for _, edge in ipairs(node.incoming) do
+            if not connected[edge.from] then
+                connected[edge.from] = true
+                pending[#pending + 1] = edge.from
+            end
+        end
+        for _, edge in ipairs(node.outgoing) do
+            if not connected[edge.to] then
+                connected[edge.to] = true
+                pending[#pending + 1] = edge.to
+            end
+        end
+    end
+    if #pending == #graph.nodes then return quests end
+    local keptQuests, keptNodes, keptEdges = {}, {}, {}
+    for _, quest in ipairs(quests) do
+        if connected[quest] then
+            keptQuests[#keptQuests + 1] = quest
+        else
+            graph.byId[quest.id] = nil
+        end
+    end
+    for _, node in ipairs(graph.nodes) do
+        if connected[node] then keptNodes[#keptNodes + 1] = node end
+    end
+    for _, edge in ipairs(graph.edges) do
+        if connected[edge.from] then keptEdges[#keptEdges + 1] = edge end
+    end
+    graph.nodes, graph.edges = keptNodes, keptEdges
+    return keptQuests
+end
+
 ---Show the selected quest's chain, including branches from its prerequisites.
 ---@param currentId QuestId
 ---@param previous QuestId[]
@@ -405,7 +440,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         if #quests >= MAX_QUESTS then
             graph.limited = true
-            return nil, true
+            return
         end
         local faction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
         local node = {id = id, incoming = {}, outgoing = {}, requiredFaction = faction}
@@ -420,59 +455,124 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         return _CanIncludeQuest(id, includeHidden, selectedClassMask) and _IsCampingQuest(id) == isCamping
     end
 
+    local function GetSourceCandidates(ids, kind, allOf)
+        local visible, matching = {}, {}
+        for _, id in ipairs(ids) do
+            if kind == "required" then
+                if _CanIncludeRequirement(id, includeHidden) then
+                    visible[#visible + 1] = id
+                    if not allOf and _MatchesClass(id, selectedClassMask) then matching[#matching + 1] = id end
+                end
+            elseif _CanIncludeQuest(id, includeHidden, selectedClassMask) then
+                visible[#visible + 1] = id
+            end
+        end
+        return #matching > 0 and matching or visible
+    end
+
+    local function GetRequiredGroup(id)
+        local ids, clauses, hasSubstitutes = {}, {}, false
+        for _, member in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestGroup") or {}) do
+            local choices = _GroupMemberChoices(member)
+            if not _Contains(ids, choices[1]) then ids[#ids + 1] = choices[1] end
+            clauses[#clauses + 1] = choices
+            hasSubstitutes = hasSubstitutes or #choices > 1
+        end
+        return ids, clauses, hasSubstitutes
+    end
+
+    local function GetClauseCandidates(id, choices)
+        local candidates = _ForFaction(id, choices, true)
+        return GetSourceCandidates(#candidates > 0 and candidates or choices, "required")
+    end
+
+    local function Fits(ids)
+        local count, seen = #quests, {}
+        for _, id in ipairs(ids) do
+            if not graph.byId[id] and not seen[id] then
+                seen[id] = true
+                count = count + 1
+                if count > MAX_QUESTS then
+                    graph.limited = true
+                    return false
+                end
+            end
+        end
+        return true
+    end
+
+    local function AddWithInputs(id)
+        if graph.byId[id] then return graph.byId[id] end
+        if not _CanIncludeQuest(id, includeHidden, selectedClassMask) then return end
+        if #quests == MAX_QUESTS then
+            graph.limited = true
+            return
+        end
+
+        -- Commit a target and the visible inputs of its relationships together.
+        -- Otherwise siblings can fill the budget before the target has a way to
+        -- connect to the quest that discovered it.
+        local admission, required = {id}, {}
+        local function Include(candidates, isRequired)
+            for _, source in ipairs(candidates) do
+                admission[#admission + 1] = source
+                if isRequired then required[source] = true end
+            end
+        end
+        local ids, clauses, nested = GetRequiredGroup(id)
+        local groupMembers = {}
+        if nested then
+            for _, choices in ipairs(clauses) do
+                Include(GetClauseCandidates(id, choices), true)
+                for _, choice in ipairs(choices) do groupMembers[choice] = true end
+            end
+        else
+            local candidates = GetSourceCandidates(ids, "required", true)
+            Include(candidates, true)
+            for _, member in ipairs(candidates) do groupMembers[member] = true end
+        end
+        local alternatives = JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)
+        local covered = false
+        for _, alternative in ipairs(alternatives) do covered = covered or groupMembers[alternative] end
+        if not covered then Include(GetSourceCandidates(alternatives, "required"), true) end
+        Include(GetSourceCandidates(_GetBreadcrumbInputs(id, currentId), "breadcrumb"))
+        local start = JourneyNeededFor.GetAvailableStartingWith(id)
+        if start and _CanIncludeRequirement(start, includeHidden) then Include({start}, true) end
+        if not Fits(admission) then return end
+        for _, questId in ipairs(admission) do AddQuest(questId, required[questId]) end
+        return graph.byId[id]
+    end
+
     local function AddFollowUps(quest)
-        -- Once an eligible quest overflowed the cap, only the edges between existing nodes still matter.
-        if graph.limited then return end
+        if graph.limited and #quests == MAX_QUESTS then return end
         -- The camping storyline can use ordinary quests as unlocks. Keep those
         -- prerequisites visible without expanding into their separate follow-ups.
         if _IsCampingQuest(quest.id) ~= isCamping then return end
-        if CanFollowUp(quest.nextId) then AddQuest(quest.nextId) end
+        if CanFollowUp(quest.nextId) then AddWithInputs(quest.nextId) end
         for _, followUp in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetAvailableStartingWithFollowUps(quest.id), true)) do
-            if CanFollowUp(followUp) then AddQuest(followUp) end
+            if CanFollowUp(followUp) then AddWithInputs(followUp) end
         end
         -- This pass only discovers quests. Each target adds its own incoming edges, even if several
         -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
         for _, dependent in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id), true)) do
             if not graph.byId[dependent] and CanFollowUp(dependent) and _NeedsQuest(dependent, quest.id) then
-                if not AddQuest(dependent) then return end
+                if not AddWithInputs(dependent) and #quests == MAX_QUESTS then return end
             end
         end
         for _, child in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetQuestHierarchyIds(quest.id, "child"))) do
-            if CanFollowUp(child) then AddQuest(child) end
+            if CanFollowUp(child) then AddWithInputs(child) end
         end
         for _, followUp in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetBreadcrumbFollowUpIds(quest.id))) do
-            if CanFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp, currentId), quest.id) then AddQuest(followUp) end
+            if CanFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp, currentId), quest.id) then AddWithInputs(followUp) end
         end
     end
 
-    AddQuest(currentId)
-    for _, id in ipairs(following) do
-        id = JourneyNeededFor.ResolveQuestId(id)
-        if not CanFollowUp(id) or not AddQuest(id) then break end
-    end
-    -- Stop a precomputed route at a filtered step so it cannot leave stray quests.
-    for index = #previous, 1, -1 do
-        if not AddQuest(JourneyNeededFor.ResolveQuestId(previous[index])) then break end
-    end
-
-    local function CollectSources(ids, target, seen, kind, allOf)
-        local required = kind == "required"
-        local candidates = ids
-        if required then
-            local visible, matching = {}, {}
-            for _, id in ipairs(ids) do
-                if _CanIncludeRequirement(id, includeHidden) then
-                    visible[#visible + 1] = id
-                    if not allOf and _MatchesClass(id, selectedClassMask) then matching[#matching + 1] = id end
-                end
-            end
-            candidates = not allOf and #matching > 0 and matching or visible
-        end
-        local sources, capped = {}, false
+    local function CollectSources(candidates, target, seen, kind)
+        if not Fits(candidates) then return nil end
+        local sources = {}
         for _, id in ipairs(candidates) do
             if not seen[id] then
-                local source, omitted = AddQuest(id, required)
-                capped = capped or omitted
+                local source = AddQuest(id, kind == "required")
                 if source and source ~= target and not _CanReach(target, source, {}) then
                     sources[#sources + 1] = source
                     seen[id] = true
@@ -480,11 +580,6 @@ function JourneyChainDiagram.Build(currentId, previous, following)
                     graph.cyclic = true
                 end
             end
-        end
-        if capped then
-            -- Suppress fallback next links too. A partial group would show the wrong unlock.
-            for _, id in ipairs(ids) do seen[id] = true end
-            return nil
         end
         return sources, #sources == #candidates
     end
@@ -523,8 +618,12 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local function AddRequirements(ids, target, operator, seen, edgeKind)
         local kind = edgeKind or "required"
         local allOf = operator == "AND"
-        local sources, complete = CollectSources(ids, target, seen, kind, allOf)
-        if not sources then return target end
+        local sources, complete = CollectSources(GetSourceCandidates(ids, kind, allOf), target, seen, kind)
+        if not sources then
+            -- A next-quest hint cannot stand in for a capped prerequisite group.
+            for _, id in ipairs(ids) do seen[id] = true end
+            return target
+        end
         if allOf and #sources < #ids then
             graph.missingRequirements = true
             complete = false
@@ -542,29 +641,25 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
 
     local function AddRequiredGroup(target, seen)
-        local ids, clauses, hasSubstitutes = {}, {}, false
-        for _, member in ipairs(QuestieDB.QueryQuestSingle(target.id, "preQuestGroup") or {}) do
-            local choices = _GroupMemberChoices(member)
-            if not _Contains(ids, choices[1]) then ids[#ids + 1] = choices[1] end
-            clauses[#clauses + 1] = choices
-            hasSubstitutes = hasSubstitutes or #choices > 1
-        end
+        local ids, clauses, hasSubstitutes = GetRequiredGroup(target.id)
         if not hasSubstitutes then
             AddRequirements(ids, target, "AND", seen)
             return
         end
 
+        local groupCandidates, candidatesByClause = {}, {}
+        for index, choices in ipairs(clauses) do
+            local candidates = GetClauseCandidates(target.id, choices)
+            candidatesByClause[index] = candidates
+            for _, id in ipairs(candidates) do groupCandidates[#groupCandidates + 1] = id end
+            for _, id in ipairs(choices) do seen[id] = true end
+        end
+        if not Fits(groupCandidates) then return end
+
         local clausesWithSources, complete = {}, true
-        for _, choices in ipairs(clauses) do
+        for index, choices in ipairs(clauses) do
             -- A quest may fulfill several clauses. Deduplicate within each clause only.
-            local candidates = _ForFaction(target.id, choices, true)
-            local sources, clauseComplete = CollectSources(#candidates > 0 and candidates or choices, target, {}, "required")
-            if not sources then
-                for _, clause in ipairs(clauses) do
-                    for _, id in ipairs(clause) do seen[id] = true end
-                end
-                return
-            end
+            local sources, clauseComplete = CollectSources(candidatesByClause[index], target, {}, "required")
             clauseComplete = clauseComplete and #sources == #choices
             complete = complete and clauseComplete
             if #sources > 0 then
@@ -572,7 +667,6 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             else
                 graph.missingRequirements = true
             end
-            for _, id in ipairs(choices) do seen[id] = true end
         end
         local inputs, seenInputs = {}, {}
         for _, clause in ipairs(clausesWithSources) do
@@ -594,10 +688,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if input then _Connect(graph, input, target, "required") end
     end
 
-    -- Every newly discovered quest is visited in both directions, including
-    -- prerequisites whose other follow-ups are sibling branches.
-    for _, target in ipairs(quests) do
-        AddFollowUps(target)
+    local function AddIncoming(target)
         local id = target.id
         local seen = {}
         explicit[id] = seen
@@ -632,6 +723,22 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
     end
 
+    local selected = AddQuest(currentId)
+    AddIncoming(selected)
+    for _, id in ipairs(following) do
+        id = JourneyNeededFor.ResolveQuestId(id)
+        if not CanFollowUp(id) or not AddWithInputs(id) then break end
+    end
+    for index = #previous, 1, -1 do
+        if not AddWithInputs(JourneyNeededFor.ResolveQuestId(previous[index])) then break end
+    end
+
+    -- Expand prerequisites before siblings, especially at the selected quest.
+    for _, target in ipairs(quests) do
+        if target ~= selected then AddIncoming(target) end
+        AddFollowUps(target)
+    end
+
     for _, from in ipairs(quests) do
         local children = {}
         for _, child in ipairs(JourneyNeededFor.GetQuestHierarchyIds(from.id, "child")) do
@@ -657,6 +764,9 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     for _, from in ipairs(quests) do
         ConnectForward(from, from.nextId, "next")
     end
+    -- A filtered seed or a suppressed cyclic/incomplete relationship can leave
+    -- provisional nodes with no path to the selection. Never lay those out.
+    quests = _KeepSelectedComponent(graph, quests, selected)
     for _, quest in ipairs(quests) do _MarkExclusiveFollowUps(quest) end
 
     local rows = {}
