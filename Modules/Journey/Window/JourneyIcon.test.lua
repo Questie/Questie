@@ -83,10 +83,16 @@ describe("JourneyIcon", function()
 
         local picture = JourneyIcon.GetRacePicture(6, "Tauren")
         assert.are.equal("raceicon-api-tauren-sd", picture.atlas)
+        assert.is_true(picture.flip)
+        JourneyIcon.Set(texture, picture)
+        assert.are_same({1, 0, 0, 1}, texture.texCoord)
 
         useSD = false
         picture = JourneyIcon.GetRacePicture(4, "NightElf")
         assert.are.equal("raceicon-api-nightelf-hd", picture.atlas)
+        assert.is_nil(picture.flip)
+        JourneyIcon.Set(texture, picture)
+        assert.are_same({0, 1, 0, 1}, texture.texCoord)
     end)
 
     it("prefers an explicit SD race atlas over the default HD atlas", function()

@@ -1,6 +1,10 @@
 ---The small icons of the Journey, like the one in front of a quest.
 ---@class JourneyIcon
 local JourneyIcon = QuestieLoader:CreateModule("JourneyIcon")
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 local HEIGHT, WIDTH = 14, 14
 local GRAY = 0.75
@@ -10,6 +14,7 @@ local LOW_LEVEL_BRIGHTNESS = 0.6
 ---@class JourneyIcon.GrayAtlas
 ---@field atlas string
 ---@field width number
+---@field flip boolean? Mirror the atlas horizontally
 
 ---One of Questie's icons, shown darker.
 ---@class JourneyIcon.DarkIcon
@@ -52,6 +57,32 @@ local raceFallbackFiles = {
 local function _IsSDEnabled()
     local gameRules = _G.C_GameRules
     return gameRules and gameRules.AccountHasSDEnabled and gameRules.AccountHasSDEnabled()
+end
+
+local function _IsHordeRace(raceId)
+    local characterCreation = _G.C_CharacterCreation
+    if characterCreation and characterCreation.GetFactionForRace then
+        local name, faction = characterCreation.GetFactionForRace(raceId)
+        faction = faction or name
+        if faction == "Horde" or faction == "Alliance" then return faction == "Horde" end
+    end
+
+    local raceMask = LibQuestieDB and LibQuestieDB.Enum and LibQuestieDB.Enum.raceMaskById
+        and LibQuestieDB.Enum.raceMaskById[raceId]
+    local hordeMask = QuestieDB and QuestieDB.raceKeys and QuestieDB.raceKeys.ALL_HORDE
+    if raceMask and hordeMask then return math.floor(hordeMask / raceMask) % 2 == 1 end
+
+    -- Keep the fallback useful on older clients that do not expose either
+    -- faction API. These are the Horde playable race IDs, including Forever.
+    return raceId == 2 or raceId == 5 or raceId == 6 or raceId == 8 or raceId == 9
+        or raceId == 10 or raceId == 22 or raceId == 26 or raceId == 96
+end
+
+local function _ApplyRaceDirection(picture, raceId)
+    if _IsSDEnabled() and _IsHordeRace(raceId) and type(picture) == "table" and picture.atlas then
+        picture.flip = true
+    end
+    return picture
 end
 
 local function _GetRaceAtlasPicture(race)
@@ -115,10 +146,10 @@ function JourneyIcon.GetRacePicture(raceId, raceFile)
     if raceId == 25 or raceId == 26 then race = "pandaren" end
 
     local raceAtlasPicture = race ~= "skyborne" and _GetRaceAtlasPicture(race)
-    if raceAtlasPicture then return raceAtlasPicture end
+    if raceAtlasPicture then return _ApplyRaceDirection(raceAtlasPicture, raceId) end
 
     local characterCreationPicture = _GetCharacterCreationRacePicture(raceId, race)
-    if characterCreationPicture then return characterCreationPicture end
+    if characterCreationPicture then return _ApplyRaceDirection(characterCreationPicture, raceId) end
 
     local atlases = {}
     if race == "skyborne" then
@@ -131,7 +162,7 @@ function JourneyIcon.GetRacePicture(raceId, raceFile)
     atlases[#atlases + 1] = "raceicon-" .. race .. "-male"
     if _G.C_Texture and _G.C_Texture.GetAtlasInfo then
         for _, atlas in ipairs(atlases) do
-            if _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+            if _G.C_Texture.GetAtlasInfo(atlas) then return _ApplyRaceDirection({atlas = atlas}, raceId) end
         end
     end
     return "Interface\\Icons\\" .. (raceFallbackFiles[race] or ("Achievement_Character_" .. race .. "_Male"))
@@ -156,8 +187,9 @@ end
 function JourneyIcon.Set(texture, icon)
     texture:SetShown(icon ~= nil)
     if type(icon) == "table" and icon.atlas then
-        texture:SetSize(icon.width, HEIGHT)
+        texture:SetSize(icon.width or WIDTH, HEIGHT)
         texture:SetAtlas(icon.atlas)
+        texture:SetTexCoord(icon.flip and 1 or 0, icon.flip and 0 or 1, 0, 1)
         texture:SetDesaturated(true)
         texture:SetVertexColor(GRAY, GRAY, GRAY)
     else
