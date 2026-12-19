@@ -41,6 +41,37 @@ local OPTIONAL_CRUSADE_LEAD = {12542}
 -- Other parent/child links can be scripted objectives, repeatables, or route choices.
 local OPTIONAL_ACTIVE_CHILDREN = {[533] = 535, [11789] = 11920}
 
+-- Finishing the selector opens the alternate record of the same quest. These
+-- are verified replacements, not inferred from names or any shared follow-up.
+local SELECTED_QUEST_VARIANTS = {
+    [9977] = {[12932] = 12954}, -- Yggdras!
+    [8745] = {[11595] = 11597, [11596] = 11597}, -- The Defense of Warsong Hold
+    [10212] = {[11585] = 11586}, -- Hellscream's Vigil
+    [26726] = {[28174] = 28416}, -- Burning Vengeance
+    [29907] = {[31076] = 31129}, -- Fate of the Stormstouts
+}
+
+local function _SelectsVariant(selector, blockedId)
+    local variants = SELECTED_QUEST_VARIANTS[selector]
+    local alternate = variants and variants[blockedId]
+    if not alternate or not QuestieDB.QuestPointers[alternate] then return false end
+    local requiresSelector = false
+    local single = QuestieDB.QueryQuestSingle(alternate, "preQuestSingle")
+    if single then
+        requiresSelector = #single == 1 and single[1] == selector
+    else
+        for _, id in ipairs(QuestieDB.QueryQuestSingle(alternate, "preQuestGroup") or {}) do
+            if math.abs(id) == selector then requiresSelector = true end
+        end
+    end
+    if requiresSelector then
+        for _, id in ipairs(QuestieDB.QueryQuestSingle(alternate, "exclusiveTo") or {}) do
+            if id == blockedId then return true end
+        end
+    end
+    return false
+end
+
 function BreadcrumbQuests.GetOptionalActiveChild(questId)
     local child = OPTIONAL_ACTIVE_CHILDREN[questId]
     if child and QuestieDB.QuestPointers[child] and QuestieDB.QueryQuestSingle(child, "parentQuest") == questId then
@@ -271,7 +302,7 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion, st
 
     local protectedIds = {}
     for blockedId in pairs(blockedQuests) do
-        if not opposingChoices[blockedId] and BreadcrumbQuests.IsOneTimeQuest(blockedId)
+        if not opposingChoices[blockedId] and not _SelectsVariant(questId, blockedId) and BreadcrumbQuests.IsOneTimeQuest(blockedId)
             and _CanStillCompleteQuest(blockedId, state, questId, impliedCompletion)
             and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, state.completed, {})) then
             protectedIds[#protectedIds + 1] = blockedId

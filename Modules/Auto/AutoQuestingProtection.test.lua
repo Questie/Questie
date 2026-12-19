@@ -87,6 +87,31 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.AbandonQuest).was.called(1)
     end)
 
+    it("allows either order for verified selectors and their replacement quest variants", function()
+        Seed({
+            [9977] = {}, [12932] = {exclusiveTo = {9977, 12954}}, [12954] = {preQuestSingle = {9977}, exclusiveTo = {12932}},
+            [8745] = {}, [11595] = {exclusiveTo = {8745}}, [11596] = {exclusiveTo = {8745}},
+            [11597] = {preQuestGroup = {8745, 11585}, exclusiveTo = {11595, 11596}},
+            [10212] = {}, [11585] = {exclusiveTo = {10212, 11586}}, [11586] = {preQuestSingle = {10212}, exclusiveTo = {11585}},
+            [26726] = {}, [28174] = {exclusiveTo = {26726, 28416}}, [28416] = {preQuestSingle = {26726}, exclusiveTo = {28174}},
+            [29907] = {breadcrumbs = {32018, 32019}}, [31076] = {preQuestSingle = {31068}, exclusiveTo = {29907, 31129}},
+            [31129] = {preQuestGroup = {29907, 31068}, exclusiveTo = {31076}},
+            [32018] = {exclusiveTo = {32019}}, [32019] = {exclusiveTo = {32018}}, [31068] = {},
+        })
+        Questie.db.char.complete[32018], Questie.db.char.complete[31068] = true, true
+        local routes = {{9977, 12932}, {8745, 11595, 11596}, {10212, 11585}, {26726, 28174}, {29907, 31076}}
+        for _, route in ipairs(routes) do
+            for _, first in ipairs(route) do
+                nativeActive, rewardQuest = {[first] = 3}, first
+                breadcrumbs.CheckQuestAcceptance(first)
+                auto.OnQuestComplete()
+            end
+        end
+        assert.spy(_G.AbandonQuest).was.not_called()
+        assert.spy(_G.CloseQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(11)
+    end)
+
     it("protects a verified child while its parent is only in the native log", function()
         Seed({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
             [800] = {}, [801] = {parentQuest = 800}})
