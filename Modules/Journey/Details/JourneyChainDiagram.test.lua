@@ -1610,6 +1610,72 @@ describe("JourneyChainDiagram", function()
             return FindUpvalue(FindUpvalue(diagram.Show, "_DrawGraph"), "_Layout")
         end
 
+        local function AssertSeparateVerticalWires(first, second)
+            for i = 2, #first.points do
+                local start, finish = first.points[i - 1], first.points[i]
+                if start.x == finish.x then
+                    for j = 2, #second.points do
+                        local otherStart, otherFinish = second.points[j - 1], second.points[j]
+                        if otherStart.x == otherFinish.x and math.abs(start.x - otherStart.x) < 2 then
+                            assert.is_true(finish.y <= otherStart.y or otherFinish.y <= start.y,
+                                "Unrelated vertical wire segments overlap")
+                        end
+                    end
+                end
+            end
+        end
+
+        it("keeps the Valgarde through-wire separate from the Trust is Earned connector", function()
+            local routes = {
+                {11228, 11243, 11244, 11255},
+                {11244, 11273, 11274, 11276, 11277, 11299, 11300, 11278, 11448, 11474},
+                {11278, 11460, 11465, 11468},
+            }
+            fields[11228] = {nextQuestInChain = 11243}
+            fields[11251], fields[11252] = {preQuestSingle = {11228}, nextQuestInChain = 11252}, {}
+            fields[11475] = {preQuestSingle = {11244}}
+            for _, route in ipairs(routes) do
+                for i = 2, #route do
+                    fields[route[i]] = {preQuestSingle = {route[i - 1]}, nextQuestInChain = route[i + 1]}
+                end
+            end
+            fields[11474].nextQuestInChain = 11475
+            neededFor.BuildChains(function() end)
+
+            local graph = ShowGraph(11252)
+            local trust, tools
+            for _, edge in ipairs(graph.edges) do
+                if edge.from.id == 11278 and edge.to.id == 11460 then trust = edge end
+                if edge.from.id == 11244 and edge.to.id == 11475 then tools = edge end
+            end
+            assert.is_not_nil(trust)
+            assert.is_not_nil(tools)
+            AssertSeparateVerticalWires(trust, tools)
+        end)
+
+        it("keeps vertical stems separate even when two hops must exchange columns", function()
+            local route = FindUpvalue(GetLayout(), "_RouteHops")
+            local function Node(id, row, x)
+                return {id = id, row = row, x = x, y = row == 1 and 20 or 126, width = 172, incoming = {}, outgoing = {}}
+            end
+            local left, right, leftTarget, rightTarget = Node(1, 1, 20), Node(2, 1, 214), Node(3, 2, 20), Node(4, 2, 214)
+            local function Edge(from, to, exit, entry)
+                local edge = {from = from, to = to, exitX = exit, entryX = entry, waypoints = {}, kind = "required"}
+                from.outgoing[1], to.incoming[1] = edge, edge
+                return edge
+            end
+            local first, second = Edge(left, rightTarget, 106, 300), Edge(right, leftTarget, 300, 106)
+            route({
+                nodes = {left, right, leftTarget, rightTarget}, edges = {first, second},
+                rows = {{left, right}, {leftTarget, rightTarget}}, rowY = {20, 126}, rowHeights = {54, 54}, rowGaps = {52},
+            })
+            AssertSeparateVerticalWires(first, second)
+            for _, edge in ipairs({first, second}) do
+                assert.are.same({x = edge.exitX, y = 74}, edge.points[1])
+                assert.are.same({x = edge.entryX, y = 126}, edge.points[#edge.points])
+            end
+        end)
+
         it("preserves junction departure space beside the middle quest in a row", function()
             local spaceRows = FindUpvalue(GetLayout(), "_SpaceQuestRowsEvenly")
             local zahlia = {id = 10020, x = 220, width = 172}

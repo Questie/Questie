@@ -2201,14 +2201,95 @@ local function _JoinBoxOutputs(graph, node, edges)
     }
 end
 
+local function _OrderTurnLanes(ordered, columns)
+    if #ordered < 2 then return ordered, 0 end
+    local stemWidth, laneClearance = 2, 4
+    local departures = {}
+    for index, hop in ipairs(ordered) do
+        hop.order = index
+        local bucket = math.floor(hop.x1 / stemWidth)
+        departures[bucket] = departures[bucket] or {}
+        table.insert(departures[bucket], hop)
+    end
+
+    local constraints, waiting, after, needsReorder = {}, {}, {}, false
+    for _, arrival in ipairs(ordered) do
+        local bucket = math.floor(arrival.x2 / stemWidth)
+        for nearby = bucket - 1, bucket + 1 do
+            for _, departure in ipairs(departures[nearby] or {}) do
+                if departure ~= arrival and math.abs(departure.x1 - arrival.x2) < stemWidth then
+                    -- A vertical stem must leave a column before a different
+                    -- stem arrives, or the two solid wires look connected.
+                    constraints[#constraints + 1] = {departure = departure, arrival = arrival}
+                    waiting[arrival] = (waiting[arrival] or 0) + 1
+                    after[departure] = after[departure] or {}
+                    table.insert(after[departure], arrival)
+                    needsReorder = needsReorder or departure.order > arrival.order
+                end
+            end
+        end
+    end
+    if not needsReorder then return ordered, 0 end
+
+    local result = {}
+    while #ordered > 0 do
+        local slot = 1
+        for index, hop in ipairs(ordered) do
+            if not waiting[hop] or waiting[hop] == 0 then
+                slot = index
+                break
+            end
+        end
+        local hop = table.remove(ordered, slot)
+        result[#result + 1] = hop
+        hop.order = #result
+        for _, arrival in ipairs(after[hop] or {}) do waiting[arrival] = waiting[arrival] - 1 end
+    end
+
+    local offsets = 0
+    for _, pair in ipairs(constraints) do
+        local hop = pair.departure
+        if hop.order > pair.arrival.order and not hop.laneX then
+            -- Swapping two occupied columns can make the ordering constraints
+            -- cyclic. Move the delayed departure to a spare column just below
+            -- its port, before any of the main bends in this gap.
+            local direction = hop.x2 > hop.x1 and 1 or -1
+            local distance = laneClearance
+            while not hop.laneX do
+                for side = 1, -1, -2 do
+                    local candidate = hop.x1 + side * direction * distance
+                    local free = true
+                    for x in pairs(columns) do
+                        if math.abs(candidate - x) < laneClearance then
+                            free = false
+                            break
+                        end
+                    end
+                    if free then
+                        columns[candidate] = true
+                        hop.laneX = candidate
+                        offsets = offsets + 1
+                        hop.laneOrder = offsets
+                        break
+                    end
+                end
+                distance = distance + laneClearance
+            end
+        end
+    end
+    return result, offsets
+end
+
 local function _RouteHops(graph)
     local gaps = {}
     local routes = {}
     local function AddHop(hops, row, x1, x2, y2)
         local hop = {x1 = x1, x2 = x2, y2 = y2}
         table.insert(hops, hop)
+        gaps[row] = gaps[row] or {left = {}, right = {}, columns = {}}
+        local columns = gaps[row].columns
+        columns[x1], columns[x2] = true, true
         if x1 == x2 then return end
-        gaps[row] = gaps[row] or {left = {}, right = {}}
         local direction = x1 < x2 and "right" or "left"
         table.insert(gaps[row][direction], hop)
     end
@@ -2249,10 +2330,14 @@ local function _RouteHops(graph)
             if a.rank ~= b.rank then return a.rank < b.rank end
             return a.x1 < b.x1
         end)
+        local offsets
+        ordered, offsets = _OrderTurnLanes(ordered, gap.columns)
         -- One set of turn heights for both directions prevents unrelated wires sharing a horizontal segment.
         local turnSpace = graph.rowGaps[row] - TURN_TOP_INSET - TURN_BOTTOM_INSET
+        local stride = turnSpace / (#ordered + offsets + 1)
         for index, hop in ipairs(ordered) do
-            hop.bend = gapTop + TURN_TOP_INSET + turnSpace * index / (#ordered + 1)
+            hop.bend = gapTop + TURN_TOP_INSET + stride * (index + offsets)
+            if hop.laneX then hop.laneY = gapTop + TURN_TOP_INSET + stride * hop.laneOrder end
         end
     end
 
@@ -2262,7 +2347,11 @@ local function _RouteHops(graph)
         edge.points = {{x = edge.exitX, y = startY}}
         for _, hop in ipairs(routes[edge]) do
             if hop.bend then
-                _AddPoint(edge.points, hop.x1, hop.bend)
+                if hop.laneX then
+                    _AddPoint(edge.points, hop.x1, hop.laneY)
+                    _AddPoint(edge.points, hop.laneX, hop.laneY)
+                end
+                _AddPoint(edge.points, hop.laneX or hop.x1, hop.bend)
                 _AddPoint(edge.points, hop.x2, hop.bend)
             end
             _AddPoint(edge.points, hop.x2, hop.y2)
