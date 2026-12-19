@@ -898,18 +898,6 @@ local function _GetRequiredClasses(id)
     return 0
 end
 
-local function _HasMultipleRequiredClasses(graph)
-    local classes = 0
-    for _, node in ipairs(graph.nodes) do
-        if node.id then
-            classes = bit.bor(classes, _GetRequiredClasses(node.id))
-            -- Clearing the lowest set bit leaves another bit when two or more classes are present.
-            if bit.band(classes, classes - 1) ~= 0 then return true end
-        end
-    end
-    return false
-end
-
 local function _GetRankProfession(ranks)
     if not ranks or #ranks == 0 then return end
     local profession = ranks[1][1]
@@ -947,14 +935,12 @@ local function _SetProfessionPictures(graph)
     end
 end
 
-local function _GetRequirementPictures(node, showClasses)
+local function _GetRequirementPictures(node, races, classes)
     local pictures = {}
     local routeCrest = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
     if not C_CreatureInfo then return node.professionPictures, routeCrest end
-    local races = QuestieDB.QueryQuestSingle(node.id, "requiredRaces")
     local alliance, horde = QuestieDB.raceKeys.ALL_ALLIANCE, QuestieDB.raceKeys.ALL_HORDE
-    local hasRaceRequirement = races and races > 0 and races ~= alliance and races ~= horde and races ~= alliance + horde
-    if hasRaceRequirement then
+    if races > 0 and races ~= alliance and races ~= horde then
         -- The DB's race mask includes high bits for Skyborne that the client's bit library would discard.
         local ids = {}
         local factionMask = node.requiredFaction == "Alliance" and alliance or horde
@@ -979,7 +965,6 @@ local function _GetRequirementPictures(node, showClasses)
             end
         end
     end
-    local classes = (showClasses or hasRaceRequirement) and _GetRequiredClasses(node.id) or 0
     if classes > 0 then
         for classId = 1, 11 do
             if bit.band(classes, 2 ^ (classId - 1)) ~= 0 then
@@ -992,6 +977,29 @@ local function _GetRequirementPictures(node, showClasses)
     end
     for _, picture in ipairs(node.professionPictures) do pictures[#pictures + 1] = picture end
     return pictures, routeCrest
+end
+
+local function _SetRequirementPictures(graph)
+    local allRaces = QuestieDB.raceKeys.ALL_ALLIANCE + QuestieDB.raceKeys.ALL_HORDE
+    local quests = {}
+    local firstRaces, firstClasses
+    local showRaces, showClasses = false, false
+    for _, node in ipairs(graph.nodes) do
+        if node.id then
+            local races = QuestieDB.QueryQuestSingle(node.id, "requiredRaces") or 0
+            if races < 0 or races == allRaces then races = 0 end
+            local classes = _GetRequiredClasses(node.id)
+            firstRaces, firstClasses = firstRaces or races, firstClasses or classes
+            showRaces = showRaces or races ~= firstRaces
+            showClasses = showClasses or classes ~= firstClasses
+            quests[#quests + 1] = {node = node, races = races, classes = classes}
+        end
+    end
+    for _, quest in ipairs(quests) do
+        local node = quest.node
+        node.requirementPictures, node.factionIcon = _GetRequirementPictures(node,
+            showRaces and quest.races or 0, showClasses and quest.classes or 0)
+    end
 end
 
 local function _DrawEmblems(box, faction, pictures)
@@ -2518,9 +2526,6 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
         for _, node in ipairs(row) do
             if node.id then
                 node.step = node.step or makeStep(node.id, false)
-                if not node.requirementPictures then
-                    node.requirementPictures, node.factionIcon = _GetRequirementPictures(node, graph.showClassEmblems)
-                end
                 node.width = BOX_WIDTH
             else
                 node.width = node.waypoint and 0 or JUNCTION_WIDTH
@@ -2708,8 +2713,8 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
             return
         end
         graph.byId[currentId].step = currentStep
-        graph.showClassEmblems = _HasMultipleRequiredClasses(graph)
         _SetProfessionPictures(graph)
+        _SetRequirementPictures(graph)
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         request.redraw = function(y)

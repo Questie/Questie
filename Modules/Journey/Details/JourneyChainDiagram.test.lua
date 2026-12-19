@@ -1224,7 +1224,7 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(0, #pearls.requirementIcons)
         end)
 
-        it("keeps class icons next to race icons in a single-class diagram", function()
+        it("shows race and class icons only when their requirements vary across the diagram", function()
             _G.C_CreatureInfo = {
                 GetRaceInfo = function(id)
                     local token = ({[2] = "Orc", [8] = "Troll"})[id]
@@ -1250,8 +1250,8 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(0, #boxes[788].requirementIcons)
             assert.are.equal("raceicon-troll-male", boxes[3084].requirementIcons[1].atlas)
             assert.are.equal("Interface\\Icons\\Achievement_Character_orc_Male", boxes[3089].requirementIcons[1]:GetTexture())
-            assert.are.equal("classicon-shaman", boxes[3084].requirementIcons[2].atlas)
-            assert.are.equal("classicon-shaman", boxes[3089].requirementIcons[2].atlas)
+            assert.are.equal(1, #boxes[3084].requirementIcons)
+            assert.are.equal(1, #boxes[3089].requirementIcons)
 
             fields[3089].requiredClasses = 128
             ShowGraph(788)
@@ -1270,11 +1270,26 @@ describe("JourneyChainDiagram", function()
                 assert.is_nil(GameTooltip.lines)
             end
 
-            fields[3089].requiredClasses = 64
+            fields[3089].requiredClasses = nil
             ShowGraph(788)
-            assert.is_false(boxes[788].requirementIcons[1]:IsShown())
+            assert.is_true(boxes[788].requirementIcons[1]:IsShown())
+            assert.are.equal("classicon-shaman", boxes[3084].requirementIcons[2].atlas)
+            assert.is_false(boxes[3089].requirementIcons[2]:IsShown())
+
+            fields[788].requiredRaces = 128
+            fields[3089].requiredRaces = 128
             local _, reused = ShowGraph(3084)
-            assert.are.equal("raceicon-troll-male", reused.boxes[1].requirementIcons[1].atlas)
+            assert.are.equal("classicon-shaman", reused.boxes[1].requirementIcons[1].atlas)
+            local extra = reused.boxes[1].requirementIcons[2]
+            assert.is_true(not extra or not extra:IsShown())
+
+            -- The same multi-class requirement on every step is also redundant.
+            for _, id in ipairs({788, 3084, 3089}) do fields[id].requiredClasses = 64 + 128 end
+            player.HasRequiredClass = function() return true end
+            ShowGraph(3084)
+            for _, box in ipairs(reused.boxes) do
+                for _, icon in ipairs(box.requirementIcons) do assert.is_false(icon:IsShown()) end
+            end
             ShowGraph(4000)
             assert.is_false(reused.boxes[1].requirementIcons[1]:IsShown())
         end)
@@ -1309,21 +1324,21 @@ describe("JourneyChainDiagram", function()
             for id, crest in pairs({[98340] = "Horde crest", [98393] = "Alliance crest"}) do
                 local box = boxes[id]
                 assert.is_false(box.factionIcon:IsShown()) -- The requirement crest also serves as the route emblem.
-                assert.are.equal(2, #box.requirementIcons)
+                assert.are.equal(1, #box.requirementIcons)
                 assert.are.equal(crest, box.requirementIcons[1]:GetTexture())
-                assert.are.equal("classicon-druid", box.requirementIcons[2].atlas)
             end
             assert.are.equal("raceicon-skybornealliance-male", boxes[98341].requirementIcons[1].atlas)
             assert.are.equal("raceicon-skybornehorde-male", boxes[98341].requirementIcons[2].atlas)
+            assert.are.equal(2, #boxes[98341].requirementIcons)
 
             ShowGraph(98362)
             local reused = canvas.boxes[1]
-            assert.are.equal("Horde crest", reused.requirementIcons[1]:GetTexture())
-            assert.is_false(reused.requirementIcons[3]:IsShown())
+            assert.is_false(reused.requirementIcons[1]:IsShown())
+            assert.is_false(reused.requirementIcons[2]:IsShown())
 
             ShowGraph(98405)
-            assert.are.equal("raceicon-tauren-male", reused.requirementIcons[1].atlas)
-            assert.are.equal("classicon-druid", reused.requirementIcons[2].atlas)
+            assert.is_false(reused.requirementIcons[1]:IsShown())
+            assert.is_false(reused.requirementIcons[2]:IsShown())
         end)
 
         local function FindUpvalue(fn, name)
