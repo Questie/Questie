@@ -55,12 +55,30 @@ local function _IsSDEnabled()
 end
 
 local function _GetRaceAtlasPicture(race)
+    local texture = _G.C_Texture
+    if not texture or not texture.GetAtlasInfo then return end
+
+    local isSD = _IsSDEnabled()
+    local quality = isSD and "sd" or "hd"
+    -- Newer Forever builds publish separate atlas names for the two portrait
+    -- sets. Try those explicit names first; this avoids treating the default
+    -- (HD) atlas as SD when a client implements GetRaceAtlas without the
+    -- optional quality argument.
+    local candidates = {
+        "raceicon-" .. race .. "-male-" .. quality,
+        "raceicon-" .. race .. "-" .. quality .. "-male",
+        "raceicon-" .. quality .. "-" .. race .. "-male",
+    }
+    for _, atlas in ipairs(candidates) do
+        if texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    end
+
     local getRaceAtlas = _G.GetRaceAtlas
-    if not getRaceAtlas or not _G.C_Texture or not _G.C_Texture.GetAtlasInfo then return end
-    -- GetRaceAtlas's third argument selects the HD artwork. Unlike the raw
-    -- race data, it follows the account's SD/HD setting on Forever.
-    local atlas = getRaceAtlas(race, "male", not _IsSDEnabled())
-    if atlas and _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    if not getRaceAtlas then return end
+    -- On clients that support it, GetRaceAtlas follows the account's SD/HD
+    -- setting when its third argument requests HD artwork.
+    local atlas = getRaceAtlas(race, "male", not isSD)
+    if atlas and texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
 end
 
 local function _GetCharacterCreationRacePicture(raceId, race)

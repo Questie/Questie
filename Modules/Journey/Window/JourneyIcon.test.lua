@@ -75,16 +75,29 @@ describe("JourneyIcon", function()
         local useSD = true
         _G.C_GameRules = {AccountHasSDEnabled = function() return useSD end}
         _G.GetRaceAtlas = function(race, gender, useHD)
-            return "raceicon-" .. race:lower() .. "-" .. (useHD and "hd" or "sd")
+            return "raceicon-api-" .. race:lower() .. "-" .. (useHD and "hd" or "sd")
         end
-        _G.C_Texture = {GetAtlasInfo = function(atlas) return atlas end}
+        _G.C_Texture = {GetAtlasInfo = function(atlas)
+            return atlas:match("^raceicon%-api%-") and atlas
+        end}
 
         local picture = JourneyIcon.GetRacePicture(6, "Tauren")
-        assert.are.equal("raceicon-tauren-sd", picture.atlas)
+        assert.are.equal("raceicon-api-tauren-sd", picture.atlas)
 
         useSD = false
         picture = JourneyIcon.GetRacePicture(4, "NightElf")
-        assert.are.equal("raceicon-nightelf-hd", picture.atlas)
+        assert.are.equal("raceicon-api-nightelf-hd", picture.atlas)
+    end)
+
+    it("prefers an explicit SD race atlas over the default HD atlas", function()
+        _G.C_GameRules = {AccountHasSDEnabled = function() return true end}
+        _G.GetRaceAtlas = function() return "raceicon-tauren-male" end
+        _G.C_Texture = {GetAtlasInfo = function(atlas)
+            return atlas == "raceicon-tauren-male-sd" or atlas == "raceicon-tauren-male"
+        end}
+
+        local picture = JourneyIcon.GetRacePicture(6, "Tauren")
+        assert.are.equal("raceicon-tauren-male-sd", picture.atlas)
     end)
 
     it("keeps Skyborne portraits instead of replacing them with faction crests", function()
