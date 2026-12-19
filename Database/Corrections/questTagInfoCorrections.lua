@@ -101,6 +101,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [762] = Expansions.Current == Expansions.Era and {1, l10n("Elite")} or nil, -- An Ambassador of Evil
         [793] = Expansions.Current == Expansions.Era and {1, l10n("Elite")} or nil, -- Broken Alliances
         [914] = {81, l10n("Dungeon")}, -- Leaders of the Fang
+        [962] = Expansions.Current < Expansions.Tbc and {81, l10n("Dungeon")} or nil, -- Serpentbloom
         [969] = {1, l10n("Elite")}, -- Luck Be With You
         [971] = {81, l10n("Dungeon")}, -- Knowledge in the Deeps
         [1013] = {81, l10n("Dungeon")}, -- The Book of Ur
