@@ -1279,6 +1279,53 @@ describe("JourneyChainDiagram", function()
             assert.is_false(reused.boxes[1].requirementIcons[1]:IsShown())
         end)
 
+        it("uses a single crest for multiple races from one faction", function()
+            local allianceSkyborne, hordeSkyborne = 4294967296, 8589934592
+            QuestieLoader:ImportModule("LibQuestieDB").Enum.raceMaskById = {
+                [4] = 8, [6] = 32, [95] = allianceSkyborne, [96] = hordeSkyborne,
+            }
+            _G.C_CreatureInfo = {
+                GetRaceInfo = function(id)
+                    local race = ({[4] = "NightElf", [6] = "Tauren", [95] = "SkyborneAlliance", [96] = "SkyborneHorde"})[id]
+                    return race and {clientFileString = race}
+                end,
+                GetClassInfo = function(id) return id == 11 and {classFile = "DRUID"} end,
+            }
+            ui.atlases = {["classicon-druid"] = {}, ["raceicon-tauren-male"] = {},
+                ["raceicon-skybornealliance-male"] = {}, ["raceicon-skybornehorde-male"] = {}}
+            Questie.icons.faction_horde = "Horde crest"
+            Questie.icons.faction_alliance = "Alliance crest"
+            player.HasRequiredClass = function(mask) return mask == 1024 end
+            fields[98340] = {requiredRaces = 32 + hordeSkyborne, requiredClasses = 1024, exclusiveTo = {98393}}
+            fields[98393] = {requiredRaces = 8 + allianceSkyborne, requiredClasses = 1024, exclusiveTo = {98340}}
+            fields[98341] = {preQuestSingle = {98340, 98393}, requiredRaces = allianceSkyborne + hordeSkyborne, requiredClasses = 1024}
+            fields[98362] = {requiredRaces = 32 + hordeSkyborne, requiredClasses = 1024}
+            fields[98405] = {requiredRaces = 32, requiredClasses = 1024}
+            neededFor.BuildChains(function() end)
+
+            local _, canvas = ShowGraph(98341)
+            local boxes = {}
+            for _, box in ipairs(canvas.boxes) do boxes[box.questId] = box end
+            for id, crest in pairs({[98340] = "Horde crest", [98393] = "Alliance crest"}) do
+                local box = boxes[id]
+                assert.is_false(box.factionIcon:IsShown()) -- The requirement crest also serves as the route emblem.
+                assert.are.equal(2, #box.requirementIcons)
+                assert.are.equal(crest, box.requirementIcons[1]:GetTexture())
+                assert.are.equal("classicon-druid", box.requirementIcons[2].atlas)
+            end
+            assert.are.equal("raceicon-skybornealliance-male", boxes[98341].requirementIcons[1].atlas)
+            assert.are.equal("raceicon-skybornehorde-male", boxes[98341].requirementIcons[2].atlas)
+
+            ShowGraph(98362)
+            local reused = canvas.boxes[1]
+            assert.are.equal("Horde crest", reused.requirementIcons[1]:GetTexture())
+            assert.is_false(reused.requirementIcons[3]:IsShown())
+
+            ShowGraph(98405)
+            assert.are.equal("raceicon-tauren-male", reused.requirementIcons[1].atlas)
+            assert.are.equal("classicon-druid", reused.requirementIcons[2].atlas)
+        end)
+
         local function FindUpvalue(fn, name)
             local index = 1
             while true do

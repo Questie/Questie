@@ -947,27 +947,39 @@ local function _SetProfessionPictures(graph)
     end
 end
 
-local function _GetRequirementPictures(id, showClasses, professionPictures)
+local function _GetRequirementPictures(node, showClasses)
     local pictures = {}
-    if not C_CreatureInfo then return professionPictures end
-    local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
+    local routeCrest = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
+    if not C_CreatureInfo then return node.professionPictures, routeCrest end
+    local races = QuestieDB.QueryQuestSingle(node.id, "requiredRaces")
     local alliance, horde = QuestieDB.raceKeys.ALL_ALLIANCE, QuestieDB.raceKeys.ALL_HORDE
     local hasRaceRequirement = races and races > 0 and races ~= alliance and races ~= horde and races ~= alliance + horde
     if hasRaceRequirement then
         -- The DB's race mask includes high bits for Skyborne that the client's bit library would discard.
         local ids = {}
+        local factionMask = node.requiredFaction == "Alliance" and alliance or horde
+        local factionRaces = 0
         for raceId, mask in pairs(LibQuestieDB.Enum.raceMaskById) do
-            if math.floor(races / mask) % 2 == 1 then ids[#ids + 1] = raceId end
+            if math.floor(races / mask) % 2 == 1 then
+                ids[#ids + 1] = raceId
+                if math.floor(factionMask / mask) % 2 == 1 then factionRaces = factionRaces + mask end
+            end
         end
-        table.sort(ids)
-        for _, raceId in ipairs(ids) do
-            local race = C_CreatureInfo.GetRaceInfo(raceId)
-            if race then
-                pictures[#pictures + 1] = JourneyIcon.GetRacePicture(raceId, race.clientFileString)
+        local crest = node.requiredFaction and Questie.icons[FACTION_ICON_KEYS[node.requiredFaction]]
+        if crest and #ids > 1 and factionRaces == races then
+            pictures[#pictures + 1] = crest
+            routeCrest = nil
+        else
+            table.sort(ids)
+            for _, raceId in ipairs(ids) do
+                local race = C_CreatureInfo.GetRaceInfo(raceId)
+                if race then
+                    pictures[#pictures + 1] = JourneyIcon.GetRacePicture(raceId, race.clientFileString)
+                end
             end
         end
     end
-    local classes = (showClasses or hasRaceRequirement) and _GetRequiredClasses(id) or 0
+    local classes = (showClasses or hasRaceRequirement) and _GetRequiredClasses(node.id) or 0
     if classes > 0 then
         for classId = 1, 11 do
             if bit.band(classes, 2 ^ (classId - 1)) ~= 0 then
@@ -978,8 +990,8 @@ local function _GetRequirementPictures(id, showClasses, professionPictures)
             end
         end
     end
-    for _, picture in ipairs(professionPictures) do pictures[#pictures + 1] = picture end
-    return pictures
+    for _, picture in ipairs(node.professionPictures) do pictures[#pictures + 1] = picture end
+    return pictures, routeCrest
 end
 
 local function _DrawEmblems(box, faction, pictures)
@@ -2506,9 +2518,9 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
         for _, node in ipairs(row) do
             if node.id then
                 node.step = node.step or makeStep(node.id, false)
-                node.requirementPictures = node.requirementPictures
-                    or _GetRequirementPictures(node.id, graph.showClassEmblems, node.professionPictures)
-                node.factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
+                if not node.requirementPictures then
+                    node.requirementPictures, node.factionIcon = _GetRequirementPictures(node, graph.showClassEmblems)
+                end
                 node.width = BOX_WIDTH
             else
                 node.width = node.waypoint and 0 or JUNCTION_WIDTH
