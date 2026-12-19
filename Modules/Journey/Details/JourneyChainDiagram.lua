@@ -2340,7 +2340,45 @@ local function _FollowParallelBranch(edge)
     return points
 end
 
-local function _CenterBranchGroup(rows, source, group)
+local function _CountLayoutCrossings(graph, limit)
+    local byGap = {}
+    local function AddSegment(edge, from, to)
+        local row = from.row
+        if row >= to.row then return end
+        byGap[row] = byGap[row] or {}
+        byGap[row][#byGap[row] + 1] = {edge = edge, from = _CenterX(from), to = _CenterX(to)}
+    end
+
+    for _, edge in ipairs(graph.edges) do
+        local from = edge.from
+        for _, waypoint in ipairs(edge.waypoints) do
+            AddSegment(edge, from, waypoint)
+            from = waypoint
+        end
+        AddSegment(edge, from, edge.to)
+    end
+
+    local crossings = 0
+    for _, segments in pairs(byGap) do
+        for index = 1, #segments - 1 do
+            local first = segments[index]
+            for otherIndex = index + 1, #segments do
+                local second = segments[otherIndex]
+                if first.edge ~= second.edge then
+                    local startOrder = first.from - second.from
+                    local endOrder = first.to - second.to
+                    if startOrder ~= 0 and endOrder ~= 0 and startOrder * endOrder < 0 then
+                        crossings = crossings + 1
+                        if limit and crossings >= limit then return crossings end
+                    end
+                end
+            end
+        end
+    end
+    return crossings
+end
+
+local function _CenterBranchGroup(rows, source, group, graph, existingCrossings)
     local axis = _CenterX(source)
     if group.merge then axis = (axis + _CenterX(group.merge)) / 2 end
 
@@ -2367,9 +2405,24 @@ local function _CenterBranchGroup(rows, source, group)
             branch[index].x = branch[index].x + shift
         end
     end
+    -- Centering is optional. If the proposed shifts invert any pair of connectors
+    -- in a shared row gap, keep the original tier positions instead. This makes
+    -- the cosmetic pass preserve the graph's planar ordering for every topology.
+    local crossings = _CountLayoutCrossings(graph, existingCrossings + 1)
+    if crossings > existingCrossings then
+        for index, shift in ipairs(shifts) do
+            for _, branch in ipairs(group.branches) do
+                branch[index].x = branch[index].x - shift
+            end
+        end
+        return existingCrossings
+    end
+    return crossings
 end
 
-local function _CenterParallelBranches(rows)
+local function _CenterParallelBranches(rows, graph)
+    local crossings = _CountLayoutCrossings(graph, 1)
+    if crossings > 0 then crossings = _CountLayoutCrossings(graph) end
     for _, row in ipairs(rows) do
         for _, source in ipairs(row) do
             if source.outgoing and #source.outgoing > 1 then
@@ -2396,7 +2449,32 @@ local function _CenterParallelBranches(rows)
                     -- A shared destination balances a split even if nextQuestInChain favors one path.
                     -- Open branches balance only when the whole fork ends together.
                     if #branches > 1 and (group.merge or #branches == #source.outgoing) then
-                        _CenterBranchGroup(rows, source, group)
+                        crossings = _CenterBranchGroup(rows, source, group, graph, crossings)
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function _MinimizeWaypointCrossings(rows, graph)
+    if _CountLayoutCrossings(graph, 1) == 0 then return end
+    local current = _CountLayoutCrossings(graph)
+    for _, row in ipairs(rows) do
+        local changed = true
+        while changed do
+            changed = false
+            for index = 1, #row - 1 do
+                local left, right = row[index], row[index + 1]
+                if left.waypoint ~= right.waypoint then
+                    row[index], row[index + 1] = right, left
+                    _PackRow(row)
+                    local candidate = _CountLayoutCrossings(graph)
+                    if candidate < current then
+                        current, changed = candidate, true
+                    else
+                        row[index], row[index + 1] = left, right
+                        _PackRow(row)
                     end
                 end
             end
@@ -2544,10 +2622,11 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
         end
         _PackRow(row)
     end
+    _MinimizeWaypointCrossings(rows, graph)
     local leftBound, rightBound = _GetHorizontalBounds(rows)
     _AlignContinuations(rows, centers, leftBound, rightBound)
     _SpaceQuestRowsEvenly(rows, centers, graph, math.max(-leftBound, rightBound))
-    _CenterParallelBranches(rows)
+    _CenterParallelBranches(rows, graph)
 
     leftBound, rightBound = _GetHorizontalBounds(rows)
     for _, node in ipairs(graph.nodes) do
