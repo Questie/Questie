@@ -186,7 +186,14 @@ describe("JourneyPrerequisites", function()
         end)
 
         it("should have none for a quest that requires none", function()
-            assert.are_same({}, JourneyPrerequisites.GetOneOf(QUEST))
+            local ids, _, hasRequirement = JourneyPrerequisites.GetOneOf(QUEST)
+            assert.are_same({}, ids)
+            assert.is_false(hasRequirement)
+
+            preQuestSingle[QUEST] = {NOT_IN_DATABASE}
+            ids, _, hasRequirement = JourneyPrerequisites.GetOneOf(QUEST)
+            assert.are_same({}, ids)
+            assert.is_true(hasRequirement)
         end)
     end)
 

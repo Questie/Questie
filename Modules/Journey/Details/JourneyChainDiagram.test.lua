@@ -868,6 +868,50 @@ describe("JourneyChainDiagram", function()
             assert.is_nil(activeGraph.missingRequirements)
         end)
 
+        it("marks an entirely hidden required choice incomplete until a source becomes visible", function()
+            fields[302] = {preQuestSingle = {301}}
+            fields[1499] = {preQuestSingle = {1470, 1485, 8344}, nextQuestInChain = 794}
+            fields[794] = {}
+            for _, id in ipairs({301, 1470, 1485, 8344}) do
+                fields[id], hidden[id] = {}, true
+            end
+            neededFor.BuildChains(function() end)
+
+            local function Open(id, expectedTitle)
+                diagram.Show(id, {}, {}, function(questId) return {text = tostring(questId)} end)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                assert.are.equal(expectedTitle .. "  /  " .. id, popup.title)
+            end
+            for _, id in ipairs({302, 1499}) do
+                Open(id, "Incomplete chain")
+                assert.is_true(diagram.HasRelatedQuest(id))
+                local graph = diagram.Build(id, {}, {})
+                assert.are.equal(0, #graph.byId[id].incoming)
+                assert.is_nil(graph.limited)
+            end
+
+            hidden[1485] = nil
+            Open(1499, "Chain")
+            local graph = diagram.Build(1499, {}, {})
+            assert.are.equal(1485, graph.byId[1499].incoming[1].from.id)
+            assert.is_nil(graph.missingRequirements)
+
+            -- If the provider has no row at all, the declared requirement is still missing.
+            fields[301] = nil
+            Open(302, "Incomplete chain")
+        end)
+
+        it("keeps the normal title when the only filtered inputs are optional breadcrumbs", function()
+            fields[1], fields[2], fields[3] = {breadcrumbs = {2}, nextQuestInChain = 3}, {}, {}
+            hidden[2] = true
+            neededFor.BuildChains(function() end)
+
+            diagram.Show(1, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            assert.are.equal("Chain  /  1", popup.title)
+            assert.is_nil(diagram.Build(1, {}, {}).byId[2])
+        end)
+
         it("distinguishes losing an alternative from losing a mandatory clause", function()
             fields[1], fields[2], fields[3] = {exclusiveTo = {2}}, {exclusiveTo = {1}}, {}
             fields[4] = {preQuestGroup = {1, 3}}

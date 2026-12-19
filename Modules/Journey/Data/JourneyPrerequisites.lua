@@ -80,9 +80,11 @@ end
 ---@param resolveId (fun(id: QuestId): QuestId)?
 ---@return QuestId[]
 ---@return table<QuestId, string>? factions
+---@return boolean hasRequirement Whether the provider declares an input before filtering.
 function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
+    local required = QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}
     local inDatabase, seen = {}, {}
-    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
+    for _, id in ipairs(required) do
         if resolveId then id = resolveId(id) end
         if QuestieDB.QuestPointers[id] and not seen[id] then
             table.insert(inDatabase, id)
@@ -99,9 +101,9 @@ function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
             hasAlliance = hasAlliance or faction == "Alliance"
             hasHorde = hasHorde or faction == "Horde"
         end
-        if hasAlliance and hasHorde then return inDatabase, factions end
+        if hasAlliance and hasHorde then return inDatabase, factions, true end
     end
-    return JourneyPrerequisites.GetShown(races, inDatabase)
+    return JourneyPrerequisites.GetShown(races, inDatabase), nil, #required > 0
 end
 
 ---The quests of which a quest requires all to be finished, without those that aren't in the database. QuestieDB accepts one

@@ -210,8 +210,9 @@ function JourneyChainDiagram.HasRelatedQuest(id)
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetAvailableStartingWithFollowUps(id), true)) do
         if CanShowFollowUp(followUp) then return true end
     end
-    for _, prerequisite in ipairs(JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)) do
-        if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
+    -- Keep the diagram available when its only relationship is a hidden requirement.
+    for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestSingle") or {}) do
+        if JourneyNeededFor.ResolveQuestId(prerequisite) ~= id then return true end
     end
     for _, member in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestGroup") or {}) do
         if JourneyNeededFor.ResolveQuestId(math.abs(member)) ~= id then return true end
@@ -632,12 +633,12 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             operator = _GetOperator(sources, operator, kind == "required" or kind == "breadcrumb")
             local destination = GetJunction(sources, target, operator, kind, complete and #sources == #ids)
             _Connect(graph, destination, target, kind)
-            return destination
+            return destination, #sources
         end
         for _, source in ipairs(sources) do
             _Connect(graph, source, target, kind)
         end
-        return target
+        return target, #sources
     end
 
     local function AddRequiredGroup(target, seen)
@@ -693,13 +694,16 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         local seen = {}
         explicit[id] = seen
         AddRequiredGroup(target, seen)
-        local alternatives, factions = JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)
+        local alternatives, factions, hasRequirement = JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)
         local covered = false
         for _, alternative in ipairs(alternatives) do
             if seen[alternative] then covered = true end
         end
         if not covered then
-            local destination = AddRequirements(alternatives, target, "OR", seen)
+            local destination, sourceCount = AddRequirements(alternatives, target, "OR", seen)
+            -- A required choice needs one visible source. Optional breadcrumbs
+            -- can disappear and a capped relationship already sets graph.limited.
+            if hasRequirement and sourceCount == 0 then graph.missingRequirements = true end
             if destination.operator and factions then
                 for _, edge in ipairs(destination.incoming) do
                     edge.from.faction = factions[edge.from.id]
