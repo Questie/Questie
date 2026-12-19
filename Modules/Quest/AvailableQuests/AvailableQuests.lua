@@ -582,6 +582,7 @@ _CalculateAndDrawAvailableQuests = function()
     local showDungeonQuests = Questie.db.profile.showDungeonQuests
     local showRaidQuests = Questie.db.profile.showRaidQuests
     local showPvPQuests = Questie.db.profile.showPvPQuests
+    local showEventQuests = Questie.db.profile.showEventQuests
     local showAQWarEffortQuests = Questie.db.profile.showAQWarEffortQuests
 
     local autoBlacklist = QuestieDB.autoBlacklist
@@ -613,6 +614,7 @@ _CalculateAndDrawAvailableQuests = function()
         if (
                 ((not showRepeatableQuests) and QuestieDB.IsRepeatable(questId)) or -- Don't show repeatable quests if option is disabled
                 ((not showPvPQuests) and QuestieDB.IsPvPQuest(questId)) or -- Don't show PvP quests if option is disabled
+                ((not showEventQuests) and QuestieDB.IsActiveEventQuest(questId)) or -- Don't show event quests if option is disabled
                 ((not showDungeonQuests) and QuestieDB.IsDungeonQuest(questId)) or -- Don't show dungeon quests if option is disabled
                 ((not showRaidQuests) and QuestieDB.IsRaidQuest(questId)) or -- Don't show raid quests if option is disabled
                 ((not showAQWarEffortQuests) and aqWarEffortQuests[questId]) or -- Don't show AQ War Effort quests if the option disabled
