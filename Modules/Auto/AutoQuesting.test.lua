@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Modules/Quest/BreadcrumbQuests.lua")
 
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 

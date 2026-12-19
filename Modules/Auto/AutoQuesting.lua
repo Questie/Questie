@@ -15,6 +15,8 @@ local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieLink
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+---@type BreadcrumbQuests
+local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
 
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
@@ -41,7 +43,7 @@ local function _GetQuestsLockedByTurnIn(questId)
 end
 
 local function _GetProtectedQuestName(questId)
-    if QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId)
+    if not BreadcrumbQuests.IsOneTimeQuest(questId)
         or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
         or not QuestieDB.IsDoable(questId, false, true) then
         return

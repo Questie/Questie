@@ -30,6 +30,9 @@ describe("BreadcrumbQuests", function()
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QueryQuestSingle = function() return nil end
         QuestieDB.QuestPointers = {}
+        QuestieDB.IsRepeatable = function() return false end
+        QuestieDB.IsDailyQuest = function() return false end
+        QuestieDB.IsWeeklyQuest = function() return false end
         QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
         playerLevel = 1
         QuestiePlayer.GetPlayerLevel = function() return playerLevel end
@@ -128,6 +131,17 @@ describe("BreadcrumbQuests", function()
 
             assert.spy(_G.AbandonQuest).was.not_called()
             assert.spy(Questie.Print).was.not_called()
+        end)
+
+        it("does not protect repeatable Symbol of Life replacement handouts", function()
+            QuestieDB.IsRepeatable = function(id) return id == 1789 or id == 1790 end
+            questFields[1784], questFields[1787] = {}, {}
+            questFields[1789], questFields[1790] = {exclusiveTo = {1784}}, {exclusiveTo = {1787}}
+            for _, id in ipairs({1784, 1787}) do
+                questLogIndexes = {[id] = 1}
+                BreadcrumbQuests.CheckQuestAcceptance(id)
+            end
+            assert.spy(_G.AbandonQuest).was.not_called()
         end)
 
         describe("synthetic prerequisite routes", function()

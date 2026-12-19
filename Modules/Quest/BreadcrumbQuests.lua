@@ -88,6 +88,11 @@ local function _GetQuestLabel(questId)
     return QuestieLink:GetQuestHyperLink(questId) or QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
 end
 
+--- Only one-time quests can be permanently missed.
+function BreadcrumbQuests.IsOneTimeQuest(questId)
+    return not (QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId))
+end
+
 -- Pending prerequisites can still be done first unless every route to them needs an opposing starter.
 local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
     if Questie.db.char.complete[questId] then
@@ -154,7 +159,7 @@ local function _ProtectOneWayExclusiveQuests(questId)
         local isBlacklisted = hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP
         local requiredMaxLevel = QuestieDB.QueryQuestSingle(blockedId, "requiredMaxLevel")
         local isOverLevel = requiredMaxLevel and requiredMaxLevel > 0 and playerLevel > requiredMaxLevel
-        if not opposingChoices[blockedId] and not isBlacklisted and not isOverLevel
+        if not opposingChoices[blockedId] and not isBlacklisted and not isOverLevel and BreadcrumbQuests.IsOneTimeQuest(blockedId)
             and _CanStillCompleteQuest(blockedId, questId)
             and (not next(opposingChoices) or not _RequiresOpposingChoice(blockedId, opposingChoices, {})) then
             -- The native log can include an accepted quest before its objectives load into Questie.
