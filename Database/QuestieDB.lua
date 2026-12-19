@@ -964,7 +964,8 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden, ignoredAc
     local breadcrumbs = QuestieDB.QueryQuestSingle(questId, "breadcrumbs")
     if breadcrumbs then
         for _, breadcrumbId in ipairs(breadcrumbs) do
-            if activeBlockers[breadcrumbId] then
+            if activeBlockers[breadcrumbId] and not (protectionState and protectionState.canFinishActiveBreadcrumb
+                and protectionState.canFinishActiveBreadcrumb(breadcrumbId)) then
                 if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Breadcrumb quest " .. breadcrumbId .. " in the quest log for quest " .. questId) end
                 return false
             end

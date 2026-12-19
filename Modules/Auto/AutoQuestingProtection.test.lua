@@ -313,6 +313,61 @@ describe("Quest protection with production eligibility", function()
         assert.spy(Questie.Print).was.called_with(Questie, "Complete 243 to unlock 239 before turning in 11.")
     end)
 
+    it("protects all Anglers dailies while either faction can finish its active Klaxxi lead", function()
+        expansions.Current = expansions.MoP
+        dofile("Modules/Quest/DailyQuests/QuestHubs.lua")
+        local dailies = QuestieLoader:ImportModule("DailyQuests")
+        dailies.Initialize()
+
+        local faction
+        QuestieLoader:ImportModule("QuestiePlayer").HasRequiredRace = function(mask) return not mask or mask == 0 or mask == faction end
+        local rows = {
+            [30637] = {}, [31371] = {}, [31001] = {name = "Falling Down", breadcrumbs = {31390, 31391}},
+            [31390] = {requiredRaces = 1, breadcrumbForQuestId = 31001},
+            [31391] = {requiredRaces = 2, breadcrumbForQuestId = 31001},
+            [31369] = {name = "The Anglers", requiredRaces = 1, preQuestGroup = {31001, 30637}, exclusiveTo = {31371}},
+            [31370] = {name = "The Anglers", requiredRaces = 2, preQuestGroup = {31001, 30637}, exclusiveTo = {31371}},
+        }
+        for _, daily in ipairs(dailies.hubs.THE_ANGLERS.quests) do rows[daily] = {} end
+        Seed(rows)
+        Questie.db.char.complete[30637] = true
+
+        for _, route in ipairs({{1, 31390, 31369}, {2, 31391, 31370}}) do
+            local race, lead, introduction = unpack(route)
+            faction = race
+            nativeActive, nativeComplete = {[lead] = 2}, {}
+            assert.is_false(db.IsDoable(31001, false, true, nil, breadcrumbs.GetProtectionState()))
+            _G.CloseQuest:clear()
+            _G.GetQuestReward:clear()
+            for _, daily in ipairs(dailies.hubs.THE_ANGLERS.quests) do
+                rewardQuest = daily
+                auto.OnQuestComplete()
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Complete Falling Down to unlock The Anglers before turning in " .. daily .. ".")
+            end
+            assert.spy(_G.CloseQuest).was.called(14)
+            assert.spy(_G.GetQuestReward).was.not_called()
+            nativeActive[lead], nativeComplete[lead] = nil, true
+            auto.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(15)
+            nativeComplete[31001], nativeComplete[introduction] = true, true
+            auto.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(15)
+            assert.spy(_G.GetQuestReward).was.called(1)
+        end
+    end)
+
+    it("never finishes the guarded reward as a breadcrumb or bypasses an active exclusion", function()
+        Seed({[11] = {}, [239] = {exclusiveTo = {11}, preQuestSingle = {240}},
+            [240] = {breadcrumbs = {11}}, [241] = {}})
+        rewardQuest, nativeActive = 11, {[11] = 2, [241] = 3}
+        auto.OnQuestComplete()
+        Seed({[240] = {breadcrumbs = {241}, exclusiveTo = {241}}})
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(2)
+    end)
+
     it("pays out Ashenvale Hunt while the native-only lead already rules out its rivals", function()
         Seed({[235] = {exclusiveTo = {742, 6382}}, [742] = {exclusiveTo = {235, 6382}}, [882] = {},
             [6382] = {exclusiveTo = {235, 742}, preQuestSingle = {882}, availableUntilCompleted = 6383},

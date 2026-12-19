@@ -60,6 +60,10 @@ local function _GetPendingRequirement(questId, state, turnInId, ignoredActiveBlo
         visiting[id] = true
         local pending
         local probe = setmetatable({}, {__index = state})
+        -- A logged breadcrumb can be turned in before attempting its target.
+        probe.canFinishActiveBreadcrumb = function(lead)
+            return lead ~= turnInId and not visiting[lead]
+        end
         probe.canFinishPrerequisites = function(ids, allOf)
             for _, prerequisite in ipairs(ids) do
                 local required = math.abs(prerequisite)
