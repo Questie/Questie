@@ -7,6 +7,7 @@ describe("JourneyChainDiagram", function()
     local diagram, fields, db, hidden, neededFor, player, inCombat
 
     before_each(function()
+        _G.C_CharacterCreation = nil
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Database/Constants.lua")
         fields, hidden = {}, {}
@@ -1308,6 +1309,12 @@ describe("JourneyChainDiagram", function()
             }
             ui.atlases = {["classicon-druid"] = {}, ["raceicon-tauren-male"] = {},
                 ["raceicon-skybornealliance-male"] = {}, ["raceicon-skybornehorde-male"] = {}}
+            _G.C_CharacterCreation = {
+                GetRaceDataByID = function(id)
+                    local atlas = ({[95] = "raceicon-skybornealliance-male", [96] = "raceicon-skybornehorde-male"})[id]
+                    return atlas and {createScreenIconAtlas = atlas}
+                end,
+            }
             Questie.icons.faction_horde = "Horde crest"
             Questie.icons.faction_alliance = "Alliance crest"
             player.HasRequiredClass = function(mask) return mask == 1024 end

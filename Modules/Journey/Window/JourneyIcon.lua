@@ -39,7 +39,7 @@ JourneyIcon.HERE = "Interface\\AddOns\\Questie\\Icons\\Journey\\here.png"
 ---@return string|{atlas: string}
 function JourneyIcon.GetClassPicture(classFile)
     local atlas = "classicon-" .. classFile:lower()
-    if C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    if _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
     return "Interface\\Icons\\ClassIcon_" .. classFile
 end
 
@@ -50,20 +50,35 @@ local raceFallbackFiles = {
     skyborne = "Achievement_RaidPrimalist_WindElemental",
 }
 
+local function _GetCharacterCreationRacePicture(raceId)
+    local characterCreation = _G.C_CharacterCreation
+    if not characterCreation or not characterCreation.GetRaceDataByID then return end
+    local raceData = characterCreation.GetRaceDataByID(raceId)
+    local atlas = raceData and raceData.createScreenIconAtlas
+    if atlas and _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas) then
+        return {atlas = atlas}
+    end
+end
+
 ---@param raceId number
 ---@param raceFile string
 ---@return string|{atlas: string}
 function JourneyIcon.GetRacePicture(raceId, raceFile)
+    local characterCreationPicture = _GetCharacterCreationRacePicture(raceId)
+    if characterCreationPicture then return characterCreationPicture end
+
     local race = raceFile:lower()
     if race == "scourge" then race = "undead" end
-    local atlas = "raceicon-" .. race .. "-male"
-    if C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
-
-    -- Pandaren and Skyborne have separate IDs for their faction variants.
+    -- Pandaren has separate IDs for its faction variants but one portrait. Skyborne does not.
     if raceId == 25 or raceId == 26 then race = "pandaren" end
-    if raceId == 95 or raceId == 96 then race = "skyborne" end
+    if raceId == 95 then return Questie.icons.faction_alliance end
+    if raceId == 96 then return Questie.icons.faction_horde end
+
+    local atlas = "raceicon-" .. race .. "-male"
+    if _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+
     atlas = "raceicon-" .. race .. "-male"
-    if C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    if _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
     return "Interface\\Icons\\" .. (raceFallbackFiles[race] or ("Achievement_Character_" .. race .. "_Male"))
 end
 

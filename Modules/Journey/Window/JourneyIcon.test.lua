@@ -48,6 +48,37 @@ describe("JourneyIcon", function()
         AssertShowsCheckmark()
     end)
 
+    it("uses the character creation portrait selected by the SD or HD setting", function()
+        local useSD = true
+        _G.C_Texture = {GetAtlasInfo = function(atlas) return atlas end}
+        _G.C_CharacterCreation = {
+            GetRaceDataByID = function(id)
+                return {createScreenIconAtlas = (useSD and "raceicon-skyborne-sd-" or "raceicon-skyborne-hd-") .. id}
+            end,
+        }
+
+        local picture = JourneyIcon.GetRacePicture(95, "Skyborne")
+        assert.are.equal("raceicon-skyborne-sd-95", picture.atlas)
+        picture = JourneyIcon.GetRacePicture(96, "Skyborne")
+        assert.are.equal("raceicon-skyborne-sd-96", picture.atlas)
+
+        useSD = false
+        picture = JourneyIcon.GetRacePicture(95, "Skyborne")
+        assert.are.equal("raceicon-skyborne-hd-95", picture.atlas)
+        picture = JourneyIcon.GetRacePicture(96, "Skyborne")
+        assert.are.equal("raceicon-skyborne-hd-96", picture.atlas)
+    end)
+
+    it("keeps the two Skyborne races distinct when character portraits are unavailable", function()
+        _G.C_CharacterCreation = nil
+        _G.C_Texture = nil
+        Questie.icons.faction_alliance = "Alliance crest"
+        Questie.icons.faction_horde = "Horde crest"
+
+        assert.are.equal("Alliance crest", JourneyIcon.GetRacePicture(95, "Skyborne"))
+        assert.are.equal("Horde crest", JourneyIcon.GetRacePicture(96, "Skyborne"))
+    end)
+
     it("should show that something is hidden in gray", function()
         JourneyIcon.Set(texture, JourneyIcon.HIDDEN)
 
