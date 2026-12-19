@@ -719,7 +719,7 @@ local function _Rectangle(parent, layer, x, y, width, height, color)
     return texture
 end
 
-local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin)
+local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin, joinEnd)
     local vertical = x1 == x2
     local first = vertical and math.min(y1, y2) or math.min(x1, x2)
     local last = vertical and math.max(y1, y2) or math.max(x1, x2)
@@ -738,7 +738,7 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin)
     -- Anchor the pattern to the wire so that its dashes stay put while panning.
     local origin = patternOrigin or first
     local firstMark = origin + math.floor((clipStart - origin) / step) * step
-    for position = firstMark, math.min(last - 1, clipEnd), step do
+    for position = firstMark, clipEnd, step do
         local start = math.max(position, clipStart)
         local length = math.min(position + mark, clipEnd) - start
         if length > 0 then
@@ -746,6 +746,18 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin)
                 _Rectangle(canvas, "BACKGROUND", x1, start, 2, length, color)
             else
                 _Rectangle(canvas, "BACKGROUND", start, y1, length, 2, color)
+            end
+        end
+    end
+    local phase = (last - origin) % step
+    if pattern and joinEnd and (phase == 0 or phase > mark) then
+        -- Keep the line visible up to a bend, bar, or arrow even if it ends in a dash gap.
+        local start = math.max(last - 2, clipStart)
+        if start < clipEnd then
+            if vertical then
+                _Rectangle(canvas, "BACKGROUND", x1, start, 2, clipEnd - start, color)
+            else
+                _Rectangle(canvas, "BACKGROUND", start, y1, clipEnd - start, 2, color)
             end
         end
     end
@@ -775,7 +787,7 @@ local function _DrawEdge(canvas, edge)
         -- The junction draws the full horizontal span with a single line pattern.
         if not _GetSegmentJunction(edge, index) then
             local hasArrow = index == #points and edge.to.id
-            _Segment(canvas, from.x, from.y, to.x, hasArrow and to.y - 8 or to.y, color, pattern)
+            _Segment(canvas, from.x, from.y, to.x, hasArrow and math.max(from.y, to.y - 8) or to.y, color, pattern, nil, true)
             if hasArrow then _Arrow(canvas, to.x, to.y, color) end
         end
     end
@@ -803,16 +815,30 @@ local function _GetJunctionBreaks(node)
     return breaks
 end
 
+local function _DrawBarContacts(canvas, contacts, y, color, pattern, origin)
+    if not pattern then return end
+    for x in pairs(contacts) do
+        local phase = (x - origin) % (pattern.mark + pattern.gap)
+        if phase + 2 > pattern.mark then
+            -- A branch must touch the bar even where the regular pattern has a gap.
+            _Segment(canvas, x, y, x + 2, y, color)
+        end
+    end
+end
+
 local function _DrawJunction(canvas, node, graph)
     local left, right = math.huge, -math.huge
+    local contacts = {}
     for _, edge in ipairs(node.outgoing) do
         local departure = edge.points[2]
         local outputX = departure.y == node.y and departure.x or edge.exitX
+        contacts[outputX] = true
         left = math.min(left, edge.exitX, outputX)
         right = math.max(right, edge.exitX, outputX)
     end
     for _, edge in ipairs(node.incoming) do
         local tip, approach = edge.points[#edge.points], edge.points[#edge.points - 1]
+        contacts[approach.y == node.y and approach.x or tip.x] = true
         left = math.min(left, tip.x, approach.y == node.y and approach.x or tip.x)
         right = math.max(right, tip.x, approach.y == node.y and approach.x or tip.x)
     end
@@ -820,7 +846,7 @@ local function _DrawJunction(canvas, node, graph)
     local pattern = LINE_PATTERNS[node.operator]
     local patternOrigin = pattern and left
     local breaks = node.operator == "AND" and _GetJunctionBreaks(node)
-    if node.alignedInputs then
+    if node.alignedInputs or node.directBus then
         breaks = {}
         for _, edge in ipairs(graph.edges) do
             if edge.from ~= node and edge.to ~= node then
@@ -843,6 +869,7 @@ local function _DrawJunction(canvas, node, graph)
         end
     end
     _Segment(canvas, left, node.y, right + 2, node.y, color, pattern, patternOrigin)
+    _DrawBarContacts(canvas, contacts, node.y, color, pattern, patternOrigin)
 end
 
 local function _UpdateBoxBorder(box)
@@ -1613,7 +1640,7 @@ local function _GetRowGaps(rows, graph)
             CountTurn(row, x, nextX)
             row, x = point.row, nextX
         end
-        CountTurn(row, x, edge.entryX)
+        if not edge.from.directBus and not edge.to.directBus then CountTurn(row, x, edge.entryX) end
     end
 
     local gaps = {}
@@ -1907,6 +1934,7 @@ local function _JoinBoxOutputs(graph, node, edges)
     end
 
     local left, right = stemX, stemX
+    local contacts = {[stemX] = true}
     for _, edge in ipairs(edges) do
         local points = edge.points
         local branchX, tail = edge.exitX, 2
@@ -1922,6 +1950,7 @@ local function _JoinBoxOutputs(graph, node, edges)
         table.insert(route, 1, {x = stemX, y = bottom})
         if points[tail].y < forkY or not _IsRouteClear(graph, edge, route, siblings) then return end
         routes[edge] = route
+        contacts[branchX] = true
         left, right = math.min(left, branchX), math.max(right, branchX)
     end
 
@@ -1932,7 +1961,7 @@ local function _JoinBoxOutputs(graph, node, edges)
     end
     graph.forks[#graph.forks + 1] = {
         x = stemX, top = bottom, y = forkY, left = left, right = right,
-        kind = edges[1].kind, exclusive = edges[1].exclusiveFork ~= nil,
+        contacts = contacts, kind = edges[1].kind, exclusive = edges[1].exclusiveFork ~= nil,
     }
 end
 
@@ -1958,7 +1987,9 @@ local function _RouteHops(graph)
             AddHop(hops, row, x, center, point.y)
             x, row = center, row + 1
         end
-        AddHop(hops, row, x, edge.entryX, edge.to.y)
+        if not edge.from.directBus and not edge.to.directBus then
+            AddHop(hops, row, x, edge.entryX, edge.to.y)
+        end
     end
 
     -- Stagger bends in the same direction from the outside in so parallel wires keep
@@ -2000,6 +2031,9 @@ local function _RouteHops(graph)
             end
             _AddPoint(edge.points, hop.x2, hop.y2)
         end
+        if edge.from.directBus then _AddPoint(edge.points, edge.entryX, startY) end
+        if edge.to.directBus then _AddPoint(edge.points, edge.exitX, edge.to.y) end
+        if edge.from.directBus or edge.to.directBus then _AddPoint(edge.points, edge.entryX, edge.to.y) end
     end
     -- Waypoints already provide a route. Bound the optional search for shorter ones per layout.
     local shortcutBudget = {remaining = MAX_SHORTCUT_TRIALS}
@@ -2262,6 +2296,83 @@ local function _SpaceQuestRowsEvenly(rows, centers, graph, radius)
     for rowIndex, row in ipairs(rows) do _SpaceQuestRow(row, fixed, centers[rowIndex], radius) end
 end
 
+local function _FollowParallelBranch(edge)
+    local points = {}
+    while edge do
+        for _, waypoint in ipairs(edge.waypoints) do points[#points + 1] = waypoint end
+        local target = edge.to
+        if #target.incoming > 1 then return points, target end
+        if not target.id or #target.outgoing > 1 then return end
+        points[#points + 1] = target
+        edge = target.outgoing[1]
+    end
+    return points
+end
+
+local function _CenterBranchGroup(rows, source, group)
+    local axis = _CenterX(source)
+    if group.merge then axis = (axis + _CenterX(group.merge)) / 2 end
+
+    local shifts = {}
+    for index = 1, #group.branches[1] do
+        local members = {}
+        for _, branch in ipairs(group.branches) do members[branch[index]] = true end
+        local row = rows[source.row + index]
+        local first, last
+        for column, point in ipairs(row) do
+            if members[point] then first, last = first or column, column end
+        end
+        -- Preserve the existing order and keep any unrelated boxes or connector lanes clear.
+        if last - first + 1 ~= #group.branches then return end
+        local left, right = row[first], row[last]
+        local shift = axis - (_CenterX(left) + _CenterX(right)) / 2
+        local before, after = row[first - 1], row[last + 1]
+        if before and left.x + shift < before.x + before.width + _HorizontalGap(before, left) then return end
+        if after and right.x + right.width + shift + _HorizontalGap(right, after) > after.x then return end
+        shifts[index] = shift
+    end
+    for index, shift in ipairs(shifts) do
+        for _, branch in ipairs(group.branches) do
+            branch[index].x = branch[index].x + shift
+        end
+    end
+end
+
+local function _CenterParallelBranches(rows)
+    for _, row in ipairs(rows) do
+        for _, source in ipairs(row) do
+            if source.outgoing and #source.outgoing > 1 then
+                local groups, byStyle = {}, {}
+                for _, edge in ipairs(source.outgoing) do
+                    if edge.to.id and #edge.to.incoming == 1 then
+                        local branch, merge = _FollowParallelBranch(edge)
+                        if branch then
+                            local style = edge.exclusiveFork or edge.kind
+                            byStyle[style] = byStyle[style] or {}
+                            local endPoint = merge or #branch
+                            local group = byStyle[style][endPoint]
+                            if not group then
+                                group = {branches = {}, merge = merge}
+                                byStyle[style][endPoint] = group
+                                groups[#groups + 1] = group
+                            end
+                            group.branches[#group.branches + 1] = branch
+                        end
+                    end
+                end
+                for _, group in ipairs(groups) do
+                    local branches = group.branches
+                    -- A shared destination balances a split even if nextQuestInChain favors one path.
+                    -- Open branches balance only when the whole fork ends together.
+                    if #branches > 1 and (group.merge or #branches == #source.outgoing) then
+                        _CenterBranchGroup(rows, source, group)
+                    end
+                end
+            end
+        end
+    end
+end
+
 local function _GetHorizontalBounds(rows)
     local left, right = math.huge, -math.huge
     for _, row in ipairs(rows) do
@@ -2271,6 +2382,102 @@ local function _GetHorizontalBounds(rows)
         end
     end
     return left, right
+end
+
+local function _BusCrossings(upper, lower)
+    local crossings = 0
+    for _, x in ipairs(lower.inputs) do
+        if x >= upper.left - 4 and x <= upper.right + 4 then crossings = crossings + 1 end
+    end
+    for _, x in ipairs(upper.outputs) do
+        if x >= lower.left - 4 and x <= lower.right + 4 then crossings = crossings + 1 end
+    end
+    return crossings
+end
+
+local function _BusesShareStem(upper, lower)
+    for _, output in ipairs(upper.outputs) do
+        for _, input in ipairs(lower.inputs) do
+            if math.abs(output - input) < 4 then return true end
+        end
+    end
+    return false
+end
+
+local function _GetBusLanes(row)
+    local buses = {}
+    for _, node in ipairs(row) do
+        -- Waypoints and boxes need the regular router. This tier is clear for full-width bars
+        -- only when all of its wires join bars between consecutive quest tiers.
+        if not node.operator then return end
+        local bus = {node = node, left = math.huge, right = -math.huge, inputs = {}, outputs = {}}
+        for _, edge in ipairs(node.incoming) do
+            if not edge.from.id or edge.from.row ~= node.row - 1 then return end
+            bus.inputs[#bus.inputs + 1] = edge.exitX
+            bus.left, bus.right = math.min(bus.left, edge.exitX), math.max(bus.right, edge.exitX)
+        end
+        for _, edge in ipairs(node.outgoing) do
+            if not edge.to.id or edge.to.row ~= node.row + 1 then return end
+            bus.outputs[#bus.outputs + 1] = edge.entryX
+            bus.left, bus.right = math.min(bus.left, edge.entryX), math.max(bus.right, edge.entryX)
+        end
+        buses[#buses + 1] = bus
+    end
+    if #buses < 2 then return end
+
+    -- Shared stretches of vertical wire would imply a connection between unrelated bars.
+    -- Rank any placement with one below all placements that only have perpendicular crossings.
+    local stemPenalty = 1 + #buses * MAX_QUESTS * 2
+    local lanes = {}
+    for _, bus in ipairs(buses) do
+        local cost, comparisons = 0, {}
+        for index, lane in ipairs(lanes) do
+            local above, below, overlaps = 0, 0, false
+            for _, other in ipairs(lane) do
+                above = above + _BusCrossings(bus, other)
+                below = below + _BusCrossings(other, bus)
+                if _BusesShareStem(bus, other) then above = above + stemPenalty end
+                if _BusesShareStem(other, bus) then below = below + stemPenalty end
+                overlaps = overlaps or (bus.left < other.right + WIRE_GAP and other.left < bus.right + WIRE_GAP)
+            end
+            comparisons[index] = {above = above, below = below, overlaps = overlaps}
+            cost = cost + above
+        end
+        local bestCost, bestSlot, reuse = cost, 1, false
+        for index, comparison in ipairs(comparisons) do
+            local sharedCost = cost - comparison.above
+            if not comparison.overlaps and (sharedCost < bestCost or (sharedCost == bestCost and not reuse)) then
+                bestCost, bestSlot, reuse = sharedCost, index, true
+            end
+            cost = sharedCost + comparison.below
+            if cost < bestCost then bestCost, bestSlot, reuse = cost, index + 1, false end
+        end
+        if bestCost >= stemPenalty then return end
+        if not reuse then table.insert(lanes, bestSlot, {}) end
+        table.insert(lanes[bestSlot], bus)
+    end
+    return lanes
+end
+
+local function _PlaceBuses(rows)
+    local lanesByRow = {}
+    for rowIndex, row in ipairs(rows) do
+        local lanes = _GetBusLanes(row)
+        if lanes then
+            lanesByRow[rowIndex] = lanes
+            for _, lane in ipairs(lanes) do
+                for _, bus in ipairs(lane) do
+                    local node = bus.node
+                    node.directBus = true
+                    -- A bar has a single span. Its stems keep the neighboring quest ports.
+                    local anchor = bus.outputs[1]
+                    for _, edge in ipairs(node.incoming) do edge.entryX = anchor end
+                    for _, edge in ipairs(node.outgoing) do edge.exitX = anchor end
+                end
+            end
+        end
+    end
+    return lanesByRow
 end
 
 local function _GetViewLeft(graph, current, width, height, top, leftBound, rightBound)
@@ -2312,13 +2519,16 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     local leftBound, rightBound = _GetHorizontalBounds(rows)
     _AlignContinuations(rows, centers, leftBound, rightBound)
     _SpaceQuestRowsEvenly(rows, centers, graph, math.max(-leftBound, rightBound))
+    _CenterParallelBranches(rows)
 
     leftBound, rightBound = _GetHorizontalBounds(rows)
     for _, node in ipairs(graph.nodes) do
+        node.directBus = nil
         _PlacePorts(node, node.incoming, _PreviousPoint, true)
         _PlacePorts(node, node.outgoing, _NextPoint, false)
     end
     for _, node in ipairs(graph.nodes) do _AlignNestedJunctionPorts(node) end
+    local lanesByRow = _PlaceBuses(rows)
     graph.rowGaps = _GetRowGaps(rows, graph)
     graph.rowY = {}
     graph.rowHeights = {}
@@ -2335,7 +2545,15 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
                 hasSharedJunction = hasSharedJunction or #node.outgoing > 1
             end
         end
-        if hasSharedJunction and #junctions > 1 then
+        local busLanes = lanesByRow[rowIndex]
+        if busLanes then
+            for index, lane in ipairs(busLanes) do
+                for _, bus in ipairs(lane) do
+                    bus.node.y = y + (index - 1) * WIRE_GAP
+                end
+            end
+            rowHeight = (#busLanes - 1) * WIRE_GAP
+        elseif hasSharedJunction and #junctions > 1 then
             -- Wide junctions at the same rank can span the same columns. Give each its own horizontal line.
             -- Place single-output junctions above shared ones, leaving clear drops to the main alternatives.
             local lane = 0
@@ -2399,8 +2617,9 @@ local function _DrawVisibleWires(wires, graph, scroll, x, y)
     for _, fork in ipairs(graph.forks) do
         local color = EDGE_COLORS[fork.kind]
         local pattern = fork.exclusive and LINE_PATTERNS.XOR
-        _Segment(wires, fork.x, fork.top, fork.x, fork.y, color, pattern)
+        _Segment(wires, fork.x, fork.top, fork.x, fork.y, color, pattern, nil, true)
         _Segment(wires, fork.left, fork.y, fork.right + 2, fork.y, color, pattern)
+        _DrawBarContacts(wires, fork.contacts, fork.y, color, pattern, fork.left)
     end
     for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
     for _, node in ipairs(graph.nodes) do

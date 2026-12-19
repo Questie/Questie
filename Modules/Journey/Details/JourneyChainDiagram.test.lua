@@ -1144,6 +1144,60 @@ describe("JourneyChainDiagram", function()
             return graph, popup.canvas
         end
 
+        it("centers ordinary parallel prerequisites around their split and merge", function()
+            fields[5154] = {}
+            fields[5210] = {preQuestSingle = {5154}, nextQuestInChain = 5181}
+            fields[5168] = {preQuestSingle = {5210}}
+            fields[5181] = {preQuestSingle = {5210}}
+            fields[5206] = {preQuestGroup = {5168, 5181}}
+            neededFor.BuildChains(function() end)
+
+            for _, selected in ipairs({5210, 5168, 5181, 5206}) do
+                local graph, canvas = ShowGraph(selected)
+                local left, right = graph.byId[5168], graph.byId[5181]
+                local axis = graph.byId[5210].x + graph.byId[5210].width / 2
+                assert.are.equal(left.y, right.y)
+                assert.are.equal(axis, (left.x + right.x + left.width) / 2)
+                assert.are.equal(axis, graph.byId[5206].incoming[1].exitX)
+                assert.are.equal(axis, graph.forks[1].x)
+                assert.are.equal(axis, (graph.forks[1].left + graph.forks[1].right) / 2)
+                AssertNoCrossings(canvas.wires)
+            end
+        end)
+
+        it("centers each tier of a multi-step parallel branch", function()
+            fields[10] = {nextQuestInChain = 20}
+            for _, start in ipairs({20, 30, 40}) do
+                fields[start] = {preQuestSingle = {10}, nextQuestInChain = start + 1}
+                fields[start + 1] = {preQuestSingle = {start}}
+            end
+            fields[50] = {preQuestGroup = {21, 31, 41}}
+            neededFor.BuildChains(function() end)
+
+            local graph = ShowGraph(10)
+            local axis = graph.byId[10].x
+            for _, tier in ipairs({{20, 30, 40}, {21, 31, 41}}) do
+                table.sort(tier, function(a, b) return graph.byId[a].x < graph.byId[b].x end)
+                local left, middle, right = graph.byId[tier[1]], graph.byId[tier[2]], graph.byId[tier[3]]
+                assert.are.equal(left.y, right.y)
+                assert.are.equal(axis, (left.x + right.x) / 2)
+                assert.are.equal(axis, middle.x)
+            end
+            for _, id in ipairs({20, 30, 40}) do
+                assert.are.equal(graph.byId[id].x, graph.byId[id + 1].x)
+            end
+        end)
+
+        it("centers a fork of terminal siblings despite an explicit next quest", function()
+            fields[10] = {nextQuestInChain = 20}
+            fields[20] = {preQuestSingle = {10}}
+            fields[30] = {preQuestSingle = {10}}
+            neededFor.BuildChains(function() end)
+
+            local graph = ShowGraph(10)
+            assert.are.equal(graph.byId[10].x, (graph.byId[20].x + graph.byId[30].x) / 2)
+        end)
+
         it("marks profession requirements that apply to only some steps", function()
             local professions = QuestieLoader:ImportModule("QuestieProfessions")
             local engineering = professions.professionKeys.ENGINEERING
@@ -1248,6 +1302,23 @@ describe("JourneyChainDiagram", function()
             spaceRows({row}, {}, {edges = {}}, 900)
 
             assert.is_true(zahlia.x + zahlia.width + 22 <= junction.x)
+        end)
+
+        it("preserves all branch tiers when centering would take a reserved connector lane", function()
+            local centerBranches = FindUpvalue(GetLayout(), "_CenterParallelBranches")
+            local centerGroup = FindUpvalue(centerBranches, "_CenterBranchGroup")
+            local source = {row = 1, x = 172, width = 172}
+            local left = {{x = 0, width = 172}, {x = 0, width = 172}}
+            local right = {{x = 194, width = 172}, {x = 194, width = 172}}
+            local lane = {waypoint = true, x = 378, width = 0}
+            local rows = {{source}, {left[1], right[1]}, {left[2], right[2], lane}}
+
+            centerGroup(rows, source, {branches = {left, right}})
+
+            for i = 1, 2 do
+                assert.are.equal(0, left[i].x)
+                assert.are.equal(194, right[i].x)
+            end
         end)
 
         it("bounds optional clearance trials in a dense Speak to Salfa layout", function()
@@ -1367,6 +1438,56 @@ describe("JourneyChainDiagram", function()
                     assert.is_true(before and after)
                 end
                 AssertNoCrossings(canvas.wires)
+            end
+        end)
+
+        it("routes competing prerequisite bars with straight stems and visible dash joins", function()
+            local groups = {{1, 2}, {3, 4, 5, 6}, {7, 8, 9}}
+            for index, sources in ipairs(groups) do
+                local target = 10 + index
+                for _, id in ipairs(sources) do
+                    local exclusiveTo = {}
+                    for _, other in ipairs(sources) do
+                        if other ~= id then exclusiveTo[#exclusiveTo + 1] = other end
+                    end
+                    fields[id] = {exclusiveTo = exclusiveTo, nextQuestInChain = target}
+                end
+                fields[target] = {preQuestSingle = sources}
+            end
+            fields[14] = {preQuestGroup = {11, 12, 13}}
+            neededFor.BuildChains(function() end)
+
+            local graph, canvas = ShowGraph(3)
+            local left = graph.byId[11].incoming[1].from
+            local middle = graph.byId[12].incoming[1].from
+            local right = graph.byId[13].incoming[1].from
+            assert.are.equal(left.y, right.y)
+            assert.is_true(middle.y < left.y)
+            local function HasMark(x, y, horizontal)
+                for index = 1, canvas.wires.used do
+                    local mark = canvas.wires.textures[index]
+                    local _, _, _, startX, startY = mark:GetPoint(1)
+                    local width, height = mark:GetWidth(), mark:GetHeight()
+                    if (horizontal and startY == -y and height == 2 and startX <= x and startX + width >= x + 2)
+                        or (not horizontal and startX == x and width == 2 and -startY <= y and -startY + height >= y + 2) then
+                        return true
+                    end
+                end
+                return false
+            end
+            for _, junction in ipairs({left, middle, right}) do
+                for _, edge in ipairs(junction.incoming) do
+                    assert.is_true(#edge.points <= 3)
+                    assert.are.same({x = edge.exitX, y = junction.y}, edge.points[2])
+                    if edge.exitX >= canvas.wires.bounds.left and edge.exitX + 2 <= canvas.wires.bounds.right then
+                        assert.is_true(HasMark(edge.exitX, junction.y - 2, false))
+                        assert.is_true(HasMark(edge.exitX, junction.y, true))
+                    end
+                end
+                local output = junction.outgoing[1]
+                assert.are.equal(2, #output.points)
+                assert.is_true(HasMark(output.exitX, junction.y, true))
+                assert.is_true(HasMark(output.exitX, junction.y, false))
             end
         end)
 
