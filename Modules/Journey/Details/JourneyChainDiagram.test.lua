@@ -1510,7 +1510,7 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
-        it("gives unrelated Call of Earth turns separate lanes", function()
+        it("keeps unrelated Call of Earth forks visually separate", function()
             fields[1516] = {exclusiveTo = {1519}}
             fields[1519] = {exclusiveTo = {1516}}
             fields[1517] = {preQuestSingle = {1516, 1519}}
@@ -1519,13 +1519,20 @@ describe("JourneyChainDiagram", function()
             fields[1462], fields[1521] = {preQuestSingle = {1520}}, {preQuestSingle = {1520}}
             neededFor.BuildChains(function() end)
 
-            local graph = ShowGraph(1516)
+            local graph, canvas = ShowGraph(1516)
             local first, second = graph.byId[1518].incoming[1], graph.byId[1462].incoming[1]
             assert.are.equal(1517, first.from.id)
             assert.are.equal(1520, second.from.id)
-            assert.are.equal(4, #first.points)
-            assert.are.equal(4, #second.points)
-            assert.is_true(math.abs(first.points[2].y - second.points[2].y) >= 2)
+            AssertNoCrossings(canvas.wires)
+            local firstFork, secondFork
+            for _, fork in ipairs(graph.forks) do
+                if fork.x == first.exitX then firstFork = fork end
+                if fork.x == second.exitX then secondFork = fork end
+            end
+            assert.is_not_nil(firstFork)
+            assert.is_not_nil(secondFork)
+            assert.is_true(firstFork.right + 2 <= secondFork.left or secondFork.right + 2 <= firstFork.left
+                or math.abs(firstFork.y - secondFork.y) >= 2)
         end)
 
         it("lines up shared alternatives and routes terminal side quests outside their junctions", function()
@@ -1863,6 +1870,35 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(edge.to.y, edge.points[2].y)
             assert.are.equal(edge.to.y, edge.points[3].y)
             AssertNoCrossings(canvas.wires)
+        end)
+
+        it("keeps the Hyjal side quests on their source's side of the main chain", function()
+            fields[92533], fields[93407] = {}, {}
+            local main = {92008, 92009, 92011, 92328, 92329, 93444, 96301}
+            for index, id in ipairs(main) do
+                fields[id] = {preQuestSingle = index > 1 and {main[index - 1]} or nil, nextQuestInChain = main[index + 1]}
+            end
+            fields[93444].preQuestSingle = nil
+            fields[93444].preQuestGroup = {92533, 92329, 93407}
+
+            -- The screenshot's branches leave the right source. Also mirror the
+            -- fork to exercise moving leaves to the left of a through-route.
+            for _, source in ipairs({93407, 92533}) do
+                fields[93127] = {preQuestSingle = {source}}
+                fields[93547] = {preQuestSingle = {source}}
+                neededFor.BuildChains(function() end)
+
+                local graph, canvas = ShowGraph(92009, {92008}, {92011, 92328, 92329, 93444, 96301})
+                local parent, center = graph.byId[source], graph.byId[92009]
+                AssertNoCrossings(canvas.wires)
+                assert.are.equal(center.x, graph.byId[92008].x)
+                for _, id in ipairs({93127, 93547}) do
+                    local side = graph.byId[id]
+                    assert.are.equal(parent, side.incoming[1].from)
+                    assert.are.equal(center.row, side.row)
+                    assert.is_true((side.x - center.x) * (parent.x - center.x) > 0)
+                end
+            end
         end)
 
         it("keeps 224 on the right and routes 267 without crossings from every entry point", function()

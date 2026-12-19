@@ -1568,6 +1568,64 @@ local function _GetParallelContinuations(row, nextThroughJunction)
     if choice and #row == #choice.outgoing then return continuations end
 end
 
+local function _MoveTerminalQuests(rows, centers)
+    for rowIndex = 2, #rows do
+        local row = rows[rowIndex]
+        local center = centers[rowIndex]
+        local middle = 1 - row[1].layoutColumn
+        local sources = {}
+        for _, point in ipairs(rows[rowIndex - 1]) do
+            for _, target in ipairs(point.layoutNext) do
+                sources[target] = sources[target] or {}
+                table.insert(sources[target], point.layoutColumn)
+            end
+        end
+
+        local movedRight = {}
+        local index = 1
+        while index <= #row do
+            local node = row[index]
+            local input = node.id and #node.incoming == 1 and node.incoming[1]
+            local bestSlot, bestDelta = index, 0
+            if input and input.from.id and input.from.row == rowIndex - 1
+                and #node.outgoing == 0 and node ~= center and not movedRight[node] then
+                -- A leaf has no wires below this row. Move it across other targets only
+                -- when the resulting port order removes crossings in the gap above it.
+                local source = input.from.layoutColumn
+                for _, direction in ipairs({-1, 1}) do
+                    local delta = 0
+                    for slot = index + direction, direction == -1 and 1 or #row, direction do
+                        for _, other in ipairs(sources[row[slot]] or {}) do
+                            local order = (other - source) * direction
+                            if order > 0 then delta = delta + 1 end
+                            if order < 0 then delta = delta - 1 end
+                        end
+                        if delta < bestDelta then bestSlot, bestDelta = slot, delta end
+                    end
+                end
+            end
+            if bestSlot ~= index then
+                table.remove(row, index)
+                table.insert(row, bestSlot, node)
+            end
+            if bestSlot > index then
+                movedRight[node] = true
+            else
+                index = index + 1
+            end
+        end
+        if center then
+            for slot, point in ipairs(row) do
+                if point == center then
+                    middle = slot
+                    break
+                end
+            end
+        end
+        for slot, point in ipairs(row) do point.layoutColumn = slot - middle end
+    end
+end
+
 local function _OrderRows(graph)
     local rows = {}
     for rowIndex, row in ipairs(graph.rows) do
@@ -1650,6 +1708,7 @@ local function _OrderRows(graph)
         end
         for column, point in ipairs(row) do point.layoutColumn = column - middle end
     end
+    _MoveTerminalQuests(rows, centers)
     if lastCenter then _PlaceTrailingBranches(rows, lastCenter) end
     return rows, centers
 end
