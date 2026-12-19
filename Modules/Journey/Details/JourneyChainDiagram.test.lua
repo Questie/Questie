@@ -806,6 +806,43 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(1, followingInset)
         end)
 
+        it("refreshes all Call of Earth variants in place after the game's completion list catches up", function()
+            fields[1517], fields[1519], fields[1520] = {}, {}, {}
+            fields[1518] = {preQuestSingle = {1517, 1519, 1520}}
+            neededFor.BuildChains(function() end)
+            diagram.Show(1517, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local boxes = {}
+            for _, box in ipairs(popup.canvas.boxes) do
+                boxes[box.questId] = box
+                box.border.SetColorTexture = function(texture, ...) texture.color = {...} end
+            end
+            local x, y = popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()
+            local green = {0.35, 0.82, 0.38, 1}
+            Questie.db.char.complete[1517] = true
+            diagram.RefreshCompletion(1517)
+            assert.are.same(green, boxes[1517].border.color)
+            local slate = {0.32, 0.41, 0.51, 1}
+            assert.are.same(slate, boxes[1519].border.color)
+            assert.are.same(slate, boxes[1520].border.color)
+
+            dofile("Modules/Quest/CompletedQuests.lua")
+            local completed = QuestieLoader:ImportModule("CompletedQuests")
+            completed.Initialize(diagram.RefreshCompletion)
+            QuestieLoader:ImportModule("QuestieCompat").GetQuestsCompleted = function() return {[1519] = true, [1520] = true} end
+            QuestieLoader:ImportModule("ActiveQuests").Get = function() return nil end
+            local available = QuestieLoader:ImportModule("AvailableQuests")
+            available.RemoveQuest = function() end
+            available.CalculateAndDrawAll = function() end
+            local isOnQuest = require("luassert.stub")(C_QuestLog, "IsOnQuest", function() return false end)
+            completed.Update()
+            isOnQuest:revert()
+
+            for _, id in ipairs({1517, 1519, 1520}) do assert.are.same(green, boxes[id].border.color) end
+            assert.are.same(slate, boxes[1518].border.color)
+            assert.are.same({x, y}, {popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()})
+        end)
+
         it("uses solid color samples for relationships, dotted OR, and dashed XOR", function()
             fields[1], fields[2] = {childQuests = {2}}, {}
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)

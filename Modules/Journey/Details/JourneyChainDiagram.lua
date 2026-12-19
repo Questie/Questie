@@ -886,12 +886,13 @@ local function _UpdateBoxBorder(box)
     box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -borderWidth, borderWidth)
 end
 
+---@param questId QuestId? Refresh all visible boxes after a batched completion update.
 function JourneyChainDiagram.RefreshCompletion(questId)
     if not window or not window:IsShown() then return end
     for _, box in ipairs(window.canvas.boxes) do
-        if box.questId == questId and box:IsShown() then
+        if box:IsShown() and (not questId or box.questId == questId) then
             _UpdateBoxBorder(box)
-            return
+            if questId then return end
         end
     end
 end

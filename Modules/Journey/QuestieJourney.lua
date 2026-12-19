@@ -68,6 +68,7 @@ local function checkForCharacterRecreation()
 end
 
 function QuestieJourney:Initialize()
+    CompletedQuests.Initialize(JourneyChainDiagram.RefreshCompletion)
     local continents = {}
     for id, name in pairs(l10n.continentLookup) do
         if not (questCategoryKeys.OUTLAND == id and Expansions.Current < Expansions.Tbc) and
