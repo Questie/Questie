@@ -29,7 +29,7 @@ describe("BreadcrumbQuests", function()
 
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QueryQuestSingle = function() return nil end
-        QuestieDB.QuestPointers = {}
+        QuestieDB.QuestPointers = {[101] = true, [102] = true, [103] = true}
         QuestieDB.IsRepeatable = function() return false end
         QuestieDB.IsDailyQuest = function() return false end
         QuestieDB.IsWeeklyQuest = function() return false end
@@ -266,6 +266,21 @@ describe("BreadcrumbQuests", function()
 
             BreadcrumbQuests.CheckQuestAcceptance(287)
 
+            assert.spy(_G.AbandonQuest).was.called(1)
+        end)
+
+        it("ignores removed breadcrumbs but protects the available Silithus lead", function()
+            questFields[8280] = {breadcrumbs = {8275, 8276, 99999}}
+            questFields[8275], questFields[8276] = {}, {}
+            QuestieDB.QueryQuestSingle = function(id, key) return (questFields[id] or {})[key] end
+            questLogIndexes = {[8280] = 1}
+            local hidden = QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests
+            hidden[8275], hidden[8276] = true, true
+            BreadcrumbQuests.CheckQuestAcceptance(8280)
+            assert.spy(_G.AbandonQuest).was.not_called()
+
+            hidden[8275] = QuestieQuestBlacklist.HIDE_ON_MAP
+            BreadcrumbQuests.CheckQuestAcceptance(8280)
             assert.spy(_G.AbandonQuest).was.called(1)
         end)
 

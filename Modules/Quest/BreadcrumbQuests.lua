@@ -68,6 +68,12 @@ local function _GetBlockedQuests(questId)
 end
 
 local function _CanStillCompleteQuest(questId, ignoredExclusiveId)
+    if not QuestieDB.QuestPointers[questId] then return false end
+    local hidden = QuestieCorrections.hiddenQuests[questId]
+    if hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP then return false end
+    local maxLevel = QuestieDB.QueryQuestSingle(questId, "requiredMaxLevel")
+    if maxLevel and maxLevel > 0 and QuestiePlayer.GetPlayerLevel() > maxLevel then return false end
+
     local completedQuests = Questie.db.char.complete
     if completedQuests[questId] or ActiveQuests.Get(questId)
         or not QuestiePlayer.HasRequiredRace(QuestieDB.QueryQuestSingle(questId, "requiredRaces"))
@@ -165,13 +171,8 @@ local function _ProtectOneWayExclusiveQuests(questId)
     end
 
     local protectedIds = {}
-    local playerLevel = QuestiePlayer.GetPlayerLevel()
     for blockedId in pairs(blockedQuests) do
-        local hidden = QuestieCorrections.hiddenQuests[blockedId]
-        local isBlacklisted = hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP
-        local requiredMaxLevel = QuestieDB.QueryQuestSingle(blockedId, "requiredMaxLevel")
-        local isOverLevel = requiredMaxLevel and requiredMaxLevel > 0 and playerLevel > requiredMaxLevel
-        if not opposingChoices[blockedId] and not isBlacklisted and not isOverLevel and BreadcrumbQuests.IsOneTimeQuest(blockedId)
+        if not opposingChoices[blockedId] and BreadcrumbQuests.IsOneTimeQuest(blockedId)
             and _CanStillCompleteQuest(blockedId, questId)
             and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, {})) then
             -- The native log can include an accepted quest before its objectives load into Questie.
