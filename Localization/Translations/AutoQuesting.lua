@@ -2,6 +2,15 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local autoLocales = {
+    ["Complete %s to unlock %s before turning in %s."] = {
+        ["enUS"] = true,
+    },
+    ["Automatically prevented turning in quest %s because it would close these quest routes: %s."] = {
+        ["enUS"] = true,
+    },
+    ["Abandon %s first to reopen these quest routes: %s."] = {
+        ["enUS"] = true,
+    },
     ["Automatically rejected quest shared by player."] = {
         ["enUS"] = true,
         ["deDE"] = "Von Spieler geteilte Quest wurde automatisch abgelehnt.",

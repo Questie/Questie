@@ -1,4 +1,7 @@
 dofile("setupTests.lua")
+dofile("Modules/Quest/ActiveQuests.lua")
+dofile("Modules/Quest/DailyQuests/DailyQuests.lua")
+dofile("Modules/Quest/BreadcrumbQuests.lua")
 
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 
@@ -1321,6 +1324,13 @@ describe("AutoQuesting", function()
         local originalCloseQuest, originalFlagged, originalLogIndex, originalQuestieLink
         local originalQuery, originalDoable, originalRepeatable, originalDaily, originalWeekly, originalPointers
         local originalLevel, originalEffectiveLevel
+        local originalHasRace, originalHasClass, originalHidden, originalComplete
+        local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+
+        local function SetQuestFields(fields)
+            QuestieDB.QuestPointers = fields
+            QuestieDB.QueryQuestSingle = function(id, key) return (fields[id] or {})[key] end
+        end
 
         before_each(function()
             originalCloseQuest = _G.CloseQuest
@@ -1330,6 +1340,13 @@ describe("AutoQuesting", function()
             originalRepeatable, originalDaily, originalWeekly = QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest
             originalPointers = QuestieDB.QuestPointers
             originalLevel, originalEffectiveLevel = QuestiePlayer.GetPlayerLevel, QuestieLib.GetEffectiveQuestLevel
+            originalHasRace, originalHasClass = QuestiePlayer.HasRequiredRace, QuestiePlayer.HasRequiredClass
+            originalHidden = QuestieCorrections.hiddenQuests
+            originalComplete = Questie.db.char.complete
+            Questie.db.char.complete = {}
+            QuestieCorrections.hiddenQuests = {}
+            QuestiePlayer.HasRequiredRace = function() return true end
+            QuestiePlayer.HasRequiredClass = function() return true end
 
             Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
             _G.GetQuestID = function() return 94373 end
@@ -1365,6 +1382,9 @@ describe("AutoQuesting", function()
             QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest = originalRepeatable, originalDaily, originalWeekly
             QuestieDB.QuestPointers = originalPointers
             QuestiePlayer.GetPlayerLevel, QuestieLib.GetEffectiveQuestLevel = originalLevel, originalEffectiveLevel
+            QuestiePlayer.HasRequiredRace, QuestiePlayer.HasRequiredClass = originalHasRace, originalHasClass
+            QuestieCorrections.hiddenQuests = originalHidden
+            Questie.db.char.complete = originalComplete
         end)
 
         it("closes the reward interaction before Questie can claim the reward", function()
@@ -1451,6 +1471,238 @@ describe("AutoQuesting", function()
             AutoQuesting.OnQuestComplete()
             assert.spy(_G.CloseQuest).was.called(2)
             assert.spy(_G.GetQuestReward).was.called_with(1)
+        end)
+
+        it("protects each faction's Imperial Plate Armor before awarding A Blue Light Bargain", function()
+            SetQuestFields({[7652] = {}, [10891] = {requiredRaces = 1, exclusiveTo = {7652}},
+                [10892] = {requiredRaces = 2, exclusiveTo = {7652}}})
+            _G.GetQuestID = function() return 7652 end
+            for faction, introduction in ipairs({10891, 10892}) do
+                QuestiePlayer.HasRequiredRace = function(mask) return not mask or mask == faction end
+                QuestieCompat.IsQuestFlaggedCompleted = function() return false end
+                _G.CloseQuest:clear()
+                _G.GetQuestReward:clear()
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == introduction end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.called(1)
+            end
+        end)
+
+        it("protects the matching faction's legacy leads at reward time", function()
+            local expansions = QuestieLoader:ImportModule("Expansions")
+            local saved = expansions.Current
+            expansions.Current = expansions.Wotlk
+            local fields = {[13036] = {}, [11313] = {}, [11999] = {}}
+            local leads = {{13226, 13036, 1}, {13227, 13036, 2}, {11302, 11313, 1}, {11312, 11313, 2}, {11996, 11999, 2}}
+            for _, entry in ipairs(leads) do
+                fields[entry[1]] = {requiredRaces = entry[3], nextQuestInChain = entry[2]}
+            end
+            SetQuestFields(fields)
+            for _, entry in ipairs(leads) do
+                local lead, target, faction = unpack(entry)
+                _G.GetQuestID = function() return target end
+                QuestieDB.IsDoable = function(id) return fields[id].requiredRaces == faction end
+                QuestieCompat.IsQuestFlaggedCompleted = function() return false end
+                _G.CloseQuest:clear()
+                _G.GetQuestReward:clear()
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == lead end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.called(1)
+            end
+            expansions.Current = saved
+        end)
+
+        it("does not protect opposing routes at a direct Brood of Nozdormu ring turn-in", function()
+            SetQuestFields({[8747] = {exclusiveTo = {8752, 8757}}, [8752] = {exclusiveTo = {8747, 8757}},
+                [8757] = {exclusiveTo = {8747, 8752}}, [8748] = {preQuestSingle = {8747}, exclusiveTo = {8752, 8757}}})
+            for _, id in ipairs({8747, 8752, 8757}) do
+                _G.GetQuestID = function() return id end
+                AutoQuesting.OnQuestComplete()
+            end
+            assert.spy(_G.CloseQuest).was.not_called()
+            assert.spy(_G.GetQuestReward).was.called(3)
+        end)
+
+        it("protects optional active-parent quests Valik and Cultists Among Us", function()
+            SetQuestFields({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
+                [800] = {}, [801] = {parentQuest = 800}})
+            for _, pair in ipairs({{533, 535}, {11789, 11920}}) do
+                local parent, child = unpack(pair)
+                _G.GetQuestID = function() return parent end
+                QuestieCompat.GetQuestLogIndexByID = function(id) return id == parent and 5 or 0 end
+                QuestieCompat.IsQuestFlaggedCompleted = function() return false end
+                _G.CloseQuest:clear()
+                _G.GetQuestReward:clear()
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == child end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.called(1)
+            end
+            _G.GetQuestID = function() return 800 end
+            AutoQuesting.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.called(2)
+        end)
+
+        it("protects both Anglers introductions until a daily has completed the tracking quest", function()
+            dofile("Modules/Quest/DailyQuests/QuestHubs.lua")
+            local DailyQuests = QuestieLoader:ImportModule("DailyQuests")
+            DailyQuests.Initialize()
+            SetQuestFields({[31369] = {requiredRaces = 1, exclusiveTo = {31371}},
+                [31370] = {requiredRaces = 2, exclusiveTo = {31371}}})
+            for faction, introduction in ipairs({31369, 31370}) do
+                QuestiePlayer.HasRequiredRace = function(mask) return not mask or mask == faction end
+                QuestieCompat.IsQuestFlaggedCompleted = function() return false end
+                _G.CloseQuest:clear()
+                _G.GetQuestReward:clear()
+                for _, daily in ipairs(DailyQuests.hubs.THE_ANGLERS.quests) do
+                    _G.GetQuestID = function() return daily end
+                    AutoQuesting.OnQuestComplete()
+                end
+                assert.spy(_G.CloseQuest).was.called(14)
+                assert.spy(_G.GetQuestReward).was.not_called()
+
+                _G.GetQuestID = function() return 30613 end
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == introduction end
+                AutoQuesting.OnQuestComplete()
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == 31371 end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(14)
+                assert.spy(_G.GetQuestReward).was.called(2)
+            end
+        end)
+
+        describe("quests turned in directly", function()
+            local questFields
+
+            before_each(function()
+                _G.GetQuestID = function() return 6383 end
+                Questie.db.char.complete[882] = true
+                questFields = {
+                    [235] = {name = "The Ashenvale Hunt", exclusiveTo = {742, 6382}},
+                    [742] = {name = "The Ashenvale Hunt", exclusiveTo = {235, 6382}},
+                    [6382] = {name = "The Ashenvale Hunt", exclusiveTo = {235, 742}, preQuestSingle = {882},
+                        availableUntilCompleted = 6383},
+                    [6383] = {name = "The Ashenvale Hunt", breadcrumbs = {235, 742}},
+                }
+                QuestieDB.QuestPointers = questFields
+                QuestieDB.QueryQuestSingle = function(questId, key) return questFields[questId][key] end
+                QuestieDB.IsDoable = function(id)
+                    local quest = questFields[id]
+                    for _, prerequisite in ipairs(quest.preQuestSingle or {}) do
+                        if not Questie.db.char.complete[prerequisite] then return false end
+                    end
+                    for _, other in ipairs(quest.exclusiveTo or {}) do
+                        if QuestieCompat.GetQuestLogIndexByID(other) > 0 or QuestieCompat.IsQuestFlaggedCompleted(other) then
+                            return false
+                        end
+                    end
+                    return true
+                end
+            end)
+
+            it("ignores breadcrumbs without provider records", function()
+                questFields[6383].breadcrumbs = {99999}
+                questFields[6382].availableUntilCompleted = nil
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.not_called()
+                assert.spy(_G.GetQuestReward).was.called_with(1)
+            end)
+
+            it("asks for one of the three mutually exclusive Ashenvale Hunt leads", function()
+                Questie.db.profile.autocomplete = false
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+                local expected = "Automatically prevented turning in quest <The Ashenvale Hunt (6383)>. Accept one of these quests first: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>."
+                assert.spy(Questie.Print).was.called_with(Questie, expected)
+            end)
+
+            it("allows the turn-in once any Ashenvale Hunt lead is accepted", function()
+                for _, id in ipairs({235, 742, 6382}) do
+                    QuestieCompat.GetQuestLogIndexByID = function(questId) return questId == id and 5 or 0 end
+                    AutoQuesting.OnQuestComplete()
+                end
+
+                assert.spy(_G.CloseQuest).was.not_called()
+                assert.spy(_G.GetQuestReward).was.called(3)
+            end)
+
+            it("keeps the plural instruction when the Ashenvale Hunt locks are independent", function()
+                for _, id in ipairs({235, 742, 6382}) do questFields[id].exclusiveTo = nil end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)> because it would make these quests unavailable: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>. Accept them first.")
+            end)
+
+            it("describes a mix of independent and mutually exclusive quests without asking for all of them", function()
+                questFields[235].exclusiveTo, questFields[742].exclusiveTo, questFields[6382].exclusiveTo = {742}, {235}, nil
+                local names = "<The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>."
+                AutoQuesting.OnQuestComplete()
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)> because it would close these quest routes: " .. names)
+
+                questFields[6383].breadcrumbs = {235, 742, 6382}
+                QuestieCompat.GetQuestLogIndexByID = function(id) return id == 6383 and 1 or 0 end
+                QuestieDB.IsDoable = function(_, _, _, ignored) return ignored == 6383 end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(Questie.Print).was.called_with(Questie, "Abandon <The Ashenvale Hunt (6383)> first to reopen these quest routes: " .. names)
+            end)
+
+            it("allows the turn-in once an eligible breadcrumb is completed", function()
+                QuestieCompat.IsQuestFlaggedCompleted = function(questId) return questId == 742 end
+                QuestieDB.IsDoable = function(questId) return questId == 742 end
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.not_called()
+                assert.spy(_G.GetQuestReward).was.called_with(1)
+            end)
+
+            it("checks outstanding breadcrumbs even when the quest was already in the log", function()
+                QuestieCompat.GetQuestLogIndexByID = function(questId) return questId == 6383 and 5 or 0 end
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+            end)
+        end)
+
+        it("blocks an adopted Riverpaw Gnoll Bounty and explains how to reopen Westbrook", function()
+            SetQuestFields({[11] = {name = "Riverpaw Gnoll Bounty"},
+                [239] = {name = "Westbrook Garrison Needs Help!", exclusiveTo = {11}}})
+            _G.GetQuestID = function() return 11 end
+            QuestieCompat.GetQuestLogIndexByID = function(id) return id == 11 and 5 or 0 end
+            QuestieDB.IsDoable = function(id, _, _, ignoredActiveBlocker) return id == 239 and ignoredActiveBlocker == 11 end
+
+            AutoQuesting.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.not_called()
+            assert.spy(Questie.Print).was.called_with(Questie,
+                "Abandon <Riverpaw Gnoll Bounty (11)> first to make these quests available again: <Westbrook Garrison Needs Help! (239)>.")
+
+            QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == 239 end
+            AutoQuesting.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.called(1)
         end)
     end)
 

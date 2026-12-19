@@ -1054,6 +1054,20 @@ describe("QuestieDB", function()
                 assert.is_true(QuestieDB.IsDoable(8961, false, true))
             end)
 
+            it("rechecks eligibility before accepting one specific active blocker", function()
+                GivenQuest(239, {preQuestSingle = {76}, exclusiveTo = {11, 12}})
+                activeQuests[11] = true
+                assert.is_false(QuestieDB.IsDoable(239, false, true, 11))
+                Questie.db.char.complete[76] = true
+                assert.is_false(QuestieDB.IsDoable(239, false, true))
+                assert.is_true(QuestieDB.IsDoable(239, false, true, 11))
+                activeQuests[12] = true
+                assert.is_false(QuestieDB.IsDoable(239, false, true, 11))
+                activeQuests[12] = nil
+                Questie.db.char.complete[11] = true
+                assert.is_false(QuestieDB.IsDoable(239, false, true, 11))
+            end)
+
             it("keeps eligibility checks when ignoring manually hidden quests", function()
                 GivenQuest(8961, {name = "Test quest", preQuestSingle = {8963}})
                 Questie.db.char.hidden[8961] = true

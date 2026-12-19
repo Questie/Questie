@@ -76,6 +76,7 @@ describe("QuestEventHandler", function()
         QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
         QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
         QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
+        QuestLifecycle.GetTournamentAcceptanceMarker = function() end
         AutoQuesting = QuestieLoader:ImportModule("AutoQuesting")
         QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
@@ -241,6 +242,19 @@ describe("QuestEventHandler", function()
         assert.spy(BreadcrumbQuests.CheckQuestAcceptance).was.called_with(QUEST_ID)
         assert.spy(QuestieLib.RepairMissingItemNames).was.called(1)
         assert.spy(QuestieLib.RepairMissingItemNames).was.called_with(QUEST_ID)
+    end)
+
+    it("passes the implied tournament marker to protection even when objectives are delayed", function()
+        _G.C_Timer = {After = function() end, NewTimer = newTimerMock}
+        _G.GetQuestLogIndexByID = function() return 2 end
+        local markers = {[13684] = 13686, [13691] = 13687}
+        QuestLifecycle.GetTournamentAcceptanceMarker = function(id) return markers[id] end
+        QuestLogCache.CheckForChanges = function() return true end
+        for _, pair in ipairs({{13684, 13686}, {13691, 13687}}) do
+            QuestEventHandler.QuestAccepted(2, pair[1])
+            assert.spy(BreadcrumbQuests.CheckQuestAcceptance).was.called_with(pair[1], pair[2])
+            assert.is_nil(Questie.db.char.complete[pair[2]])
+        end
     end)
 
     it("should handle accept on QLU when quest is initially missing in game cache", function()

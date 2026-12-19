@@ -768,6 +768,7 @@ describe("TrackerData", function()
             local questModule = QuestieLoader:ImportModule("QuestieQuest")
             questModule.SetObjectivesDirty = function() end
             QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
+            QuestLifecycle.GetTournamentAcceptanceMarker = function() end
             QuestLifecycle.AcceptQuest = spy.new(function() end)
             QuestLifecycle.UpdateQuest = function() end
             QuestieLoader:ImportModule("QuestieJourney").AcceptQuest = function() end
