@@ -311,11 +311,13 @@ describe("BreadcrumbQuests", function()
             local previous, wotlk, cata, mop = Expansions.Current, Expansions.Wotlk, Expansions.Cata, Expansions.MoP
             Expansions.Wotlk, Expansions.Cata, Expansions.MoP = 3, 4, 5
             local cases = {{12795, 12503, 3}, {12469, 12044, 3}, {12542, 12545, 3}, {13227, 13036, 3},
-                {26176, 26842, 5}, {24632, 24684, 5}}
+                {13226, 13036, 3}, {11302, 11313, 3}, {11312, 11313, 3}, {11996, 11999, 3},
+                {12542, 12545, 4}, {12542, 12545, 5}, {26176, 26842, 5}, {24632, 24684, 5}}
             local abandonCounts = {}
             for _, case in ipairs(cases) do
                 local lead, target, expansion = unpack(case)
                 Expansions.Current = expansion
+                Questie.db.char.complete[lead] = nil
                 questFields[lead], questFields[target] = {nextQuestInChain = target}, {}
                 questLogIndexes = {[target] = 1}
                 _G.AbandonQuest:clear()
@@ -329,7 +331,7 @@ describe("BreadcrumbQuests", function()
             _G.AbandonQuest:clear()
             BreadcrumbQuests.CheckQuestAcceptance(801)
             Expansions.Current, Expansions.Wotlk, Expansions.Cata, Expansions.MoP = previous, wotlk, cata, mop
-            assert.same({1, 1, 1, 1, 1, 1}, abandonCounts)
+            for index in ipairs(cases) do assert.are.equal(1, abandonCounts[index]) end
             assert.spy(_G.AbandonQuest).was.not_called()
         end)
 

@@ -1493,6 +1493,34 @@ describe("AutoQuesting", function()
             end
         end)
 
+        it("protects the matching faction's legacy leads at reward time", function()
+            local expansions = QuestieLoader:ImportModule("Expansions")
+            local saved = expansions.Current
+            expansions.Current = expansions.Wotlk
+            local fields = {[13036] = {}, [11313] = {}, [11999] = {}}
+            local leads = {{13226, 13036, 1}, {13227, 13036, 2}, {11302, 11313, 1}, {11312, 11313, 2}, {11996, 11999, 2}}
+            for _, entry in ipairs(leads) do
+                fields[entry[1]] = {requiredRaces = entry[3], nextQuestInChain = entry[2]}
+            end
+            SetQuestFields(fields)
+            for _, entry in ipairs(leads) do
+                local lead, target, faction = unpack(entry)
+                _G.GetQuestID = function() return target end
+                QuestieDB.IsDoable = function(id) return fields[id].requiredRaces == faction end
+                QuestieCompat.IsQuestFlaggedCompleted = function() return false end
+                _G.CloseQuest:clear()
+                _G.GetQuestReward:clear()
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == lead end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.called(1)
+            end
+            expansions.Current = saved
+        end)
+
         it("does not protect opposing routes at a direct Brood of Nozdormu ring turn-in", function()
             SetQuestFields({[8747] = {exclusiveTo = {8752, 8757}}, [8752] = {exclusiveTo = {8747, 8757}},
                 [8757] = {exclusiveTo = {8747, 8752}}, [8748] = {preQuestSingle = {8747}, exclusiveTo = {8752, 8757}}})
