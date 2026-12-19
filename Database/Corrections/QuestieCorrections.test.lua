@@ -263,16 +263,16 @@ describe("QuestieCorrections", function()
         end)
 
         for _, flavor in ipairs({"Cata", "MoP"}) do
-            it("corrects the Horde Feralas handoff in " .. flavor .. " and keeps the Alliance prerequisites", function()
+            it("keeps the provider's Feralas prerequisites in " .. flavor, function()
                 Expansions.Current = Expansions[flavor]
                 local keys = QuestieDB.questKeys
                 for _, id in ipairs({14410, 26589}) do
                     mock.SetBaseRow("Quest", id, {[keys.name] = "The Wilds of Feralas", [keys.preQuestGroup] = {14381, 14394}})
                 end
                 QuestieCorrections.Initialize()
-                assert.are.same({14346, 14394}, LibQuestieDB.Quest.Get(26589, "preQuestGroup"))
+                assert.are.same({14381, 14394}, LibQuestieDB.Quest.Get(26589, "preQuestGroup"))
                 assert.are.same({14381, 14394}, LibQuestieDB.Quest.Get(14410, "preQuestGroup"))
-                assert.is_nil(QuestieCorrections.hiddenQuests[26589])
+                assert.are_not.equal("Questie", LibQuestieDB.Corrections.GetProvenance("Quest", 26589, "preQuestGroup"))
             end)
         end
 
