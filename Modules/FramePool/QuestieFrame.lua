@@ -40,7 +40,7 @@ function QuestieFrame.Initialize(onOpenChainDiagram)
 end
 
 local function _IsChainDiagramClick(frame, button)
-    return openChainDiagram and frame.data and frame.data.QuestData
+    return Questie.db.profile.trackerEnabled and openChainDiagram and frame.data and frame.data.QuestData
         and TrackerShortcuts.Matches("trackerbindShowChainDiagram", button)
 end
 

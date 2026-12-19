@@ -155,6 +155,7 @@ describe("QuestieFrame", function()
             QuestieFrameInstance.UiMapID = 1
             QuestieFrameInstance.x, QuestieFrameInstance.y = 25, 75
             QuestieFrameInstance.data.QuestData = {Id = 123}
+            Questie.db.profile.trackerEnabled = true
             Questie.db.profile.trackerbindShowChainDiagram = "altleft"
         end)
 
@@ -231,6 +232,28 @@ describe("QuestieFrame", function()
             locked = false
             retry()
             assert.is_true(passes)
+        end)
+
+        it("restores ordinary right-click pass-through when the Questie tracker is disabled", function()
+            local passes = true
+            QuestieFrameInstance.watchingRightShortcut = true
+            QuestieFrameInstance.ShouldButtonPassThrough = function() return passes end
+            QuestieFrameInstance.SetPassThroughButtons = function(_, button) passes = button == "RightButton" end
+            Questie.db.profile.trackerbindShowChainDiagram = "right"
+
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            assert.is_false(passes)
+            Questie.db.profile.trackerEnabled = false
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            assert.is_true(passes)
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "RightButton")
+            assert.spy(open).was.not_called()
+
+            Questie.db.profile.trackerEnabled = true
+            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
+            assert.is_false(passes)
+            QuestieFrame.private.OnClick(QuestieFrameInstance, "RightButton")
+            assert.spy(open).was.called_with(123)
         end)
 
         it("passes unmatched right clicks to Blizzard when the modifier changes or the pin hides", function()
