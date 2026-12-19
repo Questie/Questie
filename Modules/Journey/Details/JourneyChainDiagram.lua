@@ -489,6 +489,37 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         return sources, #sources == #candidates
     end
 
+    local function GetJunction(sources, target, operator, kind, complete, nested)
+        local key
+        if complete then
+            local inputs = {}
+            for _, source in ipairs(sources) do
+                inputs[#inputs + 1] = source.junctionKey or tostring(source.id)
+            end
+            table.sort(inputs)
+            -- Nested choices contribute their whole expression as a single AND
+            -- input. Sorting makes data order irrelevant without flattening clauses.
+            key = kind .. operator .. "(" .. table.concat(inputs, ",") .. ")"
+            local shared = junctions[key]
+            if shared then
+                if not _CanReach(target, shared, {}) then
+                    shared.firstTargetId = math.min(shared.firstTargetId, target.id)
+                    return shared
+                end
+                -- Do not replace the reusable expression with a cycle-pruned copy.
+                key = nil
+            end
+        end
+        local node = {
+            operator = operator, firstTargetId = target.id, incoming = {}, outgoing = {},
+            junctionKey = key, nestedPrerequisites = nested,
+        }
+        graph.nodes[#graph.nodes + 1] = node
+        if key then junctions[key] = node end
+        for _, source in ipairs(sources) do _Connect(graph, source, node, kind) end
+        return node
+    end
+
     local function AddRequirements(ids, target, operator, seen, edgeKind)
         local kind = edgeKind or "required"
         local allOf = operator == "AND"
@@ -498,32 +529,16 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             graph.missingRequirements = true
             complete = false
         end
-        local destination = target
         if #sources > 1 then
             operator = _GetOperator(sources, operator, kind == "required" or kind == "breadcrumb")
-            local key
-            -- Keep a group separate when filtering removed an input.
-            if complete then
-                local sourceIds = {}
-                for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
-                table.sort(sourceIds)
-                key = kind .. operator .. ":" .. table.concat(sourceIds, ",")
-                local shared = junctions[key]
-                if shared then
-                    shared.firstTargetId = math.min(shared.firstTargetId, target.id)
-                    _Connect(graph, shared, target, kind)
-                    return shared
-                end
-            end
-            destination = {operator = operator, firstTargetId = target.id, incoming = {}, outgoing = {}}
-            graph.nodes[#graph.nodes + 1] = destination
-            if key then junctions[key] = destination end
+            local destination = GetJunction(sources, target, operator, kind, complete and #sources == #ids)
             _Connect(graph, destination, target, kind)
+            return destination
         end
         for _, source in ipairs(sources) do
-            _Connect(graph, source, destination, kind)
+            _Connect(graph, source, target, kind)
         end
-        return destination
+        return target
     end
 
     local function AddRequiredGroup(target, seen)
@@ -539,40 +554,44 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             return
         end
 
-        local inputs = {}
+        local clausesWithSources, complete = {}, true
         for _, choices in ipairs(clauses) do
             -- A quest may fulfill several clauses. Deduplicate within each clause only.
             local candidates = _ForFaction(target.id, choices, true)
-            local sources = CollectSources(#candidates > 0 and candidates or choices, target, {}, "required")
+            local sources, clauseComplete = CollectSources(#candidates > 0 and candidates or choices, target, {}, "required")
             if not sources then
                 for _, clause in ipairs(clauses) do
                     for _, id in ipairs(clause) do seen[id] = true end
                 end
                 return
             end
+            clauseComplete = clauseComplete and #sources == #choices
+            complete = complete and clauseComplete
             if #sources > 0 then
-                inputs[#inputs + 1] = sources
+                clausesWithSources[#clausesWithSources + 1] = {sources = sources, complete = clauseComplete}
             else
                 graph.missingRequirements = true
             end
             for _, id in ipairs(choices) do seen[id] = true end
         end
-        local destination = target
-        if #inputs > 1 then
-            destination = {operator = "AND", firstTargetId = target.id, incoming = {}, outgoing = {}, nestedPrerequisites = true}
-            table.insert(graph.nodes, destination)
-            _Connect(graph, destination, target, "required")
-        end
-        for _, sources in ipairs(inputs) do
+        local inputs, seenInputs = {}, {}
+        for _, clause in ipairs(clausesWithSources) do
+            local sources = clause.sources
+            local input
             if #sources == 1 then
-                _Connect(graph, sources[1], destination, "required")
+                input = sources[1]
             else
-                local choice = {operator = _GetOperator(sources, "OR", true), firstTargetId = target.id, incoming = {}, outgoing = {}}
-                table.insert(graph.nodes, choice)
-                _Connect(graph, choice, destination, "required")
-                for _, source in ipairs(sources) do _Connect(graph, source, choice, "required") end
+                input = GetJunction(sources, target, _GetOperator(sources, "OR", true), "required", clause.complete)
+                complete = complete and input.junctionKey ~= nil
+            end
+            if not seenInputs[input] then
+                inputs[#inputs + 1] = input
+                seenInputs[input] = true
             end
         end
+        local input = inputs[1]
+        if #inputs > 1 then input = GetJunction(inputs, target, "AND", "required", complete, true) end
+        if input then _Connect(graph, input, target, "required") end
     end
 
     -- Every newly discovered quest is visited in both directions, including

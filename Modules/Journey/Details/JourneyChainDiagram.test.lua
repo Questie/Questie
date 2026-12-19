@@ -2247,6 +2247,46 @@ describe("JourneyChainDiagram", function()
             assert.are_not.equal(edges[1].points[1].x, edges[2].points[1].x)
         end)
 
+        it("shares a complete five-clause prerequisite across eight Whitepetal Lake-style targets", function()
+            local group = {31760, 31764, 31768, 31772, 31776}
+            local reversed = {}
+            for index, id in ipairs(group) do
+                fields[id], fields[id + 2] = {exclusiveTo = {id + 2}}, {exclusiveTo = {id}}
+                reversed[#group - index + 1] = id + 2
+            end
+            for id = 31131, 31138 do
+                fields[id] = {preQuestGroup = id % 2 == 0 and group or reversed}
+            end
+            neededFor.BuildChains(function() end)
+            local graph = ShowGraph(31131)
+            assert.are.equal(24, #graph.nodes)
+            assert.are.equal(23, #graph.edges)
+            local shared = graph.byId[31131].incoming[1].from
+            assert.are.equal("AND", shared.operator)
+            assert.are.equal(5, #shared.incoming)
+            local choices = {}
+            for _, edge in ipairs(shared.incoming) do
+                local choice = edge.from
+                assert.are.equal("XOR", choice.operator)
+                assert.are.equal(2, #choice.incoming)
+                local a, b = choice.incoming[1].from.id, choice.incoming[2].from.id
+                choices[math.min(a, b)] = math.max(a, b)
+            end
+            for _, id in ipairs(group) do assert.are.equal(id + 2, choices[id]) end
+            for id = 31131, 31138 do
+                local target = graph.byId[id]
+                assert.are.equal(1, #target.incoming)
+                local edge = target.incoming[1]
+                assert.are.equal(shared, edge.from)
+                assert.are.same({x = edge.entryX, y = target.y}, edge.points[#edge.points])
+            end
+
+            hidden[31760], hidden[31762] = true, true
+            graph = ShowGraph(31131)
+            assert.is_true(graph.missingRequirements)
+            assert.are_not.equal(graph.byId[31131].incoming[1].from, graph.byId[31132].incoming[1].from)
+        end)
+
         it("leaves extra space for turns from waypoints into a dense AND junction", function()
             local group = {}
             fields[1] = {preQuestGroup = group}
@@ -2290,9 +2330,15 @@ describe("JourneyChainDiagram", function()
 
                 local wires = popup.canvas.wires
                 assert.is_true(wires.used > 5)
-                assert.are.same({0.91, 0.72, 0.35, 1}, wires.textures[1].color)
-                assert.are.equal(2, wires.textures[1]:GetWidth())
-                assert.are.equal(pattern.mark, wires.textures[1]:GetHeight())
+                local hasExpectedMark = false
+                for index = 1, wires.used do
+                    local wire = wires.textures[index]
+                    if wire:GetWidth() == 2 and wire:GetHeight() == pattern.mark then
+                        assert.are.same({0.91, 0.72, 0.35, 1}, wire.color)
+                        hasExpectedMark = true
+                    end
+                end
+                assert.is_true(hasExpectedMark)
             end
         end)
 
