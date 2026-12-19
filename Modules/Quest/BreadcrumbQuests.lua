@@ -139,6 +139,10 @@ local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
 end
 
 local function _ProtectOneWayExclusiveQuests(questId)
+    -- Repeatable rotations can close a route until reset without permanently locking it out.
+    if QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId) then
+        return false
+    end
     local blockedQuests = _GetBlockedQuests(questId)
     if not blockedQuests then
         return false

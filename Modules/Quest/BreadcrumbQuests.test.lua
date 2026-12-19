@@ -144,6 +144,17 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.AbandonQuest).was.not_called()
         end)
 
+        it("allows The Mogu Menace before the other Shado-Pan routes unlock", function()
+            QuestieDB.IsDailyQuest = function(id) return id == 31039 end
+            questFields[31039] = {}
+            for _, id in ipairs({30933, 31127, 31128, 31220, 31221}) do
+                questFields[id] = {exclusiveTo = {31039}}
+            end
+            questLogIndexes = {[31039] = 1}
+            BreadcrumbQuests.CheckQuestAcceptance(31039)
+            assert.spy(_G.AbandonQuest).was.not_called()
+        end)
+
         describe("synthetic prerequisite routes", function()
             local sharedPrerequisite, blockedQuest, acceptedQuest = 900001, 900002, 900003
             local opposingPrerequisite, substitutePrerequisite = 900004, 900005
