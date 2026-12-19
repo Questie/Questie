@@ -220,4 +220,16 @@ function QuestieCorrections.Initialize()
     if Expansions.Current >= Expansions.Tbc then
         QuestieCorrections.SetCorrection("Quest", "ContentPhasePolicy", QuestieTBCPolicyCorrections:LoadContentPhaseFixes())
     end
+
+    -- Compatibility with providers that copied the Alliance Desolace handoff
+    -- onto the Horde quest. The Horde guide lists 14346 and 14394 for 26589:
+    -- https://www.wow-pro.com/source-code-desolace-horde/
+    if Expansions.Current == Expansions.Cata or Expansions.Current == Expansions.MoP then
+        local group = LibQuestieDB.Quest.Get(26589, "preQuestGroup")
+        if group and #group == 2 and ((group[1] == 14381 and group[2] == 14394) or (group[2] == 14381 and group[1] == 14394)) then
+            QuestieCorrections.SetCorrection("Quest", "FeralasHordePrerequisite", {
+                [26589] = {[QuestieDB.questKeys.preQuestGroup] = {14346, 14394}},
+            })
+        end
+    end
 end
