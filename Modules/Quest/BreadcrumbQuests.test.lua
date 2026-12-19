@@ -284,6 +284,28 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.AbandonQuest).was.called(1)
         end)
 
+        it("protects Chillwind Point instead of Dispelling Evil's erroneous self-link", function()
+            questFields[8414] = {breadcrumbs = {8414}}
+            questFields[8415] = {breadcrumbForQuestId = 8414}
+            local links = spy.new(function() return "quest link" end)
+            local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+            QuestieLink.GetQuestHyperLink = links
+            questLogIndexes = {[8414] = 1}
+            for _, objectivesLoaded in ipairs({true, false}) do
+                ActiveQuests.Reset()
+                if objectivesLoaded then ActiveQuests.Add(8414, {}) end
+                Questie.db.char.complete[8415] = nil
+                links:clear()
+                BreadcrumbQuests.CheckQuestAcceptance(8414)
+                assert.spy(links).was.called_with(QuestieLink, 8415)
+                Questie.db.char.complete[8415] = true
+                links:clear()
+                BreadcrumbQuests.CheckQuestAcceptance(8414)
+                assert.spy(links).was.not_called()
+            end
+            assert.spy(_G.AbandonQuest).was.called(2)
+        end)
+
         it("still protects a blocked quest hidden by the player", function()
             Questie.db.char.hidden[282] = true
 

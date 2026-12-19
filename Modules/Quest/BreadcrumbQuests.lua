@@ -23,6 +23,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 local indexedQuestPointers
 local blockedQuestsByBlocker = {}
+local breadcrumbsByTarget = {}
 
 local function _AbandonQuest(questId)
     local questLogIndex = QuestieCompat.GetQuestLogIndexByID(questId)
@@ -49,13 +50,19 @@ function BreadcrumbQuests.AbandonQuest(questId, breadcrumbQuestId)
     return true
 end
 
-local function _GetBlockedQuests(questId)
+local function _IndexQuestLinks()
     local questPointers = QuestieDB.QuestPointers
     if indexedQuestPointers ~= questPointers then
         indexedQuestPointers = questPointers
         blockedQuestsByBlocker = {}
+        breadcrumbsByTarget = {}
         -- exclusiveTo is stored on the quest that becomes unavailable when the listed quest is accepted.
         for blockedId in pairs(questPointers or {}) do
+            local target = QuestieDB.QueryQuestSingle(blockedId, "breadcrumbForQuestId")
+            if target and target > 0 and target ~= blockedId then
+                breadcrumbsByTarget[target] = breadcrumbsByTarget[target] or {}
+                breadcrumbsByTarget[target][blockedId] = true
+            end
             for _, blockerId in ipairs(QuestieDB.QueryQuestSingle(blockedId, "exclusiveTo") or {}) do
                 if blockerId ~= blockedId then
                     blockedQuestsByBlocker[blockerId] = blockedQuestsByBlocker[blockerId] or {}
@@ -64,7 +71,24 @@ local function _GetBlockedQuests(questId)
             end
         end
     end
-    return blockedQuestsByBlocker[questId]
+end
+
+--- Collect both declarations of a breadcrumb relationship and ignore self-links.
+function BreadcrumbQuests.GetBreadcrumbIds(questId)
+    _IndexQuestLinks()
+    local ids, seen = {}, {[questId] = true}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
+        if not seen[id] then
+            ids[#ids + 1], seen[id] = id, true
+        end
+    end
+    local reverse = {}
+    for id in pairs(breadcrumbsByTarget[questId] or {}) do
+        if not seen[id] then reverse[#reverse + 1] = id end
+    end
+    table.sort(reverse)
+    for _, id in ipairs(reverse) do ids[#ids + 1] = id end
+    return ids
 end
 
 local function _CanStillCompleteQuest(questId, ignoredExclusiveId)
@@ -149,7 +173,8 @@ local function _ProtectOneWayExclusiveQuests(questId)
     if QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId) then
         return false
     end
-    local blockedQuests = _GetBlockedQuests(questId)
+    _IndexQuestLinks()
+    local blockedQuests = blockedQuestsByBlocker[questId]
     if not blockedQuests then
         return false
     end
@@ -203,7 +228,7 @@ function BreadcrumbQuests.CheckQuestBreadcrumbs(questId)
         return
     end
 
-    local breadcrumbs = QuestieDB.QueryQuestSingle(questId, "breadcrumbs")
+    local breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId)
     if breadcrumbs then
         local lastIncompleteBreadcrumbId = nil
         for _, breadcrumbQuestId in ipairs(breadcrumbs) do

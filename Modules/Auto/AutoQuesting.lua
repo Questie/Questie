@@ -72,7 +72,7 @@ local function _ProtectQuestTurnIn()
     local breadcrumbs
     -- Quests turned in directly never go through the acceptance guard.
     if QuestieCompat.GetQuestLogIndexByID(questId) <= 0 then
-        breadcrumbs = QuestieDB.QueryQuestSingle(questId, "breadcrumbs")
+        breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId)
     end
     if not turnInLocks and not breadcrumbs then
         return false
