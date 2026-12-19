@@ -20,7 +20,7 @@ describe("The Quests tab", function()
     local NAMES = {[WOLVES] = "Wolves", [KOBOLDS] = "Kobolds", [BOARS] = "Boars", [DEFIAS] = "Defias", [VANCLEEF] = "VanCleef"}
     local GLOBALS = {
         "Questie", "GetUnitName",
-        "HISTORY", "OVERVIEW", "ZONE", "FACTION", "LFG_TYPE_DUNGEON", "BATTLEGROUND",
+        "HISTORY", "OVERVIEW", "ZONE", "FACTION", "LFG_TYPE_DUNGEON", "BATTLEGROUND", "HelpTip",
     }
 
     ---@param questIds table<QuestId, string> The category of each quest
@@ -128,11 +128,12 @@ describe("The Quests tab", function()
         end
         _G.HISTORY, _G.OVERVIEW, _G.ZONE, _G.FACTION = "History", "Overview", "Zone", "Faction"
         _G.LFG_TYPE_DUNGEON, _G.BATTLEGROUND = "Dungeon", "Battleground"
+        _G.HelpTip = {ButtonStyle = {}, Point = {}, Show = function() end, Hide = function() end}
         _G.GetUnitName = function() return "Thrall" end
         _G.Questie = {
             started = true,
             IsForever = true,
-            db = {char = {journeyWindow = {quests = {}, history = {}}}, profile = {}},
+            db = {char = {journeyWindow = {quests = {}, history = {}}}, profile = {}, global = {journeyHintsSeen = {}}},
             Error = function(prefix, message) error(tostring(prefix) .. " " .. tostring(message)) end,
             Colorize = function(_, text) return text end,
         }
@@ -149,7 +150,7 @@ describe("The Quests tab", function()
         QuestieLoader:ImportModule("JourneyNeededFor").Start = function() end
         for _, path in ipairs({
             "Libs/ThreadLib", "Options/QuestieOptionsUtils", "Options/QuestieOptionsControls", "Options/QuestieOptionsWindow",
-            "Journey/QuestieJourney", "Journey/Data/JourneyThread", "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox",
+            "Journey/QuestieJourney", "Journey/Data/JourneyThread", "Journey/JourneyHints", "Journey/Window/JourneyWindow", "Journey/Window/JourneyPanes", "Journey/Window/JourneyScrollBox",
             "Journey/Window/JourneyIcon", "Journey/Window/JourneyList", "Journey/Window/JourneyTree", "Journey/Details/JourneyDetails", "Journey/tabs/Quests/JourneyPage",
             "Journey/tabs/Quests/JourneyQuestsPage", "Journey/tabs/Quests/JourneyOverviewRows", "Journey/tabs/Quests/JourneyTabBar", "Journey/tabs/Quests/QuestsTab",
         }) do
@@ -1144,6 +1145,58 @@ describe("The Quests tab", function()
             assert.are_same({"Elwynn Forest"}, TabNames())
             assert.are.equal("overview", ShownFind())
             assert.are_same({"Category factions", "Westfall", "The Deadmines"}, Details())
+        end)
+    end)
+
+    describe("the hints", function()
+        local acknowledged
+
+        before_each(function()
+            acknowledged = {}
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            local acknowledge = JourneyHints.Acknowledge
+            JourneyHints.Acknowledge = function(key)
+                table.insert(acknowledged, key)
+                acknowledge(key)
+            end
+            Open()
+            acknowledged = {}
+        end)
+
+        it("should be done for the search when the search box is clicked into", function()
+            SearchBox():SetFocus()
+
+            assert.are_same({"search"}, acknowledged)
+        end)
+
+        it("should be done for the plus when it is clicked", function()
+            Bar().findTab.Plus:Click()
+            ui.RunUntilIdle()
+
+            assert.are_same({"plus"}, acknowledged)
+        end)
+
+        it("should click the Dungeons tile when Got it is clicked for the categories", function()
+            local clicked, info = 0, nil
+            QuestieLoader:ImportModule("JourneyOverviewRows").GetHintTile = function()
+                return {IsVisible = function() return true end, data = {onClick = function() clicked = clicked + 1 end}}
+            end
+            _G.HelpTip.Show = function(_, _, shownInfo) info = shownInfo end
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            JourneyHints.Acknowledge("entry")
+            JourneyHints.Acknowledge("zone")
+            JourneyHints.Acknowledge("search")
+            JourneyHints.Acknowledge("plus")
+
+            info.onAcknowledgeCallback()
+
+            assert.are.equal(1, clicked)
+        end)
+
+        it("should be done for the current zone when its tab is clicked", function()
+            ClickTab(TabNames()[1])
+
+            assert.are_same({"zone"}, acknowledged)
         end)
     end)
 end)

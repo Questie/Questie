@@ -10,6 +10,8 @@ local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
 local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 ---@type QuestieOptionsUtils
 local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 
 local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 local EDGE_COLOR = {0.45, 0.36, 0.22}
@@ -35,6 +37,7 @@ local NAME_GAP = 8
 ---@field color number[]? Of the bar
 ---@field isSelected boolean
 ---@field onClick fun()
+---@field hintKey string? Marks the tile for a hint, see GetHintTile
 
 -------------------------
 -- Parts
@@ -145,6 +148,9 @@ local function _AreTilesStacked(width)
     return width < 2 * MIN_TILE_WIDTH + TILE_GAP
 end
 
+---@type table<string, Frame> The tile or zone row of a hint, by its key. Rows are reused, so it can show something else by now.
+local hintTiles = {}
+
 ---@param row Frame
 ---@return Button
 local function _CreateTile(row)
@@ -197,6 +203,11 @@ end
 ---@param data JourneyOverviewRows.Tile
 local function _UpdateTile(tile, data)
     tile.data = data
+    if data.hintKey then
+        hintTiles[data.hintKey] = tile
+        -- Its row isn't shown yet while it is set up
+        C_Timer.After(0, function() JourneyHints.Update() end)
+    end
     tile.Picture:SetShown(data.picture ~= nil)
     tile.Frame:SetShown(data.picture ~= nil and type(data.picture) ~= "table")
     if data.picture then
@@ -218,6 +229,16 @@ local function _UpdateTile(tile, data)
         _SetBar(tile.Bar, data.value, data.maximum, data.color or DONE_COLOR, _GetBarText(data.value, data.maximum))
     end
     tile.UpdateColors()
+end
+
+---@param key string
+---@return Frame? frame The tile or the zone row that is marked with the hint key, as long as it shows that
+function JourneyOverviewRows.GetHintTile(key)
+    local frame = hintTiles[key]
+    local data = frame and frame.data
+    if data and (data.hintKey == key or (data.zone and data.zone.hintKey == key)) then
+        return frame
+    end
 end
 
 ---One or two tiles next to each other, or below each other when the row is too narrow for that.
@@ -442,6 +463,7 @@ local LOG_LEFT, SUITED_LEFT, BAR_LEFT = -LOG_X + COUNT_WIDTH, -SUITED_X + COUNT_
 ---@field completed number
 ---@field total number
 ---@field isOdd boolean Has a slightly brighter background
+---@field hintKey string? Marks the row for a hint, see GetHintTile
 ---@field onClick fun()
 ---@field showTooltip fun()
 
@@ -505,6 +527,10 @@ JourneyDetails.AddRowType("zone", {
     end,
     Update = function(part, data, width)
         local zone = data.zone
+        if zone.hintKey then
+            hintTiles[zone.hintKey] = part
+            C_Timer.After(0, function() JourneyHints.Update() end)
+        end
         part.Background:SetShown(zone.isOdd)
         JourneyIcon.Set(part.Icon, not zone.isHere and zone.icon or nil)
         part.Here:SetShown(zone.isHere)

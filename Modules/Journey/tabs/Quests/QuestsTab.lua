@@ -19,6 +19,10 @@ local JourneyPlaces = QuestieLoader:ImportModule("JourneyPlaces")
 local JourneyQuestsPage = QuestieLoader:ImportModule("JourneyQuestsPage")
 ---@type JourneyTabBar
 local JourneyTabBar = QuestieLoader:ImportModule("JourneyTabBar")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+---@type JourneyOverviewRows
+local JourneyOverviewRows = QuestieLoader:ImportModule("JourneyOverviewRows")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieCompat
@@ -223,7 +227,12 @@ local function _GetEntry(tab)
         isHere = tab == hereTab,
         label = _GetLabel(tab),
         isSelected = tab == selectedTab,
-        onSelect = function() _Select(tab) end,
+        onSelect = function()
+            if tab == hereTab then
+                JourneyHints.Acknowledge("zone")
+            end
+            _Select(tab)
+        end,
         onClose = tab ~= hereTab and function() _Close(tab) end or nil,
     }
 end
@@ -260,6 +269,7 @@ local function _OnPageChanged()
     end
     _ShowTabs()
     _ShowToolbar()
+    JourneyHints.Update()
 end
 
 local _OpenSource, _OpenFromOverview
@@ -298,6 +308,7 @@ _Select = function(tab)
     _ShowTabs()
     _ShowToolbar()
     JourneyPage.Refresh(tab.page)
+    JourneyHints.Update()
 end
 
 ---@param tab JourneyQuestsTab
@@ -513,6 +524,7 @@ local function _CreateSearchBox(canvas)
     searchBox.Instructions:SetText(l10n("Search"))
     -- Otherwise the keys would still type into it, while the window or the quests aren't shown
     searchBox:HookScript("OnHide", function() searchBox:ClearFocus() end)
+    searchBox:HookScript("OnEditFocusGained", function() JourneyHints.Acknowledge("search") end)
     searchBox:HookScript("OnTextChanged", function()
         local query = _GetQuery()
         if query ~= "" then
@@ -623,7 +635,25 @@ end
 
 ---@param canvas Frame
 function _QuestieJourney.quests.Build(canvas)
-    tabBar = JourneyTabBar.Create(canvas, _ResetOverview)
+    tabBar = JourneyTabBar.Create(canvas, function()
+        JourneyHints.Acknowledge("plus")
+        _ResetOverview()
+    end)
+    JourneyHints.Register("plus", function() return tabBar.findTab.Plus end)
+    JourneyHints.Register("zone", function() return tabBar.buttons[1] end)
+    -- A hint in the tile would be clipped by the list the tile is in, so the canvas has it
+    JourneyHints.Register("categories", function() return JourneyOverviewRows.GetHintTile("dungeons"), canvas end)
+    JourneyHints.Register("dungeon", function() return JourneyOverviewRows.GetHintTile("dungeon"), canvas end)
+    -- The categories are in the overview, which is opened by the plus as well
+    JourneyHints.SetGotItAction("plus", _ResetOverview)
+    -- So the dungeons the hint talks about are shown
+    JourneyHints.SetGotItAction("categories", function()
+        local tile = JourneyOverviewRows.GetHintTile("dungeons")
+        if tile then
+            tile.data.onClick()
+        end
+    end)
+    JourneyHints.Register("search", function() return searchBox end)
     _CreateSearchBox(canvas)
     tabBar:SetPoint("BOTTOMLEFT", canvas, "TOPLEFT", QuestieOptionsWindow.HEADER_INSET + SEARCH_BOX_X + SEARCH_BOX_WIDTH + TITLE_GAP, 1)
     tabBar:SetPoint("BOTTOMRIGHT", canvas, "TOPRIGHT", -TAB_BAR_RIGHT_INSET, 1)
