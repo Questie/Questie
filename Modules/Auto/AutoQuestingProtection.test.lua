@@ -383,6 +383,33 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(1)
     end)
 
+    it("describes the mutually exclusive Wintergarde prerequisite paths as options", function()
+        expansions.Current = expansions.Wotlk
+        Seed({
+            [11250] = {}, [12235] = {},
+            [12171] = {exclusiveTo = {12235, 12297}, nextQuestInChain = 12174},
+            [12297] = {preQuestSingle = {11250}, exclusiveTo = {12171, 12235}, nextQuestInChain = 12298},
+            [12174] = {preQuestSingle = {12171}, exclusiveTo = {12235, 12298}, nextQuestInChain = 12235},
+            [12298] = {preQuestSingle = {12297}, exclusiveTo = {12174, 12235}, nextQuestInChain = 12235},
+        })
+        rewardQuest, nativeActive[12235], nativeComplete[11250] = 12235, 3, true
+        auto.OnQuestComplete()
+        local messages = {}
+        for _, call in ipairs(Questie.Print.calls) do messages[#messages + 1] = call.vals[2] end
+        assert.are.same({
+            "Abandon 12235 first to reopen these quest routes: 12171, 12174, 12297, 12298.",
+            "One option before turning in 12235 is to complete 12171 to unlock 12174.",
+            "One option before turning in 12235 is to complete 12297 to unlock 12298.",
+        }, messages)
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.not_called()
+
+        nativeComplete[12171], nativeComplete[12174] = true, true
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(1)
+    end)
+
     it("protects Ashenvale Hunt as soon as the blocking lead leaves the native log", function()
         Seed({[235] = {exclusiveTo = {742, 6382}}, [742] = {exclusiveTo = {235, 6382}}, [882] = {},
             [6382] = {exclusiveTo = {235, 742}, preQuestSingle = {882}, availableUntilCompleted = 6383},

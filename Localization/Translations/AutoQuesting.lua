@@ -5,6 +5,9 @@ local autoLocales = {
     ["Complete %s to unlock %s before turning in %s."] = {
         ["enUS"] = true,
     },
+    ["One option before turning in %s is to complete %s to unlock %s."] = {
+        ["enUS"] = true,
+    },
     ["Automatically prevented turning in quest %s because it would close these quest routes: %s."] = {
         ["enUS"] = true,
     },

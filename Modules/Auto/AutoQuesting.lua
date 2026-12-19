@@ -199,11 +199,27 @@ local function _ProtectQuestTurnIn()
     local pendingCandidates = {}
     for candidate in pairs(pendingRequirements) do pendingCandidates[#pendingCandidates + 1] = candidate end
     table.sort(pendingCandidates)
+    local alternatives = {}
+    for index, candidate in ipairs(pendingCandidates) do
+        local prerequisite = pendingRequirements[candidate]
+        for otherIndex = index + 1, #pendingCandidates do
+            local other = pendingCandidates[otherIndex]
+            if BreadcrumbQuests.GetChoiceShape({candidate, other}) == "choice"
+                or BreadcrumbQuests.GetChoiceShape({prerequisite, pendingRequirements[other]}) == "choice" then
+                alternatives[candidate], alternatives[other] = true, true
+            end
+        end
+    end
     for _, candidate in ipairs(pendingCandidates) do
         local prerequisite = pendingRequirements[candidate]
-        Questie:Print(l10n("Complete %s to unlock %s before turning in %s.",
-            _GetQuestLabel(prerequisite, QuestieDB.QueryQuestSingle(prerequisite, "name")),
-            _GetQuestLabel(candidate, QuestieDB.QueryQuestSingle(candidate, "name")), turnInLabel))
+        local prerequisiteLabel = _GetQuestLabel(prerequisite, QuestieDB.QueryQuestSingle(prerequisite, "name"))
+        local candidateLabel = _GetQuestLabel(candidate, QuestieDB.QueryQuestSingle(candidate, "name"))
+        if alternatives[candidate] then
+            Questie:Print(l10n("One option before turning in %s is to complete %s to unlock %s.",
+                turnInLabel, prerequisiteLabel, candidateLabel))
+        else
+            Questie:Print(l10n("Complete %s to unlock %s before turning in %s.", prerequisiteLabel, candidateLabel, turnInLabel))
+        end
     end
     return true
 end
