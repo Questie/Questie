@@ -139,7 +139,7 @@ function BreadcrumbQuests.GetBreadcrumbIds(questId)
     return ids
 end
 
-local function _CanStillCompleteQuest(questId, ignoredExclusiveId)
+local function _CanStillCompleteQuest(questId, ignoredExclusiveId, impliedCompletion)
     if not QuestieDB.QuestPointers[questId] then return false end
     local hidden = QuestieCorrections.hiddenQuests[questId]
     if hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP then return false end
@@ -154,7 +154,7 @@ local function _CanStillCompleteQuest(questId, ignoredExclusiveId)
     end
 
     for _, exclusiveId in ipairs(QuestieDB.QueryQuestSingle(questId, "exclusiveTo") or {}) do
-        if exclusiveId ~= ignoredExclusiveId and (completedQuests[exclusiveId] or ActiveQuests.Get(exclusiveId)) then
+        if exclusiveId ~= ignoredExclusiveId and (exclusiveId == impliedCompletion or completedQuests[exclusiveId] or ActiveQuests.Get(exclusiveId)) then
             return false
         end
     end
@@ -217,7 +217,7 @@ local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
 end
 
 --- Find outstanding locks after removing legitimate choices and temporary rotations.
-function BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
+function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion)
     -- Repeatable rotations can close a route until reset without permanently locking it out.
     if QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId) then
         return {}
@@ -247,7 +247,7 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
     local protectedIds = {}
     for blockedId in pairs(blockedQuests) do
         if not opposingChoices[blockedId] and BreadcrumbQuests.IsOneTimeQuest(blockedId)
-            and _CanStillCompleteQuest(blockedId, questId)
+            and _CanStillCompleteQuest(blockedId, questId, impliedCompletion)
             and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, {})) then
             -- The native log can include an accepted quest before its objectives load into Questie.
             local blockedLogIndex = QuestieCompat.GetQuestLogIndexByID(blockedId)
@@ -260,8 +260,8 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
     return protectedIds
 end
 
-local function _ProtectOneWayExclusiveQuests(questId)
-    local protectedIds = BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
+local function _ProtectOneWayExclusiveQuests(questId, impliedCompletion)
+    local protectedIds = BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion)
     if #protectedIds == 0 or not _AbandonQuest(questId) then
         return false
     end
@@ -305,9 +305,10 @@ end
 
 --- Applies the configured protection to a newly accepted quest.
 ---@param questId number
-function BreadcrumbQuests.CheckQuestAcceptance(questId)
+---@param impliedCompletion QuestId? Marker set by this acceptance.
+function BreadcrumbQuests.CheckQuestAcceptance(questId, impliedCompletion)
     if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup then
-        if _ProtectOneWayExclusiveQuests(questId) then return end
+        if _ProtectOneWayExclusiveQuests(questId, impliedCompletion) then return end
         -- Valik supplies the missive. Warn before the player picks up a copy from a mob.
         local child = questId == 533 and BreadcrumbQuests.GetOptionalActiveChild(questId)
         if child and BreadcrumbQuests.IsOneTimeQuest(child) and _CanStillCompleteQuest(child)

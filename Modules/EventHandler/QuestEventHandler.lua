@@ -281,7 +281,7 @@ function QuestEventHandler.QuestAccepted(questLogIndex, questId)
     -- The title can be displayed before objective data finishes loading.
     QuestieTracker.QueueUpdate()
 
-    BreadcrumbQuests.CheckQuestAcceptance(questId)
+    BreadcrumbQuests.CheckQuestAcceptance(questId, QuestLifecycle.GetTournamentAcceptanceMarker(questId))
 end
 
 ---@param questId number

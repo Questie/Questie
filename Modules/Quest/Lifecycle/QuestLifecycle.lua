@@ -53,6 +53,12 @@ local xiaoFollowUpQuests = {[29577] = true, [29981] = true, [30079] = true}
 local allianceChampionMarkerQuests = {[13699] = true, [13713] = true, [13723] = true, [13724] = true, [13725] = true}
 local hordeChampionMarkerQuests = {[13726] = true, [13727] = true, [13728] = true, [13729] = true, [13731] = true}
 
+---The marker implied by acceptance, even while the objective cache is loading.
+function QuestLifecycle.GetTournamentAcceptanceMarker(questId)
+    if allianceTournamentMarkerQuests[questId] then return 13686 end
+    if hordeTournamentMarkerQuests[questId] then return 13687 end
+end
+
 ---Draws a logged quest from scratch: its objectives or finisher replace its starter/finisher frames.
 ---@param questId QuestId
 ---@param quest Quest
@@ -109,10 +115,9 @@ function QuestLifecycle:AcceptQuest(questId)
 
     ActiveQuests.Add(questId, quest)
 
-    if allianceTournamentMarkerQuests[questId] then
-        Questie.db.char.complete[13686] = true -- Alliance Tournament Eligibility Marker
-    elseif hordeTournamentMarkerQuests[questId] then
-        Questie.db.char.complete[13687] = true -- Horde Tournament Eligibility Marker
+    local tournamentMarker = QuestLifecycle.GetTournamentAcceptanceMarker(questId)
+    if tournamentMarker then
+        Questie.db.char.complete[tournamentMarker] = true
     elseif xiaoFollowUpQuests[questId] then
         Questie.db.char.complete[30087] = true -- Xiao's Breadcrumbs Hidden Prequest
     end
@@ -274,10 +279,9 @@ function QuestLifecycle:AbandonQuest(questId)
 
     ActiveQuests.ResetProgress(quest)
 
-    if allianceTournamentMarkerQuests[questId] then
-        Questie.db.char.complete[13686] = false -- Alliance Tournament Eligibility Marker
-    elseif hordeTournamentMarkerQuests[questId] then
-        Questie.db.char.complete[13687] = false -- Horde Tournament Eligibility Marker
+    local tournamentMarker = QuestLifecycle.GetTournamentAcceptanceMarker(questId)
+    if tournamentMarker then
+        Questie.db.char.complete[tournamentMarker] = false
     end
 
     local childQuests = QuestieDB.QueryQuestSingle(questId, "childQuests")

@@ -91,6 +91,19 @@ describe("BreadcrumbQuests", function()
             assert.spy(Questie.Print).was.not_called()
         end)
 
+        it("honors both tournament markers before or after lifecycle bookkeeping", function()
+            for _, route in ipairs({{13684, 13593, 13686}, {13691, 13707, 13687}}) do
+                local first, otherCity, marker = unpack(route)
+                questFields[first], questFields[otherCity] = {}, {exclusiveTo = {first, marker}}
+                questLogIndexes[first] = 1
+                BreadcrumbQuests.CheckQuestAcceptance(first, marker)
+                assert.is_nil(Questie.db.char.complete[marker])
+                Questie.db.char.complete[marker] = true
+                BreadcrumbQuests.CheckQuestAcceptance(first)
+            end
+            assert.spy(_G.AbandonQuest).was.not_called()
+        end)
+
         it("allows either member of a reciprocal pair", function()
             questLogIndexes = {[994] = 1}
             BreadcrumbQuests.CheckQuestAcceptance(994)
