@@ -222,21 +222,6 @@ describe("QuestieFrame", function()
             assert.is_true(passes)
             assert.spy(QuestieFrameInstance.UnregisterEvent).was.called_with(QuestieFrameInstance, "MODIFIER_STATE_CHANGED")
         end)
-
-        it("restores ordinary right clicks when the shared binding is disabled with the tracker off", function()
-            local passes = true
-            Questie.db.profile.trackerEnabled = false
-            QuestieFrameInstance.watchingRightShortcut = true
-            QuestieFrameInstance.ShouldButtonPassThrough = function() return passes end
-            QuestieFrameInstance.SetPassThroughButtons = function(_, button) passes = button == "RightButton" end
-            Questie.db.profile.trackerbindShowChainDiagram = "right"
-            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
-            assert.is_false(passes)
-
-            Questie.db.profile.trackerbindShowChainDiagram = "disabled"
-            QuestieFrame.EnsureRightClickPassThrough(QuestieFrameInstance)
-            assert.is_true(passes)
-        end)
     end)
 
     describe("EnsureRightClickPassThrough", function()

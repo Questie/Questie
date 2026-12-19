@@ -141,6 +141,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                 type = "container",
                 order = 3,
                 title = Expansions.Current >= Expansions.Wotlk and "Quest and Achievement Options" or "Quest Options",
+                enabled = function() return Questie.db.profile.trackerEnabled end,
                 items = {
                     autoTrackQuests = {
                         type = "checkbox",
@@ -211,6 +212,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                         type = "container",
                         order = 5,
                         title = "Shortcuts",
+                        enabled = function() return Questie.db.profile.trackerEnabled end,
                         items = {
                             openQuestLog = {
                                 type = "dropdown",
@@ -275,6 +277,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 title = "Show chain diagram",
                                 width = "third",
                                 options = _GetShortcuts,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = TrackerShortcuts.GetChainDiagramBinding,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindShowChainDiagram", key)
