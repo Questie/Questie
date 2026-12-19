@@ -53,6 +53,8 @@ local SELECTED_QUEST_VARIANTS = {
     [10212] = {[11585] = 11586}, -- Hellscream's Vigil
     [26726] = {[28174] = 28416}, -- Burning Vengeance
     [29907] = {[31076] = 31129}, -- Fate of the Stormstouts
+    [25951] = {[29611] = 29612}, -- The Art of War
+    [31441] = {[31087] = 31679}, -- Extending Our Coverage
 }
 
 local function _SelectsVariant(selector, blockedId)

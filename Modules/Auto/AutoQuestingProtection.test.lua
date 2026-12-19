@@ -130,6 +130,31 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(11)
     end)
 
+    it("allows both verified MoP selectors and the original quest variants in either order", function()
+        expansions.Current = expansions.MoP
+        Seed({
+            [25860] = {}, [25951] = {preQuestSingle = {25860}, requiredLevel = 80},
+            [29611] = {exclusiveTo = {25951, 29612}, nextQuestInChain = 31853, requiredLevel = 85},
+            [29612] = {preQuestSingle = {25951}, exclusiveTo = {29611}, nextQuestInChain = 31853, requiredLevel = 85},
+            [31853] = {preQuestSingle = {29611, 29612}},
+            [31066] = {}, [31439] = {}, [31441] = {preQuestSingle = {31439}},
+            [31087] = {preQuestSingle = {31066}, exclusiveTo = {31441, 31679}},
+            [31679] = {preQuestGroup = {31066, 31441}, exclusiveTo = {31087}},
+        })
+        Questie.db.char.complete = {[25860] = true, [31066] = true, [31439] = true}
+        local player = QuestieLoader:ImportModule("QuestiePlayer")
+        for _, test in ipairs({{25951, 81}, {25951, 90}, {29611, 90}, {31441, 90}, {31087, 90}}) do
+            rewardQuest = test[1]
+            player.GetPlayerLevel = function() return test[2] end
+            nativeActive = {[rewardQuest] = 3}
+            breadcrumbs.CheckQuestAcceptance(rewardQuest)
+            auto.OnQuestComplete()
+        end
+        assert.spy(_G.AbandonQuest).was.not_called()
+        assert.spy(_G.CloseQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(5)
+    end)
+
     it("protects a verified child while its parent is only in the native log", function()
         Seed({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
             [800] = {}, [801] = {parentQuest = 800}})
