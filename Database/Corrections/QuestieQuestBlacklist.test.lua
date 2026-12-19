@@ -138,6 +138,27 @@ describe("QuestieQuestBlacklist", function()
         end
     end)
 
+    it("retains the original blacklist policy for every mapped legacy quest", function()
+        local expansions = QuestieLoader:ImportModule("Expansions")
+        local current, wasForever = expansions.Current, Questie.IsForever
+        Questie.IsSoM = false
+        Questie.IsAnniversaryEra, Questie.IsAnniversaryHardcore = false, false
+        expansions.Current, Questie.IsForever = expansions.Era, false
+        local era = QuestieQuestBlacklist:Load()
+        Questie.IsForever = true
+        local forever, phaseHidden = QuestieQuestBlacklist:Load()
+        expansions.Current, Questie.IsForever = expansions.Cata, false
+        local cata = QuestieQuestBlacklist:Load()
+        expansions.Current, Questie.IsForever = current, wasForever
+
+        for id in pairs(QuestieQuestBlacklist.foreverReplacements) do
+            assert.is_false(era[id], "Era quest " .. id)
+            assert.is_true(forever[id], "Forever quest " .. id)
+            assert.is_true(cata[id], "Cataclysm quest " .. id)
+            assert.is_nil(phaseHidden[id], "Phase flag for superseded quest " .. id)
+        end
+    end)
+
     it("should hide the classic Khan Hratha quests on Forever only", function()
         Questie.IsForever = true
         local foreverBlacklist = QuestieQuestBlacklist:Load()

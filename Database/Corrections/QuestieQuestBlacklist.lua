@@ -9,78 +9,6 @@ local HIDE_ON_MAP = "HIDE_ON_MAP"
 
 QuestieQuestBlacklist.HIDE_ON_MAP = HIDE_ON_MAP
 
--- These legacy quests were removed in Cataclysm and have dedicated replacements on Forever.
-QuestieQuestBlacklist.foreverReplacements = {
-    [1374] = 93128,
-    [1380] = 96222,
-    [1381] = 96222,
-    [8905] = 84147,
-    [8906] = 84148,
-    [8907] = 84149,
-    [8908] = 84150,
-    [8909] = 84151,
-    [8910] = 84152,
-    [8911] = 84153,
-    [8912] = 84154,
-    [8913] = 84155,
-    [8914] = 84156,
-    [8915] = 84157,
-    [8916] = 84158,
-    [8917] = 84159,
-    [8918] = 84160,
-    [8919] = 84161,
-    [8920] = 84162,
-    [8926] = 84163,
-    [8927] = 84171,
-    [8931] = 84164,
-    [8932] = 84165,
-    [8933] = 84166,
-    [8934] = 84167,
-    [8935] = 84168,
-    [8936] = 84169,
-    [8937] = 84170,
-    [8938] = 84172,
-    [8939] = 84173,
-    [8940] = 84174,
-    [8941] = 84175,
-    [8942] = 84176,
-    [8943] = 84177,
-    [8944] = 84178,
-    [8951] = 84179,
-    [8952] = 84180,
-    [8953] = 84181,
-    [8954] = 84182,
-    [8955] = 84183,
-    [8956] = 84184,
-    [8957] = 84192,
-    [8958] = 84185,
-    [8959] = 84186,
-    [8999] = 84195,
-    [9000] = 84196,
-    [9001] = 84197,
-    [9002] = 84198,
-    [9003] = 84199,
-    [9004] = 84200,
-    [9005] = 84201,
-    [9006] = 84202,
-    [9007] = 84203,
-    [9008] = 84204,
-    [9009] = 84206,
-    [9010] = 84207,
-    [9011] = 84208,
-    [9012] = 84209,
-    [9013] = 84210,
-    [9014] = 84205,
-    [9016] = 84187,
-    [9017] = 84188,
-    [9018] = 84189,
-    [9019] = 84190,
-    [9020] = 84191,
-    [9021] = 84193,
-    [9022] = 84194,
-    [9032] = 8960,
-}
-
 ---@return table<QuestId, boolean|string>
 ---@return table<QuestId, boolean> phaseHiddenQuests
 function QuestieQuestBlacklist:Load()
@@ -2851,7 +2779,10 @@ function QuestieQuestBlacklist:Load()
         [1371] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1372] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1373] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [1374] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 93128 on Forever
         [1375] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, no replacement in Forever
+        [1380] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 96222 on Forever
+        [1381] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 96222 on Forever
         [1382] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1383] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1384] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -4808,20 +4739,61 @@ function QuestieQuestBlacklist:Load()
         [8829] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8869] = true, -- incorrect duplicate of 5305
         [8893] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [8905] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84147 on Forever
+        [8906] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84148 on Forever
+        [8907] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84149 on Forever
+        [8908] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84150 on Forever
+        [8909] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84151 on Forever
+        [8910] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84152 on Forever
+        [8911] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84153 on Forever
+        [8912] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84154 on Forever
+        [8913] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84155 on Forever
+        [8914] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84156 on Forever
+        [8915] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84157 on Forever
+        [8916] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84158 on Forever
+        [8917] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84159 on Forever
+        [8918] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84160 on Forever
+        [8919] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84161 on Forever
+        [8920] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84162 on Forever
         [8921] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8922] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8923] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8924] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8925] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [8926] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84163 on Forever
+        [8927] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84171 on Forever
         [8928] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8929] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8930] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [8931] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84164 on Forever
+        [8932] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84165 on Forever
+        [8933] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84166 on Forever
+        [8934] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84167 on Forever
+        [8935] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84168 on Forever
+        [8936] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84169 on Forever
+        [8937] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84170 on Forever
+        [8938] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84172 on Forever
+        [8939] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84173 on Forever
+        [8940] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84174 on Forever
+        [8941] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84175 on Forever
+        [8942] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84176 on Forever
+        [8943] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84177 on Forever
+        [8944] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84178 on Forever
         [8945] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8946] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8947] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8948] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8949] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8950] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [8951] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84179 on Forever
+        [8952] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84180 on Forever
+        [8953] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84181 on Forever
+        [8954] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84182 on Forever
+        [8955] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84183 on Forever
+        [8956] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84184 on Forever
+        [8957] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84192 on Forever
+        [8958] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84185 on Forever
+        [8959] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84186 on Forever
         [8960] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8961] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8962] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -4848,9 +4820,33 @@ function QuestieQuestBlacklist:Load()
         [8996] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8997] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [8998] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [8999] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84195 on Forever
+        [9000] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84196 on Forever
+        [9001] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84197 on Forever
+        [9002] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84198 on Forever
+        [9003] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84199 on Forever
+        [9004] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84200 on Forever
+        [9005] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84201 on Forever
+        [9006] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84202 on Forever
+        [9007] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84203 on Forever
+        [9008] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84204 on Forever
+        [9009] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84206 on Forever
+        [9010] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84207 on Forever
+        [9011] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84208 on Forever
+        [9012] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84209 on Forever
+        [9013] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84210 on Forever
+        [9014] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84205 on Forever
         [9015] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [9016] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84187 on Forever
+        [9017] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84188 on Forever
+        [9018] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84189 on Forever
+        [9019] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84190 on Forever
+        [9020] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84191 on Forever
+        [9021] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84193 on Forever
+        [9022] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84194 on Forever
         [9023] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9031] = Expansions.Current >= Expansions.Cata, -- Removed with cata
+        [9032] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 8960 on Forever
         [9033] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9034] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9036] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -7164,10 +7160,6 @@ function QuestieQuestBlacklist:Load()
         [99267] = true, -- An Unfortunate End
     }
 
-    for questId in pairs(QuestieQuestBlacklist.foreverReplacements) do
-        questsToBlacklist[questId] = Expansions.Current >= Expansions.Cata or Questie.IsForever
-    end
-
     local phaseHiddenQuests = {}
     if Questie.IsSoD then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for SoD...")
@@ -7366,6 +7358,78 @@ QuestieQuestBlacklist.WotlkInvasionQuests = {
     [12784] = true, -- Desperate Research
     [12808] = true, -- A Desperate Alliance
     [12811] = true, -- Desperate Research
+}
+
+-- Journey uses these aliases on Forever to follow replacements in quest chains.
+QuestieQuestBlacklist.foreverReplacements = {
+    [1374] = 93128,
+    [1380] = 96222,
+    [1381] = 96222,
+    [8905] = 84147,
+    [8906] = 84148,
+    [8907] = 84149,
+    [8908] = 84150,
+    [8909] = 84151,
+    [8910] = 84152,
+    [8911] = 84153,
+    [8912] = 84154,
+    [8913] = 84155,
+    [8914] = 84156,
+    [8915] = 84157,
+    [8916] = 84158,
+    [8917] = 84159,
+    [8918] = 84160,
+    [8919] = 84161,
+    [8920] = 84162,
+    [8926] = 84163,
+    [8927] = 84171,
+    [8931] = 84164,
+    [8932] = 84165,
+    [8933] = 84166,
+    [8934] = 84167,
+    [8935] = 84168,
+    [8936] = 84169,
+    [8937] = 84170,
+    [8938] = 84172,
+    [8939] = 84173,
+    [8940] = 84174,
+    [8941] = 84175,
+    [8942] = 84176,
+    [8943] = 84177,
+    [8944] = 84178,
+    [8951] = 84179,
+    [8952] = 84180,
+    [8953] = 84181,
+    [8954] = 84182,
+    [8955] = 84183,
+    [8956] = 84184,
+    [8957] = 84192,
+    [8958] = 84185,
+    [8959] = 84186,
+    [8999] = 84195,
+    [9000] = 84196,
+    [9001] = 84197,
+    [9002] = 84198,
+    [9003] = 84199,
+    [9004] = 84200,
+    [9005] = 84201,
+    [9006] = 84202,
+    [9007] = 84203,
+    [9008] = 84204,
+    [9009] = 84206,
+    [9010] = 84207,
+    [9011] = 84208,
+    [9012] = 84209,
+    [9013] = 84210,
+    [9014] = 84205,
+    [9016] = 84187,
+    [9017] = 84188,
+    [9018] = 84189,
+    [9019] = 84190,
+    [9020] = 84191,
+    [9021] = 84193,
+    [9022] = 84194,
+    [9032] = 8960,
 }
 
 ---@return table<QuestId, boolean>
