@@ -2,6 +2,9 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local autoOptionsLocales = {
+    ["Abandon %s first to make these quests available again: %s."] = {
+        ["enUS"] = true,
+    },
     ["Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first."] = {
         ["enUS"] = true,
         ["deDE"] = "Die Abgabe von Quest %s wurde automatisch verhindert, weil dadurch diese Quests nicht mehr verfügbar wären: %s. Nimm sie zuerst an.", -- 🤖

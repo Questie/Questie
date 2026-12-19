@@ -739,7 +739,7 @@ end
 ---@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
 ---@param ignoreManuallyHidden boolean? -- check eligibility even when the player has hidden the quest in Questie
 ---@return boolean
-function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden)
+function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden, ignoredActiveBlocker)
 
     --!  Before changing any logic in QuestieDB.IsDoable, make sure
     --!  to mirror the same logic to QuestieDB.IsDoableVerbose!
@@ -878,7 +878,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden)
 
     local nextQuestInChain = QuestieDB.GetNextQuestInChain(questId)
     if nextQuestInChain and nextQuestInChain ~= 0 then
-        if completedQuests[nextQuestInChain] or activeQuests[nextQuestInChain] then
+        if completedQuests[nextQuestInChain] or (nextQuestInChain ~= ignoredActiveBlocker and activeQuests[nextQuestInChain]) then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Follow up quests already completed or in the quest log for quest " .. questId) end
             return false
         end
@@ -889,7 +889,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden)
     local ExclusiveQuestGroup = QuestieDB.QueryQuestSingle(questId, "exclusiveTo")
     if ExclusiveQuestGroup then -- fix (DO NOT REVERT, tested thoroughly)
         for _, v in pairs(ExclusiveQuestGroup) do
-            if completedQuests[v] or activeQuests[v] then
+            if completedQuests[v] or (v ~= ignoredActiveBlocker and activeQuests[v]) then
                 if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Player has completed a quest exclusive with quest " .. questId) end
                 return false
             end
@@ -927,7 +927,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden)
     local breadcrumbForQuestId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId")
     if breadcrumbForQuestId and breadcrumbForQuestId ~= 0 then
         -- Check the target quest of this breadcrumb
-        if completedQuests[breadcrumbForQuestId] or activeQuests[breadcrumbForQuestId] then
+        if completedQuests[breadcrumbForQuestId] or (breadcrumbForQuestId ~= ignoredActiveBlocker and activeQuests[breadcrumbForQuestId]) then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Target of breadcrumb quest already completed or in the quest log for quest " .. questId) end
             return false
         end
@@ -1014,7 +1014,7 @@ end
 ---@return number state The reason, which we use in QBZ/QBF
 ---@param withRequirements boolean? -- if true, every requirement is checked, to be returned too
 ---@return QuestieDB.Requirement[]? requirements Every requirement the quest has, in the order they are checked. Only with withRequirements.
-function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequirements)
+function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequirements, ignoredActiveBlocker)
 
     --!  Before changing any logic in QuestieDB.IsDoable, make sure
     --!  to mirror the same logic to QuestieDB.IsDoableVerbose!
@@ -1170,7 +1170,7 @@ function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequire
                 if Decide(l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest completed"), msg, true, DoableStates.EXCLUSIVE_COMPLETED) then
                     return Decided()
                 end
-            elseif activeQuests[v] then
+            elseif v ~= ignoredActiveBlocker and activeQuests[v] then
                 local msg = "Quest " .. questId .. " is unavailable because exclusive quest " .. v .. " is in the quest log"
                 if Decide(l10n("Unavailable")..l10n(": ")..l10n("Exclusive quest in quest log"), msg, true, DoableStates.EXCLUSIVE_IN_QUEST_LOG) then
                     return Decided()
@@ -1270,7 +1270,7 @@ function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequire
     local breadcrumbForQuestId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId")
     if breadcrumbForQuestId and breadcrumbForQuestId ~= 0 then
         -- Check the follow up quest of this breadcrumb
-        if completedQuests[breadcrumbForQuestId] or activeQuests[breadcrumbForQuestId] then
+        if completedQuests[breadcrumbForQuestId] or (breadcrumbForQuestId ~= ignoredActiveBlocker and activeQuests[breadcrumbForQuestId]) then
             if Decide(l10n("Unavailable")..l10n(": ")..l10n("Follow up quest active or completed"), "Follow up of breadcrumb quest " .. breadcrumbForQuestId .. " already completed or in the quest log for quest " .. questId, true, DoableStates.BREADCRUMB_FOLLOWUP) then
                 return Decided()
             end
@@ -1378,7 +1378,7 @@ function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequire
     -- Check if it has nextQuestInChain completed or in quest log
     local nextQuestInChain = QuestieDB.GetNextQuestInChain(questId)
     if nextQuestInChain and nextQuestInChain ~= 0 then
-        if completedQuests[nextQuestInChain] or activeQuests[nextQuestInChain] then
+        if completedQuests[nextQuestInChain] or (nextQuestInChain ~= ignoredActiveBlocker and activeQuests[nextQuestInChain]) then
             local msg = "Follow up quest " .. nextQuestInChain .. " already completed or in the quest log for quest " .. questId
             if Decide(l10n("Unavailable")..l10n(": ")..l10n("Later quest completed or active"), msg, true, DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED) then
                 return Decided()

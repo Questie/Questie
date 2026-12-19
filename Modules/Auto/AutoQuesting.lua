@@ -42,10 +42,10 @@ local function _GetQuestsLockedByTurnIn(questId)
     return questsByTurnIn[questId]
 end
 
-local function _GetProtectedQuestName(questId)
+local function _GetProtectedQuestName(questId, ignoredActiveBlocker)
     if not BreadcrumbQuests.IsOneTimeQuest(questId)
         or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
-        or not QuestieDB.IsDoable(questId, false, true) then
+        or not QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker) then
         return
     end
 
@@ -69,34 +69,29 @@ local function _ProtectQuestTurnIn()
     end
 
     local turnInLocks = _GetQuestsLockedByTurnIn(questId)
-    local breadcrumbs, oneWayLocks
-    -- Quests turned in directly never go through the acceptance guard.
-    if QuestieCompat.GetQuestLogIndexByID(questId) <= 0 then
-        breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId)
-        oneWayLocks = BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
+    -- A logged quest may have been adopted on startup without running acceptance protection.
+    local acceptanceLocks = {}
+    for _, candidates in ipairs({BreadcrumbQuests.GetBreadcrumbIds(questId), BreadcrumbQuests.GetOneWayLockedQuestIds(questId)}) do
+        for _, candidate in ipairs(candidates) do acceptanceLocks[candidate] = true end
     end
-    if not turnInLocks and not breadcrumbs and not oneWayLocks then
-        return false
-    end
-
     local protectedIds = {}
-    for _, candidates in ipairs({turnInLocks or {}, breadcrumbs or {}, oneWayLocks or {}}) do
-        for _, candidate in ipairs(candidates) do
-            protectedIds[candidate] = true
-        end
-    end
+    for candidate in pairs(acceptanceLocks) do protectedIds[candidate] = true end
+    for _, candidate in ipairs(turnInLocks or {}) do protectedIds[candidate] = true end
 
-    local protectedNames = {}
+    local inLog = QuestieCompat.GetQuestLogIndexByID(questId) > 0
+    local protectedNames, requiresAbandon = {}, {}
     for candidate in pairs(protectedIds) do
         local name = _GetProtectedQuestName(candidate)
         if name then
             table.insert(protectedNames, _GetQuestLabel(candidate, name))
+        elseif inLog and acceptanceLocks[candidate] then
+            name = _GetProtectedQuestName(candidate, questId)
+            if name then table.insert(requiresAbandon, _GetQuestLabel(candidate, name)) end
         end
     end
-    if #protectedNames == 0 then
+    if #protectedNames == 0 and #requiresAbandon == 0 then
         return false
     end
-    table.sort(protectedNames)
 
     local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
     local turnInLabel = _GetQuestLabel(questId, turnInName)
@@ -105,8 +100,15 @@ local function _ProtectQuestTurnIn()
     -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
     TaintWatch.Note("CloseQuest")
     CloseQuest()
-    Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
-        turnInLabel, table.concat(protectedNames, ", ")))
+    if #protectedNames > 0 then
+        table.sort(protectedNames)
+        Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
+            turnInLabel, table.concat(protectedNames, ", ")))
+    end
+    if #requiresAbandon > 0 then
+        table.sort(requiresAbandon)
+        Questie:Print(l10n("Abandon %s first to make these quests available again: %s.", turnInLabel, table.concat(requiresAbandon, ", ")))
+    end
     return true
 end
 

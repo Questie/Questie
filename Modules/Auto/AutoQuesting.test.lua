@@ -1549,14 +1549,33 @@ describe("AutoQuesting", function()
                 assert.spy(_G.GetQuestReward).was.called_with(1)
             end)
 
-            it("keeps breadcrumb checks at acceptance for quests that are already in the log", function()
+            it("checks outstanding breadcrumbs even when the quest was already in the log", function()
                 QuestieCompat.GetQuestLogIndexByID = function(questId) return questId == 6383 and 5 or 0 end
 
                 AutoQuesting.OnQuestComplete()
 
-                assert.spy(_G.CloseQuest).was.not_called()
-                assert.spy(_G.GetQuestReward).was.called_with(1)
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
             end)
+        end)
+
+        it("blocks an adopted Riverpaw Gnoll Bounty and explains how to reopen Westbrook", function()
+            SetQuestFields({[11] = {name = "Riverpaw Gnoll Bounty"},
+                [239] = {name = "Westbrook Garrison Needs Help!", exclusiveTo = {11}}})
+            _G.GetQuestID = function() return 11 end
+            QuestieCompat.GetQuestLogIndexByID = function(id) return id == 11 and 5 or 0 end
+            QuestieDB.IsDoable = function(id, _, _, ignoredActiveBlocker) return id == 239 and ignoredActiveBlocker == 11 end
+
+            AutoQuesting.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.not_called()
+            assert.spy(Questie.Print).was.called_with(Questie,
+                "Abandon <Riverpaw Gnoll Bounty (11)> first to make these quests available again: <Westbrook Garrison Needs Help! (239)>.")
+
+            QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == 239 end
+            AutoQuesting.OnQuestComplete()
+            assert.spy(_G.CloseQuest).was.called(1)
+            assert.spy(_G.GetQuestReward).was.called(1)
         end)
     end)
 
