@@ -1,8 +1,5 @@
----What quests need, for the pages of items, NPCs and objects: the quests that need one as an objective or otherwise, and the
----items quests need that an NPC drops or an object contains. QuestieDB only tells it of each quest, so Build goes through all
----of them once. Only the first time the Journey is opened, so that a player who doesn't open it doesn't wait or keep memory for
----it: about half a second on Era, in a small share of each frame. Until then it knows of nothing, and the pages are shown
----again once it is built.
+---Reverse lookups for quest chains and Journey detail pages. Build the chain index first so opening a diagram
+---from the tracker does not require indexing objectives, items or drops. Both scans yield between records.
 ---@class JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 
@@ -10,6 +7,8 @@ local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieCorrections
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+---@type QuestieQuestBlacklist
+local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 ---@type JourneyThread
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 
@@ -21,6 +20,12 @@ local questIdsByKind = {item = {}, npc = {}, object = {}}
 ---Empty until Build is done
 ---@type table<"npc"|"object", table<number, ItemId[]>>
 local questItemIdsByKind = {npc = {}, object = {}}
+local dependentQuestIds = {}
+local startFollowUps = {}
+local questHierarchy = {parent = {}, child = {}}
+local chainPredecessors, breadcrumbFollowUps, breadcrumbInputs = {}, {}, {}
+-- The first waiter starts the scan. Once the index is published, new requests run immediately.
+local waitingForChains = {}
 ---Whether it was started building already
 ---@type boolean
 local isStarted = false
@@ -48,6 +53,13 @@ local function _Unique(...)
     return ids
 end
 
+local function _SortedUnique(ids)
+    if not ids then return {} end
+    local sorted = _Unique(ids)
+    table.sort(sorted)
+    return sorted
+end
+
 ---@param questId QuestId
 ---@param itemId ItemId
 ---@return boolean
@@ -59,6 +71,95 @@ local function _IsStartedBy(questId, itemId)
         end
     end
     return false
+end
+
+---Resolve legacy quest references for Journey's chain graph.
+---@param questId QuestId?
+---@return QuestId?
+function JourneyNeededFor.ResolveQuestId(questId)
+    if Questie.IsForever then
+        return QuestieQuestBlacklist.foreverReplacements[questId] or questId
+    end
+    return questId
+end
+
+---@param questId QuestId
+---@return QuestId?
+function JourneyNeededFor.GetNextQuest(questId)
+    local nextId = JourneyNeededFor.ResolveQuestId(QuestieDB.GetNextQuestInChain(questId))
+    local breadcrumbId = JourneyNeededFor.ResolveQuestId(QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId"))
+    -- A shared destination is optional. Distinct targets need both links.
+    return nextId and nextId > 0 and nextId ~= questId and nextId ~= breadcrumbId and nextId or nil
+end
+
+---@async
+---@param yieldIfNeeded async fun()
+function JourneyNeededFor.BuildChains(yieldIfNeeded)
+    local dependents = {}
+    local startLinks = {}
+    local hierarchy = {parent = {}, child = {}}
+    local predecessors, breadcrumbs, inputs = {}, {}, {}
+    for questId in pairs(QuestieDB.QuestPointers) do
+        -- The replacement's own row describes the current chain. Other current rows can still reference legacy IDs.
+        if JourneyNeededFor.ResolveQuestId(questId) == questId then
+            -- Some relationships are recorded at only one end in QuestieDB.
+            local nextId = JourneyNeededFor.GetNextQuest(questId)
+            local breadcrumbTarget = JourneyNeededFor.ResolveQuestId(QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId"))
+            if nextId then _Add(predecessors, nextId, questId) end
+            if breadcrumbTarget and breadcrumbTarget > 0 then
+                _Add(inputs, breadcrumbTarget, questId)
+                _Add(breadcrumbs, questId, breadcrumbTarget)
+            end
+            for _, breadcrumbId in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
+                _Add(breadcrumbs, JourneyNeededFor.ResolveQuestId(breadcrumbId), questId)
+            end
+            local parent = JourneyNeededFor.ResolveQuestId(QuestieDB.QueryQuestSingle(questId, "parentQuest"))
+            local start = JourneyNeededFor.GetAvailableStartingWith(questId)
+            if start then _Add(startLinks, start, questId) end
+            if parent and parent > 0 then
+                _Add(hierarchy.parent, questId, parent)
+                _Add(hierarchy.child, parent, questId)
+            end
+            for _, child in ipairs(QuestieDB.QueryQuestSingle(questId, "childQuests") or {}) do
+                child = JourneyNeededFor.ResolveQuestId(child)
+                _Add(hierarchy.child, questId, child)
+                _Add(hierarchy.parent, child, questId)
+            end
+            for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
+                _Add(dependents, JourneyNeededFor.ResolveQuestId(prerequisite), questId)
+            end
+            for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
+                local requiredId = JourneyNeededFor.ResolveQuestId(math.abs(prerequisite))
+                _Add(dependents, requiredId, questId)
+                if prerequisite > 0 and QuestieDB.QuestPointers[requiredId] then
+                    for _, alternative in ipairs(QuestieDB.QueryQuestSingle(requiredId, "exclusiveTo") or {}) do
+                        _Add(dependents, JourneyNeededFor.ResolveQuestId(alternative), questId)
+                    end
+                end
+            end
+        end
+        yieldIfNeeded()
+    end
+    dependentQuestIds = dependents
+    startFollowUps = startLinks
+    questHierarchy = hierarchy
+    chainPredecessors, breadcrumbFollowUps, breadcrumbInputs = predecessors, breadcrumbs, inputs
+    local callbacks = waitingForChains
+    waitingForChains = nil
+    for _, callback in ipairs(callbacks or {}) do xpcall(callback, CallErrorHandler) end
+end
+
+---Share a single scan across Journey and any pending diagram requests.
+---@param callback fun()
+function JourneyNeededFor.WhenChainsBuilt(callback)
+    if not waitingForChains then
+        callback()
+        return
+    end
+    table.insert(waitingForChains, callback)
+    if #waitingForChains == 1 then
+        JourneyThread.StartInBackground("JourneyQuestChains", JourneyNeededFor.BuildChains)
+    end
 end
 
 ---Goes through the objectives of every quest, {creatures, objects, items, reputation, kill credits, spells}, and the items it
@@ -105,19 +206,66 @@ function JourneyNeededFor.Build(yieldIfNeeded)
     questIdsByKind, questItemIdsByKind = byKind, itemIdsByKind
 end
 
----Builds it in a thread, the first time it is called.
----@param onBuilt fun() Called once it is built, to show again what leaves it out until then. Only that of the call that
----starts it.
+---Start the remaining indexes only when Journey itself opens. Refresh its details once both scans are done.
+---@param onBuilt fun()
 function JourneyNeededFor.Start(onBuilt)
-    if isStarted then
-        return
-    end
+    if isStarted then return end
     isStarted = true
-    -- Next to the page that the Journey opens on, which would wait for it otherwise
-    JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
-        JourneyNeededFor.Build(yieldIfNeeded)
-        onBuilt()
+    JourneyNeededFor.WhenChainsBuilt(function()
+        JourneyThread.StartInBackground("JourneyNeededFor", function(yieldIfNeeded)
+            JourneyNeededFor.Build(yieldIfNeeded)
+            xpcall(onBuilt, CallErrorHandler)
+        end)
     end)
+end
+
+---Candidate follow-ups. Journey resolves faction and prerequisite alternatives when it renders them.
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetDependentQuestIds(questId)
+    return _SortedUnique(dependentQuestIds[questId])
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetChainPredecessorIds(questId)
+    return _SortedUnique(chainPredecessors[questId])
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetBreadcrumbFollowUpIds(questId)
+    return _SortedUnique(breadcrumbFollowUps[questId])
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetBreadcrumbInputs(questId)
+    local ids = {}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
+        ids[#ids + 1] = JourneyNeededFor.ResolveQuestId(id)
+    end
+    return _Unique(ids, _SortedUnique(breadcrumbInputs[questId]))
+end
+
+---@param questId QuestId
+---@return QuestId?
+function JourneyNeededFor.GetAvailableStartingWith(questId)
+    local start = QuestieDB.QueryQuestSingle(questId, "availableStartingWith")
+    return start and start > 0 and JourneyNeededFor.ResolveQuestId(start) or nil
+end
+
+---@param questId QuestId
+---@return QuestId[]
+function JourneyNeededFor.GetAvailableStartingWithFollowUps(questId)
+    return _SortedUnique(startFollowUps[questId])
+end
+
+---@param questId QuestId
+---@param relation "parent"|"child"
+---@return QuestId[]
+function JourneyNeededFor.GetQuestHierarchyIds(questId, relation)
+    return _SortedUnique(questHierarchy[relation][questId])
 end
 
 ---The quests that need an item, NPC or object. For an item also those QuestieDB relates to it (relatedQuests, which only a

@@ -42,6 +42,7 @@ describe("QuestieJourney", function()
         dofile("Localization/l10n.lua")
         CompletedQuests = QuestieLoader:ImportModule("CompletedQuests")
         CompletedQuests.Update = spy.new(function() end)
+        CompletedQuests.Initialize = spy.new(function() end)
 
         isShown, openedTabs = false, {}
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
@@ -236,6 +237,7 @@ describe("QuestieJourney", function()
             Questie.db.char.journey = {}
             QuestieLoader:ImportModule("QuestiePlayer").GetPlayerLevel = function() return 10 end
             entriesAtRefresh = {}
+            QuestieLoader:ImportModule("JourneyChainDiagram").RefreshCompletion = spy.new(function() end)
             JourneyWindow.Refresh = function()
                 local entry = Questie.db.char.journey[#Questie.db.char.journey]
                 table.insert(entriesAtRefresh, entry.SubType or entry.Event)
@@ -249,11 +251,14 @@ describe("QuestieJourney", function()
             QuestieJourney:PlayerLevelUp(11)
 
             assert.are_same({"Accept", "Abandon", "Complete", "Level"}, entriesAtRefresh)
+            assert.spy(QuestieLoader:ImportModule("JourneyChainDiagram").RefreshCompletion).was.called_with(7)
         end)
     end)
 
     describe("Initialize", function()
         it("should prepare the data without opening the window", function()
+            local diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
+            diagram.RefreshCompletion = function() end
             _G.UnitGUID = function() return "Player-1" end
             _G.CLASS = "Class"
             QuestieLoader:ImportModule("l10n").continentLookup = {}
@@ -278,6 +283,7 @@ describe("QuestieJourney", function()
             -- Only the player's class, the quests of others can't be done
             assert.are_same({[-81] = "Warrior"}, QuestieJourney.zones[QuestieJourney.questCategoryKeys.CLASS])
             assert.is_true(factionsPrepared)
+            assert.spy(CompletedQuests.Initialize).was.called_with(diagram.RefreshCompletion)
             -- Only once the Journey is opened, for whoever never opens it
             assert.are_same({}, neededForStarts)
             assert.are_same({}, openedTabs)

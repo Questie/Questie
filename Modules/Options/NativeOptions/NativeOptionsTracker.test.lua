@@ -286,12 +286,43 @@ describe("native tracker options", function()
         assert.are_same("altleft", Questie.db.profile.trackerbindShareQuest)
     end)
 
+    it("offers a chain diagram shortcut without taking a saved click", function()
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        local diagram = LoadTab().group_quests.items.group_shortcuts.items.showChainDiagram
+        assert.are_same("altleft", diagram.get())
+        Questie.db.profile.trackerbindOpenQuestLog = "altleft"
+        assert.are_same("disabled", diagram.get())
+
+        diagram.set("altright")
+        assert.are_same("Show chain diagram", diagram.title)
+        assert.are_same("altright", diagram.get())
+        assert.are_same("ctrlleft", Questie.db.profile.trackerbindSetTomTom)
+        assert.are_same("altleft", Questie.db.profile.trackerbindOpenQuestLog)
+    end)
+
+    it("disables the diagram shortcut control while preserving its saved binding with the default tracker", function()
+        local quests = LoadTab().group_quests
+        local shortcuts = quests.items.group_shortcuts
+        local diagram = shortcuts.items.showChainDiagram
+        diagram.set("right")
+        Questie.db.profile.trackerEnabled = false
+        assert.is_false(quests.enabled())
+        assert.is_false(shortcuts.enabled())
+        assert.is_false(diagram.enabled())
+        assert.are.equal("right", diagram.get())
+        Questie.db.profile.trackerEnabled = true
+        assert.is_true(diagram.enabled())
+        assert.are.equal("right", diagram.get())
+    end)
+
     it("disables the other action when a shortcut dropdown takes its click", function()
         local shortcutDropdowns = {
             openQuestLog = "trackerbindOpenQuestLog",
             untrackQuest = "trackerbindUntrack",
             shareQuest = "trackerbindShareQuest",
             setTomTom = "trackerbindSetTomTom",
+            showChainDiagram = "trackerbindShowChainDiagram",
         }
         local items = LoadTab().group_quests.items.group_shortcuts.items
 

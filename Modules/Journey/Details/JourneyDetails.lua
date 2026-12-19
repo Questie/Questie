@@ -40,6 +40,7 @@ local PORTRAIT_RETRY_SECONDS = 0.1
 -- log doesn't have the button (checked in the files of each).
 local MAP_TEXTURE = 316593 -- Interface\QuestFrame\UI-QuestMap_Button
 local MAP_WIDTH, MAP_HEIGHT = 48, 32
+local CHAIN_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\journey-chain-link.png"
 local ACTION_SIZE = 20
 local STATUS_HEIGHT = 24
 local PAGE_FONT, PAGE_TAG_FONT = "GameFontNormalLarge", "GameFontDisableSmall"
@@ -74,6 +75,7 @@ local FOOTER_HEIGHT, FOOTER_BUTTON_HEIGHT, FOOTER_GAP, FOOTER_ICON_WIDTH, FOOTER
 ---@field standing JourneyFactions.Standing? For the type standing
 ---@field gain number? For the type standing, reputation that would be added to it
 ---@field onClick fun()? For the types step, button and entity, and the icon of the type itemTooltip
+---@field onShowChain fun()? Opens the chain diagram from a caption
 ---@field showTooltip fun()? For the types step and entity. Fills the tooltip that was opened at the row.
 ---@field npcId NpcId? For the type entity, shows a portrait of the NPC
 ---@field badges JourneyIcon.Icon[]? For the type entity, up to two icons at the lower right corner of the picture, or instead of one
@@ -455,15 +457,41 @@ local ROW_TYPES = {
         Create = function(part)
             part.Title = part:CreateFontString(nil, "ARTWORK", "GameFontNormal")
             part.Title:SetPoint("BOTTOMLEFT", part, "BOTTOMLEFT", 0, 4)
+            local chain = CreateFrame("Button", nil, part)
+            chain:SetSize(24, 20)
+            chain:SetPoint("LEFT", part.Title, "RIGHT", 4, 0)
+            chain:SetHighlightAtlas("Options_List_Hover")
+            chain.Icon = chain:CreateTexture(nil, "ARTWORK")
+            chain.Icon:SetTexture(CHAIN_TEXTURE)
+            chain.Icon:SetSize(20, 20)
+            chain.Icon:SetPoint("CENTER")
+            QuestieOptionsUtils.DisableSnapping(chain.Icon)
+            chain:SetScript("OnClick", function()
+                GameTooltip:Hide()
+                part.data.onShowChain()
+            end)
+            chain:SetScript("OnEnter", function()
+                GameTooltip:SetOwner(chain, "ANCHOR_RIGHT")
+                GameTooltip:SetText(l10n("Show chain diagram"))
+                GameTooltip:Show()
+            end)
+            chain:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            QuestieOptionsUtils.HideTooltipOnHide(chain)
+            part.Chain = chain
+
             local line = part:CreateTexture(nil, "ARTWORK")
-            line:SetPoint("LEFT", part.Title, "RIGHT", 8, 0)
             line:SetPoint("RIGHT", part, "RIGHT", 0, 0)
             line:SetHeight(1.5)
             line:SetAtlas("Options_HorizontalDivider")
             line:SetTexCoord(0.4, 1, 0, 1)
             line:SetAlpha(0.6)
+            part.Line = line
         end,
-        Update = function(part, data) part.Title:SetText(data.text) end,
+        Update = function(part, data)
+            part.Title:SetText(data.text)
+            part.Chain:SetShown(data.onShowChain ~= nil)
+            part.Line:SetPoint("LEFT", data.onShowChain and part.Chain or part.Title, "RIGHT", 8, 0)
+        end,
         GetHeight = function() return 30 end,
     },
 
@@ -979,7 +1007,7 @@ local SHOWN_FIELDS = {
     "type", "text", "title", "font", "height", "npcId", "icon", "trailingIcon", "leadingIcon", "itemId", "tag", "isCurrent", "state",
 }
 -- Whether a row can be clicked decides what it shows, like a button. What it does then is taken over, see _TakeOver.
-local SHOWN_ABILITIES = {"action", "onShowMap", "onClick"}
+local SHOWN_ABILITIES = {"action", "onShowMap", "onClick", "onShowChain"}
 
 ---@param rows JourneyDetails.Row[]
 ---@param otherRows JourneyDetails.Row[]

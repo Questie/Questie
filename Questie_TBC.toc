@@ -271,6 +271,7 @@ Modules\Journey\Details\QuestieJourneyUtils.lua
 Modules\Journey\Data\QuestieJourneyFactions.lua
 Modules\Journey\tabs\MyJourney\History.lua
 Modules\Journey\tabs\MyJourney\QuestieJourneyShare.lua
+Modules\Journey\Details\JourneyChainDiagram.lua
 Modules\Journey\Details\JourneyQuestDetails.lua
 Modules\Journey\tabs\MyJourney\Note.lua
 Modules\Journey\tabs\MyJourney\MyJourney.lua

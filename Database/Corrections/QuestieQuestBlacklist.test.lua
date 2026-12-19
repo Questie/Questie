@@ -122,6 +122,22 @@ describe("QuestieQuestBlacklist", function()
         assert.is_falsy(QuestieQuestBlacklist:Load()[1374])
     end)
 
+    it("keeps the reasons for phase-gated and superseded Forever quests separate", function()
+        Questie.IsSoM = false
+        Questie.IsAnniversaryEra, Questie.IsAnniversaryHardcore = false, false
+        Questie.IsForever = true
+        local hidden, phaseHidden = QuestieQuestBlacklist:Load()
+
+        assert.are.equal(84172, QuestieQuestBlacklist.foreverReplacements[8938])
+        assert.is_true(hidden[8938])
+        assert.is_falsy(hidden[84172])
+        assert.is_nil(phaseHidden[8938])
+        for _, id in ipairs({6822, 8556}) do
+            assert.is_true(hidden[id])
+            assert.is_true(phaseHidden[id])
+        end
+    end)
+
     it("should hide the classic Khan Hratha quests on Forever only", function()
         Questie.IsForever = true
         local foreverBlacklist = QuestieQuestBlacklist:Load()

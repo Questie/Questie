@@ -271,6 +271,18 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                     TrackerShortcuts.Set("trackerbindSetTomTom", key)
                                 end,
                             },
+                            showChainDiagram = {
+                                type = "dropdown",
+                                order = 6.7,
+                                title = "Show chain diagram",
+                                width = "third",
+                                options = _GetShortcuts,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = TrackerShortcuts.GetChainDiagramBinding,
+                                set = function(key)
+                                    TrackerShortcuts.Set("trackerbindShowChainDiagram", key)
+                                end,
+                            },
                         },
                     },
                     group_objectives = {
@@ -1152,17 +1164,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
 end
 
 _GetShortcuts = function()
-    return {
-        ["left"] = l10n("Left Click"),
-        ["right"] = l10n("Right Click"),
-        ["shiftleft"] = l10n("Shift") .. " + " .. l10n("Left Click"),
-        ["shiftright"] = l10n("Shift") .. " + " .. l10n("Right Click"),
-        ["ctrlleft"] = l10n("Control") .. " + " .. l10n("Left Click"),
-        ["ctrlright"] = l10n("Control") .. " + " .. l10n("Right Click"),
-        ["altleft"] = l10n("Alt") .. " + " .. l10n("Left Click"),
-        ["altright"] = l10n("Alt") .. " + " .. l10n("Right Click"),
-        ["disabled"] = l10n("Disabled"),
-    }
+    return TrackerShortcuts.GetOptions()
 end
 
 _GetObjectiveColors = function()

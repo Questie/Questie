@@ -283,11 +283,14 @@ describe("QuestieCorrections", function()
 
     describe("blacklists", function()
         it("builds Quest, NPC, and Item blacklists from filtered module results", function()
+            local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
+            QuestieQuestBlacklist.Load = function() return {[301] = true}, {[301] = true} end
             QuestieCorrections.Initialize()
 
             assert.are_same({[101] = true}, QuestieCorrections.questItemBlacklist)
             assert.are_same({[201] = true}, QuestieCorrections.questNPCBlacklist)
             assert.are_same({[301] = true}, QuestieCorrections.hiddenQuests)
+            assert.are_same({[301] = true}, QuestieCorrections.phaseHiddenQuests)
         end)
 
         it("merges the completed Isle of Quel'Danas phase without overriding existing policy", function()
