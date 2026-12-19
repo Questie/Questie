@@ -1038,6 +1038,7 @@ local function _DrawEmblems(box, faction, pictures)
         local picture = pictures[index]
         if type(picture) == "table" then
             icon:SetAtlas(picture.atlas)
+            icon:SetTexCoord(picture.flip and 1 or 0, picture.flip and 0 or 1, 0, 1)
         else
             icon:SetTexture(picture)
             icon:SetTexCoord(0, 1, 0, 1)

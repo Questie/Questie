@@ -1315,6 +1315,7 @@ describe("JourneyChainDiagram", function()
                     return atlas and {createScreenIconAtlas = atlas}
                 end,
             }
+            _G.C_GameRules = {AccountHasSDEnabled = function() return true end}
             Questie.icons.faction_horde = "Horde crest"
             Questie.icons.faction_alliance = "Alliance crest"
             player.HasRequiredClass = function(mask) return mask == 1024 end
@@ -1337,6 +1338,8 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("raceicon-skybornealliance-male", boxes[98341].requirementIcons[1].atlas)
             assert.are.equal("raceicon-skybornehorde-male", boxes[98341].requirementIcons[2].atlas)
             assert.are.equal(2, #boxes[98341].requirementIcons)
+            assert.are.same({0, 1, 0, 1}, boxes[98341].requirementIcons[1].texCoord)
+            assert.are.same({1, 0, 0, 1}, boxes[98341].requirementIcons[2].texCoord)
 
             ShowGraph(98362)
             local reused = canvas.boxes[1]
