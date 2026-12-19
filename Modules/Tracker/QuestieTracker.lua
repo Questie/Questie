@@ -544,7 +544,8 @@ function QuestieTracker:QuestItemLooted(text)
 
     if playerLoot and itemId then
         local _, _, _, _, _, itemType, _, _, _, _, _, classID = GetItemInfo(itemId)
-        local usableItem = TrackerUtils:IsQuestItemUsable(itemId)
+        -- An item that is not in the bags yet can't be checked for usability (e.g. lootable items). The tracker re-checks later.
+        local usableItem = GetItemCount(itemId) == 0 or TrackerUtils:IsQuestItemUsable(itemId)
 
         if (itemType == "Quest" or classID == 12 or QuestieDB.QueryItemSingle(itemId, "class") == 12) and usableItem then
             Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker] - Quest Item Detected (itemId) - ", itemId)
