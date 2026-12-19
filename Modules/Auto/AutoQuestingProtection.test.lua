@@ -19,7 +19,7 @@ describe("Quest protection with production eligibility", function()
     before_each(function()
         globals = {}
         for _, key in ipairs({"CloseQuest", "GetQuestReward", "GetQuestID", "GetNumQuestChoices", "UnitGUID", "GetQuestLogIndexByID",
-            "SelectQuestLogEntry", "SetAbandonQuest", "AbandonQuest", "C_QuestLog"}) do
+            "SelectQuestLogEntry", "SetAbandonQuest", "AbandonQuest", "C_QuestLog", "C_Timer"}) do
             globals[#globals + 1] = {key, _G[key]}
         end
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -381,5 +381,31 @@ describe("Quest protection with production eligibility", function()
         auto.OnQuestComplete()
         assert.spy(_G.CloseQuest).was.called(1)
         assert.spy(_G.GetQuestReward).was.called(1)
+    end)
+
+    it("protects Ashenvale Hunt as soon as the blocking lead leaves the native log", function()
+        Seed({[235] = {exclusiveTo = {742, 6382}}, [742] = {exclusiveTo = {235, 6382}}, [882] = {},
+            [6382] = {exclusiveTo = {235, 742}, preQuestSingle = {882}, availableUntilCompleted = 6383},
+            [6383] = {breadcrumbs = {235, 742}}})
+        rewardQuest, Questie.db.char.complete[882], nativeActive[235] = 6383, true, 3
+        local acceptance = active.Add(235, {})
+        dofile("Modules/EventHandler/QuestEventHandler.lua")
+        local events = QuestieLoader:ImportModule("QuestEventHandler")
+        _G.C_Timer = {NewTicker = spy.new(function() return {} end)}
+        auto.OnQuestComplete()
+        assert.spy(_G.GetQuestReward).was.called(1)
+
+        nativeActive[235] = nil
+        events.QuestRemoved(235)
+        assert.spy(_G.C_Timer.NewTicker).was.called(1)
+        assert.are.equal(acceptance, active.Get(235))
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(1)
+
+        nativeComplete[235] = true
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(2)
     end)
 end)

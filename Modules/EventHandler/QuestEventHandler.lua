@@ -407,6 +407,7 @@ end
 ---@param questId number
 function QuestEventHandler.QuestRemoved(questId)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[Quest Event] QUEST_REMOVED", questId)
+    ActiveQuests.MarkLeftLog(questId)
 
     if (not questLog[questId]) then
         questLog[questId] = {}

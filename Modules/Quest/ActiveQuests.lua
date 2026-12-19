@@ -8,6 +8,7 @@ local pairs = pairs
 ---@class Acceptance
 ---@field redrawPending boolean? @The lifecycle will redraw and broadcast after the previous frames unload.
 ---@field removingObjectives boolean? @True while completion is unloading local frames. A log rebuild keeps this flag with the acceptance.
+---@field leftLog boolean? @The native log reported removal while lifecycle cleanup is pending.
 ---@field questId QuestId
 ---@field quest Quest? @nil when Questie's database lacks the quest
 
@@ -94,6 +95,13 @@ function ActiveQuests.Restore(questId, quest)
     acceptance.quest = quest
     _Store(acceptance)
     return acceptance
+end
+
+---Record native removal without retiring the acceptance needed for cleanup.
+---@param questId QuestId
+function ActiveQuests.MarkLeftLog(questId)
+    local acceptance = acceptances[questId] or previous[questId]
+    if acceptance then acceptance.leftLog = true end
 end
 
 ---Retire the acceptance even if Reset temporarily moved it aside. A later Restore must not revive its pending work.

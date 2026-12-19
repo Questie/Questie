@@ -886,9 +886,9 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden, ignoredAc
 
     local parentQuest = QuestieDB.QueryQuestSingle(questId, "parentQuest")
     if parentQuest and parentQuest ~= 0 then
-        local verifiedNativeParent = protectionState and protectionState.optionalActiveChild == questId
-            and protectionState.active[parentQuest]
-        if parentQuest == ignoredActiveBlocker or (not activeQuests[parentQuest] and not verifiedNativeParent) then
+        local parentLog = activeQuests
+        if protectionState and protectionState.optionalActiveChild == questId then parentLog = activeBlockers end
+        if parentQuest == ignoredActiveBlocker or not parentLog[parentQuest] then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Quest " .. questId .. " has an inactive parent quest") end
             return false
         end

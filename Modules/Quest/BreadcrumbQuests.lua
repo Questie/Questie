@@ -274,20 +274,22 @@ function BreadcrumbQuests.GetBreadcrumbIds(questId, requireComplete)
 end
 
 ---A short-lived view for destructive guards. Query the native log only on
----a cache miss for a quest or one of its requirements and remember that answer
+---a cache miss or an acceptance already marked removed, and remember the answer
 ---for this interaction. A cached false completion intentionally allows a repeat.
 function BreadcrumbQuests.GetProtectionState()
-    local function Reconcile(cache, read)
+    local function Reconcile(cache, read, isStale)
         return setmetatable({}, {__index = function(state, id)
             local cached = cache and cache[id]
-            if cached == nil then cached = read(id) end
+            if cached == nil or (isStale and isStale(cached)) then cached = read(id) end
             state[id] = not not cached
             return state[id]
         end})
     end
     return {
         completed = Reconcile(Questie.db.char.complete, QuestieCompat.IsQuestFlaggedCompleted),
-        active = Reconcile(ActiveQuests.GetAll(), function(id) return (QuestieCompat.GetQuestLogIndexByID(id) or 0) > 0 end),
+        active = Reconcile(ActiveQuests.GetAll(),
+            function(id) return (QuestieCompat.GetQuestLogIndexByID(id) or 0) > 0 end,
+            function(acceptance) return acceptance.leftLog end),
     }
 end
 
