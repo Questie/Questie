@@ -9,6 +9,8 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 
 ---@type QuestEventHandler
 local QuestEventHandler = QuestieLoader:ImportModule("QuestEventHandler")
+---@type BreadcrumbQuests
+local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
 ---@type QuestieAPI
 local QuestieAPI = QuestieLoader:ImportModule("QuestieAPI")
 ---@type l10n
@@ -207,7 +209,9 @@ QuestieInit.Stages[1] = function() -- run as a coroutine
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage1] QuestieDB initializing.")
     -- Binds the ID maps and resets the caches against the applied composed view; queries and
     -- Objective Order were bound when QuestieDB.lua loaded.
-    if _StopOnSupportFailure(QuestieDB.Initialize()) then return false end
+    if _StopOnSupportFailure(QuestieDB.Initialize(BreadcrumbQuests.RefreshLinkIndexes)) then return false end
+    coYield()
+    BreadcrumbQuests.WarmLinkIndexes()
     coYield()
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage1] Townsfolk building.")

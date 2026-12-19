@@ -192,6 +192,7 @@ local checkClass
 local QuestieCorrectionshiddenQuests
 ---Questie.db.char.hidden
 local Questiedbcharhidden
+local onQuestPointersChanged
 
 QuestieDB.activeChildQuests = {}
 
@@ -278,9 +279,10 @@ end
 ---Binds the composed ID maps and resets the caches during Login Initialization. It runs after the
 ---provider locale is forwarded and after Questie's initial Policy Correction writes, so the first
 ---bound view is already composed.
+---@param onQuestCorrection fun(previousPointers: table, changedIds: table<number, true>)?
 ---@return false|nil valid @Nil on success; false stops initialization.
 ---@return string? report
-function QuestieDB.Initialize()
+function QuestieDB.Initialize(onQuestCorrection)
     local valid, report = SupportValidation.ValidateFactionTemplates(QuestieDB.factionTemplate, Expansions.Current)
     if not valid then return false, report end
 
@@ -296,6 +298,7 @@ function QuestieDB.Initialize()
     checkClass = QuestieLib:TableMemoizeFunction(QuestiePlayer.HasRequiredClass)
     QuestieCorrectionshiddenQuests = QuestieCorrections.hiddenQuests
     Questiedbcharhidden = Questie.db.char.hidden
+    onQuestPointersChanged = onQuestCorrection
 end
 
 ---Refreshes Questie's view after one Policy Correction write. Targeted on purpose: only the
@@ -316,11 +319,13 @@ end
 ---@return nil
 function QuestieDB.RefreshAfterCorrectionApply(datatype, changedIds)
     if datatype == "Quest" then
+        local previousPointers = QuestieDB.QuestPointers
         QuestieDB.QuestPointers = LibQuestieDB.Quest.GetAllIds(true)
         for questId in pairs(changedIds) do
             _QuestieDB.questCache[questId] = nil
             QuestieDB._CreatureLevelCache[questId] = nil
         end
+        if onQuestPointersChanged then onQuestPointersChanged(previousPointers, changedIds) end
     elseif datatype == "Npc" then
         QuestieDB.NPCPointers = LibQuestieDB.Npc.GetAllIds(true)
         for npcId in pairs(changedIds) do
@@ -649,6 +654,7 @@ function QuestieDB:IsExclusiveQuestInQuestLogOrComplete(exclusiveTo)
 end
 
 ---@param preQuestGroup table<number, number>
+---@param completedQuests table<QuestId, boolean>?
 ---@return boolean
 function QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup, completedQuests)
     if (not preQuestGroup) or (not next(preQuestGroup)) then
@@ -685,6 +691,7 @@ function QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup, completedQuests)
 end
 
 ---@param preQuestSingle number[]
+---@param completedQuests table<QuestId, boolean>?
 ---@return boolean
 function QuestieDB:IsPreQuestSingleFulfilled(preQuestSingle, completedQuests)
     if (not preQuestSingle) or (not next(preQuestSingle)) then

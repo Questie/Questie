@@ -76,6 +76,24 @@ describe("Quest protection with production eligibility", function()
         for _, entry in ipairs(globals) do _G[entry[1]] = entry[2] end
     end)
 
+    it("closes the first protected reward without scanning unrelated quest rows", function()
+        local rows = {[11] = {}, [239] = {exclusiveTo = {11}}}
+        for id = 1000, 1999 do rows[id] = {} end
+        Seed(rows)
+        breadcrumbs.WarmLinkIndexes(function() end)
+        local read = db.QueryQuestSingle
+        local queries = 0
+        db.QueryQuestSingle = function(id, field)
+            assert.is_true(id == 11 or id == 239)
+            queries = queries + 1
+            return read(id, field)
+        end
+        rewardQuest = 11
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.is_true(queries < 50)
+    end)
+
     it("keeps Riverpaw Gnoll Bounty when Westbrook completed in the native state only", function()
         Seed({[11] = {breadcrumbs = {239}}, [76] = {}, [239] = {preQuestSingle = {76}, exclusiveTo = {11}}})
         Questie.db.char.complete[76], nativeActive[11], nativeComplete[239] = true, 4, true

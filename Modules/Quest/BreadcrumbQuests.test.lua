@@ -394,6 +394,59 @@ describe("BreadcrumbQuests", function()
         end)
     end)
 
+    it("warms only the breadcrumb index for announcements and reads one field on first ordinary acceptance", function()
+        Questie.db.profile.questAnnounceIncompleteBreadcrumb = true
+        QuestieAnnounce.IncompleteBreadcrumbQuest = spy.new(function() end)
+        local reads, yields = {}, 0
+        for id = 1000, 1999 do QuestieDB.QuestPointers[id] = true end
+        QuestieDB.QueryQuestSingle = function(id, field)
+            reads[field] = (reads[field] or 0) + 1
+            if id == 101 and field == "breadcrumbForQuestId" then return QUEST_ID end
+        end
+        BreadcrumbQuests.WarmLinkIndexes(function() yields = yields + 1 end)
+        assert.are.same({breadcrumbForQuestId = 1003}, reads)
+        assert.are.equal(1003, yields)
+
+        reads = {}
+        BreadcrumbQuests.CheckQuestAcceptance(1000)
+        assert.are.same({breadcrumbs = 1}, reads)
+        BreadcrumbQuests.CheckQuestAcceptance(QUEST_ID)
+        assert.spy(QuestieAnnounce.IncompleteBreadcrumbQuest).was.called_with(QUEST_ID, 101)
+    end)
+
+    it("invalidates stale snapshots and refreshes only changed quest links after a correction", function()
+        Questie.db.profile.questAnnounceIncompleteBreadcrumb = true
+        Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
+        local fields = {[101] = {breadcrumbForQuestId = 201, exclusiveTo = {201}, availableUntilCompleted = 201}}
+        QuestieDB.QuestPointers = fields
+        local reads = {}
+        QuestieDB.QueryQuestSingle = function(id, field)
+            reads[#reads + 1] = id
+            return (fields[id] or {})[field]
+        end
+        local swapped = false
+        BreadcrumbQuests.WarmLinkIndexes(function()
+            if not swapped then
+                swapped = true
+                fields = {[102] = {breadcrumbForQuestId = 202, exclusiveTo = {202}, availableUntilCompleted = 202}}
+                QuestieDB.QuestPointers = fields
+            end
+        end)
+        assert.are.same({}, BreadcrumbQuests.GetBreadcrumbIds(201, true))
+        assert.are.same({102}, BreadcrumbQuests.GetBreadcrumbIds(202, true))
+
+        local previousPointers = QuestieDB.QuestPointers
+        fields = {[102] = {breadcrumbForQuestId = 203, exclusiveTo = {203}, availableUntilCompleted = 203}, [103] = {}}
+        QuestieDB.QuestPointers = fields
+        reads = {}
+        BreadcrumbQuests.RefreshLinkIndexes(previousPointers, {[102] = true})
+        assert.are.same({102, 102, 102}, reads)
+        assert.are.same({}, BreadcrumbQuests.GetBreadcrumbIds(202, true))
+        assert.are.same({102}, BreadcrumbQuests.GetBreadcrumbIds(203, true))
+        assert.is_nil(BreadcrumbQuests.GetRewardLocks(202))
+        assert.are.same({[102] = true}, BreadcrumbQuests.GetRewardLocks(203))
+    end)
+
     it("should do nothing for quests without breadcrumbs", function()
         Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
         ActiveQuests.Reset()

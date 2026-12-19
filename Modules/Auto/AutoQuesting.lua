@@ -23,26 +23,6 @@ local DailyQuests = QuestieLoader:ImportModule("DailyQuests")
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
 local shouldRunAuto = true
-local indexedQuestPointers
-local questsByTurnIn = {}
-
---- The database stores the relationship on the quest that becomes unavailable.
---- Build the reverse lookup on first use and rebuild if Questie refreshes its quest IDs.
-local function _GetQuestsLockedByTurnIn(questId)
-    local questPointers = QuestieDB.QuestPointers
-    if questPointers ~= indexedQuestPointers then
-        indexedQuestPointers = questPointers
-        questsByTurnIn = {}
-        for protectedId in pairs(questPointers or {}) do
-            local turnInId = QuestieDB.QueryQuestSingle(protectedId, "availableUntilCompleted")
-            if turnInId and turnInId > 0 and protectedId ~= turnInId then
-                questsByTurnIn[turnInId] = questsByTurnIn[turnInId] or {}
-                table.insert(questsByTurnIn[turnInId], protectedId)
-            end
-        end
-    end
-    return questsByTurnIn[questId]
-end
 
 local function _GetProtectedQuestName(questId, state, ignoredActiveBlocker)
     if not QuestieDB.QuestPointers[questId] or not BreadcrumbQuests.IsOneTimeQuest(questId)
@@ -126,16 +106,18 @@ local function _ProtectQuestTurnIn()
         return false
     end
 
-    local turnInLocks = _GetQuestsLockedByTurnIn(questId)
+    local turnInLocks = BreadcrumbQuests.GetRewardLocks(questId)
     local state = BreadcrumbQuests.GetProtectionState()
     -- A logged quest may have been adopted on startup without running acceptance protection.
     local acceptanceLocks = {}
-    for _, candidates in ipairs({BreadcrumbQuests.GetBreadcrumbIds(questId), BreadcrumbQuests.GetOneWayLockedQuestIds(questId, nil, state)}) do
+    local breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId, true)
+    local exclusiveLocks = BreadcrumbQuests.GetOneWayLockedQuestIds(questId, nil, state)
+    for _, candidates in ipairs({breadcrumbs, exclusiveLocks}) do
         for _, candidate in ipairs(candidates) do acceptanceLocks[candidate] = true end
     end
     local protectedIds = {}
     for candidate in pairs(acceptanceLocks) do protectedIds[candidate] = true end
-    for _, candidate in ipairs(turnInLocks or {}) do protectedIds[candidate] = true end
+    for candidate in pairs(turnInLocks or {}) do protectedIds[candidate] = true end
     local optionalChild = BreadcrumbQuests.GetOptionalActiveChild(questId)
     if optionalChild then
         protectedIds[optionalChild] = true

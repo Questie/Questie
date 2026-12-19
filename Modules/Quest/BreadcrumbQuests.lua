@@ -22,10 +22,14 @@ local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type Expansions
 local Expansions = QuestieLoader:ImportModule("Expansions")
+---@type ThreadLib
+local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 
-local indexedQuestPointers
-local blockedQuestsByBlocker = {}
-local breadcrumbsByTarget = {}
+local BREADCRUMB_LINK = "breadcrumbForQuestId"
+local ACCEPTANCE_LOCK = "exclusiveTo"
+local REWARD_LOCK = "availableUntilCompleted"
+local linkIndexes = {}
+local warmingLinks, warmupRequested
 
 -- These optional leads are represented only as nextQuestInChain in older
 -- providers. Ordinary next links also describe required steps and alternatives.
@@ -112,27 +116,118 @@ function BreadcrumbQuests.AbandonQuest(questId, breadcrumbQuestId)
     return true
 end
 
-local function _IndexQuestLinks()
-    local questPointers = QuestieDB.QuestPointers
-    if indexedQuestPointers ~= questPointers then
-        indexedQuestPointers = questPointers
-        blockedQuestsByBlocker = {}
-        breadcrumbsByTarget = {}
-        -- exclusiveTo is stored on the quest that becomes unavailable when the listed quest is accepted.
-        for blockedId in pairs(questPointers or {}) do
-            local target = QuestieDB.QueryQuestSingle(blockedId, "breadcrumbForQuestId")
-            if target and target > 0 and target ~= blockedId then
-                breadcrumbsByTarget[target] = breadcrumbsByTarget[target] or {}
-                breadcrumbsByTarget[target][blockedId] = true
+local function _ReplaceLinks(index, field, id, exists)
+    local oldTargets = index.bySource[id]
+    if oldTargets then
+        for _, target in ipairs(oldTargets) do
+            local entries = index.byTarget[target]
+            entries[id] = nil
+            if not next(entries) then index.byTarget[target] = nil end
+        end
+    end
+    index.bySource[id] = nil
+    if not exists then return end
+    local value = QuestieDB.QueryQuestSingle(id, field)
+    if not value or value == 0 then return end
+    local targets = type(value) == "table" and value or {value}
+    local recorded
+    for _, target in ipairs(targets) do
+        if target > 0 and target ~= id then
+            local entries = index.byTarget[target]
+            if not entries then
+                entries = {}
+                index.byTarget[target] = entries
             end
-            for _, blockerId in ipairs(QuestieDB.QueryQuestSingle(blockedId, "exclusiveTo") or {}) do
-                if blockerId ~= blockedId then
-                    blockedQuestsByBlocker[blockerId] = blockedQuestsByBlocker[blockerId] or {}
-                    blockedQuestsByBlocker[blockerId][blockedId] = true
-                end
+            if not entries[id] then
+                entries[id] = true
+                recorded = recorded or {}
+                recorded[#recorded + 1] = target
             end
         end
     end
+    index.bySource[id] = recorded
+end
+
+local function _IndexLinkFields(fields, yieldIfNeeded)
+    local pointers
+    repeat
+        pointers = QuestieDB.QuestPointers
+        local building = {}
+        for _, field in ipairs(fields) do
+            local index = linkIndexes[field]
+            if not index or index.pointers ~= pointers then
+                building[field] = {pointers = pointers, bySource = {}, byTarget = {}}
+            end
+        end
+        if not next(building) then return end
+        for id in pairs(pointers or {}) do
+            for field, index in pairs(building) do _ReplaceLinks(index, field, id, true) end
+            if yieldIfNeeded then yieldIfNeeded() end
+            if QuestieDB.QuestPointers ~= pointers then break end
+        end
+        -- Publish a complete snapshot. A correction may replace the pointer
+        -- table during a yield, so retry against the new composed rows.
+        if QuestieDB.QuestPointers == pointers then
+            for field, index in pairs(building) do linkIndexes[field] = index end
+        end
+    until QuestieDB.QuestPointers == pointers
+end
+
+---Refresh only rows affected by a policy correction once an index is warm.
+function BreadcrumbQuests.RefreshLinkIndexes(previousPointers, changedIds)
+    local pointers = QuestieDB.QuestPointers
+    for field, index in pairs(linkIndexes) do
+        if index.pointers == previousPointers then
+            for id in pairs(changedIds) do _ReplaceLinks(index, field, id, pointers[id]) end
+            index.pointers = pointers
+        end
+    end
+end
+
+---@async
+function BreadcrumbQuests.WarmLinkIndexes(yieldIfNeeded)
+    local profile = Questie.db.profile
+    local protect = profile.autoAccept and profile.autoAccept.abandonBreadcrumbFollowup
+    if not protect and not profile.questAnnounceIncompleteBreadcrumb then return end
+    local fields = protect and {BREADCRUMB_LINK, ACCEPTANCE_LOCK, REWARD_LOCK} or {BREADCRUMB_LINK}
+    _IndexLinkFields(fields, yieldIfNeeded or ThreadLib.CreateFrameBudget(0.003).YieldIfSpent)
+end
+
+function BreadcrumbQuests.ScheduleLinkIndexWarmup()
+    if not Questie.started then return end
+    warmupRequested = true
+    if warmingLinks then return end
+    warmingLinks = true
+    local function Finished()
+        warmingLinks = nil
+        if warmupRequested then BreadcrumbQuests.ScheduleLinkIndexWarmup() end
+    end
+    ThreadLib.Thread(function()
+        repeat
+            warmupRequested = false
+            BreadcrumbQuests.WarmLinkIndexes()
+        until not warmupRequested
+    end, 0, "Quest protection index failed", Finished, Finished, "QuestProtectionLinks")
+end
+
+local function _GetReverseLinks(field, id, requireComplete)
+    local index = linkIndexes[field]
+    if not index or index.pointers ~= QuestieDB.QuestPointers then
+        -- An announcement can fall back to explicit links during a rebuild.
+        -- Protection needs the full index if the player interacts immediately
+        -- after enabling it and beats the yielded warmup.
+        if not requireComplete then
+            BreadcrumbQuests.ScheduleLinkIndexWarmup()
+            return
+        end
+        _IndexLinkFields({field})
+        index = linkIndexes[field]
+    end
+    return index.byTarget[id]
+end
+
+function BreadcrumbQuests.GetRewardLocks(id)
+    return _GetReverseLinks(REWARD_LOCK, id, true)
 end
 
 function BreadcrumbQuests.GetChoiceShape(questIds)
@@ -155,8 +250,7 @@ function BreadcrumbQuests.GetChoiceShape(questIds)
 end
 
 --- Collect both declarations of a breadcrumb relationship and ignore self-links.
-function BreadcrumbQuests.GetBreadcrumbIds(questId)
-    _IndexQuestLinks()
+function BreadcrumbQuests.GetBreadcrumbIds(questId, requireComplete)
     local ids, seen = {}, {[questId] = true}
     for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "breadcrumbs") or {}) do
         if not seen[id] then
@@ -164,7 +258,7 @@ function BreadcrumbQuests.GetBreadcrumbIds(questId)
         end
     end
     local reverse = {}
-    for id in pairs(breadcrumbsByTarget[questId] or {}) do
+    for id in pairs(_GetReverseLinks(BREADCRUMB_LINK, questId, requireComplete) or {}) do
         if not seen[id] then reverse[#reverse + 1] = id end
     end
     table.sort(reverse)
@@ -277,8 +371,7 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion, st
     if QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId) then
         return {}
     end
-    _IndexQuestLinks()
-    local blockedQuests = blockedQuestsByBlocker[questId]
+    local blockedQuests = _GetReverseLinks(ACCEPTANCE_LOCK, questId, true)
     if not blockedQuests then
         return {}
     end
@@ -286,7 +379,7 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion, st
 
     local opposingChoices = {}
     for blockedId in pairs(blockedQuests) do
-        local reciprocal = blockedQuestsByBlocker[blockedId]
+        local reciprocal = _GetReverseLinks(ACCEPTANCE_LOCK, blockedId, true)
         if reciprocal and reciprocal[questId] then
             opposingChoices[blockedId] = true
         end
@@ -334,7 +427,7 @@ function BreadcrumbQuests.CheckQuestBreadcrumbs(questId)
         return
     end
 
-    local breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId)
+    local breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId, Questie.db.profile.autoAccept.abandonBreadcrumbFollowup)
     if #breadcrumbs > 0 then
         local state = BreadcrumbQuests.GetProtectionState()
         local lastIncompleteBreadcrumbId = nil

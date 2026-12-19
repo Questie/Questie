@@ -3,6 +3,8 @@
 -------------------------
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
+---@type BreadcrumbQuests
+local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
@@ -277,6 +279,7 @@ function QuestieOptionsEngine.tabs.auto:Initialize()
                         get = function() return Questie.db.profile.autoAccept.abandonBreadcrumbFollowup end,
                         set = function(_, value)
                             Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = value
+                            if value then BreadcrumbQuests.ScheduleLinkIndexWarmup() end
                             Questie.Debug(Questie.DEBUG_DEVELOP, "Auto Reject Breadcrumb toggled to:", value)
                         end,
                     },
