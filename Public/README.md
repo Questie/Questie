@@ -23,6 +23,13 @@ All functions in `Questie.API` follow the same rules:
 
 `Questie.API.RegisterOnReady` and `Questie.API.RegisterForQuestUpdates` are exempt from the "not ready" rule. They can be called at any time.
 
+## Bank counts
+
+In `RegisterOnReady`, call `Questie.API.SetBankItemCountProvider(MyAddon.GetBankCount)` to supply cached bank counts.
+The callback receives an item ID when the tracker draws an unfinished item objective with bank counts enabled.
+Return this character's bank quantity, including zero, or `nil` for a native lookup.
+Setting a provider replaces the previous one and requests a redraw. Set it again if data arrives late, or pass `nil` to restore native counts.
+
 ## World map icons
 
 Map addons can change where Questie places icons, which icon centers it draws and how high the
