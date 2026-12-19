@@ -45,7 +45,7 @@ local function _GetQuestsLockedByTurnIn(questId)
 end
 
 local function _GetProtectedQuestName(questId, ignoredActiveBlocker)
-    if not BreadcrumbQuests.IsOneTimeQuest(questId)
+    if not QuestieDB.QuestPointers[questId] or not BreadcrumbQuests.IsOneTimeQuest(questId)
         or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
         or not QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker) then
         return

@@ -1586,6 +1586,16 @@ describe("AutoQuesting", function()
                 end
             end)
 
+            it("ignores breadcrumbs without provider records", function()
+                questFields[6383].breadcrumbs = {99999}
+                questFields[6382].availableUntilCompleted = nil
+
+                AutoQuesting.OnQuestComplete()
+
+                assert.spy(_G.CloseQuest).was.not_called()
+                assert.spy(_G.GetQuestReward).was.called_with(1)
+            end)
+
             it("asks for one of the three mutually exclusive Ashenvale Hunt leads", function()
                 Questie.db.profile.autocomplete = false
 
@@ -1593,8 +1603,8 @@ describe("AutoQuesting", function()
 
                 assert.spy(_G.CloseQuest).was.called(1)
                 assert.spy(_G.GetQuestReward).was.not_called()
-                assert.spy(Questie.Print).was.called_with(Questie,
-                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)>. Accept one of these quests first: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>.")
+                local expected = "Automatically prevented turning in quest <The Ashenvale Hunt (6383)>. Accept one of these quests first: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>."
+                assert.spy(Questie.Print).was.called_with(Questie, expected)
             end)
 
             it("allows the turn-in once any Ashenvale Hunt lead is accepted", function()
