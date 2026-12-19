@@ -230,7 +230,7 @@ function JourneyChainDiagram.HasRelatedQuest(id)
         if CanShowRelated(predecessor) then return true end
     end
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetBreadcrumbFollowUpIds(id))) do
-        if CanShowFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp), id) then return true end
+        if CanShowFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp, id), id) then return true end
     end
     for _, dependent in ipairs(_ForFaction(id, JourneyNeededFor.GetDependentQuestIds(id), true)) do
         if CanShowFollowUp(dependent) and _NeedsQuest(dependent, id) then return true end
@@ -266,14 +266,21 @@ local function _GetOperator(sources, defaultKind, considerFaction)
     return _AreMutuallyExclusive(ids, factions) and "XOR" or defaultKind
 end
 
-function _GetBreadcrumbInputs(id)
+function _GetBreadcrumbInputs(id, selectedId)
     local inputs = JourneyNeededFor.GetBreadcrumbInputs(id)
     -- Keep cross-faction versions of a shared exclusive choice together.
     local factions = {}
     for _, breadcrumbId in ipairs(inputs) do
         factions[breadcrumbId] = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(breadcrumbId, "requiredRaces"))
     end
-    return _ForFaction(id, inputs, _AreMutuallyExclusive(inputs, factions))
+    local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
+    if not JourneyPrerequisites.GetOnlyFaction(races) then
+        if _AreMutuallyExclusive(inputs, factions) then return inputs end
+        -- When opening a faction's breadcrumb, follow its route into a shared
+        -- quest even if the character inspecting it belongs to the other faction.
+        if factions[selectedId] then races = QuestieDB.QueryQuestSingle(selectedId, "requiredRaces") end
+    end
+    return JourneyPrerequisites.GetForFaction(races, inputs)
 end
 
 local function _GetExclusiveGroups(quests, considerFaction)
@@ -435,7 +442,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             if CanFollowUp(child) then AddQuest(child) end
         end
         for _, followUp in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetBreadcrumbFollowUpIds(quest.id))) do
-            if CanFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp), quest.id) then AddQuest(followUp) end
+            if CanFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp, currentId), quest.id) then AddQuest(followUp) end
         end
     end
 
@@ -582,7 +589,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
                 end
             end
         end
-        AddRequirements(_GetBreadcrumbInputs(id), target, "OR", seen, "breadcrumb")
+        AddRequirements(_GetBreadcrumbInputs(id, currentId), target, "OR", seen, "breadcrumb")
         local start = JourneyNeededFor.GetAvailableStartingWith(id)
         if start and _CanIncludeRequirement(start, includeHidden) then
             local source = AddQuest(start, true)

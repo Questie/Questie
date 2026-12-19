@@ -88,6 +88,34 @@ describe("JourneyChainDiagram", function()
         assert.is_nil(graph.byId[2001])
     end)
 
+    it("keeps each Nesingwary Safari breadcrumb when opened through Journey details from either faction", function()
+        fields[10113] = {requiredRaces = ALLIANCE, nextQuestInChain = 9789, breadcrumbForQuestId = 9789}
+        fields[10114] = {requiredRaces = HORDE, nextQuestInChain = 9854, breadcrumbForQuestId = 9854}
+        fields[9789], fields[9854] = {nextQuestInChain = 9850}, {nextQuestInChain = 9855}
+        fields[9850], fields[9855] = {preQuestSingle = {9789}}, {preQuestSingle = {9854}}
+        neededFor.BuildChains(function() end)
+        QuestieLoader:ImportModule("JourneyQuestCategories").ChoosePrerequisite = function() end
+        dofile("Modules/Journey/Details/JourneyQuestDetails.lua")
+        local details = QuestieLoader:ImportModule("JourneyQuestDetails")
+        diagram.Show = function(id, previous, following)
+            local target = fields[id].breadcrumbForQuestId
+            assert.are.same({target, fields[target].nextQuestInChain}, following)
+            local graph = diagram.Build(id, previous, following)
+            local outputs = graph.byId[id].outgoing
+            assert.are.equal(1, #outputs)
+            assert.are.equal("breadcrumb", outputs[1].kind)
+            assert.are.equal(target, outputs[1].to.id)
+            assert.are.equal(1, #graph.byId[target].incoming)
+        end
+        for _, faction in ipairs({"Alliance", "Horde"}) do
+            player.faction = faction
+            for _, id in ipairs({10113, 10114}) do
+                assert.is_true(diagram.HasRelatedQuest(id))
+                details.OpenChainDiagram(id)
+            end
+        end
+    end)
+
     it("stops routes at filtered steps and keeps the quest the player explicitly opened", function()
         player.HasRequiredClass = function() return false end
         fields[10] = {nextQuestInChain = 11}
