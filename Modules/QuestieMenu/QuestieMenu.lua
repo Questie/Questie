@@ -37,7 +37,6 @@ local QuestieTraceMenu = QuestieLoader:ImportModule("QuestieTraceMenu")
 local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
 
 local tinsert = tinsert
-
 local professionKeys = QuestieProfessions.professionKeys
 
 local _townsfolk_texturemap = {
@@ -63,22 +62,6 @@ local _townsfolk_texturemap = {
     ["Battle Pet Trainer"] = QuestieLib.AddonPath.."Icons\\petbattle.png",
     ["Reagents"] = "Interface\\Minimap\\tracking\\reagents",
     ["Poisons"] = "Interface\\Minimap\\tracking\\poisons",
-    [professionKeys.FIRST_AID] = "Interface\\Icons\\spell_holy_sealofsacrifice",
-    [professionKeys.BLACKSMITHING] = "Interface\\Icons\\trade_blacksmithing",
-    [professionKeys.LEATHERWORKING] = "Interface\\Icons\\trade_leatherworking",
-    [professionKeys.ALCHEMY] = "Interface\\Icons\\trade_alchemy",
-    [professionKeys.HERBALISM] = "Interface\\Icons\\trade_herbalism",
-    [professionKeys.COOKING] = "Interface\\Icons\\inv_misc_food_15",
-    [professionKeys.MINING] = "Interface\\Icons\\trade_mining",
-    [professionKeys.TAILORING] = "Interface\\Icons\\trade_tailoring",
-    [professionKeys.ENGINEERING] = "Interface\\Icons\\trade_engineering",
-    [professionKeys.ENCHANTING] = "Interface\\Icons\\trade_engraving",
-    [professionKeys.FISHING] = "Interface\\Icons\\trade_fishing",
-    [professionKeys.SKINNING] = "Interface\\Icons\\inv_misc_pelt_wolf_01",
-    [professionKeys.JEWELCRAFTING] = "Interface\\Icons\\inv_misc_gem_01",
-    [professionKeys.ARCHAEOLOGY] = "Interface\\Icons\\trade_archaeology",
-    [professionKeys.INSCRIPTION] = "Interface\\Icons\\inv_inscription_tradeskill01",
-    [professionKeys.RIDING] = "Interface\\Icons\\spell_nature_swiftness",
 }
 
 local _townsfolk_order = {
@@ -158,7 +141,7 @@ end
 ---@param key string|number
 ---@return string
 local function getIcon(key)
-    return _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
+    return _townsfolk_texturemap[key] or QuestieProfessions.GetProfessionIcon(key) or ("Interface\\Minimap\\tracking\\" .. strlower(key))
 end
 
 ---Removes every NPC icon of a townsfolk key, including those of NPCs that are no longer on its list

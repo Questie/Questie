@@ -55,17 +55,7 @@ local FACTIONS_PICTURE = PICTURES .. "reputation.png"
 local DUNGEONS_PICTURE = {file = PICTURES .. "dungeon.png"} -- Round, so it is shown whole
 local RAIDS_PICTURE = {file = PICTURES .. "raid.png"}
 
----Neither works for every class: Mists has no atlas classicon- for the Monk, and Wrath and Cata have no icon ClassIcon_ for the Death
----Knight. Checked in the files of each build, and in the running client of Mists.
----@param classFile string Like "MONK"
----@return JourneyOverviewRows.Picture
-function JourneyOverviewPage.GetClassPicture(classFile)
-    local atlas = "classicon-" .. classFile:lower()
-    if C_Texture.GetAtlasInfo(atlas) then
-        return {atlas = atlas}
-    end
-    return "Interface\\Icons\\ClassIcon_" .. classFile
-end
+JourneyOverviewPage.GetClassPicture = JourneyIcon.GetClassPicture
 
 ---@type table<number, JourneyOverviewRows.Picture> By group
 local pictures

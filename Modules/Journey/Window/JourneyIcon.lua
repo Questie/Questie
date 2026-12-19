@@ -34,6 +34,39 @@ JourneyIcon.MAP = "Interface\\AddOns\\Questie\\Icons\\map_scroll.png"
 -- don't have it.
 JourneyIcon.HERE = "Interface\\AddOns\\Questie\\Icons\\Journey\\here.png"
 
+---Some Classic clients provide only the atlas or only the standalone icon for a class.
+---@param classFile string
+---@return string|{atlas: string}
+function JourneyIcon.GetClassPicture(classFile)
+    local atlas = "classicon-" .. classFile:lower()
+    if C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    return "Interface\\Icons\\ClassIcon_" .. classFile
+end
+
+local raceFallbackFiles = {
+    goblin = "Achievement_Goblinhead",
+    worgen = "Achievement_Worganhead",
+    pandaren = "Achievement_Character_Pandaren_Female",
+    skyborne = "Achievement_RaidPrimalist_WindElemental",
+}
+
+---@param raceId number
+---@param raceFile string
+---@return string|{atlas: string}
+function JourneyIcon.GetRacePicture(raceId, raceFile)
+    local race = raceFile:lower()
+    if race == "scourge" then race = "undead" end
+    local atlas = "raceicon-" .. race .. "-male"
+    if C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+
+    -- Pandaren and Skyborne have separate IDs for their faction variants.
+    if raceId == 25 or raceId == 26 then race = "pandaren" end
+    if raceId == 95 or raceId == 96 then race = "skyborne" end
+    atlas = "raceicon-" .. race .. "-male"
+    if C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+    return "Interface\\Icons\\" .. (raceFallbackFiles[race] or ("Achievement_Character_" .. race .. "_Male"))
+end
+
 ---The icon of a quest that is too low level to be worth it. Like Blizzard's for those, TrivialQuests, but a bit brighter.
 ---@param name string In Questie.icons
 ---@return JourneyIcon.DarkIcon icon Always the same table, because a row with another one counts as changed

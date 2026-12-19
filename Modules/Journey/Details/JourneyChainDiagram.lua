@@ -4,10 +4,16 @@ local JourneyChainDiagram = QuestieLoader:CreateModule("JourneyChainDiagram")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type QuestieProfessions
+local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type QuestieCorrections
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type QuestieQuestBlacklist
 local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
+---@type JourneyIcon
+local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 ---@type JourneyPrerequisites
 local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 ---@type JourneyNeededFor
@@ -46,6 +52,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 local MAX_QUESTS = 64
 local BOX_WIDTH, BOX_HEIGHT = 172, 54
+local EMBLEM_COLUMNS, MAX_EMBLEMS = 3, 9
 local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local TURN_TOP_INSET, TURN_BOTTOM_INSET = 8, 10
@@ -234,48 +241,56 @@ function JourneyChainDiagram.HasRelatedQuest(id)
     return false
 end
 
----Questie represents mutually exclusive quest choices with reciprocal exclusiveTo links.
-local function _AreMutuallyExclusive(ids)
+local function _AreOppositeFactions(first, second)
+    return first and second and first ~= second
+end
+
+local function _AreMutuallyExclusive(ids, factions)
     if #ids < 2 then return false end
     for _, id in ipairs(ids) do
         local exclusiveTo = QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}
         for _, otherId in ipairs(ids) do
-            if id ~= otherId and not _Contains(exclusiveTo, otherId) then return false end
+            if id ~= otherId and not (factions and _AreOppositeFactions(factions[id], factions[otherId]))
+                and not _Contains(exclusiveTo, otherId) then
+                return false
+            end
         end
     end
     return true
 end
 
-local function _GetOperator(ids, defaultKind, edgeKind)
-    if edgeKind == "breadcrumb" and #ids == 2 then
-        local firstFaction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(ids[1], "requiredRaces"))
-        local secondFaction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(ids[2], "requiredRaces"))
-        -- One breadcrumb per faction is an exclusive choice even without exclusiveTo links.
-        if firstFaction and secondFaction and firstFaction ~= secondFaction then return "XOR" end
+local function _GetOperator(sources, defaultKind, considerFaction)
+    if defaultKind == "AND" then return "AND" end
+    local ids, factions = {}, {}
+    for _, source in ipairs(sources) do
+        ids[#ids + 1] = source.id
+        if considerFaction then factions[source.id] = source.requiredFaction end
     end
-    return _AreMutuallyExclusive(ids) and "XOR" or defaultKind
+    return _AreMutuallyExclusive(ids, factions) and "XOR" or defaultKind
 end
 
 function _GetBreadcrumbInputs(id)
     local inputs = JourneyNeededFor.GetBreadcrumbInputs(id)
     -- Keep cross-faction versions of a shared exclusive choice together.
-    return _ForFaction(id, inputs, _GetOperator(inputs, "OR", "breadcrumb") == "XOR")
+    local factions = {}
+    for _, breadcrumbId in ipairs(inputs) do
+        factions[breadcrumbId] = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(breadcrumbId, "requiredRaces"))
+    end
+    return _ForFaction(id, inputs, _AreMutuallyExclusive(inputs, factions))
 end
 
-local function _ConnectChildren(graph, parent, children)
+local function _GetExclusiveGroups(quests, considerFaction)
+    if #quests < 2 then return {} end
     local exclusions, groups, groupsByKey = {}, {}, {}
-    if #children > 1 then
-        for _, child in ipairs(children) do
-            exclusions[child.id] = QuestieDB.QueryQuestSingle(child.id, "exclusiveTo") or {}
-        end
+    for _, quest in ipairs(quests) do
+        exclusions[quest.id] = QuestieDB.QueryQuestSingle(quest.id, "exclusiveTo") or {}
     end
-    local destinationByChild = {}
-    for _, child in ipairs(children) do
-        local ids = {child.id}
-        for _, otherId in ipairs(exclusions[child.id] or {}) do
-            if otherId ~= child.id and exclusions[otherId] and _Contains(exclusions[otherId], child.id)
-                and not _Contains(ids, otherId) then
-                ids[#ids + 1] = otherId
+    for _, quest in ipairs(quests) do
+        local ids = {quest.id}
+        for _, other in ipairs(quests) do
+            if quest ~= other and ((considerFaction and _AreOppositeFactions(quest.requiredFaction, other.requiredFaction))
+                or (_Contains(exclusions[quest.id], other.id) and _Contains(exclusions[other.id], quest.id))) then
+                ids[#ids + 1] = other.id
             end
         end
         if #ids > 1 then
@@ -283,24 +298,53 @@ local function _ConnectChildren(graph, parent, children)
             local key = table.concat(ids, ",")
             local group = groupsByKey[key]
             if not group then
-                group = {id = ids[1], size = #ids, children = {}}
+                group = {id = ids[1], size = #ids, quests = {}}
                 groupsByKey[key] = group
                 groups[#groups + 1] = group
             end
-            group.children[#group.children + 1] = child
+            group.quests[#group.quests + 1] = quest
         end
     end
-    -- A single fork can express only a group whose members all exclude one another.
-    for _, group in ipairs(groups) do
-        if #group.children == group.size then
-            local junction = {operator = "XOR", firstTargetId = group.id, incoming = {}, outgoing = {}}
-            graph.nodes[#graph.nodes + 1] = junction
-            _Connect(graph, parent, junction, "parent")
-            for _, child in ipairs(group.children) do destinationByChild[child] = junction end
-        end
+    -- Identical sets form disjoint groups whose members all exclude one another.
+    for index = #groups, 1, -1 do
+        if #groups[index].quests ~= groups[index].size then table.remove(groups, index) end
+    end
+    return groups
+end
+
+local function _ConnectChildren(graph, parent, children)
+    local destinationByChild = {}
+    for _, group in ipairs(_GetExclusiveGroups(children)) do
+        local junction = {operator = "XOR", firstTargetId = group.id, incoming = {}, outgoing = {}}
+        graph.nodes[#graph.nodes + 1] = junction
+        _Connect(graph, parent, junction, "parent")
+        for _, child in ipairs(group.quests) do destinationByChild[child] = junction end
     end
     for _, child in ipairs(children) do
         _Connect(graph, destinationByChild[child] or parent, child, "parent")
+    end
+end
+
+local function _MarkExclusiveFollowUps(quest)
+    if #quest.outgoing < 2 then return end
+    local targets, edgesByTarget = {}, {}
+    for _, edge in ipairs(quest.outgoing) do
+        if edge.kind == "required" and edge.to.id then
+            targets[#targets + 1] = edge.to
+            edgesByTarget[edge.to] = edge
+        end
+    end
+    for _, group in ipairs(_GetExclusiveGroups(targets, true)) do
+        local hasAlliance, hasHorde
+        for _, target in ipairs(group.quests) do
+            local edge = edgesByTarget[target]
+            edge.exclusiveFork = group
+            hasAlliance = hasAlliance or target.requiredFaction == "Alliance"
+            hasHorde = hasHorde or target.requiredFaction == "Horde"
+        end
+        if hasAlliance and hasHorde then
+            for _, target in ipairs(group.quests) do target.factionRoute = target.requiredFaction end
+        end
     end
 end
 
@@ -312,6 +356,23 @@ local function _GetRow(node)
     end
     node.row = row
     return row
+end
+
+local function _AlignTerminalFollowUps(node)
+    local input = #node.incoming == 1 and node.incoming[1]
+    if not node.id or #node.outgoing > 0 or not input or input.kind ~= "required" then return end
+
+    -- Put terminal quests unlocked by the same step below a shared choice bar.
+    -- A box at the height of the bar can force several other branches to detour around it.
+    for _, edge in ipairs(input.from.outgoing) do
+        local junction = edge.to
+        if edge.kind == input.kind and junction.row == node.row and #junction.outgoing > 1
+            and (junction.operator == "OR" or junction.operator == "XOR") then
+            node.row = node.row + 1
+            node.terminalSideQuest = true
+            return
+        end
+    end
 end
 
 ---Show the selected quest's chain, including branches from its prerequisites.
@@ -424,12 +485,12 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if not sources then return target end
         local destination = target
         if #sources > 1 then
-            local sourceIds = {}
-            for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
-            operator = _GetOperator(sourceIds, operator, kind)
+            operator = _GetOperator(sources, operator, kind == "required" or kind == "breadcrumb")
             local key
             -- Keep a group separate when filtering removed an input.
             if complete then
+                local sourceIds = {}
+                for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
                 table.sort(sourceIds)
                 key = kind .. operator .. ":" .. table.concat(sourceIds, ",")
                 local shared = junctions[key]
@@ -488,9 +549,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             if #sources == 1 then
                 _Connect(graph, sources[1], destination, "required")
             else
-                local sourceIds = {}
-                for _, source in ipairs(sources) do sourceIds[#sourceIds + 1] = source.id end
-                local choice = {operator = _GetOperator(sourceIds, "OR"), firstTargetId = target.id, incoming = {}, outgoing = {}}
+                local choice = {operator = _GetOperator(sources, "OR", true), firstTargetId = target.id, incoming = {}, outgoing = {}}
                 table.insert(graph.nodes, choice)
                 _Connect(graph, choice, destination, "required")
                 for _, source in ipairs(sources) do _Connect(graph, source, choice, "required") end
@@ -559,14 +618,31 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     for _, from in ipairs(quests) do
         ConnectForward(from, from.nextId, "next")
     end
+    for _, quest in ipairs(quests) do _MarkExclusiveFollowUps(quest) end
 
     local rows = {}
+    for _, node in ipairs(graph.nodes) do _GetRow(node) end
     for _, node in ipairs(graph.nodes) do
-        local row = _GetRow(node)
+        _AlignTerminalFollowUps(node)
+        local row = node.row
         rows[row] = rows[row] or {}
         table.insert(rows[row], node)
     end
     graph.rows = rows
+
+    -- Carry each crest to the end of its faction's route, stopping at a shared quest.
+    for _, row in ipairs(rows) do
+        for _, node in ipairs(row) do
+            if node.factionRoute then
+                node.faction = node.factionRoute
+                for _, edge in ipairs(node.outgoing) do
+                    if edge.to.requiredFaction == node.factionRoute and (edge.kind == "required" or edge.kind == "next") then
+                        edge.to.factionRoute = node.factionRoute
+                    end
+                end
+            end
+        end
+    end
 
     -- Keep the labels on the faction-specific routes that converge on a shared quest.
     for row = #rows, 2, -1 do
@@ -643,7 +719,7 @@ local function _Rectangle(parent, layer, x, y, width, height, color)
     return texture
 end
 
-local function _Segment(canvas, x1, y1, x2, y2, color, pattern)
+local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin)
     local vertical = x1 == x2
     local first = vertical and math.min(y1, y2) or math.min(x1, x2)
     local last = vertical and math.max(y1, y2) or math.max(x1, x2)
@@ -660,7 +736,8 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern)
     local mark = pattern and pattern.mark or last - first
     local step = pattern and (pattern.mark + pattern.gap) or mark
     -- Anchor the pattern to the wire so that its dashes stay put while panning.
-    local firstMark = first + math.floor((clipStart - first) / step) * step
+    local origin = patternOrigin or first
+    local firstMark = origin + math.floor((clipStart - origin) / step) * step
     for position = firstMark, math.min(last - 1, clipEnd), step do
         local start = math.max(position, clipStart)
         local length = math.min(position + mark, clipEnd) - start
@@ -682,15 +759,21 @@ local function _Arrow(canvas, x, y, color)
     end
 end
 
+local function _GetSegmentJunction(edge, index)
+    local points = edge.points
+    if points[index - 1].y ~= points[index].y then return end
+    if index == 2 and edge.from.operator then return edge.from end
+    if index == #points and edge.to.operator then return edge.to end
+end
+
 local function _DrawEdge(canvas, edge)
     local color = EDGE_COLORS[edge.kind]
-    local pattern = LINE_PATTERNS[edge.from.operator or edge.to.operator]
+    local pattern = LINE_PATTERNS[edge.from.operator or edge.to.operator or (edge.exclusiveFork and "XOR")]
     local points = edge.points
     for index = 2 + (edge.sharedSegments or 0), #points do
         local from, to = points[index - 1], points[index]
         -- The junction draws the full horizontal span with a single line pattern.
-        local onJunction = from.y == to.y and ((index == 2 and edge.from.operator) or (index == #points and edge.to.operator))
-        if not onJunction then
+        if not _GetSegmentJunction(edge, index) then
             local hasArrow = index == #points and edge.to.id
             _Segment(canvas, from.x, from.y, to.x, hasArrow and to.y - 8 or to.y, color, pattern)
             if hasArrow then _Arrow(canvas, to.x, to.y, color) end
@@ -720,7 +803,7 @@ local function _GetJunctionBreaks(node)
     return breaks
 end
 
-local function _DrawJunction(canvas, node)
+local function _DrawJunction(canvas, node, graph)
     local left, right = math.huge, -math.huge
     for _, edge in ipairs(node.outgoing) do
         local departure = edge.points[2]
@@ -734,15 +817,32 @@ local function _DrawJunction(canvas, node)
         right = math.max(right, tip.x, approach.y == node.y and approach.x or tip.x)
     end
     local color = EDGE_COLORS[node.outgoing[1].kind]
+    local pattern = LINE_PATTERNS[node.operator]
+    local patternOrigin = pattern and left
     local breaks = node.operator == "AND" and _GetJunctionBreaks(node)
+    if node.alignedInputs then
+        breaks = {}
+        for _, edge in ipairs(graph.edges) do
+            if edge.from ~= node and edge.to ~= node then
+                for index = 2, #edge.points do
+                    local start, finish = edge.points[index - 1], edge.points[index]
+                    if start.x == finish.x and start.x > left + 4 and start.x < right - 4
+                        and start.y < node.y and finish.y > node.y then
+                        breaks[#breaks + 1] = start.x
+                    end
+                end
+            end
+        end
+        table.sort(breaks)
+    end
     if breaks then
-        -- Leave a break at a through-wire so it cannot be mistaken for an input to the solid bus.
+        -- Leave a break at a through-wire so it cannot be mistaken for an input to this junction.
         for _, x in ipairs(breaks) do
-            if x - 4 > left then _Segment(canvas, left, node.y, x - 4, node.y, color) end
+            if x - 4 > left then _Segment(canvas, left, node.y, x - 4, node.y, color, pattern, patternOrigin) end
             left = math.max(left, x + 6)
         end
     end
-    _Segment(canvas, left, node.y, right + 2, node.y, color, LINE_PATTERNS[node.operator])
+    _Segment(canvas, left, node.y, right + 2, node.y, color, pattern, patternOrigin)
 end
 
 local function _UpdateBoxBorder(box)
@@ -765,6 +865,147 @@ function JourneyChainDiagram.RefreshCompletion(questId)
     end
 end
 
+local function _GetRequiredClasses(id)
+    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
+    if classes and classes > 0 and classes ~= QuestieDB.classKeys.ALL_CLASSES then return classes end
+    return 0
+end
+
+local function _HasMultipleRequiredClasses(graph)
+    local classes = 0
+    for _, node in ipairs(graph.nodes) do
+        if node.id then
+            classes = bit.bor(classes, _GetRequiredClasses(node.id))
+            -- Clearing the lowest set bit leaves another bit when two or more classes are present.
+            if bit.band(classes, classes - 1) ~= 0 then return true end
+        end
+    end
+    return false
+end
+
+local function _GetRankProfession(ranks)
+    if not ranks or #ranks == 0 then return end
+    local profession = ranks[1][1]
+    for _, rank in ipairs(ranks) do
+        -- A choice of professions or a forbidden rank does not require a specific profession.
+        if rank[1] ~= profession or rank[2] <= 0 then return end
+    end
+    return profession
+end
+
+local function _SetProfessionPictures(graph)
+    local quests, counts = {}, {}
+    for _, node in ipairs(graph.nodes) do
+        if node.id then
+            local skill = QuestieDB.QueryQuestSingle(node.id, "requiredSkill")
+            local ranks = QuestieDB.QueryQuestSingle(node.id, "requiredRanks")
+            local specialization = QuestieDB.QueryQuestSingle(node.id, "requiredSpecialization")
+            local professions = {}
+            for _, id in pairs({skill and skill[1], _GetRankProfession(ranks), QuestieProfessions.GetSpecializationProfession(specialization)}) do
+                if not _Contains(professions, id) then
+                    professions[#professions + 1] = id
+                    counts[id] = (counts[id] or 0) + 1
+                end
+            end
+            table.sort(professions)
+            quests[#quests + 1] = {node = node, professions = professions}
+        end
+    end
+    for _, quest in ipairs(quests) do
+        local pictures = {}
+        for _, id in ipairs(quest.professions) do
+            if counts[id] < #quests then pictures[#pictures + 1] = QuestieProfessions.GetProfessionIcon(id) end
+        end
+        quest.node.professionPictures = pictures
+    end
+end
+
+local function _GetRequirementPictures(id, showClasses, professionPictures)
+    local pictures = {}
+    if not C_CreatureInfo then return professionPictures end
+    local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
+    local alliance, horde = QuestieDB.raceKeys.ALL_ALLIANCE, QuestieDB.raceKeys.ALL_HORDE
+    local hasRaceRequirement = races and races > 0 and races ~= alliance and races ~= horde and races ~= alliance + horde
+    if hasRaceRequirement then
+        -- The DB's race mask includes high bits for Skyborne that the client's bit library would discard.
+        local ids = {}
+        for raceId, mask in pairs(LibQuestieDB.Enum.raceMaskById) do
+            if math.floor(races / mask) % 2 == 1 then ids[#ids + 1] = raceId end
+        end
+        table.sort(ids)
+        for _, raceId in ipairs(ids) do
+            local race = C_CreatureInfo.GetRaceInfo(raceId)
+            if race then
+                pictures[#pictures + 1] = JourneyIcon.GetRacePicture(raceId, race.clientFileString)
+            end
+        end
+    end
+    local classes = (showClasses or hasRaceRequirement) and _GetRequiredClasses(id) or 0
+    if classes > 0 then
+        for classId = 1, 11 do
+            if bit.band(classes, 2 ^ (classId - 1)) ~= 0 then
+                local class = C_CreatureInfo.GetClassInfo(classId)
+                if class then
+                    pictures[#pictures + 1] = JourneyIcon.GetClassPicture(class.classFile)
+                end
+            end
+        end
+    end
+    for _, picture in ipairs(professionPictures) do pictures[#pictures + 1] = picture end
+    return pictures
+end
+
+local function _DrawEmblems(box, faction, pictures)
+    local factionCount = faction and 1 or 0
+    local total = factionCount + #pictures
+    local displayed = math.min(total, MAX_EMBLEMS)
+    local firstRowPictures = EMBLEM_COLUMNS - factionCount
+    local size = total > EMBLEM_COLUMNS and 14 or 18
+    local stride = size + 2
+    local function Place(emblem, slot)
+        local row = math.floor((slot - 1) / EMBLEM_COLUMNS)
+        local rowSize = math.min(EMBLEM_COLUMNS, displayed - row * EMBLEM_COLUMNS)
+        local column = rowSize - 1 - (slot - 1) % EMBLEM_COLUMNS
+        emblem:ClearAllPoints()
+        emblem:SetPoint("TOPRIGHT", -7 - column * stride, -6 - row * stride)
+        emblem:SetSize(size, size)
+    end
+
+    box.factionIcon:SetShown(faction ~= nil)
+    if faction then
+        Place(box.factionIcon, math.min(total, EMBLEM_COLUMNS))
+        box.factionIcon:SetTexture(faction)
+    end
+    local overflow = total > MAX_EMBLEMS and total - MAX_EMBLEMS + 1
+    local shown = overflow and MAX_EMBLEMS - 1 - factionCount or #pictures
+    for index = 1, shown do
+        local icon = box.requirementIcons[index] or box:CreateTexture(nil, "ARTWORK")
+        box.requirementIcons[index] = icon
+        Place(icon, index <= firstRowPictures and index or index + factionCount)
+        local picture = pictures[index]
+        if type(picture) == "table" then
+            icon:SetAtlas(picture.atlas)
+        else
+            icon:SetTexture(picture)
+            icon:SetTexCoord(0, 1, 0, 1)
+        end
+        icon:Show()
+    end
+    for index = shown + 1, #box.requirementIcons do box.requirementIcons[index]:Hide() end
+
+    if overflow then
+        box.requirementOverflow = box.requirementOverflow or box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        Place(box.requirementOverflow, MAX_EMBLEMS)
+        box.requirementOverflow:SetWidth(22)
+        box.requirementOverflow:SetJustifyH("RIGHT")
+        box.requirementOverflow:SetText("+" .. overflow)
+        box.requirementOverflow:Show()
+    elseif box.requirementOverflow then
+        box.requirementOverflow:Hide()
+    end
+    return math.min(total, EMBLEM_COLUMNS) * stride + (overflow and 8 or 0)
+end
+
 local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     local box = canvas.boxes[index]
     if not box then
@@ -779,8 +1020,7 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box.icon:SetPoint("TOPLEFT", 8, -7)
         box.icon:SetTexture(BREADCRUMB_ICON)
         box.factionIcon = box:CreateTexture(nil, "ARTWORK")
-        box.factionIcon:SetSize(18, 18)
-        box.factionIcon:SetPoint("TOPRIGHT", -7, -6)
+        box.requirementIcons = {}
         box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         box.label:SetWordWrap(true)
         box:SetScript("OnClick", function(self)
@@ -809,15 +1049,13 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     box.isCurrent = isCurrent
     box.selectQuest = not isCurrent and onSelectQuest or nil
     box.breadcrumb = node.breadcrumb
-    local factionIcon = node.factionIcon
     box.icon:SetShown(node.breadcrumb == true)
-    box.factionIcon:SetShown(factionIcon ~= nil)
-    if factionIcon then box.factionIcon:SetTexture(factionIcon) end
+    local emblemWidth = _DrawEmblems(box, node.factionIcon, node.requirementPictures)
     _UpdateBoxBorder(box)
     box.fill:SetColorTexture(0.09, 0.13, 0.18, 1)
     box.label:ClearAllPoints()
     box.label:SetPoint("TOPLEFT", node.breadcrumb and 29 or 8, -5)
-    box.label:SetPoint("BOTTOMRIGHT", factionIcon and -29 or -8, 5)
+    box.label:SetPoint("BOTTOMRIGHT", -8 - emblemWidth, 5)
     box.label:SetJustifyH("LEFT")
     box.label:SetText(box.step.text)
     box:Show()
@@ -970,13 +1208,13 @@ local function _CreateWindow()
 end
 
 local function _GetMainChainRows(graph)
-    -- Follow explicit next steps at forks. When the database leaves a fork open,
-    -- favor the route with more explicit steps, then the longer prerequisite path.
+    -- Follow explicit next steps at forks. Score mutually exclusive alternatives
+    -- together so a next-quest hint can favor the fork without favoring one of its branches.
     local nextThroughJunction = {}
     for row = #graph.rows, 1, -1 do
         for _, node in ipairs(graph.rows[row]) do
             node.chainScore = 0
-            local continuation
+            local continuation, forkScores
             for _, edge in ipairs(node.outgoing) do
                 -- An unbranched breadcrumb can continue the centerline without
                 -- changing its optional relationship in the rendered diagram.
@@ -1000,12 +1238,24 @@ local function _GetMainChainRows(graph)
                         if edge == continuation then edge.chainScore = edge.chainScore + #graph.nodes end
                     end
                     node.chainScore = math.max(node.chainScore, edge.chainScore)
+                    if edge.exclusiveFork then
+                        forkScores = forkScores or {}
+                        local fork = edge.exclusiveFork
+                        forkScores[fork] = math.max(forkScores[fork] or 0, edge.chainScore)
+                    end
+                end
+            end
+            if forkScores then
+                for _, edge in ipairs(node.outgoing) do
+                    if edge.exclusiveFork then edge.chainScore = forkScores[edge.exclusiveFork] end
                 end
             end
             if continuation then
                 node.chainScore = continuation.chainScore
                 for _, edge in ipairs(node.outgoing) do
-                    if edge ~= continuation then edge.chainScore = nil end
+                    if edge ~= continuation and (not continuation.exclusiveFork or edge.exclusiveFork ~= continuation.exclusiveFork) then
+                        edge.chainScore = nil
+                    end
                 end
             end
         end
@@ -1015,7 +1265,7 @@ local function _GetMainChainRows(graph)
     for _, node in ipairs(graph.nodes) do
         if not node.hasChainPredecessor then best = math.max(best, node.chainScore) end
     end
-    if best == 0 then return {} end
+    if best == 0 then return {}, nextThroughJunction end
 
     -- When several equally strong paths diverge, only center rows where they agree.
     local centers, ambiguous = {}, {}
@@ -1037,7 +1287,7 @@ local function _GetMainChainRows(graph)
         if not node.hasChainPredecessor and node.chainScore == best then Visit(node) end
     end
     for row in pairs(ambiguous) do centers[row] = nil end
-    return centers
+    return centers, nextThroughJunction
 end
 
 local function _PlaceTrailingBranches(rows, lastCenter)
@@ -1173,6 +1423,93 @@ local function _GetNestedChoiceCenter(row, center)
     end
 end
 
+local function _CenterSharedChoiceTargets(row)
+    local choice, largest, tied = nil, 1, false
+    for _, node in ipairs(row) do
+        local input = node.id and #node.incoming == 1 and node.incoming[1]
+        if input and input.kind == "required" then
+            local source = input.from
+            if source.operator == "OR" or source.operator == "XOR" then
+                if #source.outgoing > largest then
+                    choice, largest, tied = source, #source.outgoing, false
+                elseif #source.outgoing == largest and source ~= choice then
+                    tied = true
+                end
+            end
+        end
+    end
+    if not choice or tied or largest == #row then return end
+
+    local first, last, targets = nil, nil, 0
+    for column, node in ipairs(row) do
+        local input = node.id and #node.incoming == 1 and node.incoming[1]
+        if input and input.from == choice then
+            first, last, targets = first or column, column, targets + 1
+        elseif not node.terminalSideQuest and (not input or not input.from.operator or #node.outgoing > 0) then
+            return
+        end
+    end
+    if targets ~= largest or last - first + 1 ~= targets then return end
+
+    -- Balance the boxes around the shared choices while keeping direct terminal branches close to their sources.
+    for column = first - 1, 1, -1 do
+        if first - 1 <= #row - last + 1 then break end
+        if not row[column].terminalSideQuest then
+            table.insert(row, table.remove(row, column))
+            first, last = first - 1, last - 1
+        end
+    end
+    for column = last + 1, #row do
+        if #row - last <= first then break end
+        if not row[column].terminalSideQuest then
+            table.insert(row, 1, table.remove(row, column))
+            first, last = first + 1, last + 1
+        end
+    end
+
+    -- Put direct side quests outside the other choice junctions' targets.
+    -- Wires to those quests can then pass around the junctions on their way down.
+    local index = first - 1
+    for column = index, 1, -1 do
+        local node = row[column]
+        if #node.incoming == 1 and node.incoming[1].from.operator then
+            table.remove(row, column)
+            table.insert(row, index, node)
+            index = index - 1
+        end
+    end
+    index = last + 1
+    for column = index, #row do
+        local node = row[column]
+        if #node.incoming == 1 and node.incoming[1].from.operator then
+            table.remove(row, column)
+            table.insert(row, index, node)
+            index = index + 1
+        end
+    end
+    return (first + last) / 2
+end
+
+local function _GetParallelContinuations(row, nextThroughJunction)
+    local choice, targets, continuations = nil, {}, {}
+    for _, node in ipairs(row) do
+        local continuation
+        for _, input in ipairs(node.outgoing or {}) do
+            local output = nextThroughJunction[input]
+            if output and input.kind == "required" and (input.to.operator == "OR" or input.to.operator == "XOR") then
+                continuation = output
+                break
+            end
+        end
+        if not continuation or (choice and continuation.from ~= choice) or targets[continuation.to]
+            or not continuation.to.layoutColumn then return end
+        choice = continuation.from
+        continuations[node] = continuation.to
+        targets[continuation.to] = true
+    end
+    if choice and #row == #choice.outgoing then return continuations end
+end
+
 local function _OrderRows(graph)
     local rows = {}
     for rowIndex, row in ipairs(graph.rows) do
@@ -1208,15 +1545,16 @@ local function _OrderRows(graph)
         table.insert(previous.layoutNext, edge.to)
     end
 
-    local centers = _GetMainChainRows(graph)
+    local centers, nextThroughJunction = _GetMainChainRows(graph)
     local lastCenter
     -- Work from the final row upward so each branch follows its destination's position.
     for rowIndex = #rows, 1, -1 do
         local row = rows[rowIndex]
+        local continuations = _GetParallelContinuations(row, nextThroughJunction)
         for _, point in ipairs(row) do
             local sum = 0
             for _, successor in ipairs(point.layoutNext) do sum = sum + successor.layoutColumn end
-            point.layoutRank = sum / math.max(1, #point.layoutNext)
+            point.layoutRank = continuations and continuations[point].layoutColumn or sum / math.max(1, #point.layoutNext)
         end
         table.sort(row, function(a, b)
             if a.layoutRank ~= b.layoutRank then return a.layoutRank < b.layoutRank end
@@ -1247,6 +1585,8 @@ local function _OrderRows(graph)
         if nestedCenter then
             middle = nestedCenter
             centers[rowIndex] = nil
+        elseif not centers[rowIndex] then
+            middle = _CenterSharedChoiceTargets(row) or middle
         else
             middle = _KeepChildChoicesTogether(row, centers[rowIndex], middle)
         end
@@ -1303,7 +1643,7 @@ local function _Crosses(a, b, c, d, inset)
     return false
 end
 
-local function _GetCrossings(graph, edge)
+local function _GetCrossings(graph, edge, allowedJunctions)
     local crossings = {}
     for _, other in ipairs(graph.edges) do
         if other ~= edge and other.points[1].y < edge.points[#edge.points].y
@@ -1311,6 +1651,8 @@ local function _GetCrossings(graph, edge)
             for index = 2, #edge.points do
                 for i = 2, #other.points do
                     if _Crosses(edge.points[index - 1], edge.points[index], other.points[i - 1], other.points[i], 0) then
+                        if allowedJunctions and not allowedJunctions[_GetSegmentJunction(edge, index)]
+                            and not allowedJunctions[_GetSegmentJunction(other, i)] then return end
                         crossings[other] = (crossings[other] or 0) + 1
                     end
                 end
@@ -1477,6 +1819,81 @@ local function _JoinJunctionInputs(graph, junction)
     end
 end
 
+local function _AlignChoiceInputs(graph, row, budget)
+    local junctions, inputs, sources = {}, {}, {}
+    local hasSharedSource = false
+    for _, node in ipairs(row) do
+        if node.operator == "OR" or node.operator == "XOR" then
+            local adjacent = true
+            for _, edge in ipairs(node.incoming) do
+                if not edge.from.id or edge.from.row + 1 ~= node.row then adjacent = false end
+            end
+            if adjacent then
+                junctions[node] = true
+                for _, edge in ipairs(node.incoming) do
+                    hasSharedSource = hasSharedSource or sources[edge.from] ~= nil
+                    sources[edge.from] = true
+                    inputs[#inputs + 1] = edge
+                end
+            end
+        end
+    end
+    if not hasSharedSource or #inputs > budget.remaining then return end
+    budget.remaining = budget.remaining - #inputs
+
+    -- Try the routes as a group so the old detours do not block one another's direct approaches.
+    local original, crossingCount, pointCount = {}, 0, 0
+    for _, edge in ipairs(inputs) do
+        original[edge] = edge.points
+        pointCount = pointCount + #edge.points
+        for _, count in pairs(_GetCrossings(graph, edge)) do crossingCount = crossingCount + count end
+    end
+    for _, edge in ipairs(inputs) do
+        edge.points = {edge.points[1]}
+        _AddPoint(edge.points, edge.exitX, edge.to.y)
+        _AddPoint(edge.points, edge.entryX, edge.to.y)
+        pointCount = pointCount - #edge.points
+    end
+
+    local aligned = pointCount > 0
+    for _, edge in ipairs(inputs) do
+        if not aligned then break end
+        local crossings = _GetCrossings(graph, edge, junctions)
+        if crossings then
+            for _, count in pairs(crossings) do crossingCount = crossingCount - count end
+        end
+        aligned = crossings ~= nil and crossingCount >= 0 and _IsRouteClear(graph, edge, edge.points, nil, crossings)
+    end
+    if aligned then
+        for junction in pairs(junctions) do junction.alignedInputs = true end
+    else
+        for _, edge in ipairs(inputs) do edge.points = original[edge] end
+    end
+end
+
+local function _GetTerminalBend(graph, edge, turn)
+    local start, finish = edge.points[1], edge.points[#edge.points]
+    if turn <= start.y or turn >= finish.y then return end
+    local route = {start}
+    _AddPoint(route, start.x, turn)
+    _AddPoint(route, finish.x, turn)
+    _AddPoint(route, finish.x, finish.y)
+    if _IsRouteClear(graph, edge, route) then return route end
+end
+
+local function _AlignTerminalBend(graph, edge)
+    local bestTurn, bestRoute = math.huge, nil
+    for _, sibling in ipairs(edge.from.outgoing) do
+        local junction = sibling.to
+        if sibling.kind == edge.kind and junction.row == edge.from.row + 1 and junction.y < bestTurn
+            and (junction.operator == "OR" or junction.operator == "XOR") then
+            local route = _GetTerminalBend(graph, edge, junction.y)
+            if route then bestTurn, bestRoute = junction.y, route end
+        end
+    end
+    if bestRoute then edge.points = bestRoute end
+end
+
 local function _JoinBoxOutputs(graph, node, edges)
     local bottom = node.y + BOX_HEIGHT
     local nextRowY = graph.rowY[node.row + 1]
@@ -1513,7 +1930,10 @@ local function _JoinBoxOutputs(graph, node, edges)
         edge.exitX = stemX
         edge.sharedSegments = edge.points[2].y == edge.points[3].y and 2 or 1
     end
-    graph.forks[#graph.forks + 1] = {x = stemX, top = bottom, y = forkY, left = left, right = right, kind = edges[1].kind}
+    graph.forks[#graph.forks + 1] = {
+        x = stemX, top = bottom, y = forkY, left = left, right = right,
+        kind = edges[1].kind, exclusive = edges[1].exclusiveFork ~= nil,
+    }
 end
 
 local function _RouteHops(graph)
@@ -1589,14 +2009,28 @@ local function _RouteHops(graph)
         if node.operator then _StraightenJunctionInputs(graph, node, shortcutBudget) end
     end
     for _, node in ipairs(graph.nodes) do
+        node.alignedInputs = nil
         if node.operator then _JoinJunctionInputs(graph, node) end
     end
+
     for _, edge in ipairs(graph.edges) do
-        if edge.kind == "parent" and edge.from.operator then
-            -- The cleared side lanes can let both exclusive branches turn on the same bar.
+        if edge.to.terminalSideQuest and #edge.points > 2 then
+            edge.points = _GetTerminalBend(graph, edge, edge.points[1].y + TURN_TOP_INSET) or edge.points
+        end
+    end
+    -- Clear the smaller junction outputs before extending the shared bars below them.
+    for _, edge in ipairs(graph.edges) do
+        if edge.from.operator and #edge.from.outgoing == 1 and edge.to.id then
             _SimplifyRoute(graph, edge, shortcutBudget)
         end
     end
+    for _, edge in ipairs(graph.edges) do
+        if edge.from.operator and (edge.kind == "parent" or #edge.from.outgoing > 1) then
+            -- Once the inputs have settled, more outputs can turn on the shared bar.
+            _SimplifyRoute(graph, edge, shortcutBudget)
+        end
+    end
+    for _, row in ipairs(graph.rows) do _AlignChoiceInputs(graph, row, shortcutBudget) end
 
     graph.forks = {}
     for _, node in ipairs(graph.nodes) do
@@ -1605,16 +2039,23 @@ local function _RouteHops(graph)
             for _, edge in ipairs(node.outgoing) do
                 -- Each prerequisite junction represents a distinct dependency with its own exit.
                 if edge.to.id then
-                    if not byStyle[edge.kind] then
-                        byStyle[edge.kind] = {}
-                        table.insert(groups, byStyle[edge.kind])
+                    local style = edge.exclusiveFork or edge.kind
+                    if not byStyle[style] then
+                        byStyle[style] = {}
+                        table.insert(groups, byStyle[style])
                     end
-                    table.insert(byStyle[edge.kind], edge)
+                    table.insert(byStyle[style], edge)
                 end
             end
             for _, edges in ipairs(groups) do
                 if #edges > 1 then _JoinBoxOutputs(graph, node, edges) end
             end
+        end
+    end
+    -- Match the nearest sibling junction after the other paths and shared forks settle.
+    for _, edge in ipairs(graph.edges) do
+        if edge.to.terminalSideQuest and #edge.points > 2 and not edge.sharedSegments then
+            _AlignTerminalBend(graph, edge)
         end
     end
 end
@@ -1858,6 +2299,8 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
         for _, node in ipairs(row) do
             if node.id then
                 node.step = node.step or makeStep(node.id, false)
+                node.requirementPictures = node.requirementPictures
+                    or _GetRequirementPictures(node.id, graph.showClassEmblems, node.professionPictures)
                 node.factionIcon = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
                 node.width = BOX_WIDTH
             else
@@ -1894,7 +2337,20 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
         end
         if hasSharedJunction and #junctions > 1 then
             -- Wide junctions at the same rank can span the same columns. Give each its own horizontal line.
-            for index, junction in ipairs(junctions) do junction.y = y + (index - 1) * WIRE_GAP end
+            -- Place single-output junctions above shared ones, leaving clear drops to the main alternatives.
+            local lane = 0
+            for _, junction in ipairs(junctions) do
+                if #junction.outgoing == 1 then
+                    junction.y = y + lane * WIRE_GAP
+                    lane = lane + 1
+                end
+            end
+            for _, junction in ipairs(junctions) do
+                if #junction.outgoing > 1 then
+                    junction.y = y + lane * WIRE_GAP
+                    lane = lane + 1
+                end
+            end
             local laneHeight = (#junctions - 1) * WIRE_GAP
             if rowHeight > 0 then
                 laneHeight = laneHeight + WIRE_GAP
@@ -1942,12 +2398,13 @@ local function _DrawVisibleWires(wires, graph, scroll, x, y)
     wires.used = 0
     for _, fork in ipairs(graph.forks) do
         local color = EDGE_COLORS[fork.kind]
-        _Segment(wires, fork.x, fork.top, fork.x, fork.y, color)
-        _Segment(wires, fork.left, fork.y, fork.right + 2, fork.y, color)
+        local pattern = fork.exclusive and LINE_PATTERNS.XOR
+        _Segment(wires, fork.x, fork.top, fork.x, fork.y, color, pattern)
+        _Segment(wires, fork.left, fork.y, fork.right + 2, fork.y, color, pattern)
     end
     for _, edge in ipairs(graph.edges) do _DrawEdge(wires, edge) end
     for _, node in ipairs(graph.nodes) do
-        if node.operator then _DrawJunction(wires, node) end
+        if node.operator then _DrawJunction(wires, node, graph) end
     end
     for index = wires.used + 1, previouslyUsed do wires.textures[index]:Hide() end
 end
@@ -2020,6 +2477,8 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
             return
         end
         graph.byId[currentId].step = currentStep
+        graph.showClassEmblems = _HasMultipleRequiredClasses(graph)
+        _SetProfessionPictures(graph)
         if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         request.redraw = function(y)

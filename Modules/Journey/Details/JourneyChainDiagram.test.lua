@@ -14,6 +14,7 @@ describe("JourneyChainDiagram", function()
         db = QuestieLoader:ImportModule("QuestieDB")
         db.QuestPointers = fields
         db.raceKeys = {ALL_ALLIANCE = ALLIANCE, ALL_HORDE = HORDE}
+        db.classKeys = {ALL_CLASSES = 1503}
         db.QueryQuestSingle = function(id, key) return fields[id] and fields[id][key] end
         db.GetNextQuestInChain = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") end
         QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = hidden
@@ -287,7 +288,7 @@ describe("JourneyChainDiagram", function()
         assert.are.equal(junction, graph.byId[5049].outgoing[1].to)
     end)
 
-    it("labels both faction alternatives for The Mithril Order", function()
+    it("labels both faction alternatives for The Mithril Order as exactly one", function()
         fields[2757] = {requiredRaces = HORDE, nextQuestInChain = 2760}
         fields[2759] = {requiredRaces = ALLIANCE, nextQuestInChain = 2760}
         fields[2760] = {preQuestSingle = {2757, 2759}}
@@ -296,11 +297,60 @@ describe("JourneyChainDiagram", function()
             for _, selected in ipairs({leadIn, 2760}) do
                 local graph = diagram.Build(selected, {}, {})
                 local junction = graph.byId[2760].incoming[1].from
-                assert.are.equal("OR", junction.operator)
+                assert.are.equal("XOR", junction.operator)
                 assert.are.equal(2, #junction.incoming)
                 assert.are.equal("Horde", graph.byId[2757].faction)
                 assert.are.equal("Alliance", graph.byId[2759].faction)
             end
+        end
+    end)
+
+    it("uses dashed choices throughout the visible Bodley chain and marks the faction finales", function()
+        fields[8922] = {requiredRaces = ALLIANCE}
+        fields[8923] = {requiredRaces = HORDE}
+        fields[8921] = {preQuestSingle = {8922, 8923}}
+        fields[8928] = {preQuestSingle = {8921}}
+        fields[8977] = {requiredRaces = ALLIANCE, preQuestSingle = {8928}}
+        fields[8978] = {requiredRaces = HORDE, preQuestSingle = {8928}}
+        fields[8945] = {preQuestSingle = {8977, 8978}}
+        fields[9015] = {preQuestSingle = {8945}}
+        fields[84179] = {requiredRaces = ALLIANCE, requiredClasses = 1024, preQuestSingle = {9015}, exclusiveTo = {84187}}
+        fields[84187] = {requiredRaces = HORDE, requiredClasses = 1024, preQuestSingle = {9015}, exclusiveTo = {84179}}
+        fields[84194] = {requiredRaces = HORDE, requiredClasses = 1, preQuestSingle = {9015}}
+        fields[8960] = {preQuestSingle = {84179, 84187, 84194}}
+        fields[8996] = {preQuestSingle = {8960}}
+        fields[8997] = {requiredRaces = ALLIANCE, preQuestSingle = {8996}}
+        fields[8998] = {requiredRaces = HORDE, preQuestSingle = {8996}}
+        fields[84195] = {requiredRaces = ALLIANCE, requiredClasses = 1024, preQuestSingle = {8997}}
+        fields[84203] = {requiredRaces = HORDE, requiredClasses = 1024, preQuestSingle = {8998}}
+        fields[100000] = {preQuestSingle = {8996}}
+        player.HasRequiredClass = function(mask) return mask == 1024 end
+        neededFor.BuildChains(function() end)
+
+        for _, faction in ipairs({"Alliance", "Horde"}) do
+            player.faction = faction
+            local graph = diagram.Build(8960, {}, {})
+            assert.is_nil(graph.byId[84194])
+            for _, id in ipairs({8921, 8945, 8960}) do
+                assert.are.equal("XOR", graph.byId[id].incoming[1].from.operator)
+                assert.is_nil(graph.byId[id].faction)
+            end
+            for _, id in ipairs({8928, 9015, 8996}) do
+                local group
+                for _, edge in ipairs(graph.byId[id].outgoing) do
+                    if edge.to.requiredFaction then
+                        assert.is_not_nil(edge.exclusiveFork)
+                        group = group or edge.exclusiveFork
+                        assert.are.equal(group, edge.exclusiveFork)
+                    else
+                        assert.is_nil(edge.exclusiveFork)
+                    end
+                end
+            end
+            assert.are.equal("Alliance", graph.byId[84195].faction)
+            assert.are.equal("Horde", graph.byId[84203].faction)
+            assert.is_nil(graph.byId[84195].incoming[1].exclusiveFork)
+            assert.is_nil(graph.byId[84203].incoming[1].exclusiveFork)
         end
     end)
 
@@ -533,11 +583,31 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
+    it("groups both faction breadcrumbs into one exclusive edge", function()
+        fields[6607] = {breadcrumbs = {6609}}
+        fields[6608] = {breadcrumbForQuestId = 6607, requiredRaces = HORDE}
+        fields[6609] = {breadcrumbForQuestId = 6607, requiredRaces = ALLIANCE}
+        neededFor.BuildChains(function() end)
+        for faction in pairs({Alliance = 6609, Horde = 6608}) do
+            player.faction = faction
+            local graph = diagram.Build(6607, {}, {})
+            assert.are.equal(4, #graph.nodes)
+            assert.are.equal(3, #graph.edges)
+            local junction = graph.byId[6607].incoming[1].from
+            assert.are.equal("XOR", junction.operator)
+            assert.are.equal(junction, graph.byId[6608].outgoing[1].to)
+            assert.are.equal(junction, graph.byId[6609].outgoing[1].to)
+        end
+    end)
+
     describe("the diagram popup", function()
-        local ui
+        local ui, previousCreatureInfo
 
         before_each(function()
             ui = FakeUI.Install()
+            previousCreatureInfo = _G.C_CreatureInfo
+            dofile("Modules/QuestieProfessions.lua")
+            dofile("Modules/Journey/Window/JourneyIcon.lua")
             UIParent:SetSize(1280, 720)
             local createFrame = CreateFrame
             _G.CreateFrame = function(frameType, name, parent, template)
@@ -570,7 +640,10 @@ describe("JourneyChainDiagram", function()
             dofile("Modules/Options/QuestieOptionsWindow.lua")
         end)
 
-        after_each(function() ui.Restore() end)
+        after_each(function()
+            _G.C_CreatureInfo = previousCreatureInfo
+            ui.Restore()
+        end)
 
         it("warns and leaves the diagram closed when opened in combat", function()
             fields[1] = {}
@@ -1071,6 +1144,87 @@ describe("JourneyChainDiagram", function()
             return graph, popup.canvas
         end
 
+        it("marks profession requirements that apply to only some steps", function()
+            local professions = QuestieLoader:ImportModule("QuestieProfessions")
+            local engineering = professions.professionKeys.ENGINEERING
+            fields[705] = {nextQuestInChain = 1559}
+            fields[1559] = {preQuestSingle = {705}, requiredSkill = {engineering, 1}}
+            neededFor.BuildChains(function() end)
+
+            local _, canvas = ShowGraph(1559)
+            local recipe, pearls = canvas.boxes[1], canvas.boxes[2]
+            assert.are.equal(1559, recipe.questId)
+            assert.are.equal("Interface\\Icons\\trade_engineering", recipe.requirementIcons[1]:GetTexture())
+            assert.is_true(recipe.requirementIcons[1]:IsShown())
+            assert.are.equal(0, #pearls.requirementIcons)
+
+            fields[705].requiredRanks = {{engineering, 1}}
+            fields[1559].requiredSkill = nil
+            fields[1559].requiredSpecialization = professions.specializationKeys.ENGINEERING_GNOMISH
+            ShowGraph(1559)
+            assert.is_false(recipe.requirementIcons[1]:IsShown())
+
+            fields[705].requiredRanks = {{engineering, -1}}
+            ShowGraph(1559)
+            assert.is_true(recipe.requirementIcons[1]:IsShown())
+            assert.are.equal(0, #pearls.requirementIcons)
+        end)
+
+        it("keeps class icons next to race icons in a single-class diagram", function()
+            _G.C_CreatureInfo = {
+                GetRaceInfo = function(id)
+                    local token = ({[2] = "Orc", [8] = "Troll"})[id]
+                    return token and {raceName = token, clientFileString = token}
+                end,
+                GetClassInfo = function(id)
+                    local token = ({[7] = "SHAMAN", [8] = "MAGE"})[id]
+                    return token and {classFile = token}
+                end,
+            }
+            ui.atlases = {["raceicon-troll-male"] = {}, ["classicon-shaman"] = {}, ["classicon-mage"] = {}}
+            fields[788] = {requiredRaces = HORDE, requiredClasses = 64}
+            fields[3084] = {preQuestSingle = {788}, requiredRaces = 128, requiredClasses = 64}
+            fields[3089] = {preQuestSingle = {788}, requiredRaces = 2, requiredClasses = 64}
+            fields[4000] = {}
+            player.HasRequiredClass = function(mask) return mask == 64 or mask == 128 end
+            player.faction = "Horde"
+            neededFor.BuildChains(function() end)
+
+            local _, canvas = ShowGraph(788)
+            local boxes = {}
+            for _, box in ipairs(canvas.boxes) do boxes[box.questId] = box end
+            assert.are.equal(0, #boxes[788].requirementIcons)
+            assert.are.equal("raceicon-troll-male", boxes[3084].requirementIcons[1].atlas)
+            assert.are.equal("Interface\\Icons\\Achievement_Character_orc_Male", boxes[3089].requirementIcons[1]:GetTexture())
+            assert.are.equal("classicon-shaman", boxes[3084].requirementIcons[2].atlas)
+            assert.are.equal("classicon-shaman", boxes[3089].requirementIcons[2].atlas)
+
+            fields[3089].requiredClasses = 128
+            ShowGraph(788)
+            assert.is_true(boxes[788].requirementIcons[1]:IsShown())
+            for id, classAtlas in pairs({[3084] = "classicon-shaman", [3089] = "classicon-mage"}) do
+                local race, class = unpack(boxes[id].requirementIcons)
+                local point, raceX, raceY = race:GetPoint(1)
+                local _, classX, classY = class:GetPoint(1)
+                assert.are.equal("TOPRIGHT", point)
+                assert.are.equal(-7, classX)
+                assert.is_true(raceX < classX)
+                assert.are.equal(raceY, classY)
+                assert.are.equal(classAtlas, class.atlas)
+                boxes[id]:GetScript("OnEnter")(boxes[id])
+                assert.are.equal(tostring(id), GameTooltip:GetText())
+                assert.is_nil(GameTooltip.lines)
+            end
+
+            fields[3089].requiredClasses = 64
+            ShowGraph(788)
+            assert.is_false(boxes[788].requirementIcons[1]:IsShown())
+            local _, reused = ShowGraph(3084)
+            assert.are.equal("raceicon-troll-male", reused.boxes[1].requirementIcons[1].atlas)
+            ShowGraph(4000)
+            assert.is_false(reused.boxes[1].requirementIcons[1]:IsShown())
+        end)
+
         local function FindUpvalue(fn, name)
             local index = 1
             while true do
@@ -1141,6 +1295,79 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(4, #first.points)
             assert.are.equal(4, #second.points)
             assert.is_true(math.abs(first.points[2].y - second.points[2].y) >= 2)
+        end)
+
+        it("lines up shared alternatives and routes terminal side quests outside their junctions", function()
+            local starts, middle, finishes = {1516, 1519, 92466}, {1517, 1520, 92467}, {1518, 1521, 92468}
+            for _, tier in ipairs({starts, middle}) do
+                for index, id in ipairs(tier) do
+                    local exclusiveTo = {}
+                    for _, other in ipairs(tier) do
+                        if other ~= id then table.insert(exclusiveTo, other) end
+                    end
+                    fields[id] = {exclusiveTo = exclusiveTo, nextQuestInChain = tier == starts and middle[index] or finishes[index]}
+                    if tier == middle then fields[id].preQuestSingle = starts end
+                end
+            end
+            for _, id in ipairs(finishes) do fields[id] = {preQuestSingle = middle} end
+            fields[1462] = {preQuestSingle = {1517, 1520}}
+            fields[1463] = {preQuestSingle = {1517}}
+            neededFor.BuildChains(function() end)
+
+            for _, selected in ipairs({1516, 1517}) do
+                local graph, canvas = ShowGraph(selected)
+                local shared = graph.byId[1518].incoming[1].from
+                local other = graph.byId[1462].incoming[1].from
+                local side = graph.byId[1463]
+                local sideEdge = side.incoming[1]
+                assert.are.equal("XOR", shared.operator)
+                assert.are.equal(3, #shared.incoming)
+                assert.are.equal(3, #shared.outgoing)
+                assert.are.equal("XOR", other.operator)
+                assert.are.equal(2, #other.incoming)
+                assert.are.equal(shared.row, other.row)
+                assert.are.equal(1517, sideEdge.from.id)
+                assert.are.equal(graph.byId[1518].y, side.y)
+                local left, center, right = graph.byId[1518], graph.byId[1521], graph.byId[92468]
+                assert.is_true(side.x < left.x)
+                assert.is_true(graph.byId[1462].x > right.x)
+                assert.are.equal(center.x, (side.x + graph.byId[1462].x) / 2)
+                assert.are.equal(center.x, (left.x + right.x) / 2)
+                assert.are.equal(4, #sideEdge.points)
+                assert.are.equal(other.y, sideEdge.points[2].y)
+                assert.are.equal(other.y, sideEdge.points[3].y)
+                for index, id in ipairs(finishes) do
+                    assert.are.equal(graph.byId[starts[index]].x, graph.byId[id].x)
+                    assert.are.equal(graph.byId[middle[index]].x, graph.byId[id].x)
+                end
+                for _, edge in ipairs(shared.outgoing) do
+                    assert.is_true(#edge.points <= 3)
+                    assert.are.equal(shared.y, edge.points[#edge.points - 1].y)
+                    assert.are.equal(edge.entryX, edge.points[#edge.points - 1].x)
+                end
+                for _, junction in ipairs({shared, other}) do
+                    for _, edge in ipairs(junction.incoming) do
+                        assert.are.equal(edge.exitX, edge.points[2].x)
+                        assert.are.equal(junction.y, edge.points[2].y)
+                    end
+                end
+                -- The small junction has a visible gap wherever a wire passes through to the lower junction.
+                for _, id in ipairs({1520, 92467}) do
+                    local x = graph.byId[id].x + graph.byId[id].width / 2
+                    local before, after = false, false
+                    for index = 1, canvas.wires.used do
+                        local mark = canvas.wires.textures[index]
+                        local _, _, _, start, y = mark:GetPoint(1)
+                        if -y == other.y and mark:GetHeight() == 2 then
+                            local finish = start + mark:GetWidth()
+                            assert.is_true(finish <= x - 4 or start >= x + 6)
+                            before, after = before or finish <= x - 4, after or start >= x + 6
+                        end
+                    end
+                    assert.is_true(before and after)
+                end
+                AssertNoCrossings(canvas.wires)
+            end
         end)
 
         it("shares Tharil'zun's prerequisite junction with Shadow Magic", function()
@@ -1685,6 +1912,56 @@ describe("JourneyChainDiagram", function()
                     assert.are.equal(7, firstMark:GetHeight())
                 end
             end
+        end)
+
+        it("centers exclusive branches through merges and terminal forks despite explicit next quests", function()
+            fields[10] = {nextQuestInChain = 30}
+            fields[20] = {preQuestSingle = {10}, requiredRaces = ALLIANCE}
+            fields[30] = {preQuestSingle = {10}, requiredRaces = HORDE, nextQuestInChain = 31}
+            fields[21] = {preQuestSingle = {20}, requiredRaces = ALLIANCE}
+            fields[31] = {preQuestSingle = {30}, requiredRaces = HORDE, nextQuestInChain = 40}
+            fields[40] = {preQuestSingle = {21, 31}, nextQuestInChain = 60}
+            fields[50] = {preQuestSingle = {40}, exclusiveTo = {60}}
+            fields[60] = {preQuestSingle = {40}, exclusiveTo = {50}, nextQuestInChain = 61}
+            fields[51], fields[61] = {preQuestSingle = {50}}, {preQuestSingle = {60}}
+            fields[70] = {preQuestSingle = {40}}
+            neededFor.BuildChains(function() end)
+
+            local graph = ShowGraph(10)
+            local axis = graph.byId[10].x
+            assert.are.equal(axis, graph.byId[40].x)
+            for _, pair in ipairs({{20, 30}, {21, 31}, {50, 60}, {51, 61}}) do
+                local left, right = graph.byId[pair[1]], graph.byId[pair[2]]
+                assert.are.equal(left.row, right.row)
+                assert.are.equal(axis, (left.x + right.x) / 2)
+            end
+
+            for _, fork in ipairs(graph.forks) do
+                assert.is_true(fork.exclusive)
+                assert.are.equal((fork.left + fork.right) / 2, fork.x)
+            end
+            assert.is_nil(graph.byId[70].incoming[1].onMainChain)
+        end)
+
+        it("uses the dash pattern on both the shared fork and its faction branches", function()
+            fields[1] = {}
+            fields[2] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
+            fields[3] = {requiredRaces = HORDE, preQuestSingle = {1}}
+            neededFor.BuildChains(function() end)
+
+            local graph, canvas = ShowGraph(1)
+            assert.are.equal(1, #graph.forks)
+            local fork = graph.forks[1]
+            assert.is_true(fork.exclusive)
+            local sharedDash, branchDash
+            for i = 1, canvas.wires.used do
+                local texture = canvas.wires.textures[i]
+                local _, _, _, _, y = texture:GetPoint(1)
+                sharedDash = sharedDash or (y == -fork.y and texture:GetWidth() == 7 and texture:GetHeight() == 2)
+                branchDash = branchDash or (y == -fork.y and texture:GetWidth() == 2 and texture:GetHeight() == 7)
+            end
+            assert.is_true(sharedDash)
+            assert.is_true(branchDash)
         end)
 
         it("joins both factions' Orb of Orahil breadcrumbs in one exclusive group with faction emblems", function()
