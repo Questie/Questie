@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Modules/Quest/ActiveQuests.lua")
 dofile("Modules/Quest/BreadcrumbQuests.lua")
 
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
@@ -1322,6 +1323,13 @@ describe("AutoQuesting", function()
         local originalCloseQuest, originalFlagged, originalLogIndex, originalQuestieLink
         local originalQuery, originalDoable, originalRepeatable, originalDaily, originalWeekly, originalPointers
         local originalLevel, originalEffectiveLevel
+        local originalHasRace, originalHasClass, originalHidden, originalComplete
+        local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+
+        local function SetQuestFields(fields)
+            QuestieDB.QuestPointers = fields
+            QuestieDB.QueryQuestSingle = function(id, key) return (fields[id] or {})[key] end
+        end
 
         before_each(function()
             originalCloseQuest = _G.CloseQuest
@@ -1331,6 +1339,13 @@ describe("AutoQuesting", function()
             originalRepeatable, originalDaily, originalWeekly = QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest
             originalPointers = QuestieDB.QuestPointers
             originalLevel, originalEffectiveLevel = QuestiePlayer.GetPlayerLevel, QuestieLib.GetEffectiveQuestLevel
+            originalHasRace, originalHasClass = QuestiePlayer.HasRequiredRace, QuestiePlayer.HasRequiredClass
+            originalHidden = QuestieCorrections.hiddenQuests
+            originalComplete = Questie.db.char.complete
+            Questie.db.char.complete = {}
+            QuestieCorrections.hiddenQuests = {}
+            QuestiePlayer.HasRequiredRace = function() return true end
+            QuestiePlayer.HasRequiredClass = function() return true end
 
             Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
             _G.GetQuestID = function() return 94373 end
@@ -1366,6 +1381,9 @@ describe("AutoQuesting", function()
             QuestieDB.IsRepeatable, QuestieDB.IsDailyQuest, QuestieDB.IsWeeklyQuest = originalRepeatable, originalDaily, originalWeekly
             QuestieDB.QuestPointers = originalPointers
             QuestiePlayer.GetPlayerLevel, QuestieLib.GetEffectiveQuestLevel = originalLevel, originalEffectiveLevel
+            QuestiePlayer.HasRequiredRace, QuestiePlayer.HasRequiredClass = originalHasRace, originalHasClass
+            QuestieCorrections.hiddenQuests = originalHidden
+            Questie.db.char.complete = originalComplete
         end)
 
         it("closes the reward interaction before Questie can claim the reward", function()
@@ -1452,6 +1470,37 @@ describe("AutoQuesting", function()
             AutoQuesting.OnQuestComplete()
             assert.spy(_G.CloseQuest).was.called(2)
             assert.spy(_G.GetQuestReward).was.called_with(1)
+        end)
+
+        it("protects each faction's Imperial Plate Armor before awarding A Blue Light Bargain", function()
+            SetQuestFields({[7652] = {}, [10891] = {requiredRaces = 1, exclusiveTo = {7652}},
+                [10892] = {requiredRaces = 2, exclusiveTo = {7652}}})
+            _G.GetQuestID = function() return 7652 end
+            for faction, introduction in ipairs({10891, 10892}) do
+                QuestiePlayer.HasRequiredRace = function(mask) return not mask or mask == faction end
+                QuestieCompat.IsQuestFlaggedCompleted = function() return false end
+                _G.CloseQuest:clear()
+                _G.GetQuestReward:clear()
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.not_called()
+
+                QuestieCompat.IsQuestFlaggedCompleted = function(id) return id == introduction end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(_G.CloseQuest).was.called(1)
+                assert.spy(_G.GetQuestReward).was.called(1)
+            end
+        end)
+
+        it("does not protect opposing routes at a direct Brood of Nozdormu ring turn-in", function()
+            SetQuestFields({[8747] = {exclusiveTo = {8752, 8757}}, [8752] = {exclusiveTo = {8747, 8757}},
+                [8757] = {exclusiveTo = {8747, 8752}}, [8748] = {preQuestSingle = {8747}, exclusiveTo = {8752, 8757}}})
+            for _, id in ipairs({8747, 8752, 8757}) do
+                _G.GetQuestID = function() return id end
+                AutoQuesting.OnQuestComplete()
+            end
+            assert.spy(_G.CloseQuest).was.not_called()
+            assert.spy(_G.GetQuestReward).was.called(3)
         end)
 
         describe("quests turned in directly", function()

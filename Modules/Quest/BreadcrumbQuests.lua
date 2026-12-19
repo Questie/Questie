@@ -190,15 +190,16 @@ local function _RequiresOpposingChoice(questId, opposingChoices, visiting)
     return requiresChoice
 end
 
-local function _ProtectOneWayExclusiveQuests(questId)
+--- Find outstanding locks after removing legitimate choices and temporary rotations.
+function BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
     -- Repeatable rotations can close a route until reset without permanently locking it out.
     if QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId) then
-        return false
+        return {}
     end
     _IndexQuestLinks()
     local blockedQuests = blockedQuestsByBlocker[questId]
     if not blockedQuests then
-        return false
+        return {}
     end
 
     local opposingChoices = {}
@@ -229,11 +230,16 @@ local function _ProtectOneWayExclusiveQuests(questId)
             end
         end
     end
+    table.sort(protectedIds)
+    return protectedIds
+end
+
+local function _ProtectOneWayExclusiveQuests(questId)
+    local protectedIds = BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
     if #protectedIds == 0 or not _AbandonQuest(questId) then
         return false
     end
 
-    table.sort(protectedIds)
     local protectedLabels = {}
     for _, protectedId in ipairs(protectedIds) do
         protectedLabels[#protectedLabels + 1] = _GetQuestLabel(protectedId)

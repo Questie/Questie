@@ -69,17 +69,18 @@ local function _ProtectQuestTurnIn()
     end
 
     local turnInLocks = _GetQuestsLockedByTurnIn(questId)
-    local breadcrumbs
+    local breadcrumbs, oneWayLocks
     -- Quests turned in directly never go through the acceptance guard.
     if QuestieCompat.GetQuestLogIndexByID(questId) <= 0 then
         breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId)
+        oneWayLocks = BreadcrumbQuests.GetOneWayLockedQuestIds(questId)
     end
-    if not turnInLocks and not breadcrumbs then
+    if not turnInLocks and not breadcrumbs and not oneWayLocks then
         return false
     end
 
     local protectedIds = {}
-    for _, candidates in ipairs({turnInLocks or {}, breadcrumbs or {}}) do
+    for _, candidates in ipairs({turnInLocks or {}, breadcrumbs or {}, oneWayLocks or {}}) do
         for _, candidate in ipairs(candidates) do
             protectedIds[candidate] = true
         end
