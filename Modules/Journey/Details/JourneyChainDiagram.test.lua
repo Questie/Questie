@@ -1348,6 +1348,28 @@ describe("JourneyChainDiagram", function()
             assert.is_false(reused.requirementIcons[2]:IsShown())
         end)
 
+        it("shows a faction emblem on every restricted step after a shared quest", function()
+            fields[901] = {}
+            fields[901].nextQuestInChain = 902
+            fields[902] = {preQuestSingle = {901}, nextQuestInChain = 3921}
+            for _, id in ipairs({3921, 3922, 3923, 3924}) do
+                fields[id] = {preQuestSingle = {id - 1}, requiredRaces = HORDE, nextQuestInChain = id < 3924 and id + 1 or nil}
+            end
+            player.faction = "Horde"
+            neededFor.BuildChains(function() end)
+            Questie.icons.faction_horde = "Horde crest"
+
+            local _, canvas = ShowGraph(901)
+            local boxes = {}
+            for _, box in ipairs(canvas.boxes) do boxes[box.questId] = box end
+            assert.is_false(boxes[901].factionIcon:IsShown())
+            assert.is_false(boxes[902].factionIcon:IsShown())
+            for _, id in ipairs({3921, 3922, 3923, 3924}) do
+                assert.is_true(boxes[id].factionIcon:IsShown())
+                assert.are.equal("Horde crest", boxes[id].factionIcon:GetTexture())
+            end
+        end)
+
         local function FindUpvalue(fn, name)
             local index = 1
             while true do

@@ -938,8 +938,14 @@ end
 local function _GetRequirementPictures(node, races, classes)
     local pictures = {}
     local routeCrest = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
-    if not C_CreatureInfo then return node.professionPictures, routeCrest end
     local alliance, horde = QuestieDB.raceKeys.ALL_ALLIANCE, QuestieDB.raceKeys.ALL_HORDE
+    -- A faction-only requirement is a route emblem when race requirements are visible.
+    -- Keep it on every restricted step so a mixed diagram does not lose the requirement
+    -- after the first Horde or Alliance quest in a sequential branch.
+    if races == alliance or races == horde then
+        routeCrest = Questie.icons[FACTION_ICON_KEYS[races == alliance and "Alliance" or "Horde"]] or routeCrest
+    end
+    if not C_CreatureInfo then return node.professionPictures, routeCrest end
     if races > 0 and races ~= alliance and races ~= horde then
         -- The DB's race mask includes high bits for Skyborne that the client's bit library would discard.
         local ids = {}
