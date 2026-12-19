@@ -291,11 +291,13 @@ function BreadcrumbQuests.CheckQuestBreadcrumbs(questId)
                 if Questie.db.profile.questAnnounceIncompleteBreadcrumb then
                     QuestieAnnounce.IncompleteBreadcrumbQuest(questId, breadcrumbQuestId)
                 end
-                lastIncompleteBreadcrumbId = breadcrumbQuestId
+                if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup and BreadcrumbQuests.IsOneTimeQuest(breadcrumbQuestId) then
+                    lastIncompleteBreadcrumbId = breadcrumbQuestId
+                end
             end
         end
 
-        if lastIncompleteBreadcrumbId and Questie.db.profile.autoAccept.abandonBreadcrumbFollowup then
+        if lastIncompleteBreadcrumbId then
             BreadcrumbQuests.AbandonQuest(questId, lastIncompleteBreadcrumbId)
         end
     end

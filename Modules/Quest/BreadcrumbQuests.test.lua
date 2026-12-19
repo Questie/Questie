@@ -335,6 +335,21 @@ describe("BreadcrumbQuests", function()
             assert.spy(_G.AbandonQuest).was.not_called()
         end)
 
+        it("announces daily leads without abandoning their follow-ups, including reverse-only links", function()
+            Questie.db.profile.questAnnounceIncompleteBreadcrumb = true
+            QuestieAnnounce.IncompleteBreadcrumbQuest = spy.new(function() end)
+            questFields[32200], questFields[32729] = {}, {breadcrumbForQuestId = 32200}
+            questFields[32118], questFields[32449] = {breadcrumbs = {32449}}, {}
+            QuestieDB.IsDailyQuest = function(id) return id == 32729 or id == 32449 end
+            for _, pair in ipairs({{32200, 32729}, {32118, 32449}}) do
+                local target, lead = unpack(pair)
+                questLogIndexes[target] = 1
+                BreadcrumbQuests.CheckQuestAcceptance(target)
+                assert.spy(QuestieAnnounce.IncompleteBreadcrumbQuest).was.called_with(target, lead)
+            end
+            assert.spy(_G.AbandonQuest).was.not_called()
+        end)
+
         it("warns about Valik when Infiltration is accepted, before the missive is looted", function()
             questFields[533] = {name = "Infiltration"}
             questFields[535] = {name = "Valik", parentQuest = 533}
