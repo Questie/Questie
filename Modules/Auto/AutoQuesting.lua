@@ -89,7 +89,7 @@ local function _ProtectQuestTurnIn()
     end
 
     local inLog = QuestieCompat.GetQuestLogIndexByID(questId) > 0
-    local protectedNames, readyCandidates, requiresAbandon = {}, {}, {}
+    local protectedNames, readyCandidates, requiresAbandon, abandonCandidates = {}, {}, {}, {}
     for candidate in pairs(protectedIds) do
         local name = _GetProtectedQuestName(candidate)
         if name then
@@ -97,7 +97,10 @@ local function _ProtectQuestTurnIn()
             table.insert(readyCandidates, candidate)
         elseif inLog and acceptanceLocks[candidate] then
             name = _GetProtectedQuestName(candidate, questId)
-            if name then table.insert(requiresAbandon, _GetQuestLabel(candidate, name)) end
+            if name then
+                table.insert(requiresAbandon, _GetQuestLabel(candidate, name))
+                table.insert(abandonCandidates, candidate)
+            end
         end
     end
     if #protectedNames == 0 and #requiresAbandon == 0 then
@@ -114,8 +117,11 @@ local function _ProtectQuestTurnIn()
     if #protectedNames > 0 then
         table.sort(protectedNames)
         local names = table.concat(protectedNames, ", ")
-        if BreadcrumbQuests.AreMutuallyExclusive(readyCandidates) then
+        local shape = BreadcrumbQuests.GetChoiceShape(readyCandidates)
+        if shape == "choice" then
             Questie:Print(l10n("Automatically prevented turning in quest %s. Accept one of these quests first: %s.", turnInLabel, names))
+        elseif shape == "mixed" then
+            Questie:Print(l10n("Automatically prevented turning in quest %s because it would close these quest routes: %s.", turnInLabel, names))
         else
             Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
                 turnInLabel, names))
@@ -123,7 +129,12 @@ local function _ProtectQuestTurnIn()
     end
     if #requiresAbandon > 0 then
         table.sort(requiresAbandon)
-        Questie:Print(l10n("Abandon %s first to make these quests available again: %s.", turnInLabel, table.concat(requiresAbandon, ", ")))
+        local names = table.concat(requiresAbandon, ", ")
+        if BreadcrumbQuests.GetChoiceShape(abandonCandidates) == "independent" then
+            Questie:Print(l10n("Abandon %s first to make these quests available again: %s.", turnInLabel, names))
+        else
+            Questie:Print(l10n("Abandon %s first to reopen these quest routes: %s.", turnInLabel, names))
+        end
     end
     return true
 end

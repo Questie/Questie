@@ -1652,6 +1652,20 @@ describe("AutoQuesting", function()
                     "Automatically prevented turning in quest <The Ashenvale Hunt (6383)> because it would make these quests unavailable: <The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>. Accept them first.")
             end)
 
+            it("describes a mix of independent and mutually exclusive quests without asking for all of them", function()
+                questFields[235].exclusiveTo, questFields[742].exclusiveTo, questFields[6382].exclusiveTo = {742}, {235}, nil
+                local names = "<The Ashenvale Hunt (235)>, <The Ashenvale Hunt (6382)>, <The Ashenvale Hunt (742)>."
+                AutoQuesting.OnQuestComplete()
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Automatically prevented turning in quest <The Ashenvale Hunt (6383)> because it would close these quest routes: " .. names)
+
+                questFields[6383].breadcrumbs = {235, 742, 6382}
+                QuestieCompat.GetQuestLogIndexByID = function(id) return id == 6383 and 1 or 0 end
+                QuestieDB.IsDoable = function(_, _, _, ignored) return ignored == 6383 end
+                AutoQuesting.OnQuestComplete()
+                assert.spy(Questie.Print).was.called_with(Questie, "Abandon <The Ashenvale Hunt (6383)> first to reopen these quest routes: " .. names)
+            end)
+
             it("allows the turn-in once an eligible breadcrumb is completed", function()
                 QuestieCompat.IsQuestFlaggedCompleted = function(questId) return questId == 742 end
                 QuestieDB.IsDoable = function(questId) return questId == 742 end

@@ -104,16 +104,23 @@ local function _IndexQuestLinks()
     end
 end
 
-function BreadcrumbQuests.AreMutuallyExclusive(questIds)
-    if #questIds < 2 then return false end
-    _IndexQuestLinks()
-    for _, blocker in ipairs(questIds) do
-        local blocked = blockedQuestsByBlocker[blocker]
-        for _, candidate in ipairs(questIds) do
-            if candidate ~= blocker and (not blocked or not blocked[candidate]) then return false end
+function BreadcrumbQuests.GetChoiceShape(questIds)
+    if #questIds < 2 then return "independent" end
+    local exclusions, pairsWithChoice = {}, 0
+    for _, id in ipairs(questIds) do
+        local blockedBy = {}
+        for _, other in ipairs(QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}) do blockedBy[other] = true end
+        exclusions[id] = blockedBy
+    end
+    for index, id in ipairs(questIds) do
+        for otherIndex = index + 1, #questIds do
+            local other = questIds[otherIndex]
+            if exclusions[id][other] and exclusions[other][id] then pairsWithChoice = pairsWithChoice + 1 end
         end
     end
-    return true
+    if pairsWithChoice == 0 then return "independent" end
+    if pairsWithChoice == #questIds * (#questIds - 1) / 2 then return "choice" end
+    return "mixed"
 end
 
 --- Collect both declarations of a breadcrumb relationship and ignore self-links.
