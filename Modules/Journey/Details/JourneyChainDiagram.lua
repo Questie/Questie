@@ -48,6 +48,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field rows JourneyChainDiagram.Node[][]
 ---@field byId table<QuestId, JourneyChainDiagram.Node>
 ---@field limited boolean?
+---@field missingRequirements boolean?
 ---@field cyclic boolean?
 
 local MAX_QUESTS = 64
@@ -205,7 +206,7 @@ function JourneyChainDiagram.HasRelatedQuest(id)
     local nextId = JourneyNeededFor.GetNextQuest(id)
     if CanShowFollowUp(nextId) then return true end
     local start = JourneyNeededFor.GetAvailableStartingWith(id)
-    if start and start ~= id and _CanIncludeRequirement(start, includeHidden) then return true end
+    if start and start ~= id then return true end
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetAvailableStartingWithFollowUps(id), true)) do
         if CanShowFollowUp(followUp) then return true end
     end
@@ -213,9 +214,7 @@ function JourneyChainDiagram.HasRelatedQuest(id)
         if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
     end
     for _, member in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestGroup") or {}) do
-        for _, prerequisite in ipairs(_GroupMemberChoices(member)) do
-            if prerequisite ~= id and _CanIncludeRequirement(prerequisite, includeHidden) then return true end
-        end
+        if JourneyNeededFor.ResolveQuestId(math.abs(member)) ~= id then return true end
     end
     for _, breadcrumb in ipairs(_GetBreadcrumbInputs(id)) do
         if CanShowRelated(breadcrumb) then return true end
@@ -456,7 +455,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if not AddQuest(JourneyNeededFor.ResolveQuestId(previous[index])) then break end
     end
 
-    local function CollectSources(ids, target, seen, kind)
+    local function CollectSources(ids, target, seen, kind, allOf)
         local required = kind == "required"
         local candidates = ids
         if required then
@@ -464,10 +463,10 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             for _, id in ipairs(ids) do
                 if _CanIncludeRequirement(id, includeHidden) then
                     visible[#visible + 1] = id
-                    if _MatchesClass(id, selectedClassMask) then matching[#matching + 1] = id end
+                    if not allOf and _MatchesClass(id, selectedClassMask) then matching[#matching + 1] = id end
                 end
             end
-            candidates = #matching > 0 and matching or visible
+            candidates = not allOf and #matching > 0 and matching or visible
         end
         local sources, capped = {}, false
         for _, id in ipairs(candidates) do
@@ -492,8 +491,13 @@ function JourneyChainDiagram.Build(currentId, previous, following)
 
     local function AddRequirements(ids, target, operator, seen, edgeKind)
         local kind = edgeKind or "required"
-        local sources, complete = CollectSources(ids, target, seen, kind)
+        local allOf = operator == "AND"
+        local sources, complete = CollectSources(ids, target, seen, kind, allOf)
         if not sources then return target end
+        if allOf and #sources < #ids then
+            graph.missingRequirements = true
+            complete = false
+        end
         local destination = target
         if #sources > 1 then
             operator = _GetOperator(sources, operator, kind == "required" or kind == "breadcrumb")
@@ -526,7 +530,8 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         local ids, clauses, hasSubstitutes = {}, {}, false
         for _, member in ipairs(QuestieDB.QueryQuestSingle(target.id, "preQuestGroup") or {}) do
             local choices = _GroupMemberChoices(member)
-            ids[#ids + 1], clauses[#clauses + 1] = choices[1], choices
+            if not _Contains(ids, choices[1]) then ids[#ids + 1] = choices[1] end
+            clauses[#clauses + 1] = choices
             hasSubstitutes = hasSubstitutes or #choices > 1
         end
         if not hasSubstitutes then
@@ -547,8 +552,10 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             end
             if #sources > 0 then
                 inputs[#inputs + 1] = sources
-                for _, source in ipairs(sources) do seen[source.id] = true end
+            else
+                graph.missingRequirements = true
             end
+            for _, id in ipairs(choices) do seen[id] = true end
         end
         local destination = target
         if #inputs > 1 then
@@ -591,12 +598,14 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         AddRequirements(_GetBreadcrumbInputs(id, currentId), target, "OR", seen, "breadcrumb")
         local start = JourneyNeededFor.GetAvailableStartingWith(id)
-        if start and _CanIncludeRequirement(start, includeHidden) then
-            local source = AddQuest(start, true)
+        if start and start ~= id then
+            local source = _CanIncludeRequirement(start, includeHidden) and AddQuest(start, true)
             if source then
                 _Connect(graph, source, target, "startsWith")
-                seen[start] = true
+            else
+                graph.missingRequirements = true
             end
+            seen[start] = true
         end
         for _, parent in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do AddQuest(parent) end
         for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
@@ -2795,7 +2804,7 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
         graph.byId[currentId].step = currentStep
         _SetProfessionPictures(graph)
         _SetRequirementPictures(graph)
-        if graph.limited then window:SetTitle(l10n("Incomplete chain") .. title) end
+        if graph.limited or graph.missingRequirements then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         request.redraw = function(y)
             request.defaultY = _DrawGraph(graph, currentId, makeStep, onSelectQuest, y)

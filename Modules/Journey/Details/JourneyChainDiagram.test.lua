@@ -792,7 +792,51 @@ describe("JourneyChainDiagram", function()
             assert.spy(makeStep).was.called_with(2, true)
         end)
 
-        it("marks only diagrams that exceed the quest limit as incomplete", function()
+        it("marks a hidden mandatory clause or active quest requirement as incomplete", function()
+            fields[12867], fields[13417] = {}, {}
+            fields[12869] = {preQuestGroup = {12867, 13417}}
+            fields[6921], fields[6922] = {}, {availableStartingWith = 6921}
+            hidden[13417], hidden[6921] = true, true
+            neededFor.BuildChains(function() end)
+
+            for _, id in ipairs({12869, 6922}) do
+                assert.is_true(diagram.HasRelatedQuest(id))
+                local graph = diagram.Build(id, {}, {})
+                assert.is_true(graph.missingRequirements)
+                assert.is_nil(graph.byId[13417])
+                assert.is_nil(graph.byId[6921])
+                diagram.Show(id, {}, {}, function(questId) return {text = tostring(questId)} end)
+                local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+                assert.are.equal("Incomplete chain  /  " .. id, popup.title)
+            end
+            local fromHidden = diagram.Build(6921, {}, {})
+            assert.are.equal("startsWith", fromHidden.byId[6922].incoming[1].kind)
+            assert.is_nil(fromHidden.missingRequirements)
+            for _, blocker in ipairs({13417, 6921}) do hidden[blocker] = nil end
+            local andGraph, activeGraph = diagram.Build(12869, {}, {}), diagram.Build(6922, {}, {})
+            assert.are.equal("AND", andGraph.byId[12869].incoming[1].from.operator)
+            assert.are.equal("startsWith", activeGraph.byId[6922].incoming[1].kind)
+            assert.is_nil(andGraph.missingRequirements)
+            assert.is_nil(activeGraph.missingRequirements)
+        end)
+
+        it("distinguishes losing an alternative from losing a mandatory clause", function()
+            fields[1], fields[2], fields[3] = {exclusiveTo = {2}}, {exclusiveTo = {1}}, {}
+            fields[4] = {preQuestGroup = {1, 3}}
+            hidden[1] = true
+            neededFor.BuildChains(function() end)
+
+            local graph = diagram.Build(4, {}, {})
+            assert.is_nil(graph.missingRequirements)
+            assert.are.equal("AND", graph.byId[4].incoming[1].from.operator)
+            assert.is_not_nil(graph.byId[2])
+            hidden[2] = true
+            graph = diagram.Build(4, {}, {})
+            assert.is_true(graph.missingRequirements)
+            assert.are.equal(3, graph.byId[4].incoming[1].from.id)
+        end)
+
+        it("marks diagrams that exceed the quest limit as incomplete", function()
             local ids = {}
             fields[1] = {preQuestGroup = ids}
             for id = 2, 65 do
