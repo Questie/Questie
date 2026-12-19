@@ -791,6 +791,9 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden, ignoredAc
     local preQuestSingle = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
     if preQuestSingle then
         local isPreQuestSingleFulfilled = QuestieDB:IsPreQuestSingleFulfilled(preQuestSingle, completedQuests)
+        if not isPreQuestSingleFulfilled and protectionState and protectionState.canFinishPrerequisites then
+            isPreQuestSingleFulfilled = protectionState.canFinishPrerequisites(preQuestSingle, false)
+        end
         if not isPreQuestSingleFulfilled then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Pre-quest requirement not fulfilled for quest " .. questId) end
             return false
@@ -864,6 +867,9 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden, ignoredAc
         local preQuestGroup = QuestieDB.QueryQuestSingle(questId, "preQuestGroup")
         if preQuestGroup then
             local isPreQuestGroupFulfilled = QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup, completedQuests)
+            if not isPreQuestGroupFulfilled and protectionState and protectionState.canFinishPrerequisites then
+                isPreQuestGroupFulfilled = protectionState.canFinishPrerequisites(preQuestGroup, true)
+            end
             if not isPreQuestGroupFulfilled then
                 if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Group pre-quest requirement not fulfilled for quest " .. questId) end
                 return false
@@ -875,7 +881,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden, ignoredAc
     if parentQuest and parentQuest ~= 0 then
         local verifiedNativeParent = protectionState and protectionState.optionalActiveChild == questId
             and protectionState.active[parentQuest]
-        if not activeQuests[parentQuest] and not verifiedNativeParent then
+        if parentQuest == ignoredActiveBlocker or (not activeQuests[parentQuest] and not verifiedNativeParent) then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Quest " .. questId .. " has an inactive parent quest") end
             return false
         end
@@ -987,7 +993,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden, ignoredAc
     -- In order to not mess with the existing logic for preQuestSingle, this field must be accompanied by preQuestSingle
     local availableStartingWith = QuestieDB.QueryQuestSingle(questId, "availableStartingWith")
     if availableStartingWith and availableStartingWith ~= 0 then
-        if not completedQuests[availableStartingWith] and not activeQuests[availableStartingWith] then
+        if not completedQuests[availableStartingWith] and (availableStartingWith == ignoredActiveBlocker or not activeBlockers[availableStartingWith]) then
             if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Quest " .. questId .. " is not available because " .. availableStartingWith .. " is not active/turned in!") end
             return false
         end

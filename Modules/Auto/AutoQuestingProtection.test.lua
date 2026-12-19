@@ -136,6 +136,67 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(2)
     end)
 
+    local function ExpectPendingThenReadyThenComplete(target, prerequisite, lead, expectedFirst)
+        rewardQuest, nativeActive[target] = target, 3
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(Questie.Print).was.called_with(Questie, expectedFirst)
+        Questie.db.char.complete[prerequisite] = true
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(2)
+        assert.spy(_G.GetQuestReward).was.not_called()
+        nativeComplete[lead] = true
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(2)
+        assert.spy(_G.GetQuestReward).was.called(1)
+    end
+
+    it("protects Senir's Observations before Frostmane Hold while The Stolen Journal is pending", function()
+        Seed({[182] = {}, [218] = {name = "The Stolen Journal", preQuestSingle = {182}},
+            [282] = {name = "Senir's Observations", exclusiveTo = {287}, preQuestSingle = {218}},
+            [287] = {name = "Frostmane Hold", disabledByQuest = 420}, [420] = {preQuestSingle = {282}}})
+        ExpectPendingThenReadyThenComplete(287, 218, 282,
+            "Complete The Stolen Journal to unlock Senir's Observations before turning in Frostmane Hold.")
+    end)
+
+    it("protects Taking a Stand before Defend the Stand while its earlier prerequisite is pending", function()
+        expansions.Current = expansions.Wotlk
+        Seed({[12503] = {name = "Defend the Stand"}, [12630] = {name = "Kickin' Nass and Takin' Manes", preQuestSingle = {12884}},
+            [12795] = {name = "Taking a Stand", preQuestSingle = {12630}, nextQuestInChain = 12503}, [12884] = {}})
+        Questie.db.char.complete[12884] = true
+        ExpectPendingThenReadyThenComplete(12503, 12630, 12795,
+            "Complete Kickin' Nass and Takin' Manes to unlock Taking a Stand before turning in Defend the Stand.")
+    end)
+
+    it("protects the Anglers introduction before a daily sets its lock marker", function()
+        expansions.Current = expansions.MoP
+        dofile("Modules/Quest/DailyQuests/QuestHubs.lua")
+        QuestieLoader:ImportModule("DailyQuests").Initialize()
+        Seed({[30613] = {name = "Armored Carp"}, [31001] = {}, [30633] = {}, [30634] = {},
+            [30637] = {name = "The Guo-Lai Halls", preQuestGroup = {30633, 30634}},
+            [31369] = {name = "The Anglers", preQuestGroup = {31001, 30637}, exclusiveTo = {31371}}, [31371] = {}})
+        Questie.db.char.complete[31001], Questie.db.char.complete[30633], Questie.db.char.complete[30634] = true, true, true
+        ExpectPendingThenReadyThenComplete(30613, 30637, 31369,
+            "Complete The Guo-Lai Halls to unlock The Anglers before turning in Armored Carp.")
+    end)
+
+    it("requires an attainable alternative and never uses the guarded reward as its own prerequisite", function()
+        Seed({[11] = {}, [239] = {exclusiveTo = {11}, preQuestSingle = {11, 240, 241}},
+            [240] = {requiredMaxLevel = 30}, [241] = {requiredRaces = 2}})
+        QuestieLoader:ImportModule("QuestiePlayer").HasRequiredRace = function(mask) return mask ~= 2 end
+        db.Initialize()
+        rewardQuest, nativeActive[11] = 11, 3
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(1)
+
+        Seed({[242] = {preQuestGroup = {-241}}, [239] = {exclusiveTo = {11}, preQuestSingle = {11, 242, 243}}, [243] = {}})
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(1)
+        assert.spy(Questie.Print).was.called_with(Questie, "Complete 243 to unlock 239 before turning in 11.")
+    end)
+
     it("pays out Ashenvale Hunt while the native-only lead already rules out its rivals", function()
         Seed({[235] = {exclusiveTo = {742, 6382}}, [742] = {exclusiveTo = {235, 6382}}, [882] = {},
             [6382] = {exclusiveTo = {235, 742}, preQuestSingle = {882}, availableUntilCompleted = 6383},

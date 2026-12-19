@@ -46,8 +46,7 @@ end
 
 local function _GetProtectedQuestName(questId, state, ignoredActiveBlocker)
     if not QuestieDB.QuestPointers[questId] or not BreadcrumbQuests.IsOneTimeQuest(questId)
-        or state.active[questId] or state.completed[questId]
-        or not QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker, state) then
+        or state.active[questId] or state.completed[questId] then
         return
     end
 
@@ -56,12 +55,69 @@ local function _GetProtectedQuestName(questId, state, ignoredActiveBlocker)
     if (minLevel and playerLevel < minLevel) or (maxLevel and maxLevel > 0 and playerLevel > maxLevel) then
         return
     end
+    if not QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker, state) then return end
 
     return QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
 end
 
 local function _GetQuestLabel(questId, fallback)
     return QuestieLink:GetQuestHyperLink(questId) or fallback or tostring(questId)
+end
+
+local function _GetPendingRequirement(questId, state, turnInId, ignoredActiveBlocker)
+    local visiting, reachable = {}, {}
+    -- This is a per-candidate search on the reward event. Treat unproven routes
+    -- conservatively rather than scanning an unbounded prerequisite graph here.
+    local remaining = 128
+    local function CanFinish(id)
+        if state.completed[id] or reachable[id] then return true end
+        -- The reward being guarded cannot itself be part of the route to the
+        -- quest it would lock. A prerequisite cycle is also no route.
+        if id == turnInId or visiting[id] or remaining == 0 then return false end
+        if state.active[id] then return true end
+        if not QuestieDB.QuestPointers[id] then return false end
+        remaining = remaining - 1
+        visiting[id] = true
+        local pending
+        local probe = setmetatable({}, {__index = state})
+        probe.canFinishPrerequisites = function(ids, allOf)
+            for _, prerequisite in ipairs(ids) do
+                local required = math.abs(prerequisite)
+                local met = state.completed[required]
+                local options = allOf and prerequisite > 0 and QuestieDB.QueryQuestSingle(required, "exclusiveTo") or {}
+                for _, alternative in ipairs(options) do met = met or state.completed[alternative] end
+                local finishable
+                if not met then
+                    if CanFinish(required) then finishable = required end
+                    if not finishable then
+                        for _, alternative in ipairs(options) do
+                            if CanFinish(alternative) then
+                                finishable = alternative
+                                break
+                            end
+                        end
+                    end
+                end
+                if not allOf and (met or finishable) then
+                    pending = pending or finishable
+                    return true
+                end
+                if allOf and not (met or finishable) then return false end
+                pending = pending or finishable
+            end
+            return allOf
+        end
+        local name = _GetProtectedQuestName(id, probe, ignoredActiveBlocker)
+        visiting[id] = nil
+        if name then
+            reachable[id] = true
+            return true, pending
+        end
+        return false
+    end
+
+    local canFinish, pending = CanFinish(questId)
+    return canFinish and pending or nil
 end
 
 local function _ProtectQuestTurnIn()
@@ -85,29 +141,43 @@ local function _ProtectQuestTurnIn()
         protectedIds[optionalChild] = true
         state.optionalActiveChild = optionalChild
     end
+    local markerLocks = {}
     local marker = DailyQuests.GetTurnInMarker(questId)
     if marker and not state.completed[marker] then
         for _, candidate in ipairs(BreadcrumbQuests.GetOneWayLockedQuestIds(marker, nil, state)) do
             protectedIds[candidate] = true
+            markerLocks[candidate] = true
         end
     end
 
     local inLog = state.active[questId]
     local protectedNames, readyCandidates, requiresAbandon, abandonCandidates = {}, {}, {}, {}
+    local pendingRequirements = {}
     for candidate in pairs(protectedIds) do
         local name = _GetProtectedQuestName(candidate, state)
         if name then
             table.insert(protectedNames, _GetQuestLabel(candidate, name))
             table.insert(readyCandidates, candidate)
-        elseif inLog and acceptanceLocks[candidate] then
-            name = _GetProtectedQuestName(candidate, state, questId)
-            if name then
-                table.insert(requiresAbandon, _GetQuestLabel(candidate, name))
+        else
+            local canAbandon = inLog and acceptanceLocks[candidate]
+            local abandonName = canAbandon and _GetProtectedQuestName(candidate, state, questId)
+            if abandonName then
+                table.insert(requiresAbandon, _GetQuestLabel(candidate, abandonName))
                 table.insert(abandonCandidates, candidate)
+            elseif acceptanceLocks[candidate] or markerLocks[candidate] then
+                local pending = _GetPendingRequirement(candidate, state, questId)
+                if not pending and canAbandon then
+                    pending = _GetPendingRequirement(candidate, state, questId, questId)
+                    if pending then
+                        table.insert(requiresAbandon, _GetQuestLabel(candidate, QuestieDB.QueryQuestSingle(candidate, "name")))
+                        table.insert(abandonCandidates, candidate)
+                    end
+                end
+                if pending then pendingRequirements[candidate] = pending end
             end
         end
     end
-    if #protectedNames == 0 and #requiresAbandon == 0 then
+    if #protectedNames == 0 and #requiresAbandon == 0 and not next(pendingRequirements) then
         return false
     end
 
@@ -139,6 +209,15 @@ local function _ProtectQuestTurnIn()
         else
             Questie:Print(l10n("Abandon %s first to reopen these quest routes: %s.", turnInLabel, names))
         end
+    end
+    local pendingCandidates = {}
+    for candidate in pairs(pendingRequirements) do pendingCandidates[#pendingCandidates + 1] = candidate end
+    table.sort(pendingCandidates)
+    for _, candidate in ipairs(pendingCandidates) do
+        local prerequisite = pendingRequirements[candidate]
+        Questie:Print(l10n("Complete %s to unlock %s before turning in %s.",
+            _GetQuestLabel(prerequisite, QuestieDB.QueryQuestSingle(prerequisite, "name")),
+            _GetQuestLabel(candidate, QuestieDB.QueryQuestSingle(candidate, "name")), turnInLabel))
     end
     return true
 end
