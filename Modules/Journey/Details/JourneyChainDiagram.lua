@@ -585,7 +585,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         return sources, #sources == #candidates
     end
 
-    local function GetJunction(sources, target, operator, kind, complete, nested)
+    local function GetJunction(sources, target, operator, kind, complete, nested, declaredClauses)
         local key
         if complete then
             local inputs = {}
@@ -596,6 +596,19 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             -- Nested choices contribute their whole expression as a single AND
             -- input. Sorting makes data order irrelevant without flattening clauses.
             key = kind .. operator .. "(" .. table.concat(inputs, ",") .. ")"
+            if declaredClauses then
+                -- Filters can make different requirements look identical. Use
+                -- the declared clauses as well when a valid substitute was
+                -- hidden, so only equivalent requirements reuse the bar.
+                local declared = {}
+                for _, clause in ipairs(declaredClauses) do
+                    local ids = {unpack(clause)}
+                    table.sort(ids)
+                    declared[#declared + 1] = table.concat(ids, ",")
+                end
+                table.sort(declared)
+                key = key .. "[" .. table.concat(declared, ";") .. "]"
+            end
             local shared = junctions[key]
             if shared then
                 if not _CanReach(target, shared, {}) then
@@ -657,14 +670,18 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         end
         if not Fits(groupCandidates) then return end
 
-        local clausesWithSources, complete = {}, true
+        local clausesWithSources, complete, filtered = {}, true, false
         for index, choices in ipairs(clauses) do
             -- A quest may fulfill several clauses. Deduplicate within each clause only.
             local sources, clauseComplete = CollectSources(candidatesByClause[index], target, {}, "required")
-            clauseComplete = clauseComplete and #sources == #choices
+            clauseComplete = clauseComplete and #sources > 0
             complete = complete and clauseComplete
+            local filteredChoices = #candidatesByClause[index] < #choices
+            filtered = filtered or filteredChoices
             if #sources > 0 then
-                clausesWithSources[#clausesWithSources + 1] = {sources = sources, complete = clauseComplete}
+                clausesWithSources[#clausesWithSources + 1] = {
+                    sources = sources, complete = clauseComplete, declared = filteredChoices and {choices} or nil,
+                }
             else
                 graph.missingRequirements = true
             end
@@ -676,7 +693,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             if #sources == 1 then
                 input = sources[1]
             else
-                input = GetJunction(sources, target, _GetOperator(sources, "OR", true), "required", clause.complete)
+                input = GetJunction(sources, target, _GetOperator(sources, "OR", true), "required", clause.complete, nil, clause.declared)
                 complete = complete and input.junctionKey ~= nil
             end
             if not seenInputs[input] then
@@ -685,7 +702,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             end
         end
         local input = inputs[1]
-        if #inputs > 1 then input = GetJunction(inputs, target, "AND", "required", complete, true) end
+        if #inputs > 1 then input = GetJunction(inputs, target, "AND", "required", complete, true, filtered and clauses or nil) end
         if input then _Connect(graph, input, target, "required") end
     end
 

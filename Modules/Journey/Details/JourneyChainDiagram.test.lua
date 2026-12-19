@@ -2405,6 +2405,57 @@ describe("JourneyChainDiagram", function()
             assert.are_not.equal(edges[1].points[1].x, edges[2].points[1].x)
         end)
 
+        it("draws one shared Wild Leather prerequisite bar when the seasonal vest is hidden", function()
+            fields[2854] = {}
+            for _, id in ipairs({2855, 2856, 2857, 82656}) do
+                fields[id] = {preQuestSingle = {2854}}
+            end
+            fields[2856].exclusiveTo, fields[82656].exclusiveTo = {82656}, {2856}
+            hidden[82656] = true
+            fields[2858] = {preQuestGroup = {2855, 2856, 2857}}
+            fields[2859] = {preQuestGroup = {2855, 2856, 2857}}
+            fields[2860] = {preQuestGroup = {2858, 2859}, nextQuestInChain = 5148}
+            fields[5148] = {preQuestSingle = {2860}}
+            neededFor.BuildChains(function() end)
+
+            for _, id in ipairs({2858, 2859, 2860}) do
+                local graph, canvas = ShowGraph(id)
+                local boots, leggings = graph.byId[2858].incoming[1], graph.byId[2859].incoming[1]
+                local junction = boots.from
+                assert.is_true(junction == leggings.from)
+                assert.are.equal("AND", junction.operator)
+                assert.are.equal(3, #junction.incoming)
+                assert.are.equal(2, #junction.outgoing)
+                assert.is_nil(graph.byId[82656])
+                assert.is_nil(graph.missingRequirements)
+                for _, edge in ipairs({boots, leggings}) do AssertTopEntry(edge) end
+                local bars = 0
+                for index = 1, canvas.wires.used do
+                    local wire = canvas.wires.textures[index]
+                    local _, _, _, _, y = wire:GetPoint(1)
+                    if -y == junction.y and wire:GetHeight() == 2 and wire:GetWidth() > 8 then bars = bars + 1 end
+                end
+                assert.are.equal(1, bars)
+                AssertNoCrossings(canvas.wires)
+            end
+        end)
+
+        it("keeps distinct prerequisite clauses separate when they reduce to the same visible inputs", function()
+            fields[1], fields[2] = {exclusiveTo = {4}}, {exclusiveTo = {4}}
+            fields[3], fields[4] = {}, {}
+            hidden[1], hidden[2] = true, true
+            fields[5], fields[6] = {preQuestGroup = {1, 3}}, {preQuestGroup = {2, 3}}
+            fields[7] = {preQuestGroup = {5, 6}}
+            neededFor.BuildChains(function() end)
+
+            local graph = ShowGraph(7)
+            local first, second = graph.byId[5].incoming[1].from, graph.byId[6].incoming[1].from
+            assert.is_false(first == second)
+            assert.are.equal("AND", first.operator)
+            assert.are.equal("AND", second.operator)
+            assert.is_nil(graph.missingRequirements)
+        end)
+
         it("shares a complete five-clause prerequisite across eight Whitepetal Lake-style targets", function()
             local group = {31760, 31764, 31768, 31772, 31776}
             local reversed = {}
