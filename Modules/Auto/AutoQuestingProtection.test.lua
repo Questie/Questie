@@ -187,9 +187,9 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(11)
     end)
 
-    it("allows both verified MoP selectors and the original quest variants in either order", function()
+    local function CheckMoPSelectors(atTurnIn)
         expansions.Current = expansions.MoP
-        Seed({
+        local rows = {
             [25860] = {}, [25951] = {preQuestSingle = {25860}, requiredLevel = 80},
             [29611] = {exclusiveTo = {25951, 29612}, nextQuestInChain = 31853, requiredLevel = 85, objectives = {{{54870}}}},
             [29612] = {preQuestSingle = {25951}, exclusiveTo = {29611}, nextQuestInChain = 31853, requiredLevel = 85, objectives = {{{54870}}}},
@@ -197,10 +197,15 @@ describe("Quest protection with production eligibility", function()
             [31066] = {}, [31439] = {}, [31441] = {preQuestSingle = {31439}},
             [31087] = {preQuestSingle = {31066}, exclusiveTo = {31441, 31679}, objectives = {{{65328, nil, 3}, {65478}}, {{213250}}}},
             [31679] = {preQuestGroup = {31066, 31441}, exclusiveTo = {31087}, objectives = {{{65328, nil, 0}, {65478}}, {{213250}}}},
-        })
+        }
+        if atTurnIn then
+            rows[29611].exclusiveTo, rows[29611].availableUntilCompleted = {29612}, 25951
+            rows[31087].exclusiveTo, rows[31087].availableUntilCompleted = {31679}, 31441
+        end
+        Seed(rows)
         Questie.db.char.complete = {[25860] = true, [31066] = true, [31439] = true}
         local player = QuestieLoader:ImportModule("QuestiePlayer")
-        for _, test in ipairs({{25951, 81}, {25951, 90}, {29611, 90}, {31441, 90}, {31087, 90}}) do
+        for _, test in ipairs({{25951, 81}, {25951, 85}, {25951, 90}, {29611, 90}, {31441, 90}, {31087, 90}}) do
             rewardQuest = test[1]
             player.GetPlayerLevel = function() return test[2] end
             nativeActive = {[rewardQuest] = 3}
@@ -209,7 +214,57 @@ describe("Quest protection with production eligibility", function()
         end
         assert.spy(_G.AbandonQuest).was.not_called()
         assert.spy(_G.CloseQuest).was.not_called()
-        assert.spy(_G.GetQuestReward).was.called(5)
+        assert.spy(_G.GetQuestReward).was.called(6)
+    end
+
+    it("allows both verified MoP selectors and the original quest variants in either order", function()
+        CheckMoPSelectors(false)
+    end)
+
+    it("allows the same MoP choices when the original expires at turn-in instead of acceptance", function()
+        CheckMoPSelectors(true)
+    end)
+
+    it("allows Trinkets to exchange the mutually exclusive versions of A Taste of Flame", function()
+        Seed({
+            [3481] = {nextQuestInChain = 4022},
+            [4022] = {preQuestSingle = {3481}, exclusiveTo = {4023}, nextQuestInChain = 4024,
+                objectives = {[3] = {{10575}}, [5] = {{{9459}, 9459}}}},
+            [4023] = {availableUntilCompleted = 3481, exclusiveTo = {4022}, nextQuestInChain = 4024, objectives = {[3] = {{10575}}}},
+            [4024] = {preQuestSingle = {4022, 4023}},
+        })
+        rewardQuest, nativeActive[3481] = 3481, 3
+        assert.is_true(db.IsDoable(4023))
+        assert.is_false(db.IsDoable(4022))
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(1)
+        assert.is_nil(Questie.db.char.complete[3481])
+        nativeActive[3481], Questie.db.char.complete[3481] = nil, true
+        assert.is_false(db.IsDoable(4023))
+        assert.is_true(db.IsDoable(4022))
+    end)
+
+    it("only releases an expiring choice when a reciprocal alternative actually opens for the player", function()
+        Seed({
+            [100] = {}, [101] = {availableUntilCompleted = 100, exclusiveTo = {102, 103}},
+            [102] = {exclusiveTo = {101, 103}, preQuestSingle = {100}, requiredLevel = 91},
+            [103] = {exclusiveTo = {101, 102}, preQuestGroup = {100, 104}}, [104] = {},
+            [105] = {availableUntilCompleted = 100, exclusiveTo = {106}}, [106] = {preQuestSingle = {100}},
+            [107] = {availableUntilCompleted = 100}, [108] = {preQuestSingle = {100}, exclusiveTo = {107}},
+        })
+        rewardQuest, nativeActive[100] = 100, 3
+        auto.OnQuestComplete()
+        assert.spy(Questie.Print).was.called_with(Questie,
+            "Automatically prevented turning in quest 100 because it would make these quests unavailable: 101, 105, 107. Accept them first.")
+        nativeComplete[104] = true
+        auto.OnQuestComplete()
+        assert.spy(Questie.Print).was.called_with(Questie,
+            "Automatically prevented turning in quest 100 because it would make these quests unavailable: 105, 107. Accept them first.")
+        nativeComplete[104], nativeComplete[105], nativeComplete[107] = nil, true, true
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(3)
+        assert.spy(_G.GetQuestReward).was.not_called()
     end)
 
     it("recognizes the rogue delivery selected by Patricide while protecting the separate reputation quest", function()

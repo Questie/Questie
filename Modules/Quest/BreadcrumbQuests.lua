@@ -364,6 +364,27 @@ local function _RequiredPredecessors(questId)
     return required
 end
 
+-- An expiry can trade one member of a mutually exclusive group for another.
+-- The reward must unlock the alternative, and the player must qualify for it
+-- with the selector completed and out of the log.
+function BreadcrumbQuests.IsReplacedAtTurnIn(questId, expiringId, state)
+    -- A child also loses its active parent, independently of the expiry.
+    if QuestieDB.QueryQuestSingle(expiringId, "parentQuest") == questId then return false end
+    local after
+    for _, other in ipairs(QuestieDB.QueryQuestSingle(expiringId, ACCEPTANCE_LOCK) or {}) do
+        if other ~= questId and other ~= expiringId and QuestieDB.QuestPointers[other]
+            and tContains(QuestieDB.QueryQuestSingle(other, ACCEPTANCE_LOCK) or {}, expiringId)
+            and tContains(_RequiredPredecessors(other), questId) then
+            after = after or {
+                completed = setmetatable({[questId] = true}, {__index = state.completed}),
+                active = setmetatable({[questId] = false}, {__index = state.active}),
+            }
+            if BreadcrumbQuests.CanProtectNow(other, after) then return true end
+        end
+    end
+    return false
+end
+
 local function _HasSelectedVariant(questId, blockedId, state)
     local function IsVariant(other, selector)
         if other == questId or other == blockedId or not QuestieDB.QuestPointers[other] then return false end

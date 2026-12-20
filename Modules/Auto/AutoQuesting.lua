@@ -95,7 +95,9 @@ local function _ProtectQuestTurnIn()
     end
     local protectedIds = {}
     for candidate in pairs(acceptanceLocks) do protectedIds[candidate] = true end
-    for candidate in pairs(turnInLocks or {}) do protectedIds[candidate] = true end
+    for candidate in pairs(turnInLocks or {}) do
+        if not BreadcrumbQuests.IsReplacedAtTurnIn(questId, candidate, state) then protectedIds[candidate] = true end
+    end
     local markerLocks = {}
     local marker = DailyQuests.GetTurnInMarker(questId)
     if marker and not state.completed[marker] then

@@ -1096,7 +1096,8 @@ describe("Quest protection on the real provider", function()
         assert.are.same({selector, alternate}, db.QueryQuestSingle(original, "exclusiveTo"))
         assert.are.same({selector}, db.QueryQuestSingle(alternate, "preQuestSingle"))
         assert.are.same({original, alternate}, db.QueryQuestSingle(followup, "preQuestSingle"))
-        assert.are.same({}, protection.GetOneWayLockedQuestIds(selector, nil, {active = {[selector] = true}, completed = {}}))
+        local before = {active = {[selector] = true}, completed = {[25860] = true}}
+        assert.are.same({}, protection.GetOneWayLockedQuestIds(selector, nil, before))
 
         local state = {active = {}, completed = {[selector] = true}}
         assert.is_false(protection.CanProtectNow(original, state))
@@ -1111,6 +1112,11 @@ describe("Quest protection on the real provider", function()
         })
         assert.are.same({alternate}, db.QueryQuestSingle(original, "exclusiveTo"))
         assert.are.same({[original] = true}, protection.GetRewardLocks(selector))
+        assert.is_true(protection.CanProtectNow(original, before))
+        assert.is_false(protection.CanProtectNow(alternate, before))
+        assert.is_true(protection.IsReplacedAtTurnIn(selector, original, before))
+        assert.is_false(protection.CanProtectNow(original, state))
+        assert.is_true(protection.CanProtectNow(alternate, state))
 
         corrections.SetCorrection("Quest", "ProtectionConformance", nil)
         assert.are.same({selector, alternate}, db.QueryQuestSingle(original, "exclusiveTo"))

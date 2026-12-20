@@ -458,6 +458,29 @@ describe("BreadcrumbQuests", function()
         assert.are.same({[102] = true}, BreadcrumbQuests.GetRewardLocks(203))
     end)
 
+    it("checks the post-reward choice without changing the log or ignoring an active parent requirement", function()
+        local fields = {
+            [100] = {}, [102] = {availableUntilCompleted = 100, exclusiveTo = {103}},
+            [103] = {exclusiveTo = {102}, preQuestSingle = {100}},
+        }
+        QuestieDB.QuestPointers = fields
+        QuestieDB.QueryQuestSingle = function(id, field) return fields[id][field] end
+        local state = {active = {[100] = true}, completed = {}}
+        BreadcrumbQuests.CanProtectNow = function(id, after)
+            assert.are.equal(103, id)
+            assert.is_true(after.completed[100])
+            assert.is_false(after.active[100])
+            return not after.active[104]
+        end
+
+        assert.is_true(BreadcrumbQuests.IsReplacedAtTurnIn(100, 102, state))
+        assert.are.same({active = {[100] = true}, completed = {}}, state)
+        state.active[104] = true
+        assert.is_false(BreadcrumbQuests.IsReplacedAtTurnIn(100, 102, state))
+        state.active[104], fields[102].parentQuest = nil, 100
+        assert.is_false(BreadcrumbQuests.IsReplacedAtTurnIn(100, 102, state))
+    end)
+
     it("restarts a yielded index when a correction changes links without changing the quest IDs", function()
         Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
         local target = 201
