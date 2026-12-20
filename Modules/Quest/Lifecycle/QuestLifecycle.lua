@@ -24,39 +24,32 @@ local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 
 local pairs = pairs
 
-local allianceTournamentMarkerQuests = {
-    [13684] = true,
-    [13685] = true,
-    [13688] = true,
-    [13689] = true,
-    [13690] = true,
-    [13593] = true,
-    [13703] = true,
-    [13704] = true,
-    [13705] = true,
-    [13706] = true
-}
-local hordeTournamentMarkerQuests = {
-    [13691] = true,
-    [13693] = true,
-    [13694] = true,
-    [13695] = true,
-    [13696] = true,
-    [13707] = true,
-    [13708] = true,
-    [13709] = true,
-    [13710] = true,
-    [13711] = true
-}
-local xiaoFollowUpQuests = {[29577] = true, [29981] = true, [30079] = true}
-
-local allianceChampionMarkerQuests = {[13699] = true, [13713] = true, [13723] = true, [13724] = true, [13725] = true}
-local hordeChampionMarkerQuests = {[13726] = true, [13727] = true, [13728] = true, [13729] = true, [13731] = true}
+-- QuestieDB records exclusions against hidden flags, but not the server events
+-- that set them. Both protection and lifecycle bookkeeping use these same events.
+local acceptanceMarkers, championMarkers = {}, {}
+for _, group in ipairs({
+    { -- Alliance tournament eligibility
+        marker = 13686, clearOnAbandon = true,
+        quests = {13684, 13685, 13688, 13689, 13690, 13593, 13703, 13704, 13705, 13706},
+        champion = 13700, challenges = {13699, 13713, 13723, 13724, 13725},
+    },
+    { -- Horde tournament eligibility
+        marker = 13687, clearOnAbandon = true,
+        quests = {13691, 13693, 13694, 13695, 13696, 13707, 13708, 13709, 13710, 13711},
+        champion = 13701, challenges = {13726, 13727, 13728, 13729, 13731},
+    },
+    { -- Xiao's breadcrumb flag persists after abandonment.
+        marker = 30087, quests = {29577, 29981, 30079},
+    },
+}) do
+    for _, id in ipairs(group.quests) do acceptanceMarkers[id] = group end
+    for _, id in ipairs(group.challenges or {}) do championMarkers[id] = group end
+end
 
 ---The marker implied by acceptance, even while the objective cache is loading.
-function QuestLifecycle.GetTournamentAcceptanceMarker(questId)
-    if allianceTournamentMarkerQuests[questId] then return 13686 end
-    if hordeTournamentMarkerQuests[questId] then return 13687 end
+function QuestLifecycle.GetAcceptanceMarker(questId)
+    local group = acceptanceMarkers[questId]
+    return group and group.marker
 end
 
 ---Draws a logged quest from scratch: its objectives or finisher replace its starter/finisher frames.
@@ -115,11 +108,9 @@ function QuestLifecycle:AcceptQuest(questId)
 
     ActiveQuests.Add(questId, quest)
 
-    local tournamentMarker = QuestLifecycle.GetTournamentAcceptanceMarker(questId)
-    if tournamentMarker then
-        Questie.db.char.complete[tournamentMarker] = true
-    elseif xiaoFollowUpQuests[questId] then
-        Questie.db.char.complete[30087] = true -- Xiao's Breadcrumbs Hidden Prequest
+    local marker = QuestLifecycle.GetAcceptanceMarker(questId)
+    if marker then
+        Questie.db.char.complete[marker] = true
     end
 
     -- Re-accepted quest can be collapsed. Expand it. Especially dailies.
@@ -222,14 +213,10 @@ function QuestLifecycle:CompleteQuest(questId)
     Questie.db.char.complete[questId] = (not QuestieDB.IsRepeatable(questId)) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId) or
         QuestieDB.IsMonthlyQuest(questId);
 
-    if Expansions.Current >= Expansions.Wotlk then
-        if allianceChampionMarkerQuests[questId] then
-            Questie.db.char.complete[13700] = true -- Alliance Champion Marker
-            Questie.db.char.complete[13686] = false -- Alliance Tournament Eligibility Marker
-        elseif hordeChampionMarkerQuests[questId] then
-            Questie.db.char.complete[13701] = true -- Horde Champion Marker
-            Questie.db.char.complete[13687] = false -- Horde Tournament Eligibility Marker
-        end
+    local tournament = championMarkers[questId]
+    if tournament and Expansions.Current >= Expansions.Wotlk then
+        Questie.db.char.complete[tournament.champion] = true
+        Questie.db.char.complete[tournament.marker] = false
     end
     if Expansions.Current >= Expansions.MoP then
         if questId == 31450 then -- A New Fate (Pandaren faction quest)
@@ -279,9 +266,9 @@ function QuestLifecycle:AbandonQuest(questId)
 
     ActiveQuests.ResetProgress(quest)
 
-    local tournamentMarker = QuestLifecycle.GetTournamentAcceptanceMarker(questId)
-    if tournamentMarker then
-        Questie.db.char.complete[tournamentMarker] = false
+    local group = acceptanceMarkers[questId]
+    if group and group.clearOnAbandon then
+        Questie.db.char.complete[group.marker] = false
     end
 
     local childQuests = QuestieDB.QueryQuestSingle(questId, "childQuests")

@@ -31,6 +31,7 @@ DailyQuests.hubs = {
     },
     THE_ANGLERS = {
         quests = {30584,30585,30586,30588,30598,30613,30658,30678,30698,30700,30701,30753,30754,30763},
+        -- QuestieDB lists the introductions excluded by this flag but no link from a daily reward to the flag.
         turnInMarker = 31371,
         limit = 3,
         exclusiveHubs = {},
