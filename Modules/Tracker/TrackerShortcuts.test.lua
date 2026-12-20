@@ -73,6 +73,23 @@ describe("TrackerShortcuts", function()
         end)
     end)
 
+    it("preserves contextual clicks and resolves conflicting defaults consistently until an explicit rebind", function()
+        local profile = Questie.db.profile
+        profile.trackerbindUntrack = "ctrlleft"
+        profile.trackerbindShowChainDiagram = "ctrlleft"
+        _HoldModifiers({ctrl = true})
+        assert.is_true(TrackerShortcuts.Matches("trackerbindUntrack", "LeftButton"))
+        assert.is_true(TrackerShortcuts.Matches("trackerbindSetTomTom", "LeftButton"))
+        assert.is_false(TrackerShortcuts.Matches("trackerbindShowChainDiagram", "LeftButton"))
+        assert.are.equal("disabled", TrackerShortcuts.GetBinding("trackerbindShowChainDiagram"))
+        assert.are.equal("ctrlleft", profile.trackerbindShowChainDiagram)
+
+        TrackerShortcuts.Set("trackerbindShowChainDiagram", "ctrlleft")
+        assert.is_true(TrackerShortcuts.Matches("trackerbindShowChainDiagram", "LeftButton"))
+        assert.are.equal("disabled", TrackerShortcuts.GetBinding("trackerbindUntrack"))
+        assert.are.equal("disabled", TrackerShortcuts.GetBinding("trackerbindSetTomTom"))
+    end)
+
     describe("IsLinkClick", function()
         local originalGetActiveWindow
 

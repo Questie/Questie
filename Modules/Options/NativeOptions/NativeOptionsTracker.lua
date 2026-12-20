@@ -223,7 +223,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 newline = true,
                                 options = _GetShortcuts,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindOpenQuestLog end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindOpenQuestLog") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindOpenQuestLog", key)
                                 end,
@@ -236,7 +236,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 width = "third",
                                 options = _GetShortcuts,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindUntrack end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindUntrack") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindUntrack", key)
                                 end,
@@ -249,7 +249,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 width = "third",
                                 options = _GetShortcuts,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindShareQuest end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindShareQuest") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindShareQuest", key)
                                 end,
@@ -266,7 +266,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 options = _GetShortcuts,
                                 visible = TrackerUtils.IsTomTomAvailable(),
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindSetTomTom end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindSetTomTom") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindSetTomTom", key)
                                 end,
@@ -278,7 +278,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 width = "third",
                                 options = _GetShortcuts,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = TrackerShortcuts.GetChainDiagramBinding,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindShowChainDiagram") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindShowChainDiagram", key)
                                 end,

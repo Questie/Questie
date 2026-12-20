@@ -12,10 +12,19 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 ---@alias TrackerShortcutSetting "trackerbindOpenQuestLog"|"trackerbindUntrack"|"trackerbindShareQuest"|"trackerbindSetTomTom"|"trackerbindShowChainDiagram"
 
----Every profile setting that binds a shortcut to a tracker action.
----@type TrackerShortcutSetting[]
-local SHORTCUT_SETTINGS = {
-    "trackerbindOpenQuestLog", "trackerbindUntrack", "trackerbindShareQuest", "trackerbindSetTomTom", "trackerbindShowChainDiagram",
+-- Older profiles can share a click within the first group: the tracker line
+-- type and TomTom availability decide which action runs (migration 53).
+-- Each later group must yield to established bindings, including on map pins.
+local SHORTCUT_GROUPS = {
+    {
+        {setting = "trackerbindOpenQuestLog", label = "Show in Quest Log"},
+        {setting = "trackerbindUntrack", label = "Untrack Quest"},
+        {setting = "trackerbindShareQuest", label = "Share Quest"},
+        {setting = "trackerbindSetTomTom"},
+    },
+    {
+        {setting = "trackerbindShowChainDiagram", label = "Show chain diagram"},
+    },
 }
 
 local SHORTCUT_LABELS = {
@@ -42,23 +51,23 @@ function TrackerShortcuts.GetOptions()
     return options
 end
 
----Preserve shortcuts from profiles that already used the diagram's default click.
-function TrackerShortcuts.GetChainDiagramBinding()
+---Resolve saved bindings without rewriting the profile when new defaults are added.
+---@param setting TrackerShortcutSetting
+---@return string
+function TrackerShortcuts.GetBinding(setting)
     local profile = Questie.db.profile
-    local shortcut = profile.trackerbindShowChainDiagram
-    for _, setting in ipairs(SHORTCUT_SETTINGS) do
-        if setting ~= "trackerbindShowChainDiagram" and profile[setting] == shortcut then
-            return "disabled"
+    local shortcut = profile[setting]
+    if not shortcut or shortcut == "disabled" then return "disabled" end
+    for _, group in ipairs(SHORTCUT_GROUPS) do
+        local taken = false
+        for _, action in ipairs(group) do
+            if action.setting == setting then return shortcut end
+            if profile[action.setting] == shortcut then taken = true end
         end
+        if taken then return "disabled" end
     end
-    return shortcut or "disabled"
+    return "disabled"
 end
-
-local QUEST_ACTIONS = {
-    {"trackerbindOpenQuestLog", "Show in Quest Log"},
-    {"trackerbindUntrack", "Untrack Quest"},
-    {"trackerbindShareQuest", "Share Quest"},
-}
 
 ---@param tooltip GameTooltip
 function TrackerShortcuts.AddQuestTooltipLines(tooltip)
@@ -69,10 +78,11 @@ function TrackerShortcuts.AddQuestTooltipLines(tooltip)
     tooltip:AddLine(" ")
     tooltip:AddLine(Questie:Colorize(l10n("Quests"), "gold"))
     AddShortcut("shiftleft", "Link Quest to chat")
-    for _, entry in ipairs(QUEST_ACTIONS) do
-        AddShortcut(Questie.db.profile[entry[1]], entry[2])
+    for _, group in ipairs(SHORTCUT_GROUPS) do
+        for _, action in ipairs(group) do
+            if action.label then AddShortcut(TrackerShortcuts.GetBinding(action.setting), action.label) end
+        end
     end
-    AddShortcut(TrackerShortcuts.GetChainDiagramBinding(), "Show chain diagram")
 end
 
 ---The shortcut name of each mouse button a shortcut can use.
@@ -110,10 +120,7 @@ end
 ---@return boolean
 function TrackerShortcuts.Matches(setting, button)
     local shortcut = _GetClickShortcut(button)
-    if setting == "trackerbindShowChainDiagram" then
-        return shortcut ~= nil and shortcut == TrackerShortcuts.GetChainDiagramBinding()
-    end
-    return shortcut ~= nil and Questie.db.profile[setting] == shortcut
+    return shortcut ~= nil and shortcut == TrackerShortcuts.GetBinding(setting)
 end
 
 ---Binds a shortcut to one tracker action. Any other action bound to the same shortcut is disabled, so a click never has two actions.
@@ -121,9 +128,9 @@ end
 ---@param shortcut string A key of the options' shortcut list, e.g. "ctrlleft" or "disabled"
 function TrackerShortcuts.Set(setting, shortcut)
     local profile = Questie.db.profile
-    for _, otherSetting in ipairs(SHORTCUT_SETTINGS) do
-        if profile[otherSetting] == shortcut then
-            profile[otherSetting] = "disabled"
+    for _, group in ipairs(SHORTCUT_GROUPS) do
+        for _, action in ipairs(group) do
+            if profile[action.setting] == shortcut then profile[action.setting] = "disabled" end
         end
     end
     profile[setting] = shortcut

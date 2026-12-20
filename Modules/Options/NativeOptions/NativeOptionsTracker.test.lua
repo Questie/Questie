@@ -289,10 +289,13 @@ describe("native tracker options", function()
     it("offers a chain diagram shortcut without taking a saved click", function()
         dofile("Modules/Options/QuestieOptionsDefaults.lua")
         Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
-        local diagram = LoadTab().group_quests.items.group_shortcuts.items.showChainDiagram
+        local shortcuts = LoadTab().group_quests.items.group_shortcuts.items
+        local diagram = shortcuts.showChainDiagram
         assert.are_same("altleft", diagram.get())
         Questie.db.profile.trackerbindOpenQuestLog = "altleft"
+        assert.are_same("altleft", shortcuts.openQuestLog.get())
         assert.are_same("disabled", diagram.get())
+        assert.are_same("altleft", Questie.db.profile.trackerbindShowChainDiagram)
 
         diagram.set("altright")
         assert.are_same("Show chain diagram", diagram.title)
