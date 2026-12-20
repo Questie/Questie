@@ -14,6 +14,8 @@ local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 local JourneyLinkInput = QuestieLoader:ImportModule("JourneyLinkInput")
 ---@type JourneyLinks
 local JourneyLinks = QuestieLoader:ImportModule("JourneyLinks")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 ---@type JourneyOverviewRows
 local JourneyOverviewRows = QuestieLoader:ImportModule("JourneyOverviewRows")
 ---@type JourneyPage
@@ -220,7 +222,11 @@ local function _GetGroupTile(page, group)
         value = completed,
         maximum = total,
         isSelected = _IsSelected(page, group.id),
-        onClick = function() _SelectCategory(page, group.id) end,
+        hintKey = group.id == QuestieJourney.questCategoryKeys.DUNGEONS and "dungeons" or nil,
+        onClick = function()
+            _SelectCategory(page, group.id)
+            JourneyHints.Acknowledge("categories")
+        end,
     }
 end
 
@@ -314,7 +320,10 @@ local function _GetZoneRow(page, zone, index)
         completed = summary.completedOfTotal,
         total = summary.total,
         isOdd = index % 2 == 1,
-        onClick = function() page.onOpenSource("zone:" .. zone.id) end,
+        onClick = function()
+            JourneyHints.Acknowledge("dungeon")
+            page.onOpenSource("zone:" .. zone.id)
+        end,
         -- With what was counted last, which can be newer than the row
         showTooltip = function() _ShowTooltip(zone, _GetSummary(zone) or JourneySummary.EMPTY, levels) end,
     })
@@ -408,6 +417,16 @@ local function _GetGroupRows(page, groupId)
     end
     _AddZones(rows, page, JourneyOverviewRows.GetSection(l10n("Available Quests"), nil, _GetSuitedNote(withQuests)), withQuests)
     _AddZones(rows, page, JourneyOverviewRows.GetSection(OTHER), rest)
+
+    -- The first place of the dungeons is where the hint points at
+    if groupId == QuestieJourney.questCategoryKeys.DUNGEONS then
+        for _, row in ipairs(rows) do
+            if row.type == "zone" then
+                row.zone.hintKey = "dungeon"
+                break
+            end
+        end
+    end
     return rows
 end
 
@@ -739,6 +758,10 @@ end
 
 ---@param page JourneyPage.Instance
 function JourneyOverviewPage.OnShowDetails(page)
+    -- Something else than the dungeons is shown, so there is no list for the hint to point at anymore
+    if page.selection and (page.selection.kind ~= "category" or page.selection.id ~= QuestieJourney.questCategoryKeys.DUNGEONS) then
+        JourneyHints.Acknowledge("dungeon")
+    end
     _CreateFrames(page)
     _ShowCategories(page)
     _Arrange(page)

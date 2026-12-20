@@ -9,6 +9,7 @@
     <Script file="Journey\QuestsByFaction.lua"/>
     <Script file="Journey\Search.lua"/>
     <Script file="Journey\Quests.lua"/>
+    <Script file="Journey\Hints.lua"/>
 
     <Script file="MinimapIcon\MinimapIcon.lua"/>
     <Script file="MinimapIcon\Townsfolk.lua"/>

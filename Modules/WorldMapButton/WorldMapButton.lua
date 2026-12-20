@@ -12,6 +12,8 @@ local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 local QuestieMenu = QuestieLoader:ImportModule("QuestieMenu")
 ---@type JourneyPlaces
 local JourneyPlaces = QuestieLoader:ImportModule("JourneyPlaces")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
 ---@type QuestieJourney
@@ -31,6 +33,9 @@ local mapButton, journeyButton
 function WorldMapButton.Initialize()
     mapButton = KButtons:Add("QuestieWorldMapButtonTemplate", "BUTTON")
     journeyButton = KButtons:Add("QuestieJourneyMapButtonTemplate", "BUTTON")
+    JourneyHints.Register("entry", function() return Questie.started and journeyButton or nil end, "worldmap")
+    -- The map is where the button is seen first, when the minimap button isn't used
+    journeyButton:HookScript("OnShow", JourneyHints.Update)
 
     Questie.WorldMap = {
         Button = mapButton

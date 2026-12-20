@@ -6,7 +6,7 @@ describe("JourneyWindow", function()
     ---@type JourneyWindow
     local JourneyWindow
     local ui
-    local originalQuestie, originalGetUnitName, originalPlaySound, originalHistory
+    local originalQuestie, originalGetUnitName, originalPlaySound, originalHistory, originalHelpTip
     local tabs, sounds, settingsOpened, opened, shownInQuests, sizes
 
     ---What the window needs of a tab. Counts how often it is refreshed and selected.
@@ -71,10 +71,11 @@ describe("JourneyWindow", function()
     before_each(function()
         ui = FakeUI.Install()
         originalQuestie, originalGetUnitName, originalPlaySound = _G.Questie, _G.GetUnitName, _G.PlaySound
-        originalHistory = _G.HISTORY
+        originalHistory, originalHelpTip = _G.HISTORY, _G.HelpTip
         _G.HISTORY = "History"
+        _G.HelpTip = {ButtonStyle = {}, Point = {}, Show = function() end, Hide = function() end}
         sizes = {quests = {}, history = {}}
-        _G.Questie = setmetatable({IsForever = true, db = {profile = {}, char = {journeyWindow = sizes}}}, {__index = originalQuestie})
+        _G.Questie = setmetatable({IsForever = true, db = {profile = {}, global = {journeyHintsSeen = {}}, char = {journeyWindow = sizes}}}, {__index = originalQuestie})
         _G.GetUnitName = function() return "Thrall" end
         sounds = 0
         _G.PlaySound = function() sounds = sounds + 1 end
@@ -98,13 +99,14 @@ describe("JourneyWindow", function()
         end
         QuestieLoader:ImportModule("QuestieOptionsEngine").ShowFrame = function() settingsOpened = settingsOpened + 1 end
 
+        dofile("Modules/Journey/JourneyHints.lua")
         dofile("Modules/Journey/Window/JourneyWindow.lua")
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
     end)
 
     after_each(function()
         _G.Questie, _G.GetUnitName, _G.PlaySound = originalQuestie, originalGetUnitName, originalPlaySound
-        _G.HISTORY = originalHistory
+        _G.HISTORY, _G.HelpTip = originalHistory, originalHelpTip
         ui.Restore()
     end)
 
@@ -509,6 +511,86 @@ describe("JourneyWindow", function()
 
             assert.are_same({{"npc", 299}}, opened)
             assert.are_same({1, 1}, {tabs.quests.refreshes, tabs.quests.selections})
+        end)
+    end)
+
+    describe("the hint for the history", function()
+        local hintsShown
+
+        before_each(function()
+            hintsShown = {}
+            _G.HelpTip.Show = function(_, anchor, info) table.insert(hintsShown, {anchor = anchor, text = info.text}) end
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            for _, key in ipairs({"entry", "zone", "search", "plus", "categories", "dungeon"}) do
+                JourneyHints.Register(key, function() end)
+                JourneyHints.Acknowledge(key)
+            end
+        end)
+
+        it("should point at the tab of the history when the window opens", function()
+            JourneyWindow.Show()
+
+            assert.are.equal(1, #hintsShown)
+            assert.are.equal("Your History moved here.", hintsShown[1].text)
+            assert.are.equal("$parent_Tab_history", hintsShown[1].anchor.name)
+        end)
+
+        it("should not point at it again once the history was selected", function()
+            JourneyWindow.Show()
+            ClickTab("history")
+            ClickTab("quests")
+
+            local historyHints = 0
+            for _, hint in ipairs(hintsShown) do
+                if hint.text == "Your History moved here." then historyHints = historyHints + 1 end
+            end
+            assert.are.equal(1, historyHints)
+        end)
+    end)
+
+    describe("the hint for the settings", function()
+        local hintsShown
+
+        before_each(function()
+            hintsShown = {}
+            _G.HelpTip.Show = function(_, anchor, info) table.insert(hintsShown, {anchor = anchor, text = info.text}) end
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            for _, key in ipairs({"entry", "zone", "search", "plus", "categories", "dungeon", "history"}) do
+                JourneyHints.Register(key, function() end)
+                JourneyHints.Acknowledge(key)
+            end
+        end)
+
+        it("should point at the settings tab when the window opens", function()
+            JourneyWindow.Show()
+
+            assert.are.equal(1, #hintsShown)
+            assert.are.equal("Open Questie's options from here.", hintsShown[1].text)
+            assert.are.equal("$parent_Tab_settings", hintsShown[1].anchor.name)
+        end)
+
+        it("should not point at it again once the settings were opened", function()
+            JourneyWindow.Show()
+            ClickTab("settings")
+            JourneyWindow.Show()
+
+            assert.are.equal(1, #hintsShown)
+        end)
+    end)
+
+    describe("the hint for the entry", function()
+        it("should be done when the Journey is opened, however it was", function()
+            local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+            local acknowledged = {}
+            local acknowledge = JourneyHints.Acknowledge
+            JourneyHints.Acknowledge = function(key)
+                table.insert(acknowledged, key)
+                acknowledge(key)
+            end
+
+            JourneyWindow.Show()
+
+            assert.are_same("entry", acknowledged[1])
         end)
     end)
 end)

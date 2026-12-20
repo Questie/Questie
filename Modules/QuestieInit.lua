@@ -85,6 +85,8 @@ local QuestXP = QuestieLoader:ImportModule("QuestXP")
 local Tutorial = QuestieLoader:ImportModule("Tutorial")
 ---@type Phasing
 local Phasing = QuestieLoader:ImportModule("Phasing")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 ---@type WorldMapButton
 local WorldMapButton = QuestieLoader:ImportModule("WorldMapButton")
 ---@type AvailableQuests
@@ -379,6 +381,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
 
     if startupFailed then return false end
     Questie.started = true
+    JourneyHints.Update()
 
     -- We only update this if Questie fully loads to make sure we don't update it on crashes/fast reloads
     QuestieLib.UpdateLastKnownDailyReset()
