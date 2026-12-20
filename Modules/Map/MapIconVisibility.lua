@@ -62,8 +62,16 @@ function MapIconVisibility.ShowQuestIcons()
 
     local trackerHiddenQuests = Questie.db.char.TrackerHiddenQuests
     local questCount = 0
-    for questId, frameList in pairs(QuestieMap.questIdFrames) do
-        if (not trackerHiddenQuests) or (not trackerHiddenQuests[questId]) then -- Skip quests which are completely hidden from the Tracker menu
+    -- Snapshot the keys: we yield mid-loop and other code may add/remove quests meanwhile,
+    -- which makes `next` fail with "invalid key to 'next'".
+    local questIds = {}
+    for questId in pairs(QuestieMap.questIdFrames) do
+        questIds[#questIds + 1] = questId
+    end
+    for i = 1, #questIds do
+        local questId = questIds[i]
+        local frameList = QuestieMap.questIdFrames[questId]
+        if frameList and ((not trackerHiddenQuests) or (not trackerHiddenQuests[questId])) then -- Skip quests which are completely hidden from the Tracker menu
             for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
                 ---@type IconFrame
                 local icon = _G[frameName];
@@ -87,10 +95,17 @@ function MapIconVisibility.HideQuestIcons()
     assert(coroutine.running(), "HideQuestIcons must be called from a coroutine")
 
     local questCount = 0
-    for _, frameList in pairs(QuestieMap.questIdFrames) do
-        for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
-            local icon = _G[frameName];
-            _ApplyIconVisibility(icon)
+    local questIds = {}
+    for questId in pairs(QuestieMap.questIdFrames) do
+        questIds[#questIds + 1] = questId
+    end
+    for i = 1, #questIds do
+        local frameList = QuestieMap.questIdFrames[questIds[i]]
+        if frameList then
+            for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
+                local icon = _G[frameName];
+                _ApplyIconVisibility(icon)
+            end
         end
 
         questCount = questCount + 1
