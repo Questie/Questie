@@ -29,6 +29,7 @@ local BREADCRUMB_LINK = "breadcrumbForQuestId"
 local ACCEPTANCE_LOCK = "exclusiveTo"
 local REWARD_LOCK = "availableUntilCompleted"
 local linkIndexes = {}
+local correctionRevision = 0
 local warmingLinks, warmupRequested
 
 local function _AbandonQuest(questId)
@@ -89,9 +90,10 @@ local function _ReplaceLinks(index, field, id, exists)
 end
 
 local function _IndexLinkFields(fields, yieldIfNeeded)
-    local pointers
+    local pointers, revision
     repeat
         pointers = QuestieDB.QuestPointers
+        revision = correctionRevision
         local building = {}
         for _, field in ipairs(fields) do
             local index = linkIndexes[field]
@@ -103,18 +105,19 @@ local function _IndexLinkFields(fields, yieldIfNeeded)
         for id in pairs(pointers or {}) do
             for field, index in pairs(building) do _ReplaceLinks(index, field, id, true) end
             if yieldIfNeeded then yieldIfNeeded() end
-            if QuestieDB.QuestPointers ~= pointers then break end
+            if QuestieDB.QuestPointers ~= pointers or correctionRevision ~= revision then break end
         end
-        -- Publish a complete snapshot. A correction may replace the pointer
-        -- table during a yield, so retry against the new composed rows.
-        if QuestieDB.QuestPointers == pointers then
+        -- Corrections can change links during a yield even when the IDs are unchanged.
+        if QuestieDB.QuestPointers == pointers and correctionRevision == revision then
             for field, index in pairs(building) do linkIndexes[field] = index end
+            return
         end
-    until QuestieDB.QuestPointers == pointers
+    until false
 end
 
 ---Refresh only rows affected by a policy correction once an index is warm.
 function BreadcrumbQuests.RefreshLinkIndexes(previousPointers, changedIds)
+    correctionRevision = correctionRevision + 1
     local pointers = QuestieDB.QuestPointers
     for field, index in pairs(linkIndexes) do
         if index.pointers == previousPointers then

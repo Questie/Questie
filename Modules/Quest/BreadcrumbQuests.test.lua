@@ -458,6 +458,31 @@ describe("BreadcrumbQuests", function()
         assert.are.same({[102] = true}, BreadcrumbQuests.GetRewardLocks(203))
     end)
 
+    it("restarts a yielded index when a correction changes links without changing the quest IDs", function()
+        Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
+        local target = 201
+        QuestieDB.QuestPointers = {[101] = true}
+        QuestieDB.QueryQuestSingle = function(id, field)
+            if id ~= 101 then return end
+            if field == "exclusiveTo" then return {target} end
+            if field == "breadcrumbForQuestId" or field == "availableUntilCompleted" then return target end
+        end
+
+        BreadcrumbQuests.WarmLinkIndexes(function()
+            if target == 201 then
+                target = 202
+                BreadcrumbQuests.RefreshLinkIndexes(QuestieDB.QuestPointers, {[101] = true})
+            end
+        end)
+
+        assert.are.same({}, BreadcrumbQuests.GetBreadcrumbIds(201, true))
+        assert.are.same({101}, BreadcrumbQuests.GetBreadcrumbIds(202, true))
+        assert.are.same({}, BreadcrumbQuests.GetOneWayLockedQuestIds(201, nil, {active = {}, completed = {}}))
+        assert.are.same({101}, BreadcrumbQuests.GetOneWayLockedQuestIds(202, nil, {active = {}, completed = {}}))
+        assert.is_nil(BreadcrumbQuests.GetRewardLocks(201))
+        assert.are.same({[101] = true}, BreadcrumbQuests.GetRewardLocks(202))
+    end)
+
     it("should do nothing for quests without breadcrumbs", function()
         Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
         ActiveQuests.Reset()
