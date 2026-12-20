@@ -1047,6 +1047,17 @@ describe("QuestieDB", function()
                 assert.is_true(QuestieDB.IsDoable(8961))
             end)
 
+            it("uses the protection snapshot for any active parent, including when an abandonment is simulated", function()
+                GivenQuest(101, {name = "Child", parentQuest = 100})
+                local state = {completed = {}, active = {[100] = true}}
+                assert.is_false(QuestieDB.IsDoable(101))
+                assert.is_true(QuestieDB.IsDoable(101, false, true, nil, state))
+                assert.is_false(QuestieDB.IsDoable(101, false, true, 100, state))
+                activeQuests[100], state.active[100] = true, false
+                assert.is_false(QuestieDB.IsDoable(101, false, true, nil, state))
+                assert.is_true(QuestieDB.IsDoable(101))
+            end)
+
             it("ignores manually hidden quests only when requested", function()
                 Questie.db.char.hidden[8961] = true
 

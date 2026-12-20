@@ -50,6 +50,7 @@ describe("Quest protection with production eligibility", function()
         local player = QuestieLoader:ImportModule("QuestiePlayer")
         player.HasRequiredRace, player.HasRequiredClass = function() return true end, function() return true end
         player.GetPlayerLevel = function() return 90 end
+        dofile("Modules/Libs/QuestieLib.lua")
         local lib = QuestieLoader:ImportModule("QuestieLib")
         lib.TableMemoizeFunction = function(_, fn) return setmetatable({}, {__index = function(_, key) return fn(key) end}) end
         lib.GetEffectiveQuestLevel = function(id)
@@ -105,15 +106,71 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.AbandonQuest).was.called(1)
     end)
 
+    it("recognizes a selected version by its required route and typed targets, independent of order and text", function()
+        Seed({
+            [81001] = {exclusiveTo = {81004}},
+            [81002] = {name = "Original", exclusiveTo = {81001}, objectives = {{{41, "A"}, {42}}, {{43}}}},
+            [81003] = {name = "Alternate", preQuestGroup = {-81001}, exclusiveTo = {81002},
+                objectives = {{{42, "B"}, {41, nil, 5}}, {{43}}}},
+            [81004] = {},
+        })
+        rewardQuest, nativeActive[81001] = 81001, 3
+        breadcrumbs.CheckQuestAcceptance(81001)
+        auto.OnQuestComplete()
+        assert.spy(_G.AbandonQuest).was.not_called()
+        assert.spy(_G.GetQuestReward).was.called(1)
+    end)
+
+    it("keeps protection when a matching name and follow-up do not prove a replacement", function()
+        local rows = {[81001] = {exclusiveTo = {81004}}, [81004] = {}}
+        local expected = {}
+        for index, fields in ipairs({
+            {objectives = {{{42}}}}, -- different creature
+            {objectives = {[2] = {{41}}}}, -- object with the same numeric ID
+            {preQuestSingle = {81001, 81004}}, -- the selector is optional
+            {preQuestGroup = {81001}}, -- substitutable through 81004
+            {requiredMaxLevel = 80},
+            {availableUntilCompleted = 81001},
+            {specialFlags = 1},
+        }) do
+            local original, other, followup = 82000 + index, 83000 + index, 84000 + index
+            rows[original] = {name = "Deliver", exclusiveTo = {81001}, objectives = {{{41}}}, nextQuestInChain = followup}
+            fields.name, fields.exclusiveTo, fields.nextQuestInChain = "Deliver", {original}, followup
+            fields.objectives = fields.objectives or {{{41}}}
+            if not fields.preQuestGroup and not fields.preQuestSingle then fields.preQuestSingle = {81001} end
+            rows[other], rows[followup] = fields, {preQuestSingle = {original, other}}
+            expected[index] = original
+        end
+        Seed(rows)
+        assert.are.same(expected, breadcrumbs.GetOneWayLockedQuestIds(81001))
+    end)
+
+    it("requires a completed common predecessor and the same delivery destination for a handoff", function()
+        Seed({
+            [85001] = {}, [85002] = {preQuestSingle = {85001}},
+            [85003] = {exclusiveTo = {85002}, finishedBy = {{42}}, nextQuestInChain = 85006},
+            [85004] = {exclusiveTo = {85002}, finishedBy = {{43}}, nextQuestInChain = 85006},
+            [85005] = {preQuestSingle = {85001}, finishedBy = {{42}}, nextQuestInChain = 85006},
+            [85006] = {preQuestSingle = {85003, 85004, 85005}},
+        })
+        assert.are.same({85003, 85004}, breadcrumbs.GetOneWayLockedQuestIds(85002))
+        nativeComplete[85001] = true
+        assert.are.same({85004}, breadcrumbs.GetOneWayLockedQuestIds(85002))
+    end)
+
     it("allows either order for verified selectors and their replacement quest variants", function()
         Seed({
-            [9977] = {}, [12932] = {exclusiveTo = {9977, 12954}}, [12954] = {preQuestSingle = {9977}, exclusiveTo = {12932}},
-            [8745] = {}, [11595] = {exclusiveTo = {8745}}, [11596] = {exclusiveTo = {8745}},
-            [11597] = {preQuestGroup = {8745, 11585}, exclusiveTo = {11595, 11596}},
-            [10212] = {}, [11585] = {exclusiveTo = {10212, 11586}}, [11586] = {preQuestSingle = {10212}, exclusiveTo = {11585}},
-            [26726] = {}, [28174] = {exclusiveTo = {26726, 28416}}, [28416] = {preQuestSingle = {26726}, exclusiveTo = {28174}},
-            [29907] = {breadcrumbs = {32018, 32019}}, [31076] = {preQuestSingle = {31068}, exclusiveTo = {29907, 31129}},
-            [31129] = {preQuestGroup = {29907, 31068}, exclusiveTo = {31076}},
+            [9977] = {}, [12932] = {exclusiveTo = {9977, 12954}, objectives = {{{30014}}}},
+            [12954] = {preQuestSingle = {9977}, exclusiveTo = {12932}, objectives = {{{30014}}}},
+            [8745] = {}, [11595] = {exclusiveTo = {8745}, finishedBy = {{25279}}}, [11596] = {exclusiveTo = {8745}, finishedBy = {{25279}}},
+            [11597] = {preQuestGroup = {8745, 11585}, exclusiveTo = {11595, 11596}, finishedBy = {{25279}}},
+            [10212] = {}, [11585] = {exclusiveTo = {10212, 11586}, finishedBy = {{25237}}},
+            [11586] = {preQuestSingle = {10212}, exclusiveTo = {11585}, finishedBy = {{25237}}},
+            [26726] = {}, [28174] = {exclusiveTo = {26726, 28416}, objectives = {{{47782}, {7049}}}},
+            [28416] = {preQuestSingle = {26726}, exclusiveTo = {28174}, objectives = {{{47782}, {7049}}}},
+            [29907] = {breadcrumbs = {32018, 32019}},
+            [31076] = {preQuestSingle = {31068}, exclusiveTo = {29907, 31129}, objectives = {{{62666}, {62667}, {62845}}}},
+            [31129] = {preQuestGroup = {29907, 31068}, exclusiveTo = {31076}, objectives = {{{62666}, {62667}, {62845}}}},
             [32018] = {exclusiveTo = {32019}}, [32019] = {exclusiveTo = {32018}}, [31068] = {},
         })
         Questie.db.char.complete[32018], Questie.db.char.complete[31068] = true, true
@@ -134,12 +191,12 @@ describe("Quest protection with production eligibility", function()
         expansions.Current = expansions.MoP
         Seed({
             [25860] = {}, [25951] = {preQuestSingle = {25860}, requiredLevel = 80},
-            [29611] = {exclusiveTo = {25951, 29612}, nextQuestInChain = 31853, requiredLevel = 85},
-            [29612] = {preQuestSingle = {25951}, exclusiveTo = {29611}, nextQuestInChain = 31853, requiredLevel = 85},
+            [29611] = {exclusiveTo = {25951, 29612}, nextQuestInChain = 31853, requiredLevel = 85, objectives = {{{54870}}}},
+            [29612] = {preQuestSingle = {25951}, exclusiveTo = {29611}, nextQuestInChain = 31853, requiredLevel = 85, objectives = {{{54870}}}},
             [31853] = {preQuestSingle = {29611, 29612}},
             [31066] = {}, [31439] = {}, [31441] = {preQuestSingle = {31439}},
-            [31087] = {preQuestSingle = {31066}, exclusiveTo = {31441, 31679}},
-            [31679] = {preQuestGroup = {31066, 31441}, exclusiveTo = {31087}},
+            [31087] = {preQuestSingle = {31066}, exclusiveTo = {31441, 31679}, objectives = {{{65328, nil, 3}, {65478}}, {{213250}}}},
+            [31679] = {preQuestGroup = {31066, 31441}, exclusiveTo = {31087}, objectives = {{{65328, nil, 0}, {65478}}, {{213250}}}},
         })
         Questie.db.char.complete = {[25860] = true, [31066] = true, [31439] = true}
         local player = QuestieLoader:ImportModule("QuestiePlayer")
@@ -155,12 +212,29 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(5)
     end)
 
+    it("recognizes the rogue delivery selected by Patricide while protecting the separate reputation quest", function()
+        expansions.Current = expansions.MoP
+        Seed({
+            [30118] = {},
+            [31454] = {},
+            [31468] = {preQuestSingle = {31454}, exclusiveTo = {30118}, objectives = {[4] = {1359, 9000}}},
+            [31488] = {exclusiveTo = {30118, 31489}, finishedBy = {{64616}}, sourceItemId = 87261},
+            [31489] = {preQuestSingle = {30118}, exclusiveTo = {31488}, finishedBy = {{64616}}, sourceItemId = 87262, requiredClasses = 8},
+        })
+        local player = QuestieLoader:ImportModule("QuestiePlayer")
+        local isRogue = true
+        player.HasRequiredClass = function(mask) return not mask or mask == 0 or (mask == 8 and isRogue) end
+        assert.are.same({31468}, breadcrumbs.GetOneWayLockedQuestIds(30118))
+        isRogue = false
+        assert.are.same({31468, 31488}, breadcrumbs.GetOneWayLockedQuestIds(30118))
+    end)
+
     it("keeps The Lord of Blackrock on the selected Warsong Hold route", function()
         expansions.Current = expansions.Wotlk
         Seed({
             [7783] = {nextQuestInChain = 7784}, [7784] = {preQuestSingle = {7783}},
-            [11585] = {}, [11595] = {preQuestGroup = {7783, 11585}, nextQuestInChain = 11598, requiredLevel = 68},
-            [11596] = {preQuestSingle = {11585}, exclusiveTo = {7784}, nextQuestInChain = 11598, requiredLevel = 68},
+            [11585] = {}, [11595] = {preQuestGroup = {7783, 11585}, nextQuestInChain = 11598, requiredLevel = 68, finishedBy = {{25279}}},
+            [11596] = {preQuestSingle = {11585}, exclusiveTo = {7784}, nextQuestInChain = 11598, requiredLevel = 68, finishedBy = {{25279}}},
             [11598] = {preQuestSingle = {11595, 11596}},
         })
         assert.are.same({11596}, breadcrumbs.GetOneWayLockedQuestIds(7784))
@@ -228,8 +302,43 @@ describe("Quest protection with production eligibility", function()
         assert.spy(_G.GetQuestReward).was.called(2)
     end)
 
-    it("protects a verified child while its parent is only in the native log", function()
-        Seed({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
+    it("warns early only for skippable item suppliers and protects every available child at turn-in", function()
+        mock.SetBaseRow("Item", 61001, {[db.itemKeys.questRewards] = {91002, 91010}, [db.itemKeys.objectDrops] = {71}})
+        mock.SetBaseRow("Item", 61002, {[db.itemKeys.questRewards] = {91004}, [db.itemKeys.npcDrops] = {}})
+        Seed({
+            [91001] = {childQuests = {91002, 91003, 91004, 91005, 91006, 91007, 91008, 91010}, objectives = {[3] = {{61001}, {61002}}}},
+            [91002] = {parentQuest = 91001}, [91003] = {parentQuest = 91001},
+            [91004] = {parentQuest = 91001}, -- only source of a required item
+            [91005] = {parentQuest = 91001, specialFlags = 1},
+            [91006] = {parentQuest = 91003}, -- mismatched link
+            [91007] = {parentQuest = 91001, requiredMaxLevel = 80},
+            [91009] = {availableUntilCompleted = 91001},
+            [91010] = {parentQuest = 91001, requiredLevel = 91},
+        })
+        rewardQuest, nativeActive[91001] = 91001, 3
+        breadcrumbs.CheckQuestAcceptance(91001)
+        assert.spy(Questie.Print).was.called(1)
+        assert.spy(Questie.Print).was.called_with(Questie, "Complete 91002 before turning in 91001.")
+        assert.spy(_G.AbandonQuest).was.not_called()
+        auto.OnQuestComplete()
+        assert.spy(Questie.Print).was.called_with(Questie,
+            "Automatically prevented turning in quest 91001 because it would make these quests unavailable: 91002, 91003, 91009. Accept them first.")
+        nativeComplete[91002], nativeActive[91003], nativeComplete[91009] = true, 4, true
+        auto.OnQuestComplete()
+        assert.spy(_G.CloseQuest).was.called(1)
+        assert.spy(_G.GetQuestReward).was.called(1)
+    end)
+
+    it("does not treat a repeatable parent as the last chance to accept a child", function()
+        Seed({[92001] = {childQuests = {92002}, specialFlags = 1}, [92002] = {parentQuest = 92001}})
+        rewardQuest, nativeActive[92001] = 92001, 3
+        auto.OnQuestComplete()
+        assert.spy(_G.GetQuestReward).was.called(1)
+    end)
+
+    it("protects linked children while the parent is only in the native log", function()
+        Seed({[533] = {childQuests = {535}}, [535] = {parentQuest = 533},
+            [11789] = {childQuests = {11920}}, [11920] = {parentQuest = 11789},
             [800] = {}, [801] = {parentQuest = 800}})
         for _, pair in ipairs({{533, 535}, {11789, 11920}}) do
             local parent, child = unpack(pair)

@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+dofile("Modules/Libs/QuestieLib.lua")
 dofile("Database/Corrections/QuestieQuestBlacklist.lua")
 dofile("Modules/Quest/ActiveQuests.lua")
 ---@type ActiveQuests
@@ -92,11 +93,16 @@ describe("BreadcrumbQuests", function()
             assert.spy(Questie.Print).was.not_called()
         end)
 
-        it("honors both tournament markers before or after lifecycle bookkeeping", function()
-            for _, route in ipairs({{13684, 13593, 13686}, {13691, 13707, 13687}}) do
+        it("honors acceptance markers before or after lifecycle bookkeeping", function()
+            local routes = {{13684, 13593, 13686}, {13691, 13707, 13687}, {29577, 30086, 30087}}
+            for _, route in ipairs(routes) do
                 local first, otherCity, marker = unpack(route)
-                questFields[first], questFields[otherCity] = {}, {exclusiveTo = {first, marker}}
+                questFields[first], questFields[otherCity], questFields[marker] = {}, {exclusiveTo = {first, marker}}, {}
+            end
+            for _, route in ipairs(routes) do
+                local first, blocked, marker = unpack(route)
                 questLogIndexes[first] = 1
+                assert.are.same({blocked}, BreadcrumbQuests.GetOneWayLockedQuestIds(first))
                 BreadcrumbQuests.CheckQuestAcceptance(first, marker)
                 assert.is_nil(Questie.db.char.complete[marker])
                 Questie.db.char.complete[marker] = true
@@ -365,8 +371,13 @@ describe("BreadcrumbQuests", function()
         end)
 
         it("warns about Valik when Infiltration is accepted, before the missive is looted", function()
-            questFields[533] = {name = "Infiltration"}
+            questFields[533] = {name = "Infiltration", childQuests = {535}, objectives = {[3] = {{3601}}}}
             questFields[535] = {name = "Valik", parentQuest = 533}
+            QuestieDB.QueryItemSingle = function(id, field)
+                assert.are.equal(3601, id)
+                return ({questRewards = {535}, npcDrops = {2240, 2241}})[field]
+            end
+            QuestieDB.IsDoable = function() return true end
             questLogIndexes = {[533] = 1}
             BreadcrumbQuests.CheckQuestAcceptance(533)
             assert.spy(_G.AbandonQuest).was.not_called()

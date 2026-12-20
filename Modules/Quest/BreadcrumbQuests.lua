@@ -18,6 +18,8 @@ local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 local QuestieAnnounce = QuestieLoader:ImportModule("QuestieAnnounce")
 ---@type QuestieLink
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+---@type QuestieLib
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type ThreadLib
@@ -28,75 +30,6 @@ local ACCEPTANCE_LOCK = "exclusiveTo"
 local REWARD_LOCK = "availableUntilCompleted"
 local linkIndexes = {}
 local warmingLinks, warmupRequested
-
--- Other parent/child links can be scripted objectives, repeatables, or route choices.
-local OPTIONAL_ACTIVE_CHILDREN = {[533] = 535, [11789] = 11920}
-
--- Finishing the selector opens the alternate record of the same quest. These
--- are verified replacements, not inferred from names or any shared follow-up.
-local SELECTED_QUEST_VARIANTS = {
-    [9977] = {[12932] = 12954}, -- Yggdras!
-    [8745] = {[11595] = 11597, [11596] = 11597}, -- The Defense of Warsong Hold
-    [10212] = {[11585] = 11586}, -- Hellscream's Vigil
-    [26726] = {[28174] = 28416}, -- Burning Vengeance
-    [29907] = {[31076] = 31129}, -- Fate of the Stormstouts
-    [25951] = {[29611] = 29612}, -- The Art of War
-    [31441] = {[31087] = 31679}, -- Extending Our Coverage
-}
-
--- The route was chosen by completing the preceding quest, before this
--- follow-up could be accepted. Verify that both versions rejoin the same step.
-local VARIANT_HANDOFFS = {
-    [7784] = {[11596] = {selector = 7783, alternate = 11595, continuation = 11598}},
-}
-
-local function _RequiresPredecessor(questId, predecessor)
-    local single = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
-    if single then
-        return #single == 1 and single[1] == predecessor
-    end
-    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
-        if math.abs(id) == predecessor then return true end
-    end
-    return false
-end
-
-local function _SelectsVariant(selector, blockedId)
-    local variants = SELECTED_QUEST_VARIANTS[selector]
-    local alternate = variants and variants[blockedId]
-    if alternate and QuestieDB.QuestPointers[alternate] and _RequiresPredecessor(alternate, selector) then
-        for _, id in ipairs(QuestieDB.QueryQuestSingle(alternate, "exclusiveTo") or {}) do
-            if id == blockedId then return true end
-        end
-    end
-    return false
-end
-
-local function _KeepsHandoffVariant(questId, blockedId, completed)
-    local handoffs = VARIANT_HANDOFFS[questId]
-    local handoff = handoffs and handoffs[blockedId]
-    if not handoff or not completed[handoff.selector] then return false end
-    local alternate, continuation = handoff.alternate, handoff.continuation
-    if not QuestieDB.QuestPointers[alternate] or not QuestieDB.QuestPointers[continuation]
-        or not _RequiresPredecessor(questId, handoff.selector) or not _RequiresPredecessor(alternate, handoff.selector)
-        or QuestieDB.QueryQuestSingle(alternate, "nextQuestInChain") ~= continuation
-        or QuestieDB.QueryQuestSingle(blockedId, "nextQuestInChain") ~= continuation then
-        return false
-    end
-    local hasAlternate, hasOriginal
-    for _, id in ipairs(QuestieDB.QueryQuestSingle(continuation, "preQuestSingle") or {}) do
-        hasAlternate = hasAlternate or id == alternate
-        hasOriginal = hasOriginal or id == blockedId
-    end
-    return hasAlternate and hasOriginal
-end
-
-function BreadcrumbQuests.GetOptionalActiveChild(questId)
-    local child = OPTIONAL_ACTIVE_CHILDREN[questId]
-    if child and QuestieDB.QuestPointers[child] and QuestieDB.QueryQuestSingle(child, "parentQuest") == questId then
-        return child
-    end
-end
 
 local function _AbandonQuest(questId)
     local questLogIndex = QuestieCompat.GetQuestLogIndexByID(questId)
@@ -233,10 +166,6 @@ local function _GetReverseLinks(field, id, requireComplete)
     return index.byTarget[id]
 end
 
-function BreadcrumbQuests.GetRewardLocks(id)
-    return _GetReverseLinks(REWARD_LOCK, id, true)
-end
-
 function BreadcrumbQuests.GetChoiceShape(questIds)
     if #questIds < 2 then return "independent" end
     local exclusions, pairsWithChoice = {}, 0
@@ -315,13 +244,160 @@ local function _CanStillCompleteQuest(questId, state, ignoredExclusiveId, implie
     return not (availableUntilCompleted and state.completed[availableUntilCompleted])
 end
 
-local function _GetQuestLabel(questId)
+function BreadcrumbQuests.GetQuestLabel(questId)
     return QuestieLink:GetQuestHyperLink(questId) or QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
 end
 
 --- Only one-time quests can be permanently missed.
 function BreadcrumbQuests.IsOneTimeQuest(questId)
     return not (QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId))
+end
+
+-- An early warning and a turn-in guard must agree on which quests can be
+-- accepted now. A future variant, in contrast, can still require a higher level.
+function BreadcrumbQuests.CanProtectNow(questId, state, ignoredActiveBlocker)
+    if not QuestieDB.QuestPointers[questId] or not BreadcrumbQuests.IsOneTimeQuest(questId)
+        or state.active[questId] or state.completed[questId] then
+        return false
+    end
+    local playerLevel = QuestiePlayer.GetPlayerLevel()
+    local _, minLevel, maxLevel = QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
+    if (minLevel and playerLevel < minLevel) or (maxLevel and maxLevel > 0 and playerLevel > maxLevel) then
+        return false
+    end
+    return QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker, state)
+end
+
+-- A child that supplies the only source of a required item cannot be skipped.
+-- When the item can also be looted or bought, warn before the player obtains it.
+local function _ChildItemSources(parentId)
+    local required, optional = {}, {}
+    local objectives = QuestieDB.QueryQuestSingle(parentId, "objectives")
+    for _, objective in ipairs(objectives and objectives[3] or {}) do
+        local item = objective[1]
+        local rewards = QuestieDB.QueryItemSingle(item, "questRewards")
+        if rewards then
+            local otherSource
+            for _, field in ipairs({"npcDrops", "objectDrops", "itemDrops", "vendors"}) do
+                local sources = QuestieDB.QueryItemSingle(item, field)
+                if sources and next(sources) then
+                    otherSource = true
+                    break
+                end
+            end
+            if otherSource then
+                for _, child in ipairs(rewards) do optional[child] = true end
+            elseif #rewards == 1 then
+                required[rewards[1]] = true
+            end
+        end
+    end
+    return required, optional
+end
+
+-- The provider lists children on the parent. Only the reverse parentQuest
+-- requirement makes their availability depend on keeping this quest logged.
+local function _GetMissableChildren(parentId, earlyWarning)
+    local children = QuestieDB.QueryQuestSingle(parentId, "childQuests")
+    if not children or not BreadcrumbQuests.IsOneTimeQuest(parentId) then return end
+    local required, optional = _ChildItemSources(parentId)
+    local result = {}
+    for _, child in ipairs(children) do
+        if child ~= parentId and QuestieDB.QuestPointers[child] and not required[child] and (not earlyWarning or optional[child])
+            and QuestieDB.QueryQuestSingle(child, "parentQuest") == parentId and BreadcrumbQuests.IsOneTimeQuest(child) then
+            result[child] = true
+        end
+    end
+    return result
+end
+
+function BreadcrumbQuests.GetRewardLocks(id)
+    local locks = _GetReverseLinks(REWARD_LOCK, id, true)
+    local children = _GetMissableChildren(id, false)
+    if not children then return locks end
+    -- Keep the cached reverse links immutable across interactions.
+    for candidate in pairs(locks or {}) do children[candidate] = true end
+    return children
+end
+
+-- Compare the work, independent of the localized title, objective text and map
+-- icons. For a delivery with no objective targets the destination is the step.
+local function _StepTargets(questId)
+    local targets = {}
+    for kind, objectives in pairs(QuestieDB.QueryQuestSingle(questId, "objectives") or {}) do
+        if kind == 4 and objectives[1] then
+            targets[kind] = objectives -- reputation faction and threshold
+        elseif #objectives > 0 then
+            local ids = {}
+            for index, objective in ipairs(objectives) do
+                if kind == 5 then
+                    ids[index] = {objective[1], objective[2]} -- kill credit list and root
+                else
+                    local id = objective[1]
+                    ids[id] = (ids[id] or 0) + 1
+                end
+            end
+            targets[kind] = ids
+        end
+    end
+    if next(targets) then return targets end
+    local finishers = QuestieDB.QueryQuestSingle(questId, "finishedBy")
+    for _, ids in pairs(finishers or {}) do
+        if ids[1] then return {destination = finishers} end
+    end
+end
+
+-- A choice of prerequisites does not establish which quest selected a version.
+-- Match IsPreQuestGroupFulfilled: positive entries allow exclusive substitutes.
+local function _RequiredPredecessors(questId)
+    local single = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
+    if single then return #single == 1 and single or {} end
+    local required = {}
+    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestGroup") or {}) do
+        if id < 0 or not next(QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}) then
+            required[#required + 1] = math.abs(id)
+        end
+    end
+    return required
+end
+
+local function _HasSelectedVariant(questId, blockedId, state)
+    local function IsVariant(other, selector)
+        if other == questId or other == blockedId or not QuestieDB.QuestPointers[other] then return false end
+        if not tContains(_RequiredPredecessors(other), selector) or not BreadcrumbQuests.IsOneTimeQuest(other) then return false end
+        if not state.completed[other] and not state.active[other] then
+            if not _CanStillCompleteQuest(other, state, nil, questId)
+                or QuestieDB.QueryQuestSingle(other, "availableUntilCompleted") == questId
+                or QuestieDB.QueryQuestSingle(other, "nextQuestInChain") == questId then
+                return false
+            end
+        end
+        local targets = _StepTargets(other)
+        return targets and QuestieLib.equals(targets, _StepTargets(blockedId))
+    end
+
+    -- The accepted quest selects an alternative that excludes the blocked
+    -- record. This exclusion can be one-sided, so use the reverse index.
+    for other in pairs(_GetReverseLinks(ACCEPTANCE_LOCK, blockedId, true) or {}) do
+        if IsVariant(other, questId) then return true end
+    end
+
+    -- A previous turn-in can already have selected a version. Both versions
+    -- must feed the same continuation, which must accept either one.
+    local nextId = QuestieDB.QueryQuestSingle(blockedId, "nextQuestInChain")
+    if not nextId or not QuestieDB.QuestPointers[nextId] then return false end
+    local versions = QuestieDB.QueryQuestSingle(nextId, "preQuestSingle")
+    if not versions or not tContains(versions, blockedId) then return false end
+    for _, selector in ipairs(_RequiredPredecessors(questId)) do
+        if state.completed[selector] then
+            for _, other in ipairs(versions) do
+                if IsVariant(other, selector) and QuestieDB.QueryQuestSingle(other, "nextQuestInChain") == nextId then
+                    return true
+                end
+            end
+        end
+    end
+    return false
 end
 
 -- Pending prerequisites can still be done first unless every route to them needs an opposing starter.
@@ -399,9 +475,9 @@ function BreadcrumbQuests.GetOneWayLockedQuestIds(questId, impliedCompletion, st
 
     local protectedIds = {}
     for blockedId in pairs(blockedQuests) do
-        if not opposingChoices[blockedId] and not _SelectsVariant(questId, blockedId)
-            and not _KeepsHandoffVariant(questId, blockedId, state.completed) and BreadcrumbQuests.IsOneTimeQuest(blockedId)
+        if not opposingChoices[blockedId] and BreadcrumbQuests.IsOneTimeQuest(blockedId)
             and _CanStillCompleteQuest(blockedId, state, questId, impliedCompletion)
+            and not _HasSelectedVariant(questId, blockedId, state)
             and (not next(opposingPrerequisites) or not _RequiresOpposingChoice(blockedId, opposingPrerequisites, state.completed, {})) then
             protectedIds[#protectedIds + 1] = blockedId
         end
@@ -418,10 +494,10 @@ local function _ProtectOneWayExclusiveQuests(questId, impliedCompletion)
 
     local protectedLabels = {}
     for _, protectedId in ipairs(protectedIds) do
-        protectedLabels[#protectedLabels + 1] = _GetQuestLabel(protectedId)
+        protectedLabels[#protectedLabels + 1] = BreadcrumbQuests.GetQuestLabel(protectedId)
     end
     Questie:Print(l10n("Automatically abandoned quest %s because accepting it would make %s unavailable.",
-        _GetQuestLabel(questId), table.concat(protectedLabels, ", ")))
+        BreadcrumbQuests.GetQuestLabel(questId), table.concat(protectedLabels, ", ")))
     return true
 end
 
@@ -460,10 +536,14 @@ end
 function BreadcrumbQuests.CheckQuestAcceptance(questId, impliedCompletion)
     if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup then
         if _ProtectOneWayExclusiveQuests(questId, impliedCompletion) then return end
-        -- Valik supplies the missive. Warn before the player picks up a copy from a mob.
-        local child = questId == 533 and BreadcrumbQuests.GetOptionalActiveChild(questId)
-        if child and BreadcrumbQuests.IsOneTimeQuest(child) and _CanStillCompleteQuest(child, BreadcrumbQuests.GetProtectionState()) then
-            Questie:Print(l10n("Complete %s before turning in %s.", _GetQuestLabel(child), _GetQuestLabel(questId)))
+        local children = _GetMissableChildren(questId, true)
+        if children and next(children) then
+            local state = BreadcrumbQuests.GetProtectionState()
+            for child in pairs(children) do
+                if BreadcrumbQuests.CanProtectNow(child, state) then
+                    Questie:Print(l10n("Complete %s before turning in %s.", BreadcrumbQuests.GetQuestLabel(child), BreadcrumbQuests.GetQuestLabel(questId)))
+                end
+            end
         end
     end
     BreadcrumbQuests.CheckQuestBreadcrumbs(questId)

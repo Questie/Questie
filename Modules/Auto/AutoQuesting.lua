@@ -7,14 +7,8 @@ local AutoQuesting = QuestieLoader:CreateModule("AutoQuesting")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
----@type QuestieLib
-local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
----@type QuestiePlayer
-local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
----@type QuestieLink
-local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 ---@type BreadcrumbQuests
 local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
 ---@type DailyQuests
@@ -23,26 +17,6 @@ local DailyQuests = QuestieLoader:ImportModule("DailyQuests")
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
 local shouldRunAuto = true
-
-local function _GetProtectedQuestName(questId, state, ignoredActiveBlocker)
-    if not QuestieDB.QuestPointers[questId] or not BreadcrumbQuests.IsOneTimeQuest(questId)
-        or state.active[questId] or state.completed[questId] then
-        return
-    end
-
-    local playerLevel = QuestiePlayer.GetPlayerLevel()
-    local _, minLevel, maxLevel = QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
-    if (minLevel and playerLevel < minLevel) or (maxLevel and maxLevel > 0 and playerLevel > maxLevel) then
-        return
-    end
-    if not QuestieDB.IsDoable(questId, false, true, ignoredActiveBlocker, state) then return end
-
-    return QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
-end
-
-local function _GetQuestLabel(questId, fallback)
-    return QuestieLink:GetQuestHyperLink(questId) or fallback or tostring(questId)
-end
 
 local function _GetPendingRequirement(questId, state, turnInId, ignoredActiveBlocker)
     local visiting, reachable = {}, {}
@@ -91,9 +65,9 @@ local function _GetPendingRequirement(questId, state, turnInId, ignoredActiveBlo
             end
             return allOf
         end
-        local name = _GetProtectedQuestName(id, probe, ignoredActiveBlocker)
+        local doable = BreadcrumbQuests.CanProtectNow(id, probe, ignoredActiveBlocker)
         visiting[id] = nil
-        if name then
+        if doable then
             reachable[id] = true
             return true, pending
         end
@@ -122,11 +96,6 @@ local function _ProtectQuestTurnIn()
     local protectedIds = {}
     for candidate in pairs(acceptanceLocks) do protectedIds[candidate] = true end
     for candidate in pairs(turnInLocks or {}) do protectedIds[candidate] = true end
-    local optionalChild = BreadcrumbQuests.GetOptionalActiveChild(questId)
-    if optionalChild then
-        protectedIds[optionalChild] = true
-        state.optionalActiveChild = optionalChild
-    end
     local markerLocks = {}
     local marker = DailyQuests.GetTurnInMarker(questId)
     if marker and not state.completed[marker] then
@@ -140,22 +109,20 @@ local function _ProtectQuestTurnIn()
     local protectedNames, readyCandidates, requiresAbandon, abandonCandidates = {}, {}, {}, {}
     local pendingRequirements = {}
     for candidate in pairs(protectedIds) do
-        local name = _GetProtectedQuestName(candidate, state)
-        if name then
-            table.insert(protectedNames, _GetQuestLabel(candidate, name))
+        if BreadcrumbQuests.CanProtectNow(candidate, state) then
+            table.insert(protectedNames, BreadcrumbQuests.GetQuestLabel(candidate))
             table.insert(readyCandidates, candidate)
         else
             local canAbandon = inLog and acceptanceLocks[candidate]
-            local abandonName = canAbandon and _GetProtectedQuestName(candidate, state, questId)
-            if abandonName then
-                table.insert(requiresAbandon, _GetQuestLabel(candidate, abandonName))
+            if canAbandon and BreadcrumbQuests.CanProtectNow(candidate, state, questId) then
+                table.insert(requiresAbandon, BreadcrumbQuests.GetQuestLabel(candidate))
                 table.insert(abandonCandidates, candidate)
             elseif acceptanceLocks[candidate] or markerLocks[candidate] then
                 local pending = _GetPendingRequirement(candidate, state, questId)
                 if not pending and canAbandon then
                     pending = _GetPendingRequirement(candidate, state, questId, questId)
                     if pending then
-                        table.insert(requiresAbandon, _GetQuestLabel(candidate, QuestieDB.QueryQuestSingle(candidate, "name")))
+                        table.insert(requiresAbandon, BreadcrumbQuests.GetQuestLabel(candidate))
                         table.insert(abandonCandidates, candidate)
                     end
                 end
@@ -167,8 +134,7 @@ local function _ProtectQuestTurnIn()
         return false
     end
 
-    local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
-    local turnInLabel = _GetQuestLabel(questId, turnInName)
+    local turnInLabel = BreadcrumbQuests.GetQuestLabel(questId)
 
     -- Close the reward interaction itself, so the player cannot click through the warning.
     -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
@@ -212,8 +178,8 @@ local function _ProtectQuestTurnIn()
     end
     for _, candidate in ipairs(pendingCandidates) do
         local prerequisite = pendingRequirements[candidate]
-        local prerequisiteLabel = _GetQuestLabel(prerequisite, QuestieDB.QueryQuestSingle(prerequisite, "name"))
-        local candidateLabel = _GetQuestLabel(candidate, QuestieDB.QueryQuestSingle(candidate, "name"))
+        local prerequisiteLabel = BreadcrumbQuests.GetQuestLabel(prerequisite)
+        local candidateLabel = BreadcrumbQuests.GetQuestLabel(candidate)
         if alternatives[candidate] then
             Questie:Print(l10n("One option before turning in %s is to complete %s to unlock %s.",
                 turnInLabel, prerequisiteLabel, candidateLabel))

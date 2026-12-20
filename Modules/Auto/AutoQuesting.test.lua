@@ -1533,7 +1533,8 @@ describe("AutoQuesting", function()
         end)
 
         it("protects optional active-parent quests Valik and Cultists Among Us", function()
-            SetQuestFields({[533] = {}, [535] = {parentQuest = 533}, [11789] = {}, [11920] = {parentQuest = 11789},
+            SetQuestFields({[533] = {childQuests = {535}}, [535] = {parentQuest = 533},
+                [11789] = {childQuests = {11920}}, [11920] = {parentQuest = 11789},
                 [800] = {}, [801] = {parentQuest = 800}})
             for _, pair in ipairs({{533, 535}, {11789, 11920}}) do
                 local parent, child = unpack(pair)
