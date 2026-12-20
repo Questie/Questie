@@ -137,14 +137,14 @@ describe("QuestieInit", function()
 
         it("uses the TOC requirement instead of a hardcoded contract", function()
             C_AddOns.GetAddOnMetadata = function(addon, field)
-                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "8" end
+                if addon == "Questie" and field == "X-QuestieDB-Contract" then return "9" end
                 if addon == "QuestieDB" and field == "Version" then return "1.1.1" end
             end
             dofile("Modules/VersionCheckDB.lua")
 
             assert.has_error(function() _RunStage(1) end,
-                "Questie requires QuestieDB contract 8; installed QuestieDB version: 1.1.1. " ..
-                "QuestieDB contract mismatch: this consumer needs version 8, the installed QuestieDB provides 7 " ..
+                "Questie requires QuestieDB contract 9; installed QuestieDB version: 1.1.1. " ..
+                "QuestieDB contract mismatch: this consumer needs version 9, the installed QuestieDB provides 8 " ..
                 "(supporting consumers back to 1). Update whichever is older.")
             assert.are_same({}, mock.setLocaleCalls)
         end)
