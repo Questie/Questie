@@ -119,8 +119,18 @@ local function _CanIncludeRequirement(id, includeHidden)
         and (includeHidden or not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP or QuestieCorrections.phaseHiddenQuests[id])
 end
 
-local function _IsCampingQuest(id)
-    return QuestieDB.QueryQuestSingle(id, "zoneOrSort") == QuestieDB.sortKeys.CAMPING
+-- A quest can unlock an optional introduction to a separate quest category
+-- while its own chain continues elsewhere. Positive zone IDs are locations,
+-- so travelling between zones does not by itself start a new storyline.
+local function _IsSeparateUnlock(sourceId, leadId)
+    local category = QuestieDB.QueryQuestSingle(leadId, "zoneOrSort")
+    if not category or category >= 0 or category == QuestieDB.QueryQuestSingle(sourceId, "zoneOrSort") then return false end
+    local continuation = JourneyNeededFor.GetNextQuest(sourceId)
+    if not continuation or continuation == leadId then return false end
+    local destinations = JourneyNeededFor.GetBreadcrumbFollowUpIds(leadId)
+    local destination = destinations[1]
+    return #destinations == 1 and destination ~= continuation and destination ~= sourceId
+        and QuestieDB.QuestPointers[destination] and QuestieDB.QueryQuestSingle(destination, "zoneOrSort") == category
 end
 
 local function _CanReach(from, to, visited)
@@ -178,7 +188,8 @@ local function _GroupMemberChoices(signedId)
     return choices
 end
 
-local function _NeedsQuest(dependent, prerequisite)
+local function _FollowsPrerequisite(dependent, prerequisite)
+    if _IsSeparateUnlock(prerequisite, dependent) then return false end
     if _Contains(JourneyPrerequisites.GetOneOf(dependent, true, JourneyNeededFor.ResolveQuestId), prerequisite) then return true end
     for _, member in ipairs(QuestieDB.QueryQuestSingle(dependent, "preQuestGroup") or {}) do
         if _Contains(_GroupMemberChoices(member), prerequisite) then return true end
@@ -195,20 +206,16 @@ function JourneyChainDiagram.HasRelatedQuest(id)
     if not JourneyChainDiagram.CanShow(id) then return false end
     local selectedClassMask = _GetSelectedClassMask(id)
     local includeHidden = _IncludeHiddenQuests(id)
-    local isCamping = _IsCampingQuest(id)
     local function CanShowRelated(related)
         return related ~= id and _CanIncludeQuest(related, includeHidden, selectedClassMask)
     end
-    local function CanShowFollowUp(related)
-        return CanShowRelated(related) and _IsCampingQuest(related) == isCamping
-    end
 
     local nextId = JourneyNeededFor.GetNextQuest(id)
-    if CanShowFollowUp(nextId) then return true end
+    if CanShowRelated(nextId) then return true end
     local start = JourneyNeededFor.GetAvailableStartingWith(id)
     if start and start ~= id then return true end
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetAvailableStartingWithFollowUps(id), true)) do
-        if CanShowFollowUp(followUp) then return true end
+        if CanShowRelated(followUp) then return true end
     end
     -- Keep the diagram available when its only relationship is a hidden requirement.
     for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestSingle") or {}) do
@@ -224,16 +231,16 @@ function JourneyChainDiagram.HasRelatedQuest(id)
         if CanShowRelated(parent) then return true end
     end
     for _, child in ipairs(_ForFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "child"))) do
-        if CanShowFollowUp(child) then return true end
+        if CanShowRelated(child) then return true end
     end
     for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
         if CanShowRelated(predecessor) then return true end
     end
     for _, followUp in ipairs(_ForFaction(id, JourneyNeededFor.GetBreadcrumbFollowUpIds(id))) do
-        if CanShowFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp, id), id) then return true end
+        if CanShowRelated(followUp) and _Contains(_GetBreadcrumbInputs(followUp, id), id) then return true end
     end
     for _, dependent in ipairs(_ForFaction(id, JourneyNeededFor.GetDependentQuestIds(id), true)) do
-        if CanShowFollowUp(dependent) and _NeedsQuest(dependent, id) then return true end
+        if CanShowRelated(dependent) and _FollowsPrerequisite(dependent, id) then return true end
     end
     return false
 end
@@ -430,7 +437,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local quests, explicit, junctions = {}, {}, {}
     local selectedClassMask = _GetSelectedClassMask(currentId)
     local includeHidden = _IncludeHiddenQuests(currentId)
-    local isCamping = _IsCampingQuest(currentId)
+    local unlockOnly = {}
 
     local function AddQuest(id, required)
         if graph.byId[id] then return graph.byId[id] end
@@ -453,7 +460,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
 
     local function CanFollowUp(id)
-        return _CanIncludeQuest(id, includeHidden, selectedClassMask) and _IsCampingQuest(id) == isCamping
+        return _CanIncludeQuest(id, includeHidden, selectedClassMask)
     end
 
     local function GetSourceCandidates(ids, kind, allOf)
@@ -546,9 +553,9 @@ function JourneyChainDiagram.Build(currentId, previous, following)
 
     local function AddFollowUps(quest)
         if graph.limited and #quests == MAX_QUESTS then return end
-        -- The camping storyline can use ordinary quests as unlocks. Keep those
-        -- prerequisites visible without expanding into their separate follow-ups.
-        if _IsCampingQuest(quest.id) ~= isCamping then return end
+        -- Keep the prerequisites of an independent introduction visible without
+        -- expanding their other follow-ups into the selected storyline.
+        if unlockOnly[quest.id] then return end
         if CanFollowUp(quest.nextId) then AddWithInputs(quest.nextId) end
         for _, followUp in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetAvailableStartingWithFollowUps(quest.id), true)) do
             if CanFollowUp(followUp) then AddWithInputs(followUp) end
@@ -556,7 +563,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         -- This pass only discovers quests. Each target adds its own incoming edges, even if several
         -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
         for _, dependent in ipairs(_ForFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id), true)) do
-            if not graph.byId[dependent] and CanFollowUp(dependent) and _NeedsQuest(dependent, quest.id) then
+            if not graph.byId[dependent] and CanFollowUp(dependent) and _FollowsPrerequisite(dependent, quest.id) then
                 if not AddWithInputs(dependent) and #quests == MAX_QUESTS then return end
             end
         end
@@ -575,6 +582,9 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             if not seen[id] then
                 local source = AddQuest(id, kind == "required")
                 if source and source ~= target and not _CanReach(target, source, {}) then
+                    if id ~= currentId and (unlockOnly[target.id] or (kind == "required" and _IsSeparateUnlock(id, target.id))) then
+                        unlockOnly[id] = true
+                    end
                     sources[#sources + 1] = source
                     seen[id] = true
                 elseif source then
@@ -746,9 +756,11 @@ function JourneyChainDiagram.Build(currentId, previous, following)
 
     local selected = AddQuest(currentId)
     AddIncoming(selected)
+    local previousId = currentId
     for _, id in ipairs(following) do
         id = JourneyNeededFor.ResolveQuestId(id)
-        if not CanFollowUp(id) or not AddWithInputs(id) then break end
+        if not CanFollowUp(id) or _IsSeparateUnlock(previousId, id) or not AddWithInputs(id) then break end
+        previousId = id
     end
     for index = #previous, 1, -1 do
         if not AddWithInputs(JourneyNeededFor.ResolveQuestId(previous[index])) then break end

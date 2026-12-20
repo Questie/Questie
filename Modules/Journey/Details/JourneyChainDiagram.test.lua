@@ -620,6 +620,43 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
+    it("keeps an optional introduction in its own category even when only its destination declares the breadcrumb", function()
+        fields[1] = {zoneOrSort = 12, nextQuestInChain = 2}
+        fields[2] = {zoneOrSort = 12, preQuestSingle = {1}, nextQuestInChain = 3}
+        fields[3] = {zoneOrSort = 13, preQuestSingle = {2}}
+        fields[4] = {zoneOrSort = 12, preQuestSingle = {1}}
+        fields[5] = {zoneOrSort = -1234, preQuestSingle = {2}}
+        fields[6] = {zoneOrSort = -1234, breadcrumbs = {5}}
+        fields[7] = {zoneOrSort = -1234, preQuestSingle = {6}}
+        neededFor.BuildChains(function() end)
+
+        local main = diagram.Build(2, {}, {5, 6})
+        assert.is_nil(main.byId[5])
+        assert.is_not_nil(main.byId[3])
+        assert.is_not_nil(main.byId[4])
+        for _, id in ipairs({5, 6, 7}) do
+            local other = diagram.Build(id, {}, {})
+            assert.is_not_nil(other.byId[1])
+            assert.is_not_nil(other.byId[2])
+            assert.is_not_nil(other.byId[7])
+            assert.is_nil(other.byId[3])
+            assert.is_nil(other.byId[4])
+        end
+    end)
+
+    it("keeps direct continuations, ordinary zone changes and breadcrumbs rejoining the same chain", function()
+        fields[1] = {zoneOrSort = 12, nextQuestInChain = 2}
+        fields[2] = {zoneOrSort = db.sortKeys.CAMPING, preQuestSingle = {1}}
+        fields[3] = {zoneOrSort = db.sortKeys.CAMPING, preQuestSingle = {1}, breadcrumbForQuestId = 2}
+        fields[4] = {zoneOrSort = 14, preQuestSingle = {1}, breadcrumbForQuestId = 5}
+        fields[5] = {zoneOrSort = 14}
+        fields[6] = {zoneOrSort = -1234, preQuestSingle = {1}}
+        neededFor.BuildChains(function() end)
+        assert.is_true(diagram.HasRelatedQuest(1))
+        local graph = diagram.Build(1, {}, {})
+        for id = 1, 6 do assert.is_not_nil(graph.byId[id], id) end
+    end)
+
     it("shows all Leonid's Letter branches from every quest in the chain", function()
         fields[96895] = {}
         fields[96897] = {preQuestSingle = {96895}}
