@@ -36,7 +36,7 @@
 ---@field availableUntilCompleted fun(id: QuestId): QuestId? Quest that ends availability when completed.
 ---@field availableStartingWith fun(id: QuestId): QuestId? Quest that starts availability while active or completed.
 ---@field requiredRanks fun(id: QuestId): QuestieDBSkillRankPair[]? Alternative profession rank requirements.
----@field disabledByQuest fun(id: QuestId): QuestId? Quest that temporarily disables this quest while active.
+---@field disabledByQuest fun(id: QuestId): QuestId[]? Quests that temporarily disable this quest while active; any one of them is enough.
 ---@field GetByIndex fun(id: QuestId, fieldIndex: integer): any Read a field by positional index.
 ---@field Get fun(id: QuestId, key: QuestieDBQuestField|integer): any Read a field by canonical name or index.
 ---@field GetAll fun(id: QuestId, keys: (QuestieDBQuestField|integer)[]): QuestieDBPackedValues? Read fields into a packed table, or nil for an unknown ID.

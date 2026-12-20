@@ -1075,6 +1075,25 @@ describe("QuestieDB", function()
 
                 assert.is_false(QuestieDB.IsDoable(8961))
             end)
+
+            it("should be doable when no quest disables it", function()
+                GivenQuest(8961, {name = "Test quest"})
+
+                assert.is_true(QuestieDB.IsDoable(8961))
+            end)
+
+            it("should be doable while none of its disabling quests is active", function()
+                GivenQuest(8961, {name = "Test quest", disabledByQuest = {1, 2}})
+
+                assert.is_true(QuestieDB.IsDoable(8961))
+            end)
+
+            it("should not be doable while any of its disabling quests is active", function()
+                GivenQuest(8961, {name = "Test quest", disabledByQuest = {1, 2}})
+                activeQuests[2] = true
+
+                assert.is_false(QuestieDB.IsDoable(8961))
+            end)
         end)
 
         describe("IsDoableVerbose", function()
@@ -1137,6 +1156,15 @@ describe("QuestieDB", function()
 
                     assert.are.equal(QuestieDB.DoableStates.BLACKLISTED, returnReason)
                 end)
+            end)
+
+            it("should give the disabling quest as the reason while any of its disabling quests is active", function()
+                GivenQuest(8961, {name = "Test quest", disabledByQuest = {1, 2}})
+                activeQuests[2] = true
+
+                local _, _, returnReason = QuestieDB.IsDoableVerbose(8961, true, true)
+
+                assert.are.equal(QuestieDB.DoableStates.DISABLED_BY, returnReason)
             end)
 
             it("should give the later quest as the reason once the player's alternative is completed", function()

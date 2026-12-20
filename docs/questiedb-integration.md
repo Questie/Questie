@@ -24,7 +24,7 @@ are recorded in [ADR 0001](adr/0001-questietdb-is-the-only-entity-database.md),
 
 ## Initialization and compatibility
 
-Each flavor TOC declares `OptionalDeps: QuestieDB` and `X-QuestieDB-Contract: 6`. Build preflight
+Each flavor TOC declares `OptionalDeps: QuestieDB` and `X-QuestieDB-Contract: 8`. Build preflight
 checks that contract declarations are valid and consistent.
 
 No file reads the `LibQuestieDB` global except as the fallback below. While files load,
