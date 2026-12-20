@@ -7,6 +7,7 @@ describe("JourneyIcon", function()
     local JourneyIcon
     local ui
     local texture
+    local globals
 
     local CHECKMARK = "Interface\\RaidFrame\\ReadyCheck-Ready"
     local AVAILABLE = "Interface\\Addons\\Questie\\Icons\\available.blp"
@@ -14,8 +15,15 @@ describe("JourneyIcon", function()
     local COLORFUL = {1, 1, 1}
 
     before_each(function()
+        globals = {}
+        for _, key in ipairs({"C_GameRules", "C_CharacterCreation", "C_CreatureInfo", "GetRaceAtlas"}) do
+            globals[#globals + 1] = {key, _G[key]}
+            _G[key] = nil
+        end
         ui = FakeUI.Install()
         dofile("Modules/Libs/QuestieLoader.lua")
+        QuestieLoader:ImportModule("LibQuestieDB").Enum = {raceMaskById = {[4] = 8, [6] = 32, [95] = 2^32, [96] = 2^33}}
+        QuestieLoader:ImportModule("QuestieDB").raceKeys = {ALL_ALLIANCE = 8 + 2^32, ALL_HORDE = 32 + 2^33}
         dofile("Modules/Journey/Window/JourneyIcon.lua")
         JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
         Questie.icons = {available = AVAILABLE, repeatable = REPEATABLE}
@@ -25,6 +33,7 @@ describe("JourneyIcon", function()
 
     after_each(function()
         ui.Restore()
+        for _, entry in ipairs(globals) do _G[entry[1]] = entry[2] end
     end)
 
     local function AssertShowsCheckmark()
@@ -50,9 +59,12 @@ describe("JourneyIcon", function()
 
     it("uses the character creation portrait selected by the SD or HD setting", function()
         local useSD = false
+        _G.C_CreatureInfo = {GetRaceInfo = function(id)
+            if id == 95 or id == 96 then return {clientFileString = "Skyborne"} end
+        end}
         _G.C_GameRules = {AccountHasSDEnabled = function() return useSD end}
         _G.C_Texture = {GetAtlasInfo = function(atlas)
-            return atlas:match("^raceicon%-skyborne%-[hd][hd]%-")
+            return atlas:match("^raceicon%-skyborne%-[sh]d%-")
         end}
         _G.C_CharacterCreation = {
             GetRaceDataByID = function(id)
@@ -66,6 +78,7 @@ describe("JourneyIcon", function()
         assert.are.equal("raceicon-skyborne-hd-96", picture.atlas)
 
         useSD = true
+        assert.are.equal("raceicon-skyborne-sd-96", JourneyIcon.GetRacePicture(96, "Skyborne").atlas)
         Questie.icons.faction_alliance = "Alliance crest"
         picture = JourneyIcon.GetRacePicture(4, "NightElf")
         assert.are.equal("Interface\\Icons\\Achievement_Character_nightelf_Male", picture)
@@ -84,14 +97,24 @@ describe("JourneyIcon", function()
         local picture = JourneyIcon.GetRacePicture(6, "Tauren")
         assert.are.equal("raceicon-api-tauren-sd", picture.atlas)
         assert.is_true(picture.flip)
+        ui.atlases = {[picture.atlas] = {texCoord = {0.1, 0.2, 0.1, 0.5, 0.4, 0.2, 0.4, 0.5}}}
         JourneyIcon.Set(texture, picture)
-        assert.are_same({1, 0, 0, 1}, texture.texCoord)
+        assert.are_same({0.4, 0.2, 0.4, 0.5, 0.1, 0.2, 0.1, 0.5}, texture.texCoord)
 
         useSD = false
         picture = JourneyIcon.GetRacePicture(4, "NightElf")
         assert.are.equal("raceicon-api-nightelf-hd", picture.atlas)
         assert.is_nil(picture.flip)
         JourneyIcon.Set(texture, picture)
+        assert.are.equal("the part that is the atlas", texture.texCoord)
+    end)
+
+    it("mirrors a standalone Horde portrait in SD and clears the flip when the texture is reused", function()
+        _G.C_GameRules = {AccountHasSDEnabled = function() return true end}
+        JourneyIcon.SetPicture(texture, JourneyIcon.GetRacePicture(6, "Tauren"))
+        assert.are.equal("Interface\\Icons\\Achievement_Character_tauren_Male", texture:GetTexture())
+        assert.are_same({1, 0, 1, 1, 0, 0, 0, 1}, texture.texCoord)
+        JourneyIcon.SetPicture(texture, JourneyIcon.GetRacePicture(4, "NightElf"))
         assert.are_same({0, 1, 0, 1}, texture.texCoord)
     end)
 
@@ -116,6 +139,31 @@ describe("JourneyIcon", function()
 
         assert.are.equal("raceicon-skyborne-male-alliance", JourneyIcon.GetRacePicture(95, "Skyborne").atlas)
         assert.are.equal("raceicon-skyborne-male-horde", JourneyIcon.GetRacePicture(96, "Skyborne").atlas)
+    end)
+
+    it("uses the active flavor's faction masks for unfamiliar race IDs and shared portraits", function()
+        _G.C_GameRules = {AccountHasSDEnabled = function() return true end}
+        _G.C_Texture = {GetAtlasInfo = function(atlas)
+            return atlas == "raceicon-example-male-alliance" or atlas == "raceicon-example-male-horde"
+        end}
+        local masks = QuestieLoader:ImportModule("LibQuestieDB").Enum.raceMaskById
+        masks[201], masks[202] = 2^33, 2^32
+        local first = JourneyIcon.GetRacePicture(201, "Example")
+        local second = JourneyIcon.GetRacePicture(202, "ExampleAlliance")
+        assert.are.equal("raceicon-example-male-horde", first.atlas)
+        assert.is_true(first.flip)
+        assert.are.equal("raceicon-example-male-alliance", second.atlas)
+        assert.is_nil(second.flip)
+        _G.C_CharacterCreation = {GetFactionForRace = function() return "Alianza", "Alliance" end}
+        assert.are.equal("raceicon-example-male-alliance", JourneyIcon.GetRacePicture(201, "Example").atlas)
+    end)
+
+    it("uses shared art when the client has no faction-specific portrait and leaves unknown factions unflipped", function()
+        _G.C_GameRules = {AccountHasSDEnabled = function() return true end}
+        _G.C_Texture = {GetAtlasInfo = function(atlas) return atlas == "raceicon-pandaren-male" end}
+        local picture = JourneyIcon.GetRacePicture(205, "PandarenHorde")
+        assert.are.equal("raceicon-pandaren-male", picture.atlas)
+        assert.is_nil(picture.flip)
     end)
 
     it("should show that something is hidden in gray", function()

@@ -1154,15 +1154,14 @@ local function _GetRequirementPictures(node, races, classes)
             end
         end
     end
-    if classes > 0 then
-        for classId = 1, 11 do
-            if bit.band(classes, 2 ^ (classId - 1)) ~= 0 then
-                local class = C_CreatureInfo.GetClassInfo(classId)
-                if class then
-                    pictures[#pictures + 1] = JourneyIcon.GetClassPicture(class.classFile)
-                end
-            end
+    local classId = 1
+    while classes > 0 do
+        if classes % 2 == 1 then
+            local class = C_CreatureInfo.GetClassInfo(classId)
+            if class then pictures[#pictures + 1] = JourneyIcon.GetClassPicture(class.classFile) end
         end
+        classId = classId + 1
+        classes = math.floor(classes / 2)
     end
     for _, picture in ipairs(node.professionPictures) do pictures[#pictures + 1] = picture end
     return pictures, routeCrest
@@ -1218,14 +1217,7 @@ local function _DrawEmblems(box, faction, pictures)
         local icon = box.requirementIcons[index] or box:CreateTexture(nil, "ARTWORK")
         box.requirementIcons[index] = icon
         Place(icon, index <= firstRowPictures and index or index + factionCount)
-        local picture = pictures[index]
-        if type(picture) == "table" then
-            icon:SetAtlas(picture.atlas)
-            icon:SetTexCoord(picture.flip and 1 or 0, picture.flip and 0 or 1, 0, 1)
-        else
-            icon:SetTexture(picture)
-            icon:SetTexCoord(0, 1, 0, 1)
-        end
+        JourneyIcon.SetPicture(icon, pictures[index])
         icon:Show()
     end
     for index = shown + 1, #box.requirementIcons do box.requirementIcons[index]:Hide() end

@@ -1602,6 +1602,18 @@ describe("JourneyChainDiagram", function()
             assert.is_false(reused.boxes[1].requirementIcons[1]:IsShown())
         end)
 
+        it("shows every class bit supplied by the provider when the client knows its icon", function()
+            _G.C_CreatureInfo = {GetClassInfo = function(id)
+                return id == 13 and {classFile = "EXAMPLE"}
+            end}
+            ui.atlases = {["classicon-example"] = {}}
+            player.HasRequiredClass = function() return true end
+            fields[1], fields[2] = {}, {preQuestSingle = {1}, requiredClasses = 2^12}
+            neededFor.BuildChains(function() end)
+            local _, canvas = ShowGraph(2)
+            assert.are.equal("classicon-example", canvas.boxes[1].requirementIcons[1].atlas)
+        end)
+
         it("uses a single crest for multiple races from one faction", function()
             local allianceSkyborne, hordeSkyborne = 4294967296, 8589934592
             QuestieLoader:ImportModule("LibQuestieDB").Enum.raceMaskById = {
@@ -1645,8 +1657,8 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("raceicon-skybornealliance-male", boxes[98341].requirementIcons[1].atlas)
             assert.are.equal("raceicon-skybornehorde-male", boxes[98341].requirementIcons[2].atlas)
             assert.are.equal(2, #boxes[98341].requirementIcons)
-            assert.are.same({0, 1, 0, 1}, boxes[98341].requirementIcons[1].texCoord)
-            assert.are.same({1, 0, 0, 1}, boxes[98341].requirementIcons[2].texCoord)
+            assert.are.equal("the part that is the atlas", boxes[98341].requirementIcons[1].texCoord)
+            assert.are.same({1, 0, 1, 1, 0, 0, 0, 1}, boxes[98341].requirementIcons[2].texCoord)
 
             ShowGraph(98362)
             local reused = canvas.boxes[1]

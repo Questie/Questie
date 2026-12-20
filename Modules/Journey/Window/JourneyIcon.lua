@@ -21,7 +21,8 @@ local LOW_LEVEL_BRIGHTNESS = 0.6
 ---@field name string In Questie.icons
 ---@field brightness number 1 is as bright as it is
 
----@alias JourneyIcon.Icon string|number|JourneyIcon.GrayAtlas|JourneyIcon.DarkIcon A string is the path of a texture, a number its file ID
+---@alias JourneyIcon.Picture string|number|JourneyIcon.GrayAtlas|{texture: string, flip: boolean}
+---@alias JourneyIcon.Icon JourneyIcon.Picture|JourneyIcon.DarkIcon A string is the path of a texture, a number its file ID
 
 ---A crossed-out eye, for a quest that is hidden. Every supported client has it, in two versions that only look the same in
 ---gray (checked in UiTextureAtlasMember).
@@ -59,113 +60,90 @@ local function _IsSDEnabled()
     return gameRules and gameRules.AccountHasSDEnabled and gameRules.AccountHasSDEnabled()
 end
 
-local function _IsHordeRace(raceId)
-    local characterCreation = _G.C_CharacterCreation
-    if characterCreation and characterCreation.GetFactionForRace then
-        local name, faction = characterCreation.GetFactionForRace(raceId)
-        faction = faction or name
-        if faction == "Horde" or faction == "Alliance" then return faction == "Horde" end
+local function _RaceFaction(raceId)
+    local creation = _G.C_CharacterCreation
+    if creation and creation.GetFactionForRace then
+        local name, faction = creation.GetFactionForRace(raceId)
+        if faction == "Horde" or faction == "Alliance" then return faction end
+        if name == "Horde" or name == "Alliance" then return name end
     end
 
-    local raceMask = LibQuestieDB and LibQuestieDB.Enum and LibQuestieDB.Enum.raceMaskById
-        and LibQuestieDB.Enum.raceMaskById[raceId]
-    local hordeMask = QuestieDB and QuestieDB.raceKeys and QuestieDB.raceKeys.ALL_HORDE
-    if raceMask and hordeMask then return math.floor(hordeMask / raceMask) % 2 == 1 end
-
-    -- Keep the fallback useful on older clients that do not expose either
-    -- faction API. These are the Horde playable race IDs, including Forever.
-    return raceId == 2 or raceId == 5 or raceId == 6 or raceId == 8 or raceId == 9
-        or raceId == 10 or raceId == 22 or raceId == 26 or raceId == 96
+    -- Use the active flavor's playable race bits, including those above bit 31.
+    local enum = LibQuestieDB.Enum
+    local mask = enum and enum.raceMaskById and enum.raceMaskById[raceId]
+    if not mask then return end
+    local keys = QuestieDB.raceKeys or {}
+    local alliance = keys.ALL_ALLIANCE and math.floor(keys.ALL_ALLIANCE / mask) % 2 == 1
+    local horde = keys.ALL_HORDE and math.floor(keys.ALL_HORDE / mask) % 2 == 1
+    if alliance and not horde then return "Alliance" end
+    if horde and not alliance then return "Horde" end
 end
 
-local function _ApplyRaceDirection(picture, raceId)
-    if _IsSDEnabled() and _IsHordeRace(raceId) and type(picture) == "table" and picture.atlas then
-        picture.flip = true
-    end
-    return picture
-end
-
-local function _GetRaceAtlasPicture(race)
-    local texture = _G.C_Texture
-    if not texture or not texture.GetAtlasInfo then return end
-
-    local isSD = _IsSDEnabled()
-    local quality = isSD and "sd" or "hd"
-    -- Newer Forever builds publish separate atlas names for the two portrait
-    -- sets. Try those explicit names first; this avoids treating the default
-    -- (HD) atlas as SD when a client implements GetRaceAtlas without the
-    -- optional quality argument.
-    local candidates = {
-        "raceicon-" .. race .. "-male-" .. quality,
-        "raceicon-" .. race .. "-" .. quality .. "-male",
-        "raceicon-" .. quality .. "-" .. race .. "-male",
-    }
-    for _, atlas in ipairs(candidates) do
-        if texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
-    end
-
-    local getRaceAtlas = _G.GetRaceAtlas
-    if not getRaceAtlas then return end
-    -- On clients that support it, GetRaceAtlas follows the account's SD/HD
-    -- setting when its third argument requests HD artwork.
-    local atlas = getRaceAtlas(race, "male", not isSD)
-    if atlas and texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
-end
-
-local function _GetCharacterCreationRacePicture(raceId, race)
-    -- Forever's character-creation atlas is the HD portrait. Use the legacy
-    -- race texture for SD, except for Skyborne, which has no SD portrait yet.
-    if _IsSDEnabled() and race ~= "skyborne" then return end
-
-    local characterCreation = _G.C_CharacterCreation
-    if not characterCreation or not characterCreation.GetRaceDataByID then return end
-    local raceData = characterCreation.GetRaceDataByID(raceId)
-    local atlases = {}
-    if race == "skyborne" then
-        local faction = raceId == 95 and "alliance" or raceId == 96 and "horde"
-        if faction then atlases[#atlases + 1] = "raceicon-skyborne-male-" .. faction end
-        if faction then atlases[#atlases + 1] = "raceicon-skyborne-" .. faction .. "-male" end
-    end
-    if raceData and raceData.createScreenIconAtlas then
-        atlases[#atlases + 1] = raceData.createScreenIconAtlas
-    end
-    if _G.C_Texture and _G.C_Texture.GetAtlasInfo then
-        for _, atlas in ipairs(atlases) do
-            if _G.C_Texture.GetAtlasInfo(atlas) then return {atlas = atlas} end
+-- Several race IDs may use one file name. In that case the creation screen
+-- can provide a portrait for the exact ID even when the generic atlas cannot.
+local function _SharesRaceFile(raceId, raceFile)
+    local info = _G.C_CreatureInfo
+    local masks = LibQuestieDB.Enum and LibQuestieDB.Enum.raceMaskById
+    if not info or not info.GetRaceInfo or not masks then return false end
+    for other in pairs(masks) do
+        if other ~= raceId then
+            local race = info.GetRaceInfo(other)
+            if race and race.clientFileString == raceFile then return true end
         end
     end
+    return false
+end
+
+local function _RaceAtlas(raceId, raceFile, race, faction, isSD)
+    local texture = _G.C_Texture
+    if not texture or not texture.GetAtlasInfo then return end
+    local quality = isSD and "sd" or "hd"
+    local prefix = "raceicon-" .. race
+    local atlases = {}
+    if faction then
+        local side = faction:lower()
+        atlases[#atlases + 1] = prefix .. "-male-" .. side
+        atlases[#atlases + 1] = prefix .. "-" .. side .. "-male"
+        atlases[#atlases + 1] = prefix .. side .. "-male"
+    end
+    local creationAtlas
+    local creation = _G.C_CharacterCreation
+    if creation and creation.GetRaceDataByID then
+        local data = creation.GetRaceDataByID(raceId)
+        creationAtlas = data and data.createScreenIconAtlas
+        if creationAtlas and _SharesRaceFile(raceId, raceFile) then
+            atlases[#atlases + 1] = creationAtlas
+        end
+    end
+    atlases[#atlases + 1] = prefix .. "-male-" .. quality
+    atlases[#atlases + 1] = prefix .. "-" .. quality .. "-male"
+    atlases[#atlases + 1] = "raceicon-" .. quality .. "-" .. race .. "-male"
+    for _, atlas in ipairs(atlases) do
+        if texture.GetAtlasInfo(atlas) then return atlas end
+    end
+    if _G.GetRaceAtlas then
+        local atlas = _G.GetRaceAtlas(race, "male", not isSD)
+        if atlas and texture.GetAtlasInfo(atlas) then return atlas end
+    end
+    -- An ordinary creation-screen portrait is HD even in SD mode.
+    if not isSD and creationAtlas and texture.GetAtlasInfo(creationAtlas) then return creationAtlas end
+    if texture.GetAtlasInfo(prefix .. "-male") then return prefix .. "-male" end
 end
 
 ---@param raceId number
 ---@param raceFile string
----@return string|{atlas: string}
+---@return JourneyIcon.Picture
 function JourneyIcon.GetRacePicture(raceId, raceFile)
-    local race = raceFile:lower()
+    -- Clients can append the faction to a shared race file name.
+    local race = raceFile:lower():gsub("alliance$", ""):gsub("horde$", "")
     if race == "scourge" then race = "undead" end
-    -- Pandaren has separate IDs for its faction variants but one portrait.
-    if raceId == 25 or raceId == 26 then race = "pandaren" end
-
-    local raceAtlasPicture = race ~= "skyborne" and _GetRaceAtlasPicture(race)
-    if raceAtlasPicture then return _ApplyRaceDirection(raceAtlasPicture, raceId) end
-
-    local characterCreationPicture = _GetCharacterCreationRacePicture(raceId, race)
-    if characterCreationPicture then return _ApplyRaceDirection(characterCreationPicture, raceId) end
-
-    local atlases = {}
-    if race == "skyborne" then
-        -- Prefer faction-specific Skyborne portraits when a client exposes
-        -- them, then fall back to the shared race portrait.
-        local faction = raceId == 95 and "alliance" or raceId == 96 and "horde"
-        if faction then atlases[#atlases + 1] = "raceicon-skyborne-male-" .. faction end
-        if faction then atlases[#atlases + 1] = "raceicon-skyborne-" .. faction .. "-male" end
-    end
-    atlases[#atlases + 1] = "raceicon-" .. race .. "-male"
-    if _G.C_Texture and _G.C_Texture.GetAtlasInfo then
-        for _, atlas in ipairs(atlases) do
-            if _G.C_Texture.GetAtlasInfo(atlas) then return _ApplyRaceDirection({atlas = atlas}, raceId) end
-        end
-    end
-    return "Interface\\Icons\\" .. (raceFallbackFiles[race] or ("Achievement_Character_" .. race .. "_Male"))
+    local faction, isSD = _RaceFaction(raceId), _IsSDEnabled()
+    local atlas = _RaceAtlas(raceId, raceFile, race, faction, isSD)
+    local flip = isSD and faction == "Horde" or nil
+    if atlas then return {atlas = atlas, flip = flip} end
+    local file = "Interface\\Icons\\" .. (raceFallbackFiles[race] or ("Achievement_Character_" .. race .. "_Male"))
+    if flip then return {texture = file, flip = true} end
+    return file
 end
 
 ---The icon of a quest that is too low level to be worth it. Like Blizzard's for those, TrivialQuests, but a bit brighter.
@@ -182,22 +160,37 @@ function JourneyIcon.Create(parent)
     return parent:CreateTexture(nil, "ARTWORK")
 end
 
+---@param texture Texture
+---@param picture JourneyIcon.Picture?
+function JourneyIcon.SetPicture(texture, picture)
+    local descriptor = type(picture) == "table" and picture
+    if descriptor and descriptor.atlas then
+        texture:SetAtlas(descriptor.atlas)
+    else
+        texture:SetTexture(descriptor and descriptor.texture or picture)
+        texture:SetTexCoord(0, 1, 0, 1)
+    end
+    if descriptor and descriptor.flip then
+        -- Swap left and right corners inside the selected atlas region.
+        local ulX, ulY, llX, llY, urX, urY, lrX, lrY = texture:GetTexCoord()
+        texture:SetTexCoord(urX, urY, lrX, lrY, ulX, ulY, llX, llY)
+    end
+end
+
 ---@param texture Texture It may have shown another icon before
 ---@param icon JourneyIcon.Icon? Nothing is shown when nil
 function JourneyIcon.Set(texture, icon)
     texture:SetShown(icon ~= nil)
     if type(icon) == "table" and icon.atlas then
         texture:SetSize(icon.width or WIDTH, HEIGHT)
-        texture:SetAtlas(icon.atlas)
-        texture:SetTexCoord(icon.flip and 1 or 0, icon.flip and 0 or 1, 0, 1)
+        JourneyIcon.SetPicture(texture, icon)
         texture:SetDesaturated(true)
         texture:SetVertexColor(GRAY, GRAY, GRAY)
     else
-        local isDark = type(icon) == "table"
+        local isDark = type(icon) == "table" and icon.name
         local brightness = isDark and icon.brightness or 1
         texture:SetSize(WIDTH, HEIGHT)
-        texture:SetTexture(isDark and Questie.icons[icon.name] or icon)
-        texture:SetTexCoord(0, 1, 0, 1) -- The whole image, because an atlas is only a part of one
+        JourneyIcon.SetPicture(texture, isDark and Questie.icons[icon.name] or icon)
         texture:SetDesaturated(false)
         texture:SetVertexColor(brightness, brightness, brightness)
     end
