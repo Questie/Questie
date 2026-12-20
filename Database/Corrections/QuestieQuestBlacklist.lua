@@ -9,8 +9,15 @@ local HIDE_ON_MAP = "HIDE_ON_MAP"
 
 QuestieQuestBlacklist.HIDE_ON_MAP = HIDE_ON_MAP
 
+-- Only declare a destination when the replacement rewrote the objectives or
+-- merged routes. Ordinary copies can be identified from their chain links.
+local function ReplacedOnForever(id)
+    return Questie.IsForever and {replacement = id}
+end
+
 ---@return table<QuestId, boolean|string>
 ---@return table<QuestId, boolean> phaseHiddenQuests
+---@return table<QuestId, QuestId> questReplacements
 function QuestieQuestBlacklist:Load()
     local questsToBlacklist = {
         [7462] = true, -- Duplicate of 7877. See #1583
@@ -2779,10 +2786,10 @@ function QuestieQuestBlacklist:Load()
         [1371] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1372] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1373] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [1374] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 93128 on Forever
+        [1374] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(93128),
         [1375] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, no replacement in Forever
-        [1380] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 96222 on Forever
-        [1381] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 96222 on Forever
+        [1380] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(96222),
+        [1381] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(96222),
         [1382] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1383] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1384] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -4846,7 +4853,7 @@ function QuestieQuestBlacklist:Load()
         [9022] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84194 on Forever
         [9023] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9031] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [9032] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 8960 on Forever
+        [9032] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(8960),
         [9033] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9034] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9036] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -7160,7 +7167,15 @@ function QuestieQuestBlacklist:Load()
         [99267] = true, -- An Unfortunate End
     }
 
-    local phaseHiddenQuests = {}
+    local phaseHiddenQuests, questReplacements = {}, {}
+    if Questie.IsForever then
+        for id, policy in pairs(questsToBlacklist) do
+            if type(policy) == "table" and policy.replacement then
+                questReplacements[id] = policy.replacement
+                questsToBlacklist[id] = true
+            end
+        end
+    end
     if Questie.IsSoD then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for SoD...")
         questsToBlacklist = ContentPhases.BlacklistSoDQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.SoD)
@@ -7195,7 +7210,7 @@ function QuestieQuestBlacklist:Load()
         end
     end
 
-    return questsToBlacklist, phaseHiddenQuests
+    return questsToBlacklist, phaseHiddenQuests, questReplacements
 end
 
 QuestieQuestBlacklist.AQWarEffortQuests = {
@@ -7358,78 +7373,6 @@ QuestieQuestBlacklist.WotlkInvasionQuests = {
     [12784] = true, -- Desperate Research
     [12808] = true, -- A Desperate Alliance
     [12811] = true, -- Desperate Research
-}
-
--- Journey uses these aliases on Forever to follow replacements in quest chains.
-QuestieQuestBlacklist.foreverReplacements = {
-    [1374] = 93128,
-    [1380] = 96222,
-    [1381] = 96222,
-    [8905] = 84147,
-    [8906] = 84148,
-    [8907] = 84149,
-    [8908] = 84150,
-    [8909] = 84151,
-    [8910] = 84152,
-    [8911] = 84153,
-    [8912] = 84154,
-    [8913] = 84155,
-    [8914] = 84156,
-    [8915] = 84157,
-    [8916] = 84158,
-    [8917] = 84159,
-    [8918] = 84160,
-    [8919] = 84161,
-    [8920] = 84162,
-    [8926] = 84163,
-    [8927] = 84171,
-    [8931] = 84164,
-    [8932] = 84165,
-    [8933] = 84166,
-    [8934] = 84167,
-    [8935] = 84168,
-    [8936] = 84169,
-    [8937] = 84170,
-    [8938] = 84172,
-    [8939] = 84173,
-    [8940] = 84174,
-    [8941] = 84175,
-    [8942] = 84176,
-    [8943] = 84177,
-    [8944] = 84178,
-    [8951] = 84179,
-    [8952] = 84180,
-    [8953] = 84181,
-    [8954] = 84182,
-    [8955] = 84183,
-    [8956] = 84184,
-    [8957] = 84192,
-    [8958] = 84185,
-    [8959] = 84186,
-    [8999] = 84195,
-    [9000] = 84196,
-    [9001] = 84197,
-    [9002] = 84198,
-    [9003] = 84199,
-    [9004] = 84200,
-    [9005] = 84201,
-    [9006] = 84202,
-    [9007] = 84203,
-    [9008] = 84204,
-    [9009] = 84206,
-    [9010] = 84207,
-    [9011] = 84208,
-    [9012] = 84209,
-    [9013] = 84210,
-    [9014] = 84205,
-    [9016] = 84187,
-    [9017] = 84188,
-    [9018] = 84189,
-    [9019] = 84190,
-    [9020] = 84191,
-    [9021] = 84193,
-    [9022] = 84194,
-    [9032] = 8960,
 }
 
 ---@return table<QuestId, boolean>

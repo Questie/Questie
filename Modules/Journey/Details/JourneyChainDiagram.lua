@@ -3012,17 +3012,13 @@ end
 ---@param makeStep fun(questId: QuestId, isCurrent: boolean): JourneyDetails.Row
 ---@param onSelectQuest (fun(questId: QuestId))?
 function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSelectQuest)
-    local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
-    if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
     if not JourneyChainDiagram.CanShow(currentId) then return end
     if JourneyThread.IsInCombat() then
         Questie:Print(l10n("Can't open the quest chain diagram while in combat."))
         return
     end
     window = window or _CreateWindow()
-    local currentStep = makeStep(currentId, true)
-    local title = "  /  " .. currentStep.text
-    window:SetTitle(l10n("Chain") .. title)
+    window:SetTitle(l10n("Chain"))
     window.scroll:Hide()
     window.legend:Hide()
     window:Show()
@@ -3035,6 +3031,12 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
             window:Hide()
             return
         end
+        -- The first request can arrive while the chain index is still resolving legacy IDs.
+        local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
+        if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
+        local currentStep = makeStep(currentId, true)
+        local title = "  /  " .. currentStep.text
+        window:SetTitle(l10n("Chain") .. title)
         local graph = JourneyChainDiagram.Build(currentId, previous, following)
         if not graph.byId[currentId] then
             window:Hide()

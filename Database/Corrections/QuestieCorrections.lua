@@ -29,6 +29,8 @@ QuestieCorrections.questNPCBlacklist = {}
 ---@type table<QuestId, boolean|string>
 QuestieCorrections.hiddenQuests = {}
 QuestieCorrections.phaseHiddenQuests = {}
+---@type table<QuestId, QuestId>
+QuestieCorrections.questReplacements = {}
 
 ---------------------------------------------------------------------------------------------------
 -- Questie Policy Corrections
@@ -178,9 +180,10 @@ end
 function QuestieCorrections.Initialize()
     QuestieCorrections.questItemBlacklist = BlacklistFilter.filterExpansion(QuestieItemBlacklist:Load())
     QuestieCorrections.questNPCBlacklist = BlacklistFilter.filterExpansion(QuestieNPCBlacklist:Load())
-    local hiddenQuests, phaseHiddenQuests = QuestieQuestBlacklist:Load()
+    local hiddenQuests, phaseHiddenQuests, questReplacements = QuestieQuestBlacklist:Load()
     QuestieCorrections.hiddenQuests = BlacklistFilter.filterExpansion(hiddenQuests)
     QuestieCorrections.phaseHiddenQuests = phaseHiddenQuests or {}
+    QuestieCorrections.questReplacements = questReplacements or {}
 
     -- At the completed Isle state, merge its final quest visibility without overriding explicit policy.
     if Questie.db.global.isleOfQuelDanasPhase == IsleOfQuelDanas.MAX_ISLE_OF_QUEL_DANAS_PHASES then

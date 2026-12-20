@@ -12,6 +12,7 @@ describe("JourneyChainDiagram", function()
         Questie.IsForever = false
         _G.C_CharacterCreation = nil
         dofile("Modules/Libs/QuestieLoader.lua")
+        dofile("Modules/Libs/QuestieLib.lua")
         dofile("Database/Constants.lua")
         fields, hidden = {}, {}
         Questie.db.char.complete = {}
@@ -50,7 +51,7 @@ describe("JourneyChainDiagram", function()
         dofile("Database/Corrections/QuestieQuestBlacklist.lua")
         local corrections = QuestieLoader:ImportModule("QuestieCorrections")
         local blacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
-        corrections.hiddenQuests, corrections.phaseHiddenQuests = blacklist:Load()
+        corrections.hiddenQuests, corrections.phaseHiddenQuests, corrections.questReplacements = blacklist:Load()
     end
 
     it("filters the Mindless Ones branches by class while preserving faction rules", function()
@@ -1383,15 +1384,17 @@ describe("JourneyChainDiagram", function()
 
         it("opens the Forever replacements and draws one connected node per step", function()
             LoadForeverBlacklist()
-            fields[8906], fields[84148] = {nextQuestInChain = 8922}, {}
+            for _, id in ipairs({8906, 84148}) do
+                fields[id] = {nextQuestInChain = 8922, objectives = {[3] = {{21928}}}}
+            end
             fields[8922] = {preQuestSingle = {8906, 84148}, nextQuestInChain = 8938}
-            fields[8938], fields[84172] = {preQuestSingle = {8922}, nextQuestInChain = 8930}, {}
+            for _, id in ipairs({8938, 84172}) do
+                fields[id] = {preQuestSingle = {8922}, nextQuestInChain = 8930, objectives = {[3] = {{16680}, {16676}}}}
+            end
             fields[8930] = {preQuestSingle = {8938, 84172}}
-            neededFor.BuildChains(function() end)
-
-            assert.is_true(diagram.HasRelatedQuest(8906))
             for oldId, replacementId in pairs({[8906] = 84148, [8938] = 84172}) do
                 local graph, canvas = ShowGraph(oldId, {}, {8938, 8930})
+                assert.is_true(diagram.HasRelatedQuest(oldId))
                 assert.are.equal(4, #graph.nodes)
                 assert.are.equal(3, #graph.edges)
                 assert.are.equal(graph.byId[84148], graph.byId[8922].incoming[1].from)

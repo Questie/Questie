@@ -7,8 +7,8 @@ local JourneyNeededFor = QuestieLoader:CreateModule("JourneyNeededFor")
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieCorrections
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
----@type QuestieQuestBlacklist
-local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
+---@type QuestieLib
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type JourneyThread
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 
@@ -24,6 +24,7 @@ local dependentQuestIds = {}
 local startFollowUps = {}
 local questHierarchy = {parent = {}, child = {}}
 local chainPredecessors, breadcrumbFollowUps, breadcrumbInputs = {}, {}, {}
+local replacements = {}
 -- The first waiter starts the scan. Once the index is published, new requests run immediately.
 local waitingForChains = {}
 ---Whether it was started building already
@@ -73,14 +74,74 @@ local function _IsStartedBy(questId, itemId)
     return false
 end
 
+-- Use a shared chain endpoint to narrow the search before reading objectives.
+-- Never identify a replacement from its title, the ordering of IDs or a shared
+-- follow-up alone. New and old quests may have different localized names.
+local function _ChainEndpoint(id, redirects)
+    local nextId = QuestieDB.QueryQuestSingle(id, "nextQuestInChain")
+    if nextId and nextId > 0 then return redirects[nextId] or nextId end
+    local previous = QuestieDB.QueryQuestSingle(id, "preQuestSingle") or QuestieDB.QueryQuestSingle(id, "preQuestGroup")
+    if previous and previous[1] then return -math.abs(previous[1]) end
+end
+
+local stepFields = {"zoneOrSort", "requiredClasses", "requiredRaces", "preQuestSingle", "preQuestGroup"}
+local function _SameStep(legacy, current)
+    for _, key in ipairs(stepFields) do
+        if not QuestieLib.equals(QuestieDB.QueryQuestSingle(legacy, key), QuestieDB.QueryQuestSingle(current, key)) then
+            return false
+        end
+    end
+    local objectives = QuestieDB.QueryQuestSingle(legacy, "objectives")
+    for _, targets in pairs(objectives or {}) do
+        if next(targets) then return QuestieLib.equals(objectives, QuestieDB.QueryQuestSingle(current, "objectives")) end
+    end
+    return false
+end
+
+local function _FindReplacements(yieldIfNeeded)
+    local redirects = {}
+    if not Questie.IsForever then return redirects end
+    local pointers = QuestieDB.QuestPointers
+    for id, destination in pairs(QuestieCorrections.questReplacements or {}) do
+        if pointers[destination] then redirects[id] = destination end
+    end
+    local candidates = {}
+    for id, hidden in pairs(QuestieCorrections.hiddenQuests) do
+        if hidden == true and pointers[id] and not redirects[id] and not QuestieCorrections.phaseHiddenQuests[id] then
+            local endpoint = _ChainEndpoint(id, redirects)
+            if endpoint then _Add(candidates, endpoint, id) end
+        end
+        yieldIfNeeded()
+    end
+    if not next(candidates) then return redirects end
+
+    local matches = {}
+    for id in pairs(pointers) do
+        if not QuestieCorrections.hiddenQuests[id] or QuestieCorrections.phaseHiddenQuests[id] then
+            local endpoint = _ChainEndpoint(id, redirects)
+            local bucket = candidates[endpoint]
+            if bucket then
+                for _, legacy in ipairs(bucket) do
+                    if _SameStep(legacy, id) then
+                        -- Multiple matching rows are ambiguous, regardless of scan order.
+                        if matches[legacy] == nil then matches[legacy] = id else matches[legacy] = false end
+                    end
+                end
+            end
+        end
+        yieldIfNeeded()
+    end
+    for legacy, id in pairs(matches) do
+        if id then redirects[legacy] = id end
+    end
+    return redirects
+end
+
 ---Resolve legacy quest references for Journey's chain graph.
 ---@param questId QuestId?
 ---@return QuestId?
 function JourneyNeededFor.ResolveQuestId(questId)
-    if Questie.IsForever then
-        return QuestieQuestBlacklist.foreverReplacements[questId] or questId
-    end
-    return questId
+    return replacements[questId] or questId
 end
 
 ---@param questId QuestId
@@ -95,6 +156,7 @@ end
 ---@async
 ---@param yieldIfNeeded async fun()
 function JourneyNeededFor.BuildChains(yieldIfNeeded)
+    replacements = _FindReplacements(yieldIfNeeded)
     local dependents = {}
     local startLinks = {}
     local hierarchy = {parent = {}, child = {}}
