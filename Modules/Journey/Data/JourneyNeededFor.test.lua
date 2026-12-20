@@ -174,11 +174,14 @@ describe("JourneyNeededFor", function()
         it("requires one matching step and excludes permanent, phase and map visibility false positives", function()
             Questie.IsForever = true
             local function Step()
-                return {nextQuestInChain = 99, requiredClasses = 4, requiredRaces = 2, zoneOrSort = 12, objectives = {{{34}}}}
+                return {
+                    nextQuestInChain = 99, requiredClasses = 4, requiredRaces = 2, zoneOrSort = 12,
+                    requiredSkill = {202, 100}, requiredLevel = 10, requiredMinRep = {1, 3000}, objectives = {{{34}}},
+                }
             end
             quests[99], quests[10], quests[11] = {}, Step(), Step()
             corrections.hiddenQuests[10] = true
-            for _, key in ipairs({"requiredClasses", "requiredRaces", "zoneOrSort", "objectives", "nextQuestInChain"}) do
+            for _, key in ipairs({"requiredClasses", "requiredRaces", "requiredSkill", "requiredLevel", "requiredMinRep", "zoneOrSort", "objectives", "nextQuestInChain"}) do
                 quests[11] = Step()
                 quests[11][key] = nil
                 JourneyNeededFor.BuildChains(NoYield)
@@ -205,7 +208,11 @@ describe("JourneyNeededFor", function()
         it("uses explicit rewrites only when their destination exists and treats it as authoritative", function()
             Questie.IsForever = true
             corrections.questReplacements = {[20] = 40, [21] = 40, [22] = 41}
-            quests[20], quests[21], quests[22], quests[40] = {preQuestSingle = {1}}, {}, {}, {}
+            quests[20], quests[21], quests[40] = {preQuestSingle = {1}}, {}, {}
+            -- A missing destination must not silently redirect to a similar quest.
+            corrections.hiddenQuests[22] = true
+            quests[22] = {nextQuestInChain = 42, objectives = {{{34}}}}
+            quests[23] = {nextQuestInChain = 42, objectives = {{{34}}}}
             quests[42] = {preQuestSingle = {20, 21}, parentQuest = 20, breadcrumbs = {21}}
             JourneyNeededFor.BuildChains(NoYield)
             assert.are.same({}, JourneyNeededFor.GetDependentQuestIds(1))

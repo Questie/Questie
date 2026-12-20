@@ -84,7 +84,13 @@ local function _ChainEndpoint(id, redirects)
     if previous and previous[1] then return -math.abs(previous[1]) end
 end
 
-local stepFields = {"zoneOrSort", "requiredClasses", "requiredRaces", "preQuestSingle", "preQuestGroup"}
+-- Identical objectives can belong to different branches with different eligibility.
+local stepFields = {
+    "zoneOrSort", "preQuestSingle", "preQuestGroup", "parentQuest", "breadcrumbForQuestId",
+    "availableStartingWith", "availableUntilCompleted", "disabledByQuest", "specialFlags",
+    "requiredClasses", "requiredRaces", "requiredLevel", "requiredMaxLevel", "requiredMinRep", "requiredMaxRep",
+    "requiredSkill", "requiredRanks", "requiredSpecialization", "requiredSpell", "requiredSourceItems", "sourceItemId",
+}
 local function _SameStep(legacy, current)
     for _, key in ipairs(stepFields) do
         if not QuestieLib.equals(QuestieDB.QueryQuestSingle(legacy, key), QuestieDB.QueryQuestSingle(current, key)) then
@@ -102,12 +108,13 @@ local function _FindReplacements(yieldIfNeeded)
     local redirects = {}
     if not Questie.IsForever then return redirects end
     local pointers = QuestieDB.QuestPointers
-    for id, destination in pairs(QuestieCorrections.questReplacements or {}) do
+    local declared = QuestieCorrections.questReplacements or {}
+    for id, destination in pairs(declared) do
         if pointers[destination] then redirects[id] = destination end
     end
     local candidates = {}
     for id, hidden in pairs(QuestieCorrections.hiddenQuests) do
-        if hidden == true and pointers[id] and not redirects[id] and not QuestieCorrections.phaseHiddenQuests[id] then
+        if hidden == true and pointers[id] and not declared[id] and not QuestieCorrections.phaseHiddenQuests[id] then
             local endpoint = _ChainEndpoint(id, redirects)
             if endpoint then _Add(candidates, endpoint, id) end
         end
