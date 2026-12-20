@@ -98,6 +98,7 @@ describe("JourneyWindow", function()
         end
         QuestieLoader:ImportModule("QuestieOptionsEngine").ShowFrame = function() settingsOpened = settingsOpened + 1 end
 
+        QuestieLoader:ImportModule("JourneyChainDiagram").Hide = spy.new(function() end)
         dofile("Modules/Journey/Window/JourneyWindow.lua")
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
     end)
@@ -298,6 +299,14 @@ describe("JourneyWindow", function()
     end)
 
     describe("closing", function()
+        it("closes the diagram both on a direct hide and through JourneyWindow.Hide", function()
+            JourneyWindow.Show()
+            FindWindow():Hide()
+            JourneyWindow.Show()
+            JourneyWindow.Hide()
+            assert.spy(QuestieLoader:ImportModule("JourneyChainDiagram").Hide).was.called(2)
+        end)
+
         it("should be noticed when the window is hidden by something else, like the Escape key", function()
             JourneyWindow.Show()
             assert.are_same({"QuestieJourneyFrame"}, UISpecialFrames)

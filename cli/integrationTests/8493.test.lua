@@ -182,7 +182,8 @@ describe("Issue 8493 - The open Journey shows what changed", function()
             "Journey/Data/JourneyFactions", "Journey/tabs/Quests/JourneyPage", "Journey/tabs/Quests/JourneyQuestsPage", "Journey/tabs/Quests/JourneyResultsPage",
             "Journey/tabs/Quests/JourneyOverviewRows", "Journey/tabs/Quests/JourneyOverviewPage", "Journey/tabs/Quests/JourneyTabBar", "Journey/Details/QuestieJourneyUtils",
             "Journey/Data/QuestieJourneyFactions",
-            "Journey/tabs/MyJourney/History", "Journey/Details/JourneyQuestDetails", "Journey/tabs/MyJourney/Note", "Journey/tabs/MyJourney/MyJourney",
+            "Journey/tabs/MyJourney/History", "Journey/Details/JourneyChainDiagram", "Journey/Details/JourneyQuestDetails",
+            "Journey/tabs/MyJourney/Note", "Journey/tabs/MyJourney/MyJourney",
             "Journey/tabs/MyJourney/MyJourneyTab", "Journey/Data/QuestieSearch", "Journey/tabs/Quests/QuestsTab",
             "Quest/AvailableQuests/AvailableQuests", "Quest/QuestieQuest", "EventHandler/QuestEventHandler", "EventHandler/EventHandler",
         }) do

@@ -266,6 +266,32 @@ for _, professionId in pairs(QuestieProfessions.professionKeys) do
     professionIds[professionId] = true
 end
 
+local professionKeys = QuestieProfessions.professionKeys
+local professionIcons = {
+    [professionKeys.FIRST_AID] = "Interface\\Icons\\spell_holy_sealofsacrifice",
+    [professionKeys.BLACKSMITHING] = "Interface\\Icons\\trade_blacksmithing",
+    [professionKeys.LEATHERWORKING] = "Interface\\Icons\\trade_leatherworking",
+    [professionKeys.ALCHEMY] = "Interface\\Icons\\trade_alchemy",
+    [professionKeys.HERBALISM] = "Interface\\Icons\\trade_herbalism",
+    [professionKeys.COOKING] = "Interface\\Icons\\inv_misc_food_15",
+    [professionKeys.MINING] = "Interface\\Icons\\trade_mining",
+    [professionKeys.TAILORING] = "Interface\\Icons\\trade_tailoring",
+    [professionKeys.ENGINEERING] = "Interface\\Icons\\trade_engineering",
+    [professionKeys.ENCHANTING] = "Interface\\Icons\\trade_engraving",
+    [professionKeys.FISHING] = "Interface\\Icons\\trade_fishing",
+    [professionKeys.SKINNING] = "Interface\\Icons\\inv_misc_pelt_wolf_01",
+    [professionKeys.JEWELCRAFTING] = "Interface\\Icons\\inv_misc_gem_01",
+    [professionKeys.ARCHAEOLOGY] = "Interface\\Icons\\trade_archaeology",
+    [professionKeys.INSCRIPTION] = "Interface\\Icons\\inv_inscription_tradeskill01",
+    [professionKeys.RIDING] = "Interface\\Icons\\spell_nature_swiftness",
+}
+
+---@param professionId number
+---@return string?
+function QuestieProfessions.GetProfessionIcon(professionId)
+    return professionIcons[professionId]
+end
+
 ---@enum RankEnum
 QuestieProfessions.rankNames = {
     APPRENTICE = 1,
@@ -351,6 +377,18 @@ QuestieProfessions.specializationKeys = { -- specializations use spellID, profes
     TAILORING_SHADOWEAVE = 26801,
     TAILORING_SPELLFIRE = 26797,
 }
+
+local professionBySpecialization = {}
+for name, specialization in pairs(QuestieProfessions.specializationKeys) do
+    local profession = name:match("^([^_]+)_")
+    if profession then professionBySpecialization[specialization] = professionKeys[profession] end
+end
+
+---@param specialization number
+---@return number?
+function QuestieProfessions.GetSpecializationProfession(specialization)
+    return professionBySpecialization[specialization]
+end
 
 specializationNames = {
     [QuestieProfessions.specializationKeys.ALCHEMY_ELIXIR] = "Elixir Master",

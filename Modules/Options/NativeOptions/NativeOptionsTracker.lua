@@ -223,7 +223,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 newline = true,
                                 options = _GetShortcuts,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindOpenQuestLog end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindOpenQuestLog") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindOpenQuestLog", key)
                                 end,
@@ -236,7 +236,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 width = "third",
                                 options = _GetShortcuts,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindUntrack end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindUntrack") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindUntrack", key)
                                 end,
@@ -249,7 +249,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 width = "third",
                                 options = _GetShortcuts,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindShareQuest end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindShareQuest") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindShareQuest", key)
                                 end,
@@ -266,9 +266,21 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 options = _GetShortcuts,
                                 visible = TrackerUtils.IsTomTomAvailable(),
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerbindSetTomTom end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindSetTomTom") end,
                                 set = function(key)
                                     TrackerShortcuts.Set("trackerbindSetTomTom", key)
+                                end,
+                            },
+                            showChainDiagram = {
+                                type = "dropdown",
+                                order = 6.7,
+                                title = "Show chain diagram",
+                                width = "third",
+                                options = _GetShortcuts,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return TrackerShortcuts.GetBinding("trackerbindShowChainDiagram") end,
+                                set = function(key)
+                                    TrackerShortcuts.Set("trackerbindShowChainDiagram", key)
                                 end,
                             },
                         },
@@ -1152,17 +1164,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
 end
 
 _GetShortcuts = function()
-    return {
-        ["left"] = l10n("Left Click"),
-        ["right"] = l10n("Right Click"),
-        ["shiftleft"] = l10n("Shift") .. " + " .. l10n("Left Click"),
-        ["shiftright"] = l10n("Shift") .. " + " .. l10n("Right Click"),
-        ["ctrlleft"] = l10n("Control") .. " + " .. l10n("Left Click"),
-        ["ctrlright"] = l10n("Control") .. " + " .. l10n("Right Click"),
-        ["altleft"] = l10n("Alt") .. " + " .. l10n("Left Click"),
-        ["altright"] = l10n("Alt") .. " + " .. l10n("Right Click"),
-        ["disabled"] = l10n("Disabled"),
-    }
+    return TrackerShortcuts.GetOptions()
 end
 
 _GetObjectiveColors = function()

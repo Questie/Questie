@@ -4,6 +4,7 @@ describe("TrackerShortcuts", function()
     ---@type TrackerShortcuts
     local TrackerShortcuts
     local originalModifierChecks
+    local originalColorize
 
     ---@param held table<string, boolean> e.g. {ctrl = true}
     local function _HoldModifiers(held)
@@ -14,6 +15,8 @@ describe("TrackerShortcuts", function()
 
     before_each(function()
         originalModifierChecks = {_G.IsShiftKeyDown, _G.IsControlKeyDown, _G.IsAltKeyDown}
+        originalColorize = Questie.Colorize
+        Questie.Colorize = function(_, text, color) return color .. ":" .. text end
         _HoldModifiers({})
         Questie.db.profile = {
             trackerbindOpenQuestLog = "left",
@@ -22,11 +25,13 @@ describe("TrackerShortcuts", function()
             trackerbindSetTomTom = "ctrlleft",
         }
         dofile("Modules/Tracker/TrackerShortcuts.lua")
+        dofile("Localization/l10n.lua")
         TrackerShortcuts = QuestieLoader:ImportModule("TrackerShortcuts")
     end)
 
     after_each(function()
         _G.IsShiftKeyDown, _G.IsControlKeyDown, _G.IsAltKeyDown = unpack(originalModifierChecks)
+        Questie.Colorize = originalColorize
     end)
 
     describe("Matches", function()
@@ -68,6 +73,23 @@ describe("TrackerShortcuts", function()
         end)
     end)
 
+    it("preserves contextual clicks and resolves conflicting defaults consistently until an explicit rebind", function()
+        local profile = Questie.db.profile
+        profile.trackerbindUntrack = "ctrlleft"
+        profile.trackerbindShowChainDiagram = "ctrlleft"
+        _HoldModifiers({ctrl = true})
+        assert.is_true(TrackerShortcuts.Matches("trackerbindUntrack", "LeftButton"))
+        assert.is_true(TrackerShortcuts.Matches("trackerbindSetTomTom", "LeftButton"))
+        assert.is_false(TrackerShortcuts.Matches("trackerbindShowChainDiagram", "LeftButton"))
+        assert.are.equal("disabled", TrackerShortcuts.GetBinding("trackerbindShowChainDiagram"))
+        assert.are.equal("ctrlleft", profile.trackerbindShowChainDiagram)
+
+        TrackerShortcuts.Set("trackerbindShowChainDiagram", "ctrlleft")
+        assert.is_true(TrackerShortcuts.Matches("trackerbindShowChainDiagram", "LeftButton"))
+        assert.are.equal("disabled", TrackerShortcuts.GetBinding("trackerbindUntrack"))
+        assert.are.equal("disabled", TrackerShortcuts.GetBinding("trackerbindSetTomTom"))
+    end)
+
     describe("IsLinkClick", function()
         local originalGetActiveWindow
 
@@ -102,6 +124,28 @@ describe("TrackerShortcuts", function()
 
             assert.is_false(TrackerShortcuts.IsLinkClick("LeftButton"))
         end)
+    end)
+
+    it("lists quest shortcuts with the configured clicks and existing Spanish translations", function()
+        local l10n = QuestieLoader:ImportModule("l10n")
+        dofile("Localization/Translations/Generics.lua")
+        dofile("Localization/Translations/KeyboardShortcuts.lua")
+        dofile("Localization/Translations/TrackerUI.lua")
+        dofile("Localization/Translations/Journey/Quests.lua")
+        l10n:SetUILocale("esMX")
+        Questie.db.profile.trackerbindShowChainDiagram = "ctrlright"
+        Questie.db.profile.trackerbindUntrack = "altright"
+        local tooltip = {AddLine = function() end, AddDoubleLine = spy.new(function() end)}
+
+        TrackerShortcuts.AddQuestTooltipLines(tooltip)
+        local labels = TrackerShortcuts.GetOptions()
+        assert.spy(tooltip.AddDoubleLine).was.called(5)
+        assert.are_not.equal("Show chain diagram", l10n("Show chain diagram"))
+        assert.spy(tooltip.AddDoubleLine).was.called_with(tooltip, Questie:Colorize(labels.ctrlright, "lightBlue"),
+            Questie:Colorize(l10n("Show chain diagram"), "white"))
+        assert.spy(tooltip.AddDoubleLine).was.called_with(tooltip, Questie:Colorize(labels.altright, "lightBlue"),
+            Questie:Colorize(l10n("Untrack Quest"), "white"))
+        l10n:SetUILocale("enUS")
     end)
 
     describe("Set", function()

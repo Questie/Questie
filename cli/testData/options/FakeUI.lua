@@ -560,6 +560,17 @@ function FakeUI.Install()
         AssertIsTexture(self)
         self.texCoord = {...}
     end
+    function methods:GetTexCoord()
+        AssertIsTexture(self)
+        if type(self.texCoord) == "table" then
+            if #self.texCoord == 8 then return unpack(self.texCoord) end
+            local left, right, top, bottom = unpack(self.texCoord)
+            return left, top, left, bottom, right, top, right, bottom
+        end
+        local atlas = self.atlas and ui.atlases and ui.atlases[self.atlas]
+        if atlas and atlas.texCoord then return unpack(atlas.texCoord) end
+        return 0, 0, 0, 1, 1, 0, 1, 1
+    end
     function methods:GetTexture() return self.texture end
     -- The texture of a button while it isn't pushed or disabled
     function methods:SetNormalTexture(asset) self.normalTexture = asset end

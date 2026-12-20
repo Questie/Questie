@@ -90,6 +90,14 @@ describe("JourneyLinks", function()
             assert.are_same({"<gold>Half-eaten body", "\nClick to show"}, TooltipLines("object", 55))
         end)
 
+        it("should describe a quest without a click prompt when it is already open", function()
+            GameTooltip.lines = nil
+
+            JourneyLinks.FillTooltip("quest", 7, nil, false)
+
+            assert.are_same({"[5] Quest 7 without its state", "status of 7", "Kill ten wolves."}, GameTooltip.lines)
+        end)
+
         it("should describe an NPC like the game: its name in the color of how it reacts, its title, then its level", function()
             assert.are_same({"<reaction>Young Wolf", "The Hungry", "Level 1", "\nClick to show"}, TooltipLines("npc", 299))
         end)

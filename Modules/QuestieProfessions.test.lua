@@ -14,6 +14,15 @@ describe("QuestieProfessions", function()
         "ExpandSkillHeader", "GetNumSkillLines", "GetSkillLineInfo", "C_SkillInfo",
     }
 
+    it("looks up profession icons and the professions of known specializations", function()
+        local engineering = QuestieProfessions.professionKeys.ENGINEERING
+        local gnomishEngineering = QuestieProfessions.specializationKeys.ENGINEERING_GNOMISH
+        assert.are.equal("Interface\\Icons\\trade_engineering", QuestieProfessions.GetProfessionIcon(engineering))
+        assert.are.equal(engineering, QuestieProfessions.GetSpecializationProfession(gnomishEngineering))
+        assert.is_nil(QuestieProfessions.GetProfessionIcon(-1))
+        assert.is_nil(QuestieProfessions.GetSpecializationProfession(-1))
+    end)
+
     before_each(function()
         savedGlobals = {}
         for _, name in ipairs(globalNames) do

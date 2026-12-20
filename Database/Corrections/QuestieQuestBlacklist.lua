@@ -9,7 +9,15 @@ local HIDE_ON_MAP = "HIDE_ON_MAP"
 
 QuestieQuestBlacklist.HIDE_ON_MAP = HIDE_ON_MAP
 
+-- Only declare a destination when the replacement rewrote the objectives or
+-- merged routes. Ordinary copies can be identified from their chain links.
+local function ReplacedOnForever(id)
+    return Questie.IsForever and {replacement = id}
+end
+
 ---@return table<QuestId, boolean|string>
+---@return table<QuestId, boolean> phaseHiddenQuests
+---@return table<QuestId, QuestId> questReplacements
 function QuestieQuestBlacklist:Load()
     local questsToBlacklist = {
         [7462] = true, -- Duplicate of 7877. See #1583
@@ -2778,10 +2786,10 @@ function QuestieQuestBlacklist:Load()
         [1371] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1372] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1373] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [1374] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 93128 on Forever
+        [1374] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(93128),
         [1375] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, no replacement in Forever
-        [1380] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 96222 on Forever
-        [1381] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 96222 on Forever
+        [1380] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(96222),
+        [1381] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(96222),
         [1382] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1383] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [1384] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -4845,7 +4853,7 @@ function QuestieQuestBlacklist:Load()
         [9022] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 84194 on Forever
         [9023] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9031] = Expansions.Current >= Expansions.Cata, -- Removed with cata
-        [9032] = Expansions.Current >= Expansions.Cata or Questie.IsForever, -- Removed with cata, replaced by 8960 on Forever
+        [9032] = Expansions.Current >= Expansions.Cata or ReplacedOnForever(8960),
         [9033] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9034] = Expansions.Current >= Expansions.Cata, -- Removed with cata
         [9036] = Expansions.Current >= Expansions.Cata, -- Removed with cata
@@ -7159,6 +7167,15 @@ function QuestieQuestBlacklist:Load()
         [99267] = true, -- An Unfortunate End
     }
 
+    local phaseHiddenQuests, questReplacements = {}, {}
+    if Questie.IsForever then
+        for id, policy in pairs(questsToBlacklist) do
+            if type(policy) == "table" and policy.replacement then
+                questReplacements[id] = policy.replacement
+                questsToBlacklist[id] = true
+            end
+        end
+    end
     if Questie.IsSoD then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for SoD...")
         questsToBlacklist = ContentPhases.BlacklistSoDQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.SoD)
@@ -7173,7 +7190,10 @@ function QuestieQuestBlacklist:Load()
         questsToBlacklist = ContentPhases.BlacklistSoMQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.SoM)
     elseif Questie.IsForever then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for Forever...")
-        questsToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.Forever)
+        for questId in pairs(ContentPhases.BlacklistForeverQuestsByPhase({}, ContentPhases.activePhases.Forever)) do
+            if not questsToBlacklist[questId] then phaseHiddenQuests[questId] = true end
+            questsToBlacklist[questId] = true
+        end
     elseif Questie.IsMoP then
         Questie.Debug(Questie.DEBUG_DEVELOP, "Blacklisting quests for MoP...")
         questsToBlacklist = ContentPhases.BlacklistMoPQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.MoP)
@@ -7182,13 +7202,15 @@ function QuestieQuestBlacklist:Load()
     if (not ContentPhases.IsInvasionActiveForCurrentFlavor()) then
         for questId in pairs(QuestieQuestBlacklist.InvasionQuests) do
             questsToBlacklist[questId] = true
+            phaseHiddenQuests[questId] = nil
         end
         for questId in pairs(QuestieQuestBlacklist.WotlkInvasionQuests) do
             questsToBlacklist[questId] = true
+            phaseHiddenQuests[questId] = nil
         end
     end
 
-    return questsToBlacklist
+    return questsToBlacklist, phaseHiddenQuests, questReplacements
 end
 
 QuestieQuestBlacklist.AQWarEffortQuests = {
