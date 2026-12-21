@@ -20,7 +20,8 @@ describe("GamepadMapHover", function()
     local gamepadUIEnabled, tooltipsDisabled, mapShown, softCursorShown
     local held, combat, mapID, focused, topDialog, input, toggleFocus, saved
     local tracker
-    local globals = {"CONTEXT_ACTION_LABEL_MORE_ACTIONS", "FRAME_ACTION_BACK", "ACTION_LABEL_SELECT", "TRACK_QUEST","GamepadMode", "GetCurrentKeyBoardFocus", "GetCVar", "IsKeyDown", "InCombatLockdown", "C_GamePad",
+    local globals = {"GameTooltip", "CONTEXT_ACTION_LABEL_MORE_ACTIONS", "FRAME_ACTION_BACK", "ACTION_LABEL_SELECT", "TRACK_QUEST",
+        "GamepadMode", "GetCurrentKeyBoardFocus", "GetCVar", "IsKeyDown", "InCombatLockdown", "C_GamePad",
         "InputIconTextureSetUtility", "CreateAtlasMarkup", "InputDeviceIconSetManager", "SmartNavigation", "C_QuestLog", "YES", "NO"}
 
     local function CreatePin(x, y, alpha, hidden, scale)
@@ -73,12 +74,15 @@ describe("GamepadMapHover", function()
         QuestieLoader:ImportModule("QuestieLib").GetColoredQuestName = function(_, id) return "Quest " .. id end
         tooltipShown = true
         tooltipCreations = 0
+        _G.GameTooltip = {IsForbidden = function() return false end, IsVisible = function() return false end}
+        local anchor
         tooltip = {
             IsShown = function() return tooltipShown end,
             ClearLines = function() end,
             AddLine = spy.new(function() end),
             AddDoubleLine = function() end,
-            SetAnchorType = spy.new(function() end),
+            GetAnchorType = function() return anchor end,
+            SetAnchorType = spy.new(function(_, value) anchor = value end),
             Show = spy.new(function() end),
             Hide = spy.new(function() end),
         }
@@ -602,6 +606,48 @@ describe("GamepadMapHover", function()
         _GamepadMapHover.Update()
 
         assert.spy(tooltip.SetAnchorType).was.not_called()
+    end)
+
+    it("moves only the private tooltip when a native pin appears and clears over a stationary marker", function()
+        pins = {QuestPin(93, 1)}
+        local icon, canvas = pins[1].icon, {}
+        WorldMapFrame.GetCanvas = function() return canvas end
+        local native = {GetParent = function() return canvas end, IsForbidden = function() return false end}
+        GameTooltip.GetOwner = function() return native end
+        GameTooltip.GetAnchorType = function() return "ANCHOR_RIGHT" end
+        icon.GetBottom = function() return 500 end
+        tooltip.GetHeight = function() return 100 end
+        tooltip.GetEffectiveScale = function() return 1 end
+        _GamepadMapHover.Update()
+        assert.are.equal("ANCHOR_RIGHT", tooltip:GetAnchorType())
+        GameTooltip.IsVisible = function() return true end
+        _GamepadMapHover.Update()
+        assert.are.equal("ANCHOR_BOTTOMRIGHT", tooltip:GetAnchorType())
+        _GamepadMapHover.Update()
+        assert.spy(tooltip.SetAnchorType).was.called(2)
+        -- Near the lower edge the tall expanded tooltip would be clamped back on top of the native one.
+        tooltip.GetHeight = function() return 600 end
+        _GamepadMapHover.Update()
+        assert.are.equal("ANCHOR_LEFT", tooltip:GetAnchorType())
+        GameTooltip.IsVisible = function() return false end
+        _GamepadMapHover.Update()
+        assert.are.equal("ANCHOR_RIGHT", tooltip:GetAnchorType())
+        assert.spy(MapIconTooltip.ShowOnTooltip).was.called(1)
+    end)
+
+    it("leaves an unrelated tooltip alone and avoids reading a forbidden one", function()
+        pins = {QuestPin(93, 1)}
+        local owner = {GetParent = function() return {} end, IsForbidden = function() return false end}
+        WorldMapFrame.GetCanvas = function() return {} end
+        GameTooltip.GetOwner = function() return owner end
+        GameTooltip.GetAnchorType = function() return "ANCHOR_RIGHT" end
+        GameTooltip.IsVisible = function() return true end
+        _GamepadMapHover.Update()
+        assert.are.equal("ANCHOR_RIGHT", tooltip:GetAnchorType())
+        GameTooltip.IsForbidden = function() return true end
+        GameTooltip.IsVisible = function() error("read a forbidden tooltip") end
+        _GamepadMapHover.Update()
+        assert.spy(tooltip.SetAnchorType).was.called(1)
     end)
 
     it("compares icon centers in the cursor's coordinate system at non-default zoom", function()

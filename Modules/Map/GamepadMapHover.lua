@@ -39,6 +39,24 @@ function GamepadMapHover.GetHoveredIcon()
     return hoveredIcon
 end
 
+-- Forever's WaypointLocationPinMixin anchors GameTooltip above and to the right.
+-- A waypoint can appear under a stationary crosshair after Questie has drawn its
+-- tooltip. Move only our tooltip, including while its actions menu is open.
+local function _AnchorTooltip()
+    local tooltip = _GamepadMapHover.tooltip
+    if not tooltip:IsShown() then return end
+    local anchor = "ANCHOR_RIGHT"
+    if not GameTooltip:IsForbidden() and GameTooltip:IsVisible() and GameTooltip:GetAnchorType() == anchor then
+        local owner = GameTooltip:GetOwner()
+        if owner and not owner:IsForbidden() and owner:GetParent() == WorldMapFrame:GetCanvas() then
+            local below = hoveredIcon:GetBottom() * hoveredIcon:GetEffectiveScale()
+            local height = tooltip:GetHeight() * tooltip:GetEffectiveScale()
+            anchor = below >= height and "ANCHOR_BOTTOMRIGHT" or "ANCHOR_LEFT"
+        end
+    end
+    if tooltip:GetAnchorType() ~= anchor then tooltip:SetAnchorType(anchor) end
+end
+
 ---@param icon IconFrame
 ---@param hints GamepadMapHints
 local function _Enter(icon, hints)
@@ -51,10 +69,6 @@ local function _Enter(icon, hints)
     end
     tooltip.questieGamepad = hints
     MapIconTooltip.ShowOnTooltip(icon, tooltip)
-    if tooltip:IsShown() then
-        tooltip:SetAnchorType("ANCHOR_RIGHT")
-        tooltip:Show()
-    end
 end
 
 -- On Forever 1.60.1 (71542) even returning true from OnGamePadButtonDown blocked Blizzard's
@@ -96,6 +110,7 @@ local function _Display(icon, position, count)
         _Leave()
         _Enter(icon, hints)
     end
+    _AnchorTooltip()
     _ShowInput((controls.action ~= nil or controls.canCycle or controls.canOpen) and _GamepadMapHover.tooltip:IsShown())
 end
 
@@ -143,6 +158,7 @@ function _GamepadMapHover.Update()
                 Menu.Show(menu, _GamepadMapHover.tooltip)
                 _ShowInput(true)
             end
+            _AnchorTooltip()
             return
         end
     end
