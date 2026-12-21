@@ -109,7 +109,7 @@ describe("GamepadTrackerActions", function()
         assert.are.equal("All Quests", rebuilt.entries[1].text)
         assert.are.equal(4, rebuilt.index)
         assert.are.equal("Hide objective icons", rebuilt.entries[rebuilt.index].text)
-        assert.are_not.equal(menu.entries[3].func, rebuilt.entries[3].func)
+        assert.are_not.equal(menu.entries[menu.index].func, rebuilt.entries[rebuilt.index].func)
     end)
 
     it("rejects the opposite icon action even at the same menu position", function()
