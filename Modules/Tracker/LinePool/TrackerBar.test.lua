@@ -188,12 +188,12 @@ describe("TrackerBar", function()
 
         _DrawSummary(line, _Colors(2), 20)
         assert.is_false(line.bar.minus.isShown)
-        assert.is_false(line.bar.rightLine.isShown)
-        assert.are.same({0, 1, 0, 1}, _LastCall(line.bar.headerLine.SetTexCoord))
+        for _, row in ipairs(line.bar.dividerRight) do assert.is_false(row.isShown) end
+        assert.are.same({0, 1, 0.625, 0.625}, _LastCall(line.bar.dividerLeft[3].SetTexCoord))
         TrackerBar.Draw(line, {kind = "expanded", dividerPosition = "below"}, 20)
         TrackerBar.Hide(line)
         assert.is_false(line.bar.minus.isShown)
-        assert.is_false(line.bar.rightLine.isShown)
+        for _, row in ipairs(line.bar.dividerRight) do assert.is_false(row.isShown) end
     end)
 
     it("keeps the collapsed summary visible when its divider is hidden", function()
@@ -201,12 +201,12 @@ describe("TrackerBar", function()
         _DrawSummary(line, _Colors(2), 20)
         appearance.dividerPosition = "none"
         _DrawSummary(line, _Colors(2), 20)
-        assert.is_false(line.bar.headerLine.isShown)
+        for _, row in ipairs(line.bar.dividerLeft) do assert.is_false(row.isShown) end
         assert.is_false(line.bar.headerShadow.isShown)
         assert.are.equal(2, #_ShownDots(line))
         _DrawSummary(line, _Colors(1), 20, {"Quest"})
         assert.is_true(line.bar.words[1].isShown)
-        assert.is_false(line.bar.headerLine.isShown)
+        for _, row in ipairs(line.bar.dividerLeft) do assert.is_false(row.isShown) end
     end)
 
     describe("header background", function()
@@ -227,9 +227,9 @@ describe("TrackerBar", function()
             appearance.barOffset = -12
             _DrawSummary(line, _Colors(10), 20)
 
-            local header = line.bar.headerLine
-            assert.spy(header.SetPoint).was.called_with(match._, "LEFT", match.is_ref(line), "TOPLEFT", 8, -3)
-            assert.spy(header.SetPoint).was.called_with(match._, "RIGHT", match.is_ref(line), "TOPRIGHT", -12, -3)
+            local header = line.bar.dividerLeft[1]
+            assert.spy(header.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOPLEFT", 8, -1)
+            assert.spy(header.SetPoint).was.called_with(match._, "TOPRIGHT", match.is_ref(line), "TOPRIGHT", -12, -1)
             -- The 91-unit strip is centered at 10 - 12. The count follows 77 units of dots and a gap of 4.
             assert.are.equal(-47.5, _LastCall(line.bar.dots[1].SetPoint)[4])
             assert.are.equal(33.5, _LastCall(line.label.SetPoint)[4])
@@ -257,7 +257,7 @@ describe("TrackerBar", function()
             _DrawSummary(line, {YELLOW}, 24, {"Two"})
             assert.are.equal(26.5, _LastCall(words[1].SetPoint)[4])
             assert.is_false(words[2].isShown)
-            assert.spy(line.bar.headerLine.SetPoint).was.called_with(match._, "LEFT", match.is_ref(line), "BOTTOMLEFT", 9, 4)
+            assert.spy(line.bar.dividerLeft[1].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "BOTTOMLEFT", 9, 6)
 
             _DrawSummary(line, {YELLOW}, 24)
             assert.is_false(words[1].isShown)
@@ -295,25 +295,45 @@ describe("TrackerBar", function()
             settings.dividerPosition = "below"
             assert.are.equal(20, _DrawSummary(line, _Colors(2), 24))
             local bar = line.bar
-            assert.spy(bar.headerShadow.SetPoint).was.called_with(match._, "BOTTOMLEFT", match.is_ref(bar.headerLine), "TOPLEFT")
+            assert.spy(bar.headerShadow.SetPoint).was.called_with(match._, "BOTTOMLEFT", match.is_ref(bar.dividerLeft[1]), "TOPLEFT")
+            assert.spy(bar.headerShadow.SetTexture).was.called_with(match._, SHADOW_TEXTURE)
             assert.are.same({0, 1, 1, 0}, _LastCall(bar.headerShadow.SetTexCoord))
             settings.dividerPosition = "above"
             _DrawSummary(line, _Colors(2), 24)
+            assert.spy(bar.headerShadow.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(bar.dividerLeft[4]), "BOTTOMLEFT")
             assert.are.same({0, 1, 0, 1}, _LastCall(bar.headerShadow.SetTexCoord))
         end)
 
-        it("should snap its textures fully to the pixel grid, which keeps its thin line crisp in the tracker's scroll frame", function()
+        it("samples each divider row separately so scrolling cannot skip or double the gold row", function()
             local line = _Line()
+            line.GetEffectiveScale = function() return 0.6 end
+            local scale = 1.2
+            local function _CheckRows(rows, left, right, centers)
+                assert.are.equal(4, #rows)
+                for i, row in ipairs(rows) do
+                    assert.is_true(row.isShown)
+                    assert.spy(row.SetTexture).was.called_with(match._, LINE_TEXTURE)
+                    assert.are.same({left, right, centers[i], centers[i]}, _LastCall(row.SetTexCoord))
+                    assert.is_near(1, _LastCall(row.SetHeight)[1] * scale, 1e-6)
+                    assert.are.same({false}, _LastCall(row.SetSnapToPixelGrid))
+                    assert.are.same({0}, _LastCall(row.SetTexelSnappingBias))
+                    if i > 1 then
+                        assert.spy(row.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(rows[i - 1]), "BOTTOMLEFT")
+                        assert.spy(row.SetPoint).was.called_with(match._, "TOPRIGHT", match.is_ref(rows[i - 1]), "BOTTOMRIGHT")
+                    end
+                end
+            end
 
             _DrawSummary(line, {YELLOW}, 20)
+            _CheckRows(line.bar.dividerLeft, 0, 1, {0.125, 0.375, 0.625, 0.875})
+            assert.are.equal(0, #line.bar.dividerRight)
 
-            assert.spy(line.bar.headerLine.SetTexture).was.called_with(match._, LINE_TEXTURE)
-            assert.spy(line.bar.headerShadow.SetTexture).was.called_with(match._, SHADOW_TEXTURE)
-            for _, texture in ipairs({line.bar.headerLine, line.bar.headerShadow}) do
-                assert.spy(texture.SetSnapToPixelGrid).was.called_with(match._, true)
-                assert.spy(texture.SetTexelSnappingBias).was.called_with(match._, 1)
-                assert.is_true(texture.isShown)
-            end
+            TrackerBar.Draw(line, {kind = "expanded", dividerPosition = "below"}, 20)
+            local flipped = {0.875, 0.625, 0.375, 0.125}
+            _CheckRows(line.bar.dividerLeft, 0, 0.5, flipped)
+            _CheckRows(line.bar.dividerRight, 0.5, 1, flipped)
+            assert.is_near(-5, _LastCall(line.bar.dividerLeft[1].SetPoint)[4] * scale, 1e-6)
+            assert.is_near(13, _LastCall(line.bar.headerShadow.SetHeight)[1] * scale, 1e-6)
         end)
 
         it("keeps the top divider on the same pixel in both summaries and the expanded group", function()
@@ -323,12 +343,14 @@ describe("TrackerBar", function()
             line.GetEffectiveScale = function() return 0.64 end
             local scale = 1.2
             local function _CheckDivider()
-                local left = line.bar.headerLine
-                local point = left.SetPoint.calls[#left.SetPoint.calls - 1].vals
-                assert.are.equal("LEFT", point[2])
+                local points = line.bar.dividerLeft[1].SetPoint.calls
+                local point = points[#points - 1].vals
+                assert.are.equal("TOPLEFT", point[2])
                 assert.are.equal("TOPLEFT", point[4])
-                assert.is_near(-4, point[6] * scale, 1e-6)
-                assert.is_near(4, _LastCall(left.SetHeight)[1] * scale, 1e-6)
+                assert.is_near(-2, point[6] * scale, 1e-6)
+                for _, row in ipairs(line.bar.dividerLeft) do
+                    assert.is_near(1, _LastCall(row.SetHeight)[1] * scale, 1e-6)
+                end
             end
 
             _DrawSummary(line, {YELLOW}, 24, {"First"})
@@ -370,7 +392,7 @@ describe("TrackerBar", function()
             _DrawSummary(line, {YELLOW}, 20)
 
             -- 2 pixels per row are 8 pixels, 4 units; the label 10 + 4 - 4
-            assert.spy(line.bar.headerLine.SetHeight).was.called_with(match._, 4)
+            for _, row in ipairs(line.bar.dividerLeft) do assert.are.same({1}, _LastCall(row.SetHeight)) end
             assert.spy(line.bar.headerShadow.SetHeight).was.called_with(match._, 10)
         end)
 
@@ -381,9 +403,9 @@ describe("TrackerBar", function()
 
             _DrawSummary(line, {YELLOW}, 20)
 
-            -- 4 pixels are 5 units; the label 10 + 4 - 5
-            assert.spy(line.bar.headerLine.SetHeight).was.called_with(match._, 5)
-            assert.spy(line.bar.headerShadow.SetHeight).was.called_with(match._, 9)
+            -- Four pixels take five units. The remaining nine units round to seven screen pixels.
+            for _, row in ipairs(line.bar.dividerLeft) do assert.are.same({1.25}, _LastCall(row.SetHeight)) end
+            assert.spy(line.bar.headerShadow.SetHeight).was.called_with(match._, 8.75)
         end)
     end)
 
@@ -482,10 +504,10 @@ describe("TrackerBar", function()
                 local anchor = position == "above" and "TOP" or "CENTER"
                 local y = position == "above" and -3 or 0
                 assert.spy(bar.minus.SetPoint).was.called_with(match._, "CENTER", match.is_ref(line), anchor, -15, y)
-                assert.spy(bar.headerLine.SetPoint).was.called_with(match._, "RIGHT", match.is_ref(bar.minus), "LEFT", -4, 0)
-                assert.spy(bar.rightLine.SetPoint).was.called_with(match._, "LEFT", match.is_ref(bar.minus), "RIGHT", 4, 0)
-                assert.is_true(bar.headerLine.isShown)
-                assert.is_true(bar.rightLine.isShown)
+                assert.spy(bar.dividerLeft[1].SetPoint).was.called_with(match._, "TOPRIGHT", match.is_ref(bar.minus), "LEFT", -4, 2)
+                assert.spy(bar.dividerRight[1].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(bar.minus), "RIGHT", 4, 2)
+                assert.is_true(bar.dividerLeft[1].isShown)
+                assert.is_true(bar.dividerRight[1].isShown)
                 assert.is_true(bar.minus.isShown)
             end)
         end
@@ -544,7 +566,7 @@ describe("TrackerBar", function()
 
             TrackerBar.Hide(line)
 
-            assert.is_false(line.bar.headerLine.isShown)
+            for _, row in ipairs(line.bar.dividerLeft) do assert.is_false(row.isShown) end
             assert.is_false(line.bar.headerShadow.isShown)
             assert.are.equal(0, #_ShownDots(line))
         end)
