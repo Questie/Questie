@@ -37,23 +37,35 @@ local function _SelectRow(scroll, row)
     -- Use the same stacked line heights as QuestieTracker:UpdateHeight. Offscreen lines can
     -- have no resolved screen position until the scroll frame has rendered the next frame.
     local offset, height = scroll:GetVerticalScroll(), scroll:GetHeight()
-    local lineHeight = math.min(height, row.item and row.item:GetHeight() or row.line:GetHeight())
-    local target = math.max(row.top + lineHeight - height, math.min(offset, row.top))
+    local lineHeight = math.min(height, row.line:GetHeight())
+    local top, bottom = row.top, row.top + lineHeight
+    local item = row.item
+    local itemTop
+    if item then
+        -- Scroll the whole item into view, but keep the gold band on the title row.
+        itemTop = row.top - select(5, item:GetPoint())
+        top = math.max(0, math.min(top, itemTop))
+        bottom = math.max(bottom, itemTop + item:GetHeight())
+    end
+    local target = math.max(bottom - height, math.min(offset, top))
     if target ~= offset then scroll:SetVerticalScroll(target) end
 
     local scale = scroll:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    local x = scroll:GetLeft() * scale
+    local scrollLeft = scroll:GetLeft()
+    local x = scrollLeft * scale
     local y = (scroll:GetTop() - row.top + scroll:GetVerticalScroll()) * scale
     highlight:ClearAllPoints()
     highlight:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
     highlight:SetSize(scroll:GetWidth() * scale, lineHeight * scale)
-    -- Keep the tooltip outside the whole tracker while outlining only the selected item.
-    itemOutline:SetShown(row.item ~= nil)
-    if row.item then
-        local _, _, _, left, top = row.item:GetPoint()
-        local size = row.item:GetWidth() * scale
+    -- GetPoint is relative to the inset title, while the highlight starts at the scroll edge.
+    -- Read the actual horizontal centre and compute Y from the new scroll position.
+    local itemX = item and item:GetCenter()
+    itemOutline:SetShown(itemX ~= nil)
+    if itemX then
+        local itemY = row.top - itemTop - item:GetHeight() / 2
+        local size = item:GetWidth() * scale
         itemOutline:ClearAllPoints()
-        itemOutline:SetPoint("CENTER", highlight, "TOPLEFT", left * scale + size / 2, top * scale - size / 2)
+        itemOutline:SetPoint("CENTER", highlight, "TOPLEFT", (itemX - scrollLeft) * scale, itemY * scale)
         itemOutline:SetSize(size * 1.8, size * 1.8)
     end
     highlight:Show()
@@ -71,6 +83,18 @@ end
 ---@param text string
 local function _Hint(key, text)
     return GamepadButtons.Glyph(key) .. " " .. text
+end
+
+-- Forever sizes a double line from its left column. With an empty left string
+-- it reserves just one unit and the right-hand glyph overlaps the next row.
+---@param left string?
+---@param right string?
+local function _AddHints(left, right)
+    if left and right then
+        tooltip:AddDoubleLine(left, right)
+    elseif left or right then
+        tooltip:AddLine(left or right)
+    end
 end
 
 ---@class GamepadTrackerDisplay
@@ -93,7 +117,7 @@ end
 ---@param key string
 ---@param row GamepadTrackerRow?
 local function _Neighbour(key, row)
-    if not row then return "" end
+    if not row then return end
     local label = row.item and l10n("Items") or row.objective and l10n("Objectives") or l10n("Quest title")
     return _Hint(key, label)
 end
@@ -117,9 +141,9 @@ local function _Shortcuts(display)
         secondary = l10n("Show on Map")
     end
     local back = (display.row.item or display.row.objective) and FRAME_ACTION_BACK or CLOSE
-    local left = primary and _Hint("PAD1", primary) or ""
-    if display.restricted then left = "|cffaaaaaa" .. left .. "|r" end
-    tooltip:AddDoubleLine(left, secondary and _Hint("PAD3", secondary) or "")
+    local left = primary and _Hint("PAD1", primary)
+    if left and display.restricted then left = "|cffaaaaaa" .. left .. "|r" end
+    _AddHints(left, secondary and _Hint("PAD3", secondary))
     tooltip:AddDoubleLine(_Hint("PAD4", CONTEXT_ACTION_LABEL_MORE_ACTIONS), _Hint("PAD2", back))
 end
 
@@ -148,9 +172,7 @@ function GamepadTrackerView.Show(scroll, display)
     else
         local filter = display.showAll and l10n("All Quests") or l10n("Tracked Quests")
         tooltip:AddDoubleLine(_Hint("DIRPADVERTICAL", l10n("Quests")), filter)
-        if display.left or display.right then
-            tooltip:AddDoubleLine(_Neighbour("PADDLEFT", display.left), _Neighbour("PADDRIGHT", display.right))
-        end
+        _AddHints(_Neighbour("PADDLEFT", display.left), _Neighbour("PADDRIGHT", display.right))
         if scroll:GetVerticalScrollRange() > 0 then
             tooltip:AddLine(GamepadButtons.Glyph("PADLSHOULDER") .. GamepadButtons.Glyph("PADRSHOULDER") .. " " .. l10n("Change page"))
         end

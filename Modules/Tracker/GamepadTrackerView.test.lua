@@ -90,12 +90,17 @@ describe("GamepadTrackerView", function()
         model.row.item = {
             GetHeight = function() return 28 end,
             GetWidth = function() return 28 end,
+            -- The tracker line starts 10 units inside the scroll frame.
+            GetCenter = function() return 1200 + 10 + 18 + 14, 0 end,
             GetPoint = function() return "TOPLEFT", model.row.line, "TOPLEFT", 18, 1 end,
         }
         model.itemName = "Mallet"
         View.Show(scroll, model)
         assert.is_true(outline:IsShown())
-        assert.are.equal(16, outline.points[1][4])
+        assert.are.equal(21, outline.points[1][4])
+        assert.are.equal(-6.5, outline.points[1][5])
+        assert.are.equal(10, highlight:GetHeight())
+        assert.are.equal(67, offset)
         assert.are.equal("Mallet", lines[2])
         assert.matches("Use from bags", table.concat(lines))
         model.row.item, model.itemName = nil, nil
@@ -103,17 +108,33 @@ describe("GamepadTrackerView", function()
         assert.is_false(outline:IsShown())
     end)
 
+    it("keeps the top of an item visible when scrolling up to its title", function()
+        offset = 180
+        model.row.item = {
+            GetHeight = function() return 22 end,
+            GetWidth = function() return 22 end,
+            GetCenter = function() return 1221, 0 end,
+            GetPoint = function() return "TOPLEFT", model.row.line, "TOPLEFT", 0, 1 end,
+        }
+        View.Show(scroll, model)
+        assert.are.equal(139, offset)
+        assert.are.equal(10.5, outline.points[1][4])
+        assert.are.equal(-5, outline.points[1][5])
+    end)
+
     it("shows navigation prompts until the actions menu takes over", function()
         model.right, model.preview = {objective = {}}, "quest"
         View.Show(scroll, model)
         assert.are.equal("Dry Times 3/6", lines[1])
         assert.are.equal("<DIRPADVERTICAL> Quests Tracked Quests", lines[2])
-        assert.are.equal(" <PADDRIGHT> Objectives", lines[3])
+        assert.are.equal("<PADDRIGHT> Objectives", lines[3])
         assert.are.equal("<PAD1> Focus Quest <PAD3> Show on Map", lines[5])
         assert.are.equal("<PAD4> Actions <PAD2> Close", lines[6])
         model.showAll = true
+        model.left = {item = {}}
         View.Show(scroll, model)
         assert.are.equal("<DIRPADVERTICAL> Quests All Quests", lines[2])
+        assert.are.equal("<PADDLEFT> Items <PADDRIGHT> Objectives", lines[3])
         model.row.objective = {Description = "Cask of Merlot"}
         model.menu, model.actionIndex = {{text = "Show on Map"}, {text = "Hide Icons"}}, 2
         View.Show(scroll, model)
