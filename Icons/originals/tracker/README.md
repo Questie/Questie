@@ -21,9 +21,9 @@ Here next to them:
 - `bar-shadow.png`, 256 × 32: the shadow below the line, squeezed into the rest of the bar.
 - `bar-dot.png`, 19 × 18: a white dot with a black ring, as it is in the game.
 
-The addon snaps all three fully to the pixel grid (texel snapping bias 1) and sizes the line's rows and the dots in whole
-screen pixels. The tracker's lines are in a scroll frame, where the default bias leaves a thin line or a small dot between
-two rows of pixels smeared across both.
+The divider samples the center of each of the four image rows separately. Each strip is a whole number of screen
+pixels tall and starts where the previous one ends. Snapping the entire image in the scroll frame could drop or
+duplicate the gold row at fractional offsets. The dots still use pixel snapping with a texel snapping bias of 1.
 
 ## Getting the originals again
 
