@@ -20,6 +20,8 @@ local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 ---@type TrackerBar
 local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
+---@type TrackerLayout
+local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type TrackerMenu
 local TrackerMenu = QuestieLoader:ImportModule("TrackerMenu")
 ---@type VoiceOverPlayButton
@@ -230,9 +232,9 @@ _SetMode = function(self, mode)
             self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontZone), trackerFontSizeZone, Questie.db.profile.trackerFontOutline)
             self.label:SetHeight(trackerFontSizeZone)
         elseif mode == "quest" or mode == "achieve" then
-            local trackerFontSizeQuest = Questie.db.profile.trackerFontSizeQuest
-            self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontQuest), trackerFontSizeQuest, Questie.db.profile.trackerFontOutline)
-            self.label:SetHeight(trackerFontSizeQuest)
+            local font, size, outline = TrackerLayout.GetQuestTitleFont()
+            self.label:SetFont(font, size, outline)
+            self.label:SetHeight(size)
         elseif mode == "objective" or mode == "bar" then
             local trackerFontSizeObjective = Questie.db.profile.trackerFontSizeObjective
             self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontObjective), trackerFontSizeObjective, Questie.db.profile.trackerFontOutline)

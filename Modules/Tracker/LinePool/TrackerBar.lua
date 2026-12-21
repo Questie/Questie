@@ -10,7 +10,6 @@ local DOT_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\tracker\\bar-dot.png"
 local LINE_ROWS, DIVIDER_CENTER, TITLE_GAP, HEADER_MARGIN = 4, 3, 7, 2
 local MINUS_WIDTH, MINUS_GAP = 8, 4
 local DOT_SIZE, MAX_DOTS, NUMBER_GAP = 7, 8, 4
-local HOVER_LIGHTEN = 0.4
 
 ---@alias TrackerBarColor {r: number, g: number, b: number}
 ---@class TrackerBarParts
@@ -22,10 +21,10 @@ local HOVER_LIGHTEN = 0.4
 ---@field measure FontString? Hidden, uses the quest title font size.
 ---@field dots Texture[]
 ---@field words Texture[]
+---@field wordShadows Texture[] One shadow per word, indexed like words.
 ---@field marks Texture[] The active pool, either dots or words. Only the first count textures are visible.
----@field colors TrackerBarColor[] Original color of each visible mark for hover and leave.
 ---@field count number
----@field alpha number Opacity of the current marks, including on hover.
+---@field rowAlpha number Opacity of compact rows when the mouse is away.
 ---@field text string? Overflow count, including the plus sign. Cleared on every draw.
 ---@field kind "rows"|"dots"|"expanded"|nil Nil after the line is returned to the pool.
 
@@ -73,7 +72,7 @@ function TrackerBar.Draw(line, options, marginLeft)
         line.bar = {
             headerLine = _Texture(line, "BACKGROUND", LINE_TEXTURE),
             headerShadow = _Texture(line, "BACKGROUND", SHADOW_TEXTURE),
-            dots = {}, words = {}, colors = {}, count = 0,
+            dots = {}, words = {}, wordShadows = {}, count = 0,
         }
     end
     TrackerBar.Hide(line)
@@ -118,11 +117,14 @@ function TrackerBar.Hide(line)
     end
     for i = 1, bar.count do
         bar.marks[i]:Hide()
+        if bar.kind == "rows" then
+            bar.wordShadows[i]:Hide()
+        end
     end
     bar.count, bar.text, bar.kind = 0, nil, nil
 end
 
----Tint the last draw without measuring titles or changing the line's layout.
+---Only the rows, overflow count and minus change on hover. Dots keep their quest colors.
 ---@param line TrackerLineFrame
 ---@param isHovered boolean
 function TrackerBar.SetHovered(line, isHovered)
@@ -133,17 +135,29 @@ function TrackerBar.SetHovered(line, isHovered)
         else
             bar.minus:SetVertexColor(0.85, 0.85, 0.85, 1)
         end
-        return
-    end
-
-    local lighten = isHovered and HOVER_LIGHTEN or 0
-    for i = 1, bar.count do
-        local c = bar.colors[i]
-        bar.marks[i]:SetVertexColor(c.r + (1 - c.r) * lighten, c.g + (1 - c.g) * lighten, c.b + (1 - c.b) * lighten, bar.alpha)
+    elseif bar.kind == "rows" then
+        local alpha = isHovered and 1 or bar.rowAlpha
+        for i = 1, bar.count do
+            bar.words[i]:SetAlpha(alpha)
+            bar.wordShadows[i]:SetAlpha(alpha)
+        end
     end
     if bar.text then
         line.label:SetText((isHovered and "|cFFFFD100" or "|cFFD9D9D9") .. bar.text .. "|r")
     end
+end
+
+-- The word and its shadow already have whole-pixel dimensions. Keep both on the same grid while scrolling.
+---@param line TrackerLineFrame
+---@param layer string
+---@param shade number
+---@return Texture
+local function _Stroke(line, layer, shade)
+    local texture = line:CreateTexture(nil, layer)
+    texture:SetColorTexture(shade, shade, shade, 1)
+    texture:SetSnapToPixelGrid(false)
+    texture:SetTexelSnappingBias(0)
+    return texture
 end
 
 -- Dots and strokes keep their own texture and snapping setup across style changes.
@@ -158,14 +172,13 @@ local function _NextMark(line, color)
         if bar.kind == "dots" then
             mark = _Texture(line, "ARTWORK", DOT_TEXTURE)
         else
-            mark = line:CreateTexture(nil, "ARTWORK")
-            mark:SetColorTexture(1, 1, 1, 1)
-            mark:SetSnapToPixelGrid(false)
-            mark:SetTexelSnappingBias(0)
+            mark = _Stroke(line, "ARTWORK", 1)
+            bar.wordShadows[i] = _Stroke(line, "BORDER", 0)
         end
         bar.marks[i] = mark
     end
-    bar.count, bar.colors[i] = i, color
+    bar.count = i
+    mark:SetVertexColor(color.r, color.g, color.b, 1)
     mark:ClearAllPoints()
     mark:Show()
     return mark
@@ -282,13 +295,12 @@ end
 ---@return number height
 _DrawRows = function(line, options, settings, scale, top, bottom)
     local bar = line.bar
-    bar.marks, bar.alpha = bar.words, settings.alpha
-    local fontSize = Questie.db.profile.trackerFontSizeQuest
+    bar.marks, bar.rowAlpha = bar.words, settings.alpha
     if not bar.measure then
         bar.measure = line:CreateFontString(nil, "OVERLAY")
         bar.measure:Hide()
     end
-    local font, _, flags = line.label:GetFont()
+    local font, fontSize, flags = TrackerLayout.GetQuestTitleFont()
     bar.measure:SetFont(font, fontSize, flags)
     ---@param text string
     local function _Width(text)
@@ -307,6 +319,7 @@ _DrawRows = function(line, options, settings, scale, top, bottom)
     local left = TrackerLayout.GetMargins().expandQuestRight - (fontSize + rowHeight) / 2 + settings.offset
     -- The gap starts at the divider and ends at the visible stroke, regardless of its thickness.
     local first = top > 0 and top + _Gap(settings.firstRowGap, scale) - inset or HEADER_MARGIN
+    local pixel = 1 / scale
     local widest = 0
     for i, title in ipairs(options.questNames) do
         local y = first + (i - 1) * stride + inset
@@ -317,6 +330,11 @@ _DrawRows = function(line, options, settings, scale, top, bottom)
             local mark = _NextMark(line, options.questColors[i])
             mark:SetPoint("TOPLEFT", line, "TOPLEFT", left + x, -y)
             mark:SetSize(width, thickness)
+            local shadow = bar.wordShadows[bar.count]
+            shadow:ClearAllPoints()
+            shadow:SetPoint("TOPLEFT", mark, "TOPLEFT", pixel, -pixel)
+            shadow:SetSize(width, thickness)
+            shadow:Show()
             x = x + width + wordGap
         end
         widest = math.max(widest, x - wordGap)
@@ -345,7 +363,7 @@ end
 ---@return number height
 _DrawDots = function(line, options, settings, scale, top, bottom, margin)
     local bar = line.bar
-    bar.marks, bar.alpha = bar.dots, 1
+    bar.marks = bar.dots
     local count = math.min(#options.questColors, MAX_DOTS)
     local textWidth = _Overflow(line, #options.questColors - count)
     local size, gap = _Snap(DOT_SIZE, scale), _Gap(settings.dotSpacing, scale)

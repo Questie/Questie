@@ -83,6 +83,7 @@ describe("QuestSection", function()
         Questie.db.profile.trackerColorObjectives = "white"
         Questie.db.profile.trackerQuestPadding = 2
         Questie.db.profile.trackerDistantQuestStyle = "rows"
+        Questie.db.profile.trackerShowQuestLevel = true
         Questie.db.profile.showQuestIDs.tracker = false
         Questie.db.profile.trackerShowOnlyCurrentZoneQuests = false
 
@@ -490,18 +491,45 @@ describe("QuestSection", function()
             Questie.db.profile.trackerDistantQuestStyle = "rows"
             Questie.db.profile.showQuestIDs.tracker = true
             QuestSection.Draw(_Groups(quests))
-            assert.spy(TrackerData.GetColoredQuestName).was.called_with(quests[1].quest, match._, false, true)
+            assert.spy(TrackerData.GetColoredQuestName).was.called_with(quests[1].quest, true, false, true)
             assert.spy(bar.Draw).was.called_with(match._, {
                 key = "Duskwood", kind = "rows", dividerPosition = "above",
                 questColors = {"color of 2", "color of 3"}, questNames = {"Quest 2"},
             }, 20)
+
+            Questie.db.profile.trackerShowQuestLevel = false
+            QuestSection.Draw(_Groups(quests))
+            assert.spy(TrackerData.GetColoredQuestName).was.called_with(quests[1].quest, false, false, true)
+
+            Questie.db.profile.showQuestIDs.tracker = false
+            QuestSection.Draw(_Groups(quests))
+            assert.spy(TrackerData.GetColoredQuestName).was.called_with(quests[1].quest, false, false, false)
 
             Questie.db.profile.trackerDistantQuestStyle = "dots"
             QuestSection.Draw(_Groups(quests))
             assert.spy(bar.Draw).was.called_with(match._, {
                 key = "Duskwood", kind = "dots", dividerPosition = "above", questColors = {"color of 2", "color of 3"},
             }, 20)
-            assert.spy(TrackerData.GetColoredQuestName).was.called(1)
+            assert.spy(TrackerData.GetColoredQuestName).was.called(3)
+        end)
+
+        it("includes the same state suffix as the title when a minimized quest is behind a closed bar", function()
+            local complete, failed = _Quest(1, 1), _Quest(2, -1)
+            local quests = {
+                {quest = complete, zoneName = "Duskwood", isBehindBar = true},
+                {quest = failed, zoneName = "Duskwood", isBehindBar = true},
+            }
+            Questie.db.char.collapsedQuests[2] = true
+            TrackerData.GetColoredQuestName = spy.new(function(quest) return "Quest " .. quest.Id end)
+
+            QuestSection.Draw(_Groups(quests))
+            assert.spy(TrackerData.GetColoredQuestName).was.called_with(complete, true, false, false)
+            assert.spy(TrackerData.GetColoredQuestName).was.called_with(failed, true, true, false)
+
+            Questie.db.profile.collapseCompletedQuests = true
+            QuestSection.Draw(_Groups(quests))
+            assert.spy(TrackerData.GetColoredQuestName).was.called_with(complete, true, true, false)
+            assert.is_nil(Questie.db.char.collapsedQuests[1])
         end)
 
         it("should draw a bar in the colors of the quests behind it, in their order, but not those quests", function()
