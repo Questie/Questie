@@ -13,9 +13,9 @@ local DOT_SIZE, MAX_DOTS, NUMBER_GAP = 7, 8, 4
 
 ---@alias TrackerBarColor {r: number, g: number, b: number}
 ---@class TrackerBarParts
----@field headerLine Texture The whole divider when collapsed, its left half when expanded.
+---@field dividerLeft Texture[] The whole divider when closed, its left half when open.
+---@field dividerRight Texture[] Only drawn when open.
 ---@field headerShadow Texture
----@field rightLine Texture? Created with the minus the first time this line shows an expanded group.
 ---@field minus Texture?
 ---@field minusOutline Texture?
 ---@field measure FontString? Hidden, uses the quest title font size.
@@ -47,16 +47,14 @@ local function _Gap(units, scale)
     return units == 0 and 0 or _Snap(units, scale)
 end
 
--- The default 0.3 bias smears a dot or a divider across pixels when the scroll offset is fractional.
+-- These edges already share a whole-pixel spacing. Snapping them again can change their distance while scrolling.
 ---@param line TrackerLineFrame
 ---@param layer string
----@param file string
 ---@return Texture
-local function _Texture(line, layer, file)
+local function _UnsnappedTexture(line, layer)
     local texture = line:CreateTexture(nil, layer)
-    texture:SetTexture(file)
-    texture:SetSnapToPixelGrid(true)
-    texture:SetTexelSnappingBias(1)
+    texture:SetSnapToPixelGrid(false)
+    texture:SetTexelSnappingBias(0)
     return texture
 end
 
@@ -70,10 +68,11 @@ end
 function TrackerBar.Draw(line, options, marginLeft)
     if not line.bar then
         line.bar = {
-            headerLine = _Texture(line, "BACKGROUND", LINE_TEXTURE),
-            headerShadow = _Texture(line, "BACKGROUND", SHADOW_TEXTURE),
+            dividerLeft = {}, dividerRight = {},
+            headerShadow = _UnsnappedTexture(line, "BACKGROUND"),
             dots = {}, words = {}, wordShadows = {}, count = 0,
         }
+        line.bar.headerShadow:SetTexture(SHADOW_TEXTURE)
     end
     TrackerBar.Hide(line)
     local bar = line.bar
@@ -108,10 +107,10 @@ end
 function TrackerBar.Hide(line)
     local bar = line.bar
     if not bar then return end
-    bar.headerLine:Hide()
+    for _, row in ipairs(bar.dividerLeft) do row:Hide() end
     bar.headerShadow:Hide()
     if bar.kind == "expanded" then
-        bar.rightLine:Hide()
+        for _, row in ipairs(bar.dividerRight) do row:Hide() end
         bar.minus:Hide()
         bar.minusOutline:Hide()
     end
@@ -147,16 +146,13 @@ function TrackerBar.SetHovered(line, isHovered)
     end
 end
 
--- The word and its shadow already have whole-pixel dimensions. Keep both on the same grid while scrolling.
 ---@param line TrackerLineFrame
 ---@param layer string
 ---@param shade number
 ---@return Texture
 local function _Stroke(line, layer, shade)
-    local texture = line:CreateTexture(nil, layer)
+    local texture = _UnsnappedTexture(line, layer)
     texture:SetColorTexture(shade, shade, shade, 1)
-    texture:SetSnapToPixelGrid(false)
-    texture:SetTexelSnappingBias(0)
     return texture
 end
 
@@ -170,7 +166,11 @@ local function _NextMark(line, color)
     local mark = bar.marks[i]
     if not mark then
         if bar.kind == "dots" then
-            mark = _Texture(line, "ARTWORK", DOT_TEXTURE)
+            -- A dot needs snapping to keep its round outline sharp at fractional scroll offsets.
+            mark = line:CreateTexture(nil, "ARTWORK")
+            mark:SetTexture(DOT_TEXTURE)
+            mark:SetSnapToPixelGrid(true)
+            mark:SetTexelSnappingBias(1)
         else
             mark = _Stroke(line, "ARTWORK", 1)
             bar.wordShadows[i] = _Stroke(line, "BORDER", 0)
@@ -190,14 +190,12 @@ end
 ---@param anchor string
 ---@param x number
 ---@param y number
----@return number width Including the gap on either side.
+---@return number width
 local function _DrawMinus(line, scale, anchor, x, y)
     local bar = line.bar
     if not bar.minus then
-        bar.rightLine = _Texture(line, "BACKGROUND", LINE_TEXTURE)
-        bar.minus = line:CreateTexture(nil, "ARTWORK")
-        bar.minus:SetColorTexture(1, 1, 1, 1)
-        bar.minusOutline = line:CreateTexture(nil, "BORDER")
+        bar.minus = _Stroke(line, "ARTWORK", 1)
+        bar.minusOutline = _UnsnappedTexture(line, "BORDER")
         bar.minusOutline:SetColorTexture(0, 0, 0, 0.9)
         bar.minusOutline:SetPoint("CENTER", bar.minus, "CENTER")
     end
@@ -208,7 +206,36 @@ local function _DrawMinus(line, scale, anchor, x, y)
     bar.minusOutline:SetSize(width + 2 / scale, thickness + 2 / scale)
     bar.minusOutline:Show()
     bar.minus:Show()
-    return width + 2 * MINUS_GAP
+    return width
+end
+
+-- Forever at 1.2 pixels per unit drew the four-row image three or five pixels high in the same list.
+-- Sample the center of each source row across its width. Only the first row needs positioning on redraw.
+---@param line TrackerLineFrame
+---@param rows Texture[]
+---@param rowHeight number
+---@param below boolean
+---@param uLeft number
+---@param uRight number
+local function _PrepareDividerRows(line, rows, rowHeight, below, uLeft, uRight)
+    for i = 1, LINE_ROWS do
+        local row = rows[i]
+        if not row then
+            row = _UnsnappedTexture(line, "BACKGROUND")
+            row:SetTexture(LINE_TEXTURE)
+            if i > 1 then
+                row:SetPoint("TOPLEFT", rows[i - 1], "BOTTOMLEFT")
+                row:SetPoint("TOPRIGHT", rows[i - 1], "BOTTOMRIGHT")
+            end
+            rows[i] = row
+        end
+        local v = (i - 0.5) / LINE_ROWS
+        if below then v = 1 - v end
+        row:SetTexCoord(uLeft, uRight, v, v)
+        row:SetHeight(rowHeight)
+        row:Show()
+    end
+    rows[1]:ClearAllPoints()
 end
 
 ---@param line TrackerLineFrame
@@ -222,50 +249,44 @@ end
 _DrawDivider = function(line, position, margin, offset, scale)
     if position == "none" then return 0, 0 end
     local bar = line.bar
-    local left, shadow = bar.headerLine, bar.headerShadow
-    local height = LINE_ROWS * _Snap(1, scale)
+    local left, shadow = bar.dividerLeft, bar.headerShadow
+    local rowHeight = _Snap(1, scale)
+    local height = LINE_ROWS * rowHeight
     local below = position == "below"
-    local uvTop, uvBottom = below and 1 or 0, below and 0 or 1
+    local expanded = bar.kind == "expanded"
 
     -- Anchor both ends at the same height. A corner and a side stretched four pixels to five on Forever at scale 1.2.
     local center, leftAnchor, rightAnchor, y
     if not below then
         center, leftAnchor, rightAnchor, y = "TOP", "TOPLEFT", "TOPRIGHT", -_Snap(DIVIDER_CENTER, scale)
-    elseif bar.kind == "expanded" then
+    elseif expanded then
         center, leftAnchor, rightAnchor, y = "CENTER", "LEFT", "RIGHT", 0
     else
         leftAnchor, rightAnchor, y = "BOTTOMLEFT", "BOTTOMRIGHT", Questie.db.profile.trackerQuestPadding + height / 2
     end
 
     -- A closed group uses the whole image. Opening it makes a gap around the minus.
-    local right = left
+    local right = expanded and bar.dividerRight or left
     local minusWidth
-    left:ClearAllPoints()
-    left:SetPoint("LEFT", line, leftAnchor, margin + offset, y)
-    left:SetHeight(height)
-    left:Show()
-    if bar.kind == "expanded" then
-        minusWidth = _DrawMinus(line, scale, center, margin / 2 + offset, y)
-        left:SetPoint("RIGHT", bar.minus, "LEFT", -MINUS_GAP, 0)
-        left:SetTexCoord(0, 0.5, uvTop, uvBottom)
-        right = bar.rightLine
-        right:ClearAllPoints()
-        right:SetPoint("LEFT", bar.minus, "RIGHT", MINUS_GAP, 0)
-        right:SetTexCoord(0.5, 1, uvTop, uvBottom)
-        right:SetHeight(height)
-        right:Show()
-    else
-        left:SetTexCoord(0, 1, uvTop, uvBottom)
+    _PrepareDividerRows(line, left, rowHeight, below, 0, expanded and 0.5 or 1)
+    left[1]:SetPoint("TOPLEFT", line, leftAnchor, margin + offset, y + height / 2)
+    if expanded then
+        local gap = _Snap(MINUS_GAP, scale)
+        minusWidth = _DrawMinus(line, scale, center, margin / 2 + offset, y) + 2 * gap
+        _PrepareDividerRows(line, right, rowHeight, below, 0.5, 1)
+        left[1]:SetPoint("TOPRIGHT", bar.minus, "LEFT", -gap, height / 2)
+        right[1]:SetPoint("TOPLEFT", bar.minus, "RIGHT", gap, height / 2)
     end
-    right:SetPoint("RIGHT", line, rightAnchor, offset, y)
+    right[1]:SetPoint("TOPRIGHT", line, rightAnchor, offset, y + height / 2)
 
     -- The shadow always fades towards the quests.
     local near, far = below and "BOTTOM" or "TOP", below and "TOP" or "BOTTOM"
+    local edge = below and 1 or LINE_ROWS
     shadow:ClearAllPoints()
-    shadow:SetPoint(near .. "LEFT", left, far .. "LEFT")
-    shadow:SetPoint(near .. "RIGHT", right, far .. "RIGHT")
-    shadow:SetTexCoord(0, 1, uvTop, uvBottom)
-    shadow:SetHeight(line.label:GetHeight() + 2 * HEADER_MARGIN - height)
+    shadow:SetPoint(near .. "LEFT", left[edge], far .. "LEFT")
+    shadow:SetPoint(near .. "RIGHT", right[edge], far .. "RIGHT")
+    shadow:SetTexCoord(0, 1, below and 1 or 0, below and 0 or 1)
+    shadow:SetHeight(_Snap(line.label:GetHeight() + 2 * HEADER_MARGIN - height, scale))
     shadow:Show()
     if below then return 0, height, minusWidth end
     return height / 2 - y, 0, minusWidth
