@@ -10,6 +10,8 @@ local DOT_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\tracker\\bar-dot.png"
 local LINE_ROWS, DIVIDER_CENTER, TITLE_GAP, HEADER_MARGIN = 4, 3, 7, 2
 local MINUS_WIDTH, MINUS_GAP = 8, 4
 local DOT_SIZE, MAX_DOTS, NUMBER_GAP = 7, 8, 4
+local OVERFLOW_NORMAL_COLOR = "|cFFD9D9D9" -- Light grey
+local OVERFLOW_HOVER_COLOR = "|cFFFFD100" -- Gold
 
 ---@alias TrackerBarColor {r: number, g: number, b: number}
 ---@class TrackerBarParts
@@ -142,7 +144,8 @@ function TrackerBar.SetHovered(line, isHovered)
         end
     end
     if bar.text then
-        line.label:SetText((isHovered and "|cFFFFD100" or "|cFFD9D9D9") .. bar.text .. "|r")
+        local color = isHovered and OVERFLOW_HOVER_COLOR or OVERFLOW_NORMAL_COLOR
+        line.label:SetText(color .. bar.text .. "|r")
     end
 end
 

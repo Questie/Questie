@@ -527,10 +527,11 @@ describe("TrackerBar", function()
         it("shows the original quest colors at full opacity on hover and restores the chosen row opacity on leave", function()
             local line = _Line()
             appearance.alpha = 0.45
-            _DrawSummary(line, {YELLOW, GREEN}, 20, {"Two words", "Three"})
+            _DrawSummary(line, {YELLOW, GREEN, GREY}, 20, {"Two words", "Three"})
             local words = line.bar.words
 
             TrackerBar.SetHovered(line, true)
+            assert.are.equal("|cFFFFD100+1|r", line.label.text)
             assert.are.same({1}, _LastCall(words[2].SetAlpha))
             assert.are.same({1}, _LastCall(words[3].SetAlpha))
             assert.are.same({1}, _LastCall(line.bar.wordShadows[3].SetAlpha))
@@ -538,6 +539,7 @@ describe("TrackerBar", function()
             assert.are.same({0.25, 0.75, 0.25, 1}, _LastCall(words[3].SetVertexColor))
 
             TrackerBar.SetHovered(line, false)
+            assert.are.equal("|cFFD9D9D9+1|r", line.label.text)
             assert.are.same({0.45}, _LastCall(words[3].SetAlpha))
             assert.are.same({0.45}, _LastCall(line.bar.wordShadows[3].SetAlpha))
             assert.spy(words[3].SetVertexColor).was.called(1)
