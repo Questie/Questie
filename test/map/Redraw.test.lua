@@ -48,6 +48,35 @@ describe("Party updates across frames", function()
         fixture:ExpectPairs(12, 3)
     end)
 
+    it("releases only the finished row's slots and preserves the other row through a capacity retry", function()
+        local clock, party = fixture.clock, fixture.party
+        fixture:AddQuest(11, 5, 2)
+        fixture:AddQuest(12, 5)
+        party:ScheduleUpdate(11)
+        clock:Drain()
+        party:ScheduleUpdate(12)
+        clock:Drain()
+        fixture:ExpectPairs(11, 10)
+        fixture:ExpectPairs(12, 0)
+
+        ---@type table<string, IconData>
+        local kept = {}
+        for name, frame in pairs(fixture.map:GetFramesForQuest(11)) do
+            if frame.data.ObjectiveIndex == 2 then kept[name] = frame.data end
+        end
+        local before = fixture.registrations
+        fixture.logs[11].Peer[1].finished = true
+        party:ScheduleUpdate(11)
+        clock:Drain()
+
+        fixture:ExpectPairs(11, 5)
+        fixture:ExpectPairs(12, 5)
+        assert.are.equal(5, fixture.registrations - before, "only the waiting quest should animate")
+        for name, frame in pairs(fixture.map:GetFramesForQuest(11)) do
+            assert.are.equal(kept[name], frame.data)
+        end
+    end)
+
     it("keeps a partial draw when a competing quest claims the slots before retry", function()
         local clock, map, party = fixture.clock, fixture.map, fixture.party
         fixture:AddQuest(11, 5)

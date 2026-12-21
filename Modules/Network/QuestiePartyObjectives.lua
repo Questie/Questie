@@ -51,11 +51,25 @@ local typeCharToFull = {
     ["e"] = "event",
 }
 
+---@class PartyDrawTarget
+---@field type string @Single-character type sent by QuestieComms.
+---@field id number? @Fallback target when this client has no matching objective row.
+
+---The same plan drives comparisons and drawing. Tooltips read progress counters directly from QuestieComms.
+---@class PartyDrawPlan
+---@field known table<ObjectiveIndex, boolean> @All reported rows, including finished rows that control linked extras.
+---@field needed table<ObjectiveIndex, PartyDrawTarget> @Targets a visible member needs and the local quest does not draw.
+---@field drawSpecials boolean @Whether the party draws extras without a reported row.
+---@field enabled boolean @Drawing while objectives are disabled produces no buttons.
+
+---@class PartyMapObjective : QuestObjective
+---@field PartyIndex ObjectiveIndex? @The reported row that owns these pins. Nil for unlinked extras.
+
 ---One attempt to draw a quest. The entry itself identifies the attempt across yields.
 ---Clearing or replacing it invalidates callbacks that still hold the previous entry, even for the same quest ID.
 ---@class PartyQuestDraw
----@field objectives QuestObjective[] @Only adopted objectives. A queued draw still owns its uncommitted buttons.
----@field signature string? @Nil when the next update must redraw this quest
+---@field objectives PartyMapObjective[] @Only adopted objectives. A queued draw still owns its uncommitted buttons.
+---@field plan PartyDrawPlan? @Nil when the next update must redraw this quest
 ---@field iconCount number @One slot per adopted map button. Its minimap twin costs no extra slot.
 ---@field reserved number @Slots held from the previous draw until its replacement finishes
 ---@field pending number @Outstanding setup, text load and objective draws
@@ -86,7 +100,7 @@ end
 -- Scheduling state.
 ---@type table<QuestId, boolean> @Changes awaiting the next batch, including arrivals during the current pass.
 local dirtyQuests = {}
----@type ("refresh"|"rebuild")? @A rebuild discards old draws. A refresh checks their signatures and ownership.
+---@type ("refresh"|"rebuild")? @A rebuild discards old draws. A refresh checks their plans and ownership.
 local pendingRefresh
 local updateScheduled = false
 local processing = false
@@ -104,7 +118,7 @@ local function _CanRetry(questId)
 end
 
 -- A visibility swap can reject the incoming quest before the outgoing quest releases its slots.
--- Keep the wait count and signature until the queue decides whether a redraw is still needed.
+-- Keep the wait count and plan until the queue decides whether a redraw is still needed.
 local function _RetryWaiting()
     if processing or pendingRefresh or not next(waiting) then return end
     if usedSlots >= Questie.db.profile.partyIconLimit then return end
@@ -236,9 +250,12 @@ end
 
 -- Remove previously accepted icons in batches so a large roster change cannot stall one frame.
 ---@param objective QuestObjective
+---@return integer @Map slots released. The paired minimap buttons cost no slots.
 local function _UnloadObjectiveLater(objective)
+    local count = 0
     for _, spawn in pairs(objective.AlreadySpawned) do
         for _, mapIcon in pairs(spawn.mapRefs) do
+            count = count + 1
             pendingUnloadCount = pendingUnloadCount + 1
             pendingUnloads[pendingUnloadCount] = {mapIcon, spawn.data}
         end
@@ -251,6 +268,7 @@ local function _UnloadObjectiveLater(objective)
     if (not unloadScheduled) and nextPendingUnload <= pendingUnloadCount then
         _ScheduleUnload()
     end
+    return count
 end
 
 -- A quest-wide unload may also have emptied AlreadySpawned. Compare against what was originally adopted.
@@ -295,21 +313,13 @@ local function _AllFinished(objectives)
     return true
 end
 
----The fields of a party member's reported objective used for drawing. Progress counters remain in the remote log.
----@class PartyDrawObjective
----@field type string @Single-character type sent by QuestieComms.
----@field id number? @Fallback target when this client has no matching objective row.
----@field finished boolean
-
----Collect visible online members' needs. Return nil, nil, false if no party objective needs drawing.
+---Collect visible online members' needs. The targets are borrowed from QuestieComms until _SavePlan.
 ---@param questId QuestId
----@return table<ObjectiveIndex, PartyDrawObjective>? needed @Unfinished rows not drawn by the local quest.
----@return table<ObjectiveIndex, boolean>? known @All reported indices, including finished rows that control linked extras.
----@return boolean drawSpecials @False while the local quest still draws unlinked special objectives.
-local function _CollectIndices(questId)
+---@return PartyDrawPlan? @Nil when there are no party objectives to draw.
+local function _CollectObjectives(questId)
     local players = QuestieComms.remoteQuestLogs[questId]
     if not players then
-        return nil, nil, false
+        return nil
     end
 
     -- The local player's own quest draws the objectives they still need, so the party only adds the ones they
@@ -326,69 +336,52 @@ local function _CollectIndices(questId)
 
     -- An objective index is drawn if at least one visible, online party member still needs it.
     -- Offline members disappear until they reconnect, and CommsVisibility can suppress members
-    -- who hid or untracked the quest locally. knownIndices records every index online members
-    -- reported (needed or not), so an extraObjective's hide-index can be told apart from a
-    -- loose/out-of-range one (see the SpecialObjectives loop in _DrawQuest).
-    ---@type table<ObjectiveIndex, PartyDrawObjective>
-    local neededIndices = {}
+    -- who hid or untracked the quest locally. Even finished rows can control linked extras.
+    -- Keep their indices to distinguish them from out-of-range links in _DrawQuest.
     ---@type table<ObjectiveIndex, boolean>
-    local knownIndices = {}
+    local known = {}
+    ---@type table<ObjectiveIndex, PartyDrawTarget>
+    local needed = {}
     for playerName, objectives in pairs(players) do
         if _IsPlayerOnline(playerName) and CommsVisibility:ShouldShowPartyObjective(playerName, questId) then
             for objectiveIndex, objective in pairs(objectives) do
-                knownIndices[objectiveIndex] = true
+                known[objectiveIndex] = true
                 local localObjective = localObjectives[objectiveIndex]
                 -- An objective the local quest has no row or no objective data for is not drawn by it either
                 local drawnByLocalQuest = localEntry and (not localDrawsNothing) and localObjective and (not localObjective.finished)
                     and localMapped[objectiveIndex]
                 if (not objective.finished) and (not drawnByLocalQuest) then
-                    neededIndices[objectiveIndex] = objective
+                    needed[objectiveIndex] = objective
                 end
             end
         end
     end
-    if not next(neededIndices) then
-        return nil, nil, false
-    end
-    return neededIndices, knownIndices, (not localEntry) or localDrawsNothing
+    if not next(needed) then return nil end
+
+    return {
+        known = known,
+        needed = needed,
+        drawSpecials = (not localEntry) or localDrawsNothing,
+        enabled = Questie.db.profile.enableObjectives,
+    }
 end
 
--- Everything a quest's party icons depend on. Progress counts are left out on purpose: tooltips read them from
--- QuestieComms when they are shown, so a changed count needs no redraw, only a refresh of open tooltips.
----@param neededIndices table<ObjectiveIndex, PartyDrawObjective>?
----@param knownIndices table<ObjectiveIndex, boolean>?
----@param drawSpecials boolean
----@return string?
-local function _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
-    if not neededIndices then
-        return nil
+---Only retained plans need their own targets. Snapshot them before a draw can yield for objective text
+---so later changes to the remote log cannot change the pending draw or its comparison with the next packet.
+---@param entry PartyQuestDraw
+---@param plan PartyDrawPlan @Takes ownership of this update's plan.
+local function _SavePlan(entry, plan)
+    for index, target in pairs(plan.needed) do
+        plan.needed[index] = {type = target.type, id = target.id}
     end
-    local parts = {}
-    for objectiveIndex, objective in pairs(neededIndices) do
-        parts[#parts + 1] = objectiveIndex .. ":" .. tostring(objective.type) .. ":" .. tostring(objective.id)
-    end
-    for objectiveIndex in pairs(knownIndices) do
-        parts[#parts + 1] = "k" .. objectiveIndex
-    end
-    -- No icons are drawn while the objectives are disabled, so a quest drawn then has to be drawn again after
-    if Questie.db.profile.enableObjectives then
-        parts[#parts + 1] = "o"
-    end
-    if drawSpecials then
-        parts[#parts + 1] = "s"
-    end
-    table.sort(parts)
-    return table.concat(parts, ",")
+    entry.plan = plan
 end
 
 ---Start a replacement after _ClearQuest. Standard objectives wait for client text while specials can draw immediately.
 ---@param questId QuestId
----@param neededIndices table<ObjectiveIndex, PartyDrawObjective> @Objectives a visible party member needs and the player does not draw.
----@param knownIndices table<ObjectiveIndex, boolean> @Includes finished rows so linked extras can follow their real objective.
----@param drawSpecials boolean @Draw unlinked extras only if the local quest does not draw them.
----@param signature string @Identifies the requested icons independently of progress counters.
+---@param plan PartyDrawPlan
 ---@param reserved number @Slots carried over from this quest's previous draw.
-local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, signature, reserved)
+local function _DrawQuest(questId, plan, reserved)
     local quest = QuestieDB.GetQuest(questId)
     if not (quest and quest.ObjectiveData) then
         return
@@ -401,7 +394,8 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     -- that has not started yet. Otherwise it can leave buttons behind after Clear has finished.
     -- Setup and text loading each hold one pending task. Both can schedule more draws.
     ---@type PartyQuestDraw
-    local entry = {objectives = {}, iconCount = 0, signature = signature, pending = 2, reserved = reserved}
+    local entry = {objectives = {}, iconCount = 0, pending = 2, reserved = reserved}
+    _SavePlan(entry, plan)
     drawnByQuest[questId] = entry
     usedSlots = usedSlots + reserved
     if _ShouldWaitForSlots(questId, 1) then
@@ -426,7 +420,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     end
 
     ---Queue a synthetic objective. Until adoption this task owns any buttons PopulateObjective creates across yields.
-    ---@param objective QuestObjective @Its Index selects the standard or special row passed to PopulateObjective.
+    ---@param objective PartyMapObjective @Its Index selects the standard or special row passed to PopulateObjective.
     ---@param cacheSpawnListAt? ObjectiveIndex @Only cache a standard spawn list built by this draw.
     local function _ScheduleObjectiveDraw(objective, cacheSpawnListAt)
         entry.pending = entry.pending + 1
@@ -435,7 +429,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
         local function _DrawAndAdopt()
             if _IsStale() then
                 -- Dropped while still current (e.g. the group was briefly too large), so it must not be skipped later
-                entry.signature = nil
+                entry.plan = nil
                 return
             end
 
@@ -445,7 +439,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
             -- Reject the entire draw before publishing even one marker to HudMap, or it can flash and disappear.
             local objectiveIconCount = _CountOwnedIcons(objective)
             if _IsStale() or objective.AlreadySpawned ~= spawned or not objectiveIconCount then
-                entry.signature = nil
+                entry.plan = nil
                 _UnloadSpawns(spawned)
                 return
             end
@@ -472,7 +466,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 spawnListCache[questId][cacheSpawnListAt] = objective.spawnList
             end
 
-            -- Adoption transfers cleanup to _ClearQuest. Spend this quest's reserved slots before charging the shared budget.
+            -- The quest now owns this objective. Spend its reserved slots before charging the shared budget.
             entry.objectives[#entry.objectives + 1] = objective
             entry.iconCount = entry.iconCount + objectiveIconCount
             local claimed = math.min(objectiveIconCount, entry.reserved)
@@ -487,7 +481,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
         end, 0, nil, nil, function()
             _FinishTask()
             -- Invalidate before unloading in case releasing a frame also fails.
-            entry.signature = nil
+            entry.plan = nil
             _UnloadSpawns(spawned)
         end)
     end
@@ -496,14 +490,14 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     ---@param apiObjectives? table<ObjectiveIndex, QuestObjectiveInfo> @Omitted on timeout. Use fallback text until the next update.
     local function _DrawObjectives(apiObjectives)
         if _IsStale() then
-            entry.signature = nil
+            entry.plan = nil
             _FinishTask()
             return
         end
-        -- A timeout draws with fallback wording. Invalidate the signature so a later update can retry native text.
-        if not apiObjectives then entry.signature = nil end
+        -- A timeout draws with fallback wording. Invalidate the plan so a later update can retry native text.
+        if not apiObjectives then entry.plan = nil end
 
-        for objectiveIndex, remoteObjective in pairs(neededIndices) do
+        for objectiveIndex, target in pairs(plan.needed) do
             if _ShouldWaitForSlots(questId, 1) then
                 break
             end
@@ -517,8 +511,8 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 objType = objData.Type
                 objId = objData.Id
             else
-                objType = typeCharToFull[remoteObjective.type]
-                objId = remoteObjective.id
+                objType = typeCharToFull[target.type]
+                objId = target.id
             end
 
             -- A row described by an extra objective brings its spawns and may have no Id, see QuestieDB.GetQuest
@@ -540,6 +534,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                     Id = objId,
                     Type = objType,
                     Index = objectiveIndex,
+                    PartyIndex = objectiveIndex,
                     questId = questId,
                     Description = description,
                     -- Map tooltips replace the native counter with each remote player's progress.
@@ -570,7 +565,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     -- ThreadLib reports exceptions from both the read and its callback. Unlike a timeout, neither can safely
     -- start another set of draws here. Release the text task and let the next update retry.
     local function _OnLoadError()
-        entry.signature = nil
+        entry.plan = nil
         _FinishTask()
     end
 
@@ -590,12 +585,12 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
         -- only applies when it maps to an objective the party members actually reported. Any other extra is
         -- drawn by the local quest, unless that draws nothing anymore.
         local realIndex = special.RealObjectiveIndex
-        local linked = realIndex and knownIndices[realIndex]
+        local linked = realIndex and plan.known[realIndex]
         local draw
         if linked then
-            draw = neededIndices[realIndex] ~= nil
+            draw = plan.needed[realIndex] ~= nil
         else
-            draw = drawSpecials
+            draw = plan.drawSpecials
         end
         if draw then
             local objective = {
@@ -603,6 +598,7 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
                 Type = special.Type,
                 -- Offset past standard objective indices, matching PopulateQuestLogInfo.
                 Index = 64 + specialIndex,
+                PartyIndex = linked and realIndex or nil,
                 questId = questId,
                 Description = special.Description or "Special objective",
                 Icon = special.Icon,
@@ -626,6 +622,49 @@ local function _DrawQuest(questId, neededIndices, knownIndices, drawSpecials, si
     _FinishTask()
 end
 
+---Keep a draw when only progress changed or the party stopped needing some of its rows.
+---A new or missing row can change how extras are linked, so validate the whole change before releasing anything.
+---@param questId QuestId
+---@param entry PartyQuestDraw
+---@param plan PartyDrawPlan
+---@return boolean @False requests a fresh draw.
+local function _TryKeepDraw(questId, entry, plan)
+    local previous = entry.plan
+    if not previous or previous.enabled ~= plan.enabled or previous.drawSpecials ~= plan.drawSpecials then
+        return false
+    end
+
+    local lostTargets = false
+    for index in pairs(plan.known) do
+        if not previous.known[index] then return false end
+        local target, old = plan.needed[index], previous.needed[index]
+        if target then
+            if not old or old.type ~= target.type or old.id ~= target.id then return false end
+        elseif old then
+            lostTargets = true
+        end
+    end
+    for index in pairs(previous.known) do
+        if not plan.known[index] then return false end
+    end
+    if not _HasAllIcons(entry) then return false end
+    if not lostTargets then return true end
+
+    -- Queued work could still adopt a finished row. A partial draw may need the freed slots itself.
+    if entry.pending > 0 or waiting[questId] then return false end
+    for i = #entry.objectives, 1, -1 do
+        local objective = entry.objectives[i]
+        if objective.PartyIndex and not plan.needed[objective.PartyIndex] then
+            local count = _UnloadObjectiveLater(objective)
+            table.remove(entry.objectives, i)
+            entry.iconCount = entry.iconCount - count
+            usedSlots = usedSlots - count
+        end
+    end
+    _SavePlan(entry, plan)
+    return true
+end
+
 -- Process a queue of questIds in chunks, one chunk per frame, to avoid a single large hitch.
 ---@param queue QuestId[]
 ---@param index number @First quest to process this frame.
@@ -633,32 +672,30 @@ _ProcessQueue = function(queue, index)
     local stop = math.min(index + CHUNK_SIZE - 1, #queue)
     for i = index, stop do
         local questId = queue[i]
-        local neededIndices, knownIndices, drawSpecials = _CollectIndices(questId)
-        local signature = _GetDrawSignature(neededIndices, knownIndices, drawSpecials)
+        local plan = _CollectObjectives(questId)
         local entry = drawnByQuest[questId]
-        -- A progress update or a retry that no longer fits can keep the existing icons.
-        if _CanRetry(questId) or not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
+        if plan and entry and not _CanRetry(questId) and _TryKeepDraw(questId, entry, plan) then
+            -- Retained icons keep their tooltips open, so refresh the progress on them.
+            MapIconTooltip.RefreshQuest(questId)
+            if GamepadMapHover.RefreshQuest then
+                GamepadMapHover.RefreshQuest(questId)
+            end
+        else
             _ClearQuest(questId)
-            if signature then
+            if plan then
                 -- A second change can replace a draw that is still loading. Carry its unused reservation forward too.
                 local reserved = entry and entry.iconCount + entry.reserved or 0
-                local ok, err = pcall(_DrawQuest, questId, neededIndices, knownIndices, drawSpecials, signature, reserved)
+                local ok, err = pcall(_DrawQuest, questId, plan, reserved)
                 if not ok then
                     -- Left incomplete, so a later update must draw the quest again
                     local failed = drawnByQuest[questId]
                     if failed then
-                        failed.signature = nil
+                        failed.plan = nil
                         usedSlots = usedSlots - failed.reserved
                         failed.reserved = 0
                     end
                     error(err, 0)
                 end
-            end
-        else
-            -- The icons stay, so open tooltips would keep the progress they were built with
-            MapIconTooltip.RefreshQuest(questId)
-            if GamepadMapHover.RefreshQuest then
-                GamepadMapHover.RefreshQuest(questId)
             end
         end
     end
@@ -751,7 +788,7 @@ function QuestiePartyObjectives:Update()
 end
 
 ---Coalesce settings changes into one rebuild after 1.5 seconds, even if the setting returns to its
----original value. A draw between toggles can have the right signature but no icons.
+---original value. A draw between toggles can have the right plan but no icons.
 function QuestiePartyObjectives:ScheduleRebuild()
     if not Questie.db.profile.showPartyQuestObjectives then return end
     pendingRefresh = "rebuild"

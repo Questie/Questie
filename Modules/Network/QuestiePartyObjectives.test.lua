@@ -111,7 +111,7 @@ describe("QuestiePartyObjectives", function()
         end
     end
 
-    -- A member finished another objective, so the quest's icons must be redrawn
+    -- A newly reported row can change which extra objectives are linked, even if it is already finished.
     local function givenFinishedObjective(questId)
         QuestieComms.remoteQuestLogs[questId].Partymember[2] = {finished = true, type = "m", id = 101}
     end
@@ -938,20 +938,112 @@ describe("QuestiePartyObjectives", function()
             assert.are.equal(1, #drawnObjectives)
         end)
 
-        it("should redraw a quest when an objective got finished", function()
+        it("keeps the unfinished objective and its HUD markers when the last member finishes another", function()
             givenPartyQuest(2)
             givenSecondObjective()
-            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
-            runPendingThreads()
-            assert.is_equal(2, #drawnObjectives)
+            QuestieDBMIntegration.private.hudEnabled = true
+            local players = QuestieComms.remoteQuestLogs[QUEST_ID]
+            players.Other = {[2] = {finished = false, type = "m", id = 101}}
+            runUpdate(QUEST_ID)
 
-            QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[2].finished = true
-            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
-            runPendingThreads()
+            players.Partymember[2].finished = true
+            runUpdate(QUEST_ID)
+            assert.spy(QuestieFramePool.UnloadFrame).was.not_called()
 
-            -- Both objectives' map and minimap frames, then only the first one is drawn again
-            assert.spy(QuestieFramePool.UnloadFrame).was.called(8)
-            assert.is_equal(3, #drawnObjectives)
+            players.Other[2].finished = true
+            runUpdate(QUEST_ID)
+            runUpdate() -- A roster refresh must see the reduced set as current.
+            assert.spy(QuestieFramePool.UnloadFrame).was.called(4)
+            assert.spy(QuestieDBMIntegration.RegisterMapIcon).was.called(4)
+            assert.are.equal(2, #drawnObjectives)
+
+            players.Other[2].finished = false
+            runUpdate(QUEST_ID)
+            assert.are.equal(4, #drawnObjectives)
+        end)
+
+        it("removes linked extras with their row and keeps extras without a reported row", function()
+            givenPartyQuest(1)
+            givenSecondObjective()
+            local quest = QuestieDB.GetQuest(QUEST_ID)
+            quest.SpecialObjectives = {
+                {Id = 200, Type = "object", RealObjectiveIndex = 1},
+                {Id = 201, Type = "object", RealObjectiveIndex = 2},
+                {Id = 202, Type = "object", RealObjectiveIndex = 99},
+                {Id = 203, Type = "object"},
+            }
+            QuestieDB.GetQuest = function() return quest end
+            runUpdate(QUEST_ID)
+            ---@type table<number, integer>
+            local removed = {}
+            ---@param _self QuestieFramePool
+            ---@param icon IconFrame
+            QuestieFramePool.UnloadFrame = function(_self, icon)
+                local id = icon.data.Id
+                removed[id] = (removed[id] or 0) + 1
+            end
+
+            QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1].finished = true
+            runUpdate(QUEST_ID)
+
+            assert.are.same({[100] = 2, [200] = 2}, removed)
+            assert.are.equal(6, #drawnObjectives)
+
+            -- When row 1 disappears from the packet entirely, its extra becomes unlinked and must return.
+            QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1] = nil
+            drawnObjectives = {}
+            runUpdate(QUEST_ID)
+            ---@type table<number, boolean>
+            local redrawn = {}
+            for _, objective in ipairs(drawnObjectives) do redrawn[objective.Id] = true end
+            assert.are.same({[101] = true, [200] = true, [201] = true, [202] = true, [203] = true}, redrawn)
+        end)
+
+        it("replaces a queued draw if an objective finishes before its buttons exist", function()
+            givenPartyQuest(1)
+            givenSecondObjective()
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+            QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1].finished = true
+            runUpdate(QUEST_ID)
+
+            assert.are.equal(1, #drawnObjectives)
+            assert.are.equal(2, drawnObjectives[1].Index)
+        end)
+
+        it("redraws when the remaining target changes in the same update", function()
+            givenPartyQuest(1)
+            givenSecondObjective()
+            runUpdate(QUEST_ID)
+            local rows = QuestieComms.remoteQuestLogs[QUEST_ID].Partymember
+            rows[1].finished = true
+            rows[2].id = 102
+            runUpdate(QUEST_ID)
+
+            assert.are.equal(3, #drawnObjectives)
+            assert.are.equal(2, drawnObjectives[3].Index)
+        end)
+
+        it("detects a change of target type at the same ID after removing a finished row", function()
+            givenPartyQuest(1)
+            givenSecondObjective()
+            local quest = QuestieDB.GetQuest(QUEST_ID)
+            quest.ObjectiveData[2] = nil -- Fall back to the party's target for this row.
+            QuestieDB.GetQuest = function() return quest end
+            ---@param _id QuestId
+            ---@param ready fun(rows: table<ObjectiveIndex, QuestObjectiveInfo>)
+            QuestieLib.ContinueOnQuestObjectivesLoad = function(_id, ready)
+                ready({[2] = {text = "Find the target"}})
+            end
+            local rows = QuestieComms.remoteQuestLogs[QUEST_ID].Partymember
+            runUpdate(QUEST_ID)
+            rows[1].finished = true
+            runUpdate(QUEST_ID)
+            assert.are.equal(2, #drawnObjectives)
+
+            rows[2].type = "o"
+            runUpdate(QUEST_ID)
+            assert.are.equal("object", drawnObjectives[3].Type)
+            assert.are.equal(101, drawnObjectives[3].Id)
         end)
 
         it("should redraw a quest when an objective's target changed", function()
@@ -1578,6 +1670,23 @@ describe("QuestiePartyObjectives", function()
     end)
 
     describe("API objective text", function()
+        it("keeps the planned fallback target while waiting for objective text", function()
+            givenPartyQuestWithUnloadedText()
+            -- The local database lacks this row, so the draw depends on the reported type and ID.
+            local quest = QuestieDB.GetQuest(QUEST_ID)
+            quest.ObjectiveData = {}
+            QuestieDB.GetQuest = function() return quest end
+            QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
+
+            local row = QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1]
+            row.type, row.id = "o", 101
+            pendingObjectiveLoadSuccess({{text = "Wolf slain: 0/1"}})
+            runPendingThreads()
+
+            assert.are.equal("monster", drawnObjectives[1].Type)
+            assert.are.equal(100, drawnObjectives[1].Id)
+        end)
+
         it("should preserve native wording and a counter-free fallback description", function()
             givenPartyQuestWithUnloadedText()
 
