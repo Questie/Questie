@@ -29,20 +29,21 @@ describe("IconHighlight", function()
         local HBDPins = QuestieLoader:ImportModule("HBDPins")
         savedWorldmapProvider = HBDPins.worldmapProvider
         HBDPins.worldmapProvider = {GetMap = function()
-            return {IsShown = function() return mapShown end, EnumeratePinsByTemplate = function()
-                enumerations = enumerations + 1
-                local i = 0
-                return function()
-                    i = i + 1
-                    return pins[i] and {icon = pins[i]}
-                end
-            end}
+            return {IsShown = function() return mapShown end}
         end}
+        HBDPins.EnumerateWorldMapIcons = function()
+            enumerations = enumerations + 1
+            local i = 0
+            return function()
+                i = i + 1
+                return pins[i]
+            end
+        end
         -- Records the level each icon was last drawn at: in front while grown.
-        QuestieLoader:ImportModule("QuestieMap").utils = {SetDrawOrder = function(icon)
+        QuestieLoader:ImportModule("QuestieMap").SetIconDrawOrder = function(icon)
             icon.drawnInFront = icon.pictureScale ~= nil
             icon.drawOrders = (icon.drawOrders or 0) + 1
-        end}
+        end
         dofile("Modules/Map/IconHighlight.lua")
         IconHighlight = QuestieLoader:ImportModule("IconHighlight")
     end)

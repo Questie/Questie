@@ -571,6 +571,8 @@ describe("TrackerUtils", function()
             WorldMapLayers.FrameLevels = function() return 10, 10 end
             QuestieLoader:ImportModule("QuestieFrame").Subscribe = function() end
             QuestieLoader:ImportModule("MapPreview").Subscribe = function() end
+            -- Show on Map flashes through the real MapIconFlash, which earlier tests replaced.
+            dofile("Modules/Map/MapIconFlash.lua")
             dofile("Modules/Map/Polygon/PolygonGeometry.lua")
             QuestieLoader:ImportModule("PolygonGeometry").Build = function(points)
                 return {{uiMapId = 10, x = 10, y = 20, representative = points[1]}}
@@ -600,7 +602,11 @@ describe("TrackerUtils", function()
             end
             FramePool = QuestieLoader:ImportModule("QuestieFramePool")
             originalUnload = FramePool.UnloadFrame
-            FramePool.UnloadFrame = function(_, frame) frame.data = nil; frame:Hide() end
+            -- QuestieFrame.Unload discards the flash size before the pool reuses this button.
+            FramePool.UnloadFrame = function(_, frame)
+                frame.data, frame._size = nil, nil
+                frame:Hide()
+            end
             unrelated = CreateFrame("Button", "PolygonTrackerOther")
             unrelated:SetSize(12, 12)
             unrelated.IsShown = unrelated.IsVisible

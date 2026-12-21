@@ -259,7 +259,7 @@ function QuestiePolygon.UpdateNudging()
     nudging:Update(currentMarkers, Questie.db.profile.globalScale or 0.7)
 end
 
--- Coalesce membership/size changes; HBD acquisition and zoom callbacks only reapply stored slots.
+-- Coalesce membership/size changes; HBD includes stored offsets in every placement.
 function QuestiePolygon.ScheduleNudging()
     if not nudging or not provider or not provider.owningMap or nudgePending then return end
     nudgePending = true
@@ -300,10 +300,10 @@ function QuestiePolygon.Refresh()
                     local frame = marker.frame
                     local outline = marker.cluster and marker.cluster.outline
                     local parent = frame:GetParent()
-                    -- IsVisible includes native parent visibility. The wrapper check also rejects
+                    -- IsVisible includes native parent visibility. The layer check also rejects
                     -- queued or released icons reparented to UIParent, even while UIParent is shown.
                     if outline and frame.data and frame._loaded and frame.polygonMarker == marker and frame:IsVisible()
-                        and parent and parent.pinTemplate == HBDPins.worldmapPinTemplate and parent.icon == frame
+                        and parent and parent.pinTemplate == HBDPins.worldmapPinTemplate
                         and not frame.hidden and not frame._hidden_by_flash and not frame:ShouldBeHidden() then
                         local alpha = frame.texture.a or 1
                         if alpha > 0 then
@@ -666,7 +666,6 @@ end
 function Provider:OnMapChanged()
     -- Old-map views must stay hidden until deferred visibility/projection checks finish.
     renderCache:Hide()
-    nudging:Reapply()
     for _, questEntries in pairs(entries) do
         for _, entry in pairs(questEntries) do
             entry.hovered = nil
@@ -676,7 +675,6 @@ function Provider:OnMapChanged()
 end
 
 function Provider:OnCanvasSizeChanged()
-    nudging:Reapply()
     QuestiePolygon.ScheduleRefresh()
 end
 

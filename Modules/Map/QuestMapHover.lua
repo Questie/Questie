@@ -1,5 +1,6 @@
----Highlights the map and minimap icons of a hovered quest: the quest hovered in the map's quest log, or
----the quest line hovered in Questie's tracker.
+---Grows the map and minimap icons of a hovered quest, as hovering one of them does: the quest hovered in the
+---map's quest log, or the quest line hovered in Questie's tracker. IconHighlight grows them, without the
+---spotlight an icon's own hover adds.
 ---
 ---Blizzard's map quest log reports the hovered quest through EventRegistry: its highlight manager
 ---(QuestPOIHighlightManager on Wrath, Cata and Mists, POIButtonHighlightManager on Forever) fires
@@ -13,12 +14,14 @@ local QuestMapHover = QuestieLoader:CreateModule("QuestMapHover")
 
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type IconHighlight
+local IconHighlight = QuestieLoader:ImportModule("IconHighlight")
 
 ---Where a highlight was asked for, so leaving one surface does not clear another surface's highlight.
 QuestMapHover.SOURCE_MAP_QUEST_LOG = "MapQuestLog"
 QuestMapHover.SOURCE_TRACKER = "Tracker"
 
----Icons of the quest currently highlighted, so exactly those are restored.
+---Icons of the quest currently highlighted, so exactly those shrink back.
 ---@type IconFrame[]
 local highlightedIcons = {}
 
@@ -31,7 +34,7 @@ local questMapFrameHooked
 
 local function _ClearHighlight()
     for i = #highlightedIcons, 1, -1 do
-        highlightedIcons[i]:SetHoverHighlight(false)
+        IconHighlight.Unmark(highlightedIcons[i], QuestMapHover)
     end
     highlightedIcons = {}
     highlightSource = nil
@@ -45,7 +48,7 @@ function QuestMapHover.HighlightQuest(questId, source)
     highlightSource = source
 
     for _, icon in pairs(QuestieMap:GetFramesForQuest(questId)) do
-        icon:SetHoverHighlight(true)
+        IconHighlight.Mark(icon, QuestMapHover)
         highlightedIcons[#highlightedIcons + 1] = icon
     end
 end

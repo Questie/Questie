@@ -135,6 +135,22 @@ describe("MapIconFlash", function()
         assert.are.equal(20, other:GetWidth())
     end)
 
+    it("should leave an icon alone that the pool handed out for other data while it flashed", function()
+        icon.data = {}
+        MapIconFlash.Flash({icon})
+        tickers[1].callback()
+
+        -- Its quest left the log, and the pool drew the frame anew for another icon at that icon's size.
+        icon.data, icon._size = {}, nil
+        icon:SetWidth(24)
+        icon:SetHeight(24)
+        tickers[1].callback()
+        _RunToEnd()
+
+        assert.are_same(24, icon:GetWidth())
+        assert.are_same(24, icon:GetHeight())
+    end)
+
     it("should hide other icons only while the flash runs", function()
         local other = _AddOtherIcon()
 

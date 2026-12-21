@@ -87,7 +87,7 @@ end
 
 ---Set the draw order of existing and future world map icons. Each call replaces both bases immediately.
 ---Invalid levels raise an error once Questie is ready. The minimap is unaffected.
----@param level number? @Integer from 0 to 8992, reserving eight priority levels. Nil resets both bases to 2016.
+---@param level number? @Integer from 0 to 8992, reserving eight priority levels. Nil restores Questie's default order.
 ---@param manualLevel? number @Integer from 0 to level for townsfolk and other manual icons. Defaults to level.
 ---@return boolean @False before Questie is ready or when clearing an absent override.
 function Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel)

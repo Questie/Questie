@@ -50,7 +50,7 @@ Everything lives in [`Modules/Map/Waypoints/`](../Modules/Map/Waypoints/), and e
 **Integration:**
 - `QuestieMap:DrawWaypoints` calls `QuestieWaypoints.Add`. `DrawWorldIcon` and `DrawManualIcon` link each world icon to its `minimapTwin` when one call draws both. A drawing feature that draws a marker's map and minimap icons separately links the twin itself, as QuestiePolygon does.
 - From the first path on, the registry follows icons through `QuestieFrame`'s icon events: `Unload` releases the icon's paths, `VisibilityChanged` (fake hide/show and fades) redraws them, `HoverStart` highlights the hovered NPC's paths, and `HoverEnd` ends the highlight for the data the hover started with. Before highlighting, `HoverStart` calls `WaypointHover.End`, so a path hover opened for another icon ends before `IconHighlight` puts the hovered icon's quest in the spotlight.
-- `TrackerUtils` flashes use `SetSolo`.
+- `MapIconFlash` flashes, such as the tracker's Show on Map, use `SetSolo`.
 - HereBeDragons-Pins gains `GetMinimapView()`, which returns the radius and rotation it places minimap icons with: `C_Minimap.GetViewRadius()` where available, its zoom tables elsewhere.
 - Minimap drawing goes through `MinimapCanvas`, shared with objective areas.
 - Settings live under Map → Waypoints; [Settings](#settings) lists them. Switching profiles calls `QuestieWaypoints.Redraw`.
@@ -207,6 +207,8 @@ The world map pays the geometry once per zoom or map change, only for the paths 
 ### Hover
 
 Hovering a line is hovering its NPC. It opens the tooltip of the NPC's icon on that map, and that icon's hover highlights all of the NPC's paths. On the world map, an icon that isn't visible can't anchor its tooltip, so then it only highlights; paths draw only while their icon isn't hidden, so that's rare. Highlights show on both maps, so hovering a minimap icon highlights its NPC's paths on the minimap too. Hovering works on [the minimap](#minimap) as well; `WaypointHover` keeps one hovered path across both maps, and each map only ends its own hover.
+
+Paths take no mouse input, so a click on a hovered world map path reaches the map. `WaypointMap` post-hooks the map's `OnMouseUp`, so the map handles the click securely first, and `WaypointHover.Click` then hands a modified click to the path's icon: Shift-click hides the NPC and Ctrl-click sets a TomTom waypoint, as on the icon. Plain clicks stay the map's.
 
 The hover shape is the path fattened by radius *r*: the union of capsules around its segments. The test is **distance from the cursor to the nearest segment ≤ r**:
 - **Joins:** joins of any angle are round, so no wedge-shaped dead corner.

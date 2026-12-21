@@ -204,6 +204,11 @@ Modules\Map\MapIconVisibility.lua
 Modules\Map\HBDHooks.lua
 Modules\Map\QuestMapHover.lua
 Modules\Map\WeaponMasterSkills.lua
+Modules\Map\WorldMapLayers.lua
+Modules\Map\IconHighlight.lua
+Modules\Map\MapPreview.lua
+Modules\Map\MapGeometry.lua
+Modules\Map\MinimapCanvas.lua
 Modules\Map\ProfessionStations.lua
 
 # Waypoints

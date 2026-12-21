@@ -9,11 +9,8 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@field uiMapId number Original UI map; projections never combine different map coordinates.
 ---@field x number Original zone percentage, not a screen position.
 ---@field y number Original zone percentage.
----@field width number Base configured icon width in HBD wrapper units, without map-type scaling or tracker animation.
+---@field width number Base configured icon width in icon units, without map-type scaling or tracker animation.
 ---@field share string? Items in one group with the same share look identical and take one slot, overlapping exactly.
-
----@class IconFrame
----@field OnWorldMapPinUpdated fun(icon: IconFrame, pin: Frame)? PolygonNudging's own: Questie's HereBeDragons-Pins calls it after placing the icon's world map pin.
 
 local MAP_TOLERANCE = 0.01 -- Percentage points; normalized equivalent is 0.0001.
 local SPACING_FACTOR = 0.7 -- Slight overlap keeps related markers visually connected.
@@ -30,7 +27,7 @@ end
 ---Only membership, coordinates, or configured widths affect this result. Zoom, viewport,
 ---neighboring hitboxes, and visibility are intentionally not layout inputs.
 ---@param items PolygonNudgeItem[]
----@return table<string, number> offsets Horizontal displacement in HBD wrapper units.
+---@return table<string, number> offsets Horizontal displacement in icon units.
 function PolygonNudging.Calculate(items)
     -- Stable identities determine both the group seeds and the left-to-right order.
     local orderedItems = {}
@@ -91,12 +88,10 @@ function PolygonNudging.Calculate(items)
     return offsets
 end
 
----Owns child-icon anchors and the optional HBD reanchoring callback, not geographic positions.
+---Owns horizontal offsets. HereBeDragons owns the shared layer and all button anchors.
 ---@return PolygonNudgeLayout
 function PolygonNudging.New()
-    local layout = setmetatable({owned = {}, offsets = {}, enabled = true}, Layout)
-    layout.onPinUpdated = function(frame, pin) layout:Apply(frame, pin) end
-    return layout
+    return setmetatable({owned = {}, offsets = {}, enabled = true}, Layout)
 end
 
 ---Replaces marker membership and reapplies offsets; unchanged signatures skip regrouping.
@@ -140,7 +135,7 @@ function Layout:Update(markers, iconScale)
         self.offsets = PolygonNudging.Calculate(items)
         self.signature = nextSignature
     end
-    -- Remove stale ownership before installing callbacks on current pooled frames.
+    -- Remove stale ownership before applying offsets to current pooled frames.
     for frame, state in pairs(self.owned) do
         if not currentOwnership[frame] or currentOwnership[frame].marker ~= state.marker then
             self:Remove(frame)
@@ -149,38 +144,16 @@ function Layout:Update(markers, iconScale)
     self.owned = currentOwnership
     for frame, state in pairs(currentOwnership) do
         state.offset = self.offsets[state.key]
-        frame.OnWorldMapPinUpdated = self.onPinUpdated
         self:Apply(frame)
     end
 end
 
----Reapplies a stored slot after HBD acquisition or zoom, without regrouping.
----@param frame IconFrame Child icon; its original map coordinates remain unchanged.
----@param pin Frame? HBD wrapper from the callback; otherwise use the icon's current parent.
-function Layout:Apply(frame, pin)
+---The shared layer scales each button, so its slot and width already use the same units.
+---@param frame IconFrame
+function Layout:Apply(frame)
     local state = self.owned[frame]
     if not state or frame.polygonMarker ~= state.marker then return end
-    local parent = pin or frame:GetParent()
-    if not parent or parent ~= frame:GetParent() or parent.pinTemplate ~= HBDPins.worldmapPinTemplate
-        or parent.icon ~= frame then return end
-
-    -- Keep spacing in wrapper units so HBD's zoom sizing scales icons and separation together.
-    -- Convert to child anchor units; UI scale is already inherited by the wrapper.
-    -- Only the child moves, leaving the geographic anchor and configured slots unchanged.
-    local offsetX = 0
-    if self.enabled then
-        local parentEffectiveScale = parent:GetEffectiveScale()
-        local iconEffectiveScale = frame:GetEffectiveScale()
-        if not _IsFinite(parentEffectiveScale) or parentEffectiveScale <= 0
-            or not _IsFinite(iconEffectiveScale) or iconEffectiveScale <= 0 then return end
-        offsetX = state.offset * parentEffectiveScale / iconEffectiveScale
-        if not _IsFinite(offsetX) then return end
-    end
-    local point, relative, relativePoint, oldX, oldY = frame:GetPoint()
-    if point ~= "CENTER" or relative ~= parent or relativePoint ~= "CENTER" or oldX ~= offsetX or oldY ~= 0 then
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", parent, "CENTER", offsetX, 0)
-    end
+    HBDPins.SetWorldMapIconOffset(frame, self.enabled and state.offset or nil)
 end
 
 function Layout:Reapply()
@@ -189,22 +162,17 @@ end
 
 -- Disabling recenters child anchors but retains membership and cached slots for the next show.
 function Layout:SetEnabled(enabled)
+    if self.enabled == enabled then return end
     self.enabled = enabled
     self:Reapply()
 end
 
----Releases this layout's callback and recenters only an icon still owned by the same marker.
+---Clear the offset before pooling, without touching a button already assigned to another marker.
 ---@param frame IconFrame
 function Layout:Remove(frame)
     local state = self.owned[frame]
-    if not state then return end
-    if frame.OnWorldMapPinUpdated == self.onPinUpdated then frame.OnWorldMapPinUpdated = nil end
-    if frame.polygonMarker == state.marker then
-        local parent = frame:GetParent()
-        if parent and parent.pinTemplate == HBDPins.worldmapPinTemplate and parent.icon == frame then
-            frame:ClearAllPoints()
-            frame:SetPoint("CENTER", parent, "CENTER", 0, 0)
-        end
+    if state and frame.polygonMarker == state.marker then
+        HBDPins.SetWorldMapIconOffset(frame, nil)
     end
     self.owned[frame] = nil
 end

@@ -33,6 +33,7 @@ describe("QuestieQuest", function()
             return Questie.db.profile.enableQuestiePolygons == true and Questie.db.profile.enableObjectives ~= false
                 and Questie.db.profile.enabled ~= false
         end
+        Polygon.RemoveQuest = spy.new(function() end)
         Polygon.RemoveObjective = spy.new(function() end)
         Polygon.UpdateObjective = spy.new(function() return nil, {} end)
         _G.debugstack = function() return "stack line" end
@@ -61,6 +62,22 @@ describe("QuestieQuest", function()
         dofile("Modules/Map/MapIconVisibility.lua")
         dofile("Modules/Quest/QuestieQuest.lua")
         QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+    end)
+
+    describe("polygon reset ownership", function()
+        it("cancels polygon work before a repeated SmoothReset is deferred", function()
+            QuestieQuest._isResetting = true
+            QuestieQuest:SmoothReset()
+            assert.spy(QuestieLoader:ImportModule("QuestiePolygon").Reset).was.called(1)
+            assert.is_true(QuestieQuest._resetAgain)
+            QuestieQuest._isResetting, QuestieQuest._resetAgain = nil, nil
+        end)
+
+        it("clears polygon ownership even when there are no normal notes to remove", function()
+            QuestieMap.questIdFrames = {}
+            QuestieQuest:ClearAllNotes()
+            assert.spy(QuestieLoader:ImportModule("QuestiePolygon").Reset).was.called(1)
+        end)
     end)
 
     describe("IsReadyToTurnIn", function()
@@ -2057,6 +2074,15 @@ describe("QuestieQuest", function()
             assert.spy(QuestieLoader:ImportModule("QuestiePolygon").UpdateObjective).was.not_called()
         end)
 
+        it("keeps local areas when a party member finishes the same objective", function()
+            local objective = {Index = 1, Type = "event", Completed = true, IsPartyObjective = true,
+                Update = function() end, spawnList = {}, AlreadySpawned = {}}
+            coroutine.wrap(function()
+                QuestieQuest:PopulateObjective({Id = 42, ObjectiveData = {}}, 1, objective, false)
+            end)()
+            assert.spy(QuestieLoader:ImportModule("QuestiePolygon").RemoveObjective).was.not_called()
+        end)
+
         it("removes completed special-objective polygons using the canonical objective index", function()
             local objective = {Index = 65, Description = "Special", Type = "event", Completed = true,
                 Update = function() end, spawnList = {}, AlreadySpawned = {}}
@@ -2268,7 +2294,7 @@ describe("QuestieQuest", function()
                 QuestieQuest.ShouldShowQuestNotes = function() return true end
                 QuestieQuest.CheckQuestSourceItem = function() return true end
                 replace(QuestieLoader:ImportModule("QuestieLib"), "GetFullObjectiveText", function(text) return text end)
-                replace(QuestieLoader:ImportModule("QuestieLib"), "ColorWheel", function() return {1, 1, 1} end)
+                replace(QuestieLoader:ImportModule("ObjectiveColors"), "Get", function() return {1, 1, 1} end)
                 replace(QuestieLoader:ImportModule("ThreadLib"), "ThreadCallbackInstant", function(work, finish)
                     local co = coroutine.create(work)
                     repeat

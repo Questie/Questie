@@ -67,7 +67,6 @@ describe("QuestieMap", function()
             QuestieFramePool.GetFrame = spy.new(function() return frame end)
             QuestieMap.QueueDraw = spy.new(function() end)
             Questie.usedIcons = {[1] = "texture"}
-            QuestieLoader:ImportModule("QuestieDBMIntegration").RegisterHudQuestIcon = spy.new(function() end)
 
             local worldIcon, minimapIcon = QuestieMap:DrawWorldIcon({Id = 42, Icon = 1}, 1, 50, 60, nil, nil, "map")
 
@@ -78,22 +77,28 @@ describe("QuestieMap", function()
             assert.are.same({MapOnly = "MapOnly"}, QuestieMap.questIdFrames[42])
         end)
 
-        it("draws only the ordinary minimap icon when requested", function()
+        it("draws only the ordinary minimap icon when requested, floating on the minimap's edge as the player chose", function()
+            local floatSetting = Questie.db.profile.floatIconsOnMinimapEdge
+            Questie.db.profile.floatIconsOnMinimapEdge = false
             getUiMapId:revert()
             QuestieLoader:ImportModule("ZoneDB").GetUiMapIdByAreaId = function() return 10 end
             local frame = CreateIconFrame("MinimapOnly")
             QuestieFramePool.GetFrame = spy.new(function() return frame end)
             QuestieMap.QueueDraw = spy.new(function() end)
             Questie.usedIcons = {[1] = "texture"}
-            QuestieLoader:ImportModule("QuestieDBMIntegration").RegisterHudQuestIcon = spy.new(function() end)
 
+            local dbm = QuestieLoader:ImportModule("QuestieDBMIntegration")
+            dbm.private.hudEnabled = true
+            registerHud = stub(dbm, "RegisterMapIcon", function() end)
             local worldIcon, minimapIcon = QuestieMap:DrawWorldIcon({Id = 42, Icon = 1}, 1, 50, 60, nil, nil, "minimap")
+            Questie.db.profile.floatIconsOnMinimapEdge = floatSetting
 
             assert.is_nil(worldIcon)
             assert.are.equal(frame, minimapIcon)
+            assert.spy(registerHud).was.called_with(frame, frame)
             assert.is_true(frame.miniMapIcon)
             assert.spy(QuestieFramePool.GetFrame).was.called(1)
-            assert.spy(QuestieMap.QueueDraw).was.called_with(_, "MINIMAP", _, _, 10, 0.5, 0.6, true, true)
+            assert.spy(QuestieMap.QueueDraw).was.called_with(_, "MINIMAP", _, _, 10, 0.5, 0.6, true, false)
             assert.are.same({MinimapOnly = "MinimapOnly"}, QuestieMap.questIdFrames[42])
         end)
 
@@ -105,7 +110,6 @@ describe("QuestieMap", function()
             QuestieFramePool.GetFrame = spy.new(function() return table.remove(frames, 1) end)
             QuestieMap.QueueDraw = spy.new(function() end)
             Questie.usedIcons = {[1] = "texture"}
-            QuestieLoader:ImportModule("QuestieDBMIntegration").RegisterHudQuestIcon = spy.new(function() end)
 
             local worldIcon, minimapIcon = QuestieMap:DrawWorldIcon({Id = 42, Icon = 1}, 1, 50, 60)
 
@@ -520,6 +524,18 @@ describe("QuestieMap", function()
             assert.spy(QuestiePartyObjectives.ScheduleUpdate).was.called_with(QuestiePartyObjectives, 42)
         end)
 
+        it("removes polygon ownership even when no ordinary quest frames remain", function()
+            local thread = coroutine.create(function() QuestieMap:UnloadQuestFrames(42) end)
+            assert.is_true(coroutine.resume(thread))
+            assert.spy(QuestieLoader:ImportModule("QuestiePolygon").RemoveQuest).was.called_with(42)
+        end)
+
+        it("keeps polygon ownership when unloading only a specific icon type", function()
+            local thread = coroutine.create(function() QuestieMap:UnloadQuestFrames(42, 1) end)
+            assert.is_true(coroutine.resume(thread))
+            assert.spy(QuestieLoader:ImportModule("QuestiePolygon").RemoveQuest).was.not_called()
+        end)
+
         it("should clear AlreadySpawned for objective frames on full unload", function()
             local objective = {AlreadySpawned = {}}
             local data = registerSpawn(objective, 123)
@@ -660,14 +676,14 @@ describe("QuestieMap", function()
         it("skips a frame that another quest reused while the unload was under way", function()
             -- Unloading either frame makes the other look recycled: its deferred unload finished
             -- and the pool handed it to another quest before this loop reached it.
-            local first, second = {data = {Id = 1}}, {data = {Id = 1}}
+            local first, second = {poolGeneration = 1, data = {Id = 1}}, {poolGeneration = 1, data = {Id = 1}}
             _G.QuestieFrame1, _G.QuestieFrame2 = first, second
             QuestieMap.questIdFrames[1] = {QuestieFrame1 = "QuestieFrame1", QuestieFrame2 = "QuestieFrame2"}
             local unloaded = {}
             QuestieFramePool.UnloadFrame = spy.new(function(_, frame)
                 unloaded[frame] = true
                 local other = frame == first and second or first
-                other.data = {Id = 99}
+                other.poolGeneration, other.data = 2, {Id = 99}
             end)
 
             assert.is_true(coroutine.resume(coroutine.create(function() QuestieMap:UnloadQuestFrames(1) end)))
@@ -752,7 +768,7 @@ describe("QuestieMap", function()
         it("uses the latest base when drawing queued world icons and leaves minimap draws alone", function()
             local arriving = {data = {IconScale = 1}, SetSize = function() end, GlowUpdate = function() end}
             local manual = {isManualIcon = true, data = {IconScale = 1}, SetSize = function() end, GlowUpdate = function() end}
-            local mini = {}
+            local mini = {miniMapIcon = true}
             local registered = stub(HBDPins, "EnumerateRegisteredWorldMapIcons", function() return pairs({}) end)
             local addMini = stub(HBDPins, "AddMinimapIconMap")
             QuestieMap.utils.SetDrawOrder = spy.new(function() end)
