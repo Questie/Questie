@@ -196,6 +196,11 @@ Modules\Map\MapIconVisibility.lua
 Modules\Map\HBDHooks.lua
 Modules\Map\QuestMapHover.lua
 Modules\Map\WeaponMasterSkills.lua
+Modules\Map\WorldMapLayers.lua
+Modules\Map\IconHighlight.lua
+Modules\Map\MapPreview.lua
+Modules\Map\MapGeometry.lua
+Modules\Map\MinimapCanvas.lua
 Modules\Map\ProfessionStations.lua
 
 # Waypoints
@@ -321,6 +326,9 @@ Modules\Tracker\LinePool\TrackerLinePool.lua
 Modules\Tracker\LinePool\LineBuilder.lua
 
 # Tutorial
+Modules\Tutorial\ObjectivePreview.lua
+Modules\Tutorial\Previews\Classic.lua
+Modules\Tutorial\ChooseObjectiveType.lua
 Modules\Tutorial\Tutorial.lua
 
 Modules\QuestieDBMIntegration.lua

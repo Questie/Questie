@@ -119,7 +119,7 @@ describe("GamepadMapHover", function()
         assert.is_nil(frame.scripts.OnUpdate)
         assert.is_nil(GamepadMapHover.GetHoveredIcon())
         assert.spy(tooltip.Hide).was.called()
-        assert.are_same({pins[1].icon.data}, resetData)
+        assert.are_same({{icon = pins[1].icon, data = pins[1].icon.data}}, resetData)
     end)
 
     it("should stop and clear a hovered pin immediately on map closure and resume on reopening", function()

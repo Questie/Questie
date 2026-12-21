@@ -7,7 +7,8 @@ describe("WaypointMap", function()
     local QuestieWaypoints
     local saved
     local driver, renderer, layers, WorldMapLayers
-    local mapId, scale, focus, tooltipOwner
+    local mapId, scale, focus, tooltipOwner, modifierDown
+    local mouseUpHooks
 
     local function NewView()
         local view = {shown = false}
@@ -53,15 +54,13 @@ describe("WaypointMap", function()
     before_each(function()
         saved = {WorldMapFrame = _G.WorldMapFrame, CreateFrame = _G.CreateFrame, GameTooltip = _G.GameTooltip,
             IsModifierKeyDown = _G.IsModifierKeyDown}
-        mapId, scale, cursor, focus, tooltipOwner, modifierDown = 1, 1, nil, nil, nil, false
+        mapId, scale, focus, tooltipOwner, modifierDown = 1, 1, nil, nil, false
         mouseUpHooks = {}
         _G.IsModifierKeyDown = function() return modifierDown end
         Questie.db.profile = {waypointWidth = 4}
-        local canvas = {GetWidth = function() return 1000 end, GetHeight = function() return 500 end,
-            IsMouseOver = function() return cursor ~= nil end}
+        local canvas = {GetWidth = function() return 1000 end, GetHeight = function() return 500 end}
         local scrollContainer = {
             GetCanvasScale = function() return scale end,
-            GetNormalizedCursorPosition = function() return cursor[1], cursor[2] end,
             HookScript = function(_, name, hook)
                 if name == "OnMouseUp" then mouseUpHooks[#mouseUpHooks + 1] = hook end
             end,
@@ -315,6 +314,26 @@ describe("WaypointMap", function()
             scale = 2
             assert.is_false(Hover(0.5, 0.505))
             assert.is_true(Hover(0.5, 0.502))
+        end)
+
+        it("hands a Shift-click on a hovered path to its icon, which hides it", function()
+            Hover(0.5, 0.505)
+
+            modifierDown = true
+            MouseUp("LeftButton")
+
+            assert.spy(path.owner.scripts.OnClick).was.called_with(path.owner, "LeftButton")
+        end)
+
+        it("leaves plain clicks and clicks beside the paths to the map", function()
+            Hover(0.5, 0.505)
+            MouseUp("LeftButton")
+
+            modifierDown, tooltipOwner = true, path.owner
+            Hover(0.5, 0.6)
+            MouseUp("LeftButton")
+
+            assert.spy(path.owner.scripts.OnClick).was.not_called()
         end)
     end)
 end)

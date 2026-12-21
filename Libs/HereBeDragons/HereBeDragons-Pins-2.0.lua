@@ -402,7 +402,22 @@ local layoutWidth, layoutHeight, iconScale
 ---@param data HBDWorldMapRegistration
 local function _PositionIcon(icon, data)
     -- On the layer each button has just one CENTER anchor. SetPoint replaces its offsets in the child's scaled units.
-    icon:SetPoint("CENTER", layer, "TOPLEFT", data.layerX * layoutWidth / iconScale, -data.layerY * layoutHeight / iconScale)
+    local x = data.layerX * layoutWidth / iconScale + (icon.worldMapOffsetX or 0)
+    icon:SetPoint("CENTER", layer, "TOPLEFT", x, -data.layerY * layoutHeight / iconScale)
+end
+
+---@class IconFrame
+---@field worldMapOffsetX number? Horizontal displacement in the button's own units.
+
+---Keep the offset through zoom, reprojection and queued draws without changing the registered location.
+---@param icon IconFrame
+---@param offset number? @Nil restores the geographic anchor.
+function pins.SetWorldMapIconOffset(icon, offset)
+    if icon.worldMapOffsetX == offset then return end
+    icon.worldMapOffsetX = offset
+    if worldmapIconPins[icon] then
+        _PositionIcon(icon, worldmapPins[icon])
+    end
 end
 
 ---Both scale and canvas-size callbacks reach this function. Skip the second pass if the layout already matches.

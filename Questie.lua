@@ -28,6 +28,8 @@ local Expansions = QuestieLoader:ImportModule("Expansions")
 local QuestieProfiler = QuestieLoader:ImportModule("Profiler")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 
 ---Called on ADDON_LOADED - Saved Variables are loaded at this point
 function Questie:OnInitialize()
@@ -286,8 +288,9 @@ Questie.icons = {
 Questie.usedIcons = {}
 
 -- Icon types are QuestieDB's, whose corrections name them too: their numbers live in its enum alone.
--- QuestieDB loads first. One without the enum leaves these nil, and VersionCheckDB stops startup.
-local iconTypes = LibQuestieDB and LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
+-- VersionCheckDB provides QuestieDB's library before this file loads. One without the enum leaves these nil, and
+-- VersionCheckDB stops startup.
+local iconTypes = LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
 Questie.ICON_TYPE_SLAY = iconTypes.ICON_TYPE_SLAY
 Questie.ICON_TYPE_LOOT = iconTypes.ICON_TYPE_LOOT
 Questie.ICON_TYPE_EVENT = iconTypes.ICON_TYPE_EVENT

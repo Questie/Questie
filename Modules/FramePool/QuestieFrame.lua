@@ -45,7 +45,6 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@field Names string[]? Everything the icon stands for, such as each NPC of a quest area its marker shows, starting with Name.
 ---@field IsObjectiveNote boolean
 ---@field StarterType StarterType? What starts an available quest when it is not an NPC handing it out.
----@field waypointPaths WaypointPath[]? Patrol paths of the NPC, shared by all icons with this data.
 ---@field DropperRank number? The cmangos rank of a monster killed for the item starting the quest: 0 normal, 1 elite, 2 rare elite, 3 boss, 4 rare.
 ---@field StarterInDungeon true? The starter is inside a dungeon. On the world map, its icons stand at the dungeon's entrance.
 
@@ -118,6 +117,17 @@ function QuestieFrame.CreateIconFrame(frameId)
     ---   go. Core and other features never read them.
     ---@class IconFrame : Button
     ---@field poolGeneration number? @Assigned on first checkout and incremented on every reuse, even for the same quest.
+    ---@field _size number? @Width saved by MapIconFlash until the animation ends or the button unloads.
+    ---@field data IconData What the icon shows; nil while pooled, so code holding a pooled icon checks it.
+    ---@field minimapTwin IconFrame? A world map icon's minimap icon, drawn with the same data table: patrol paths follow it on the minimap. Linked by QuestieMap for icons drawn as a pair and by a drawing feature for its markers; cleared on unload. A twin unloaded alone stays linked, so readers check `twin.data == icon.data`.
+    ---@field miniMapIcon boolean? A minimap icon.
+    ---@field hidden boolean? Hidden by FakeHide, whatever HereBeDragons shows.
+    ---@field faded boolean? Faded by FadeOut, such as for the tracker's focus.
+    ---@field hoverData IconData? The data its cursor hover started with, which its OnLeave ends: the pool may hand the icon out again before the cursor leaves.
+    ---@field x number? Where it was drawn, in percent on UiMapID.
+    ---@field y number?
+    ---@field UiMapID number?
+    ---@field AreaID AreaId?
     ---@field isManualIcon boolean
     ---@field texture IconTexture Its alpha (`texture.a`) is 0 for an icon faded out entirely, which is not there to hover.
     ---@field pictureScale number? How much IconHighlight grows its picture and overlay while it is grown; nil to fill the frame.
@@ -187,13 +197,11 @@ function QuestieFrame.CreateIconFrame(frameId)
 
     newFrame:SetScript("OnEnter", _QuestieFrame.OnEnter)
     newFrame:SetScript("OnLeave", _QuestieFrame.OnLeave) --Script Exit Tooltip
-    newFrame:SetScript("OnSizeChanged", _QuestieFrame.OnSizeChanged) --Keeps hover textures sized to the icon
     newFrame:RegisterForClicks("LeftButtonUp")
     QuestieFrame.EnsureRightClickPassThrough(newFrame)
     newFrame:SetScript("OnClick", _QuestieFrame.OnClick);
 
     newFrame.GlowUpdate = _QuestieFrame.GlowUpdate
-    newFrame.SetHoverHighlight = _QuestieFrame.SetHoverHighlight
     newFrame.BaseOnShow = _QuestieFrame.BaseOnShow
     newFrame.BaseOnHide = _QuestieFrame.BaseOnHide
 
@@ -437,24 +445,6 @@ function _QuestieFrame.BaseOnHide(self)
     _Emit("NativeVisibilityChanged", self)
 end
 
----Highlights the icon while its quest is hovered in the map's quest log or the tracker, or restores it.
----Both the world map icon and its minimap twin are highlighted.
----@param self IconFrame
----@param highlighted boolean
-function _QuestieFrame.SetHoverHighlight(self, highlighted)
-    if highlighted then
-        if self.questLogHovered then
-            return
-        end
-        self.questLogHovered = true
-        _ShowHoverGlow(self)
-    elseif self.questLogHovered then
-        self.questLogHovered = nil
-        _RestoreIconTextures(self)
-        _ApplyBaseGlow(self)
-    end
-end
-
 -- A quest started by an item or an object shows what starts it, a loot bag or a cogwheel, with the quest's icon as
 -- a badge in the top-right corner.
 local STARTER_BADGE_SIZE = 0.62 -- of the icon
@@ -595,10 +585,6 @@ function _QuestieFrame.Unload(self)
     self.faded = nil
     self._hidden_by_flash = nil
     self._size = nil -- Stop any running flash from resizing this button after reuse.
-    if self.questLogHovered then
-        self.questLogHovered = nil
-        _RestoreIconTextures(self)
-    end
     HBDPins:RemoveMinimapIcon(Questie, self)
     HBDPins:RemoveWorldMapIcon(Questie, self)
     QuestieDBMIntegration:UnregisterHudQuestIcon(tostring(self))

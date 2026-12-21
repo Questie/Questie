@@ -153,8 +153,8 @@ function MapIconTooltip.IconsNear(onMinimap, areaId, x, y, keep)
             consider(icon)
         end
     else
-        for pin in HBDPins.worldmapProvider:GetMap():EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
-            consider(pin.icon)
+        for icon in HBDPins.EnumerateWorldMapIcons() do
+            consider(icon)
         end
     end
     return icons
@@ -203,17 +203,6 @@ function MapIconTooltip.ShowOnTooltip(self, tooltip)
             tooltipIcons[#tooltipIcons + 1] = icon
         end
     end
-
-    -- Collect the entries of the icons shown on the hovered icon's map.
-    if self.miniMapIcon then
-        for icon, _ in pairs(HBDPins.activeMinimapPins) do
-            handleMapIcon(icon)
-        end
-    else
-        for icon in HBDPins.EnumerateWorldMapIcons() do
-            handleMapIcon(icon)
-        end
-    end
     MapIconTooltip.ShowForIcons(self, tooltipIcons, tooltip)
 end
 
@@ -231,6 +220,7 @@ function MapIconTooltip.ShowForIcons(owner, icons, tooltip)
     local giverRankIcons = {} -- Giver name -> rank icon of a monster killed for a starting item
     local questOrder = {};
     local manualOrder = {}
+    local manualListed = {}
     for _, icon in ipairs(icons) do
         local iconData = icon.data
         if iconData.Type == "available" or iconData.Type == "complete" then
@@ -242,7 +232,8 @@ function MapIconTooltip.ShowForIcons(owner, icons, tooltip)
             npcAndObjectOrder[iconData.Name][tip.title] = tip
             -- Nearly every monster in a dungeon is elite, so there the rank tells nothing
             if not iconData.StarterInDungeon then
-                giverRankIcons[iconData.Name] = giverRankIcons[iconData.Name] or DROPPER_RANK_ICON_TEXTURES[iconData.DropperRank]
+                -- A monster killed for a quest's starting item is marked after its name by its rank
+                giverRankIcons[iconData.Name] = giverRankIcons[iconData.Name] or QuestieLib.GetRankMarkup(iconData.DropperRank)
             end
         -- Icons are removed over several frames, so a quest that just left the quest log can still have some
         elseif iconData.ObjectiveData and iconData.ObjectiveData.Description
@@ -263,7 +254,13 @@ function MapIconTooltip.ShowForIcons(owner, icons, tooltip)
                 _MapIconTooltip:AddTooltipsForQuest(icon, tip, quest, usedText)
             end
         elseif iconData.ManualTooltipData then
-            manualOrder[iconData.ManualTooltipData.Title] = iconData.ManualTooltipData
+            -- Listed once per NPC or object, however many of its icons are near, but not once per title,
+            -- as different ones can share a title, like the mailboxes
+            local manual = iconData.ManualTooltipData
+            if not manualListed[manual] then
+                manualListed[manual] = true
+                tinsert(manualOrder, manual)
+            end
         end
     end
 

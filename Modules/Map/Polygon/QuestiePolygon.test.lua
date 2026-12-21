@@ -74,7 +74,13 @@ describe("QuestiePolygon world-map adapter", function()
         HBD.GetPlayerWorldPosition = function() return player.x, player.y, player.instanceId end
         HBD.GetPlayerZone = function() return 10 end
         HBD.GetZoneCoordinatesFromWorld = function(_, x, y) return x / 1000, y / 1000 end
-        QuestieLoader:ImportModule("HBDPins").worldmapPinTemplate = "HereBeDragonsPins-Questie-WorldMapPin"
+        local pins = QuestieLoader:ImportModule("HBDPins")
+        pins.worldmapPinTemplate = "Questie-WorldMapLayer"
+        pins.SetWorldMapIconOffset = function(frame, offset)
+            if frame.worldMapOffsetX == offset then return end
+            frame.worldMapOffsetX = offset
+            frame:SetPoint("CENTER", frame.parent, "TOPLEFT", offset or 0, 0)
+        end
         player = {}
         _G.MapCanvasDataProviderMixin = {}
         _G.CreateFromMixins = function(base, methods)
@@ -176,7 +182,7 @@ describe("QuestiePolygon world-map adapter", function()
                 GetRect = function(self) return self.x * 10, self.y * 5, 16, 16 end,
                 GetEffectiveScale = function() return 1 end}
             frame.width, frame.height, frame.effectiveScale = 16, 16, 1
-            local parent = {pinTemplate = "HereBeDragonsPins-Questie-WorldMapPin", icon = frame, shown = true,
+            local parent = {pinTemplate = "Questie-WorldMapLayer", shown = true,
                 centerX = x * 10, centerY = y * 5, effectiveScale = 1,
                 GetCenter = function(self) return self.centerX, self.centerY end,
                 GetRect = function(self) return self.centerX - 0.5, self.centerY - 0.5, 1, 1 end,
@@ -1227,6 +1233,7 @@ describe("QuestiePolygon world-map adapter", function()
             frame.SetSize = function(self, width, height) self.width, self.height = width, height end
             frame.SetAlpha = function() end
             frame.GlowUpdate = function() end
+            frame.SetFlattensRenderLayers = function() end
             frame.texture.SetTexture = function() end
             frame.overlayTexture = {Hide = function() end, SetTexture = function() end}
             frame.texture.a = 0.4
@@ -2048,7 +2055,7 @@ describe("QuestiePolygon world-map adapter", function()
             assert.are.same({}, renderCache.Present.calls[#renderCache.Present.calls].vals[3])
         end)
 
-        it("does not draw for a marker detached from its HBD map wrapper", function()
+        it("does not draw for a marker detached from the HBD layer", function()
             Update()
             Polygon.ToggleMarker(frames[1])
             frames[1].parent = {shown = true} -- UIParent can be visible after the map pin is released.
@@ -2267,17 +2274,6 @@ describe("QuestiePolygon world-map adapter", function()
             assert.spy(_G.CreateFrame).was.not_called()
         end)
 
-        it("reserves queued markers and reapplies on HBD acquisition without an OnShow or update driver", function()
-            local wrapper = ribs.parent
-            ribs.parent, ribs.point = {}, {"CENTER", {}, "CENTER", 0, 0}
-            Polygon.UpdateNudging()
-            assert.are_near(-5.6, meat.point[4], 0.000001)
-            ribs.parent, ribs.point = wrapper, {"CENTER", wrapper, "CENTER", 0, 0}
-            ribs:OnWorldMapPinUpdated(wrapper)
-            assert.are_near(5.6, ribs.point[4], 0.000001)
-            assert.spy(_G.CreateFrame).was.not_called()
-        end)
-
         it("keeps hidden, offscreen, transparent and tracker-hidden members' slots stable", function()
             ribs.hidden, ribs.notShown, ribs._hidden_by_flash, ribs.texture.a = true, true, true, 0
             Polygon.MarkerChanged(ribs)
@@ -2300,7 +2296,7 @@ describe("QuestiePolygon world-map adapter", function()
             Polygon.UpdateNudging()
             assert.are.equal(0, meat.point[4])
             assert.are.equal(0, ribs.point[4])
-            assert.is_nil(ribs.OnWorldMapPinUpdated)
+            assert.is_nil(ribs.worldMapOffsetX)
         end)
 
         it("restores the same slots on disable and re-enable without a polling callback", function()
@@ -2314,9 +2310,6 @@ describe("QuestiePolygon world-map adapter", function()
             FlushRefresh()
             assert.are_near(-5.6, meat.point[4], 0.000001)
             assert.are_near(5.6, ribs.point[4], 0.000001)
-            meat.point = {"CENTER", meat.parent, "CENTER", 0, 0}
-            meat:OnWorldMapPinUpdated(meat.parent)
-            assert.are_near(-5.6, meat.point[4], 0.000001)
             assert.spy(_G.CreateFrame).was.not_called()
             assert.spy(Geometry.Build).was.called(2)
         end)
@@ -2338,18 +2331,16 @@ describe("QuestiePolygon world-map adapter", function()
             assert.are.equal(0, meat.point[4])
             assert.are.equal(0, ribs.point[4])
             assert.is_nil(meat.polygonMarker)
-            assert.is_nil(meat.OnWorldMapPinUpdated)
-            assert.is_nil(ribs.OnWorldMapPinUpdated)
+            assert.is_nil(meat.worldMapOffsetX)
+            assert.is_nil(ribs.worldMapOffsetX)
             assert.spy(_G.CreateFrame).was.not_called()
         end)
 
-        it("keeps spacing proportional through HBD zoom notifications and resize without regrouping", function()
+        it("keeps spacing proportional through HBD zoom and resize without regrouping", function()
             local nudging = QuestieLoader:ImportModule("PolygonNudging")
             local calculate = spy.on(nudging, "Calculate")
             meat.parent.effectiveScale, ribs.parent.effectiveScale = 1.2, 1.2
             meat.effectiveScale, ribs.effectiveScale = 1.2, 1.2
-            meat:OnWorldMapPinUpdated(meat.parent)
-            ribs:OnWorldMapPinUpdated(ribs.parent)
             local separation = ribs.point[4] * ribs.effectiveScale - meat.point[4] * meat.effectiveScale
             assert.are_near(13.44, separation, 0.000001)
             assert.are_near(19.2, meat.width * meat.effectiveScale, 0.000001)
@@ -2359,7 +2350,7 @@ describe("QuestiePolygon world-map adapter", function()
             map.provider:OnCanvasSizeChanged()
             assert.are_near(-5.6, meat.point[4], 0.000001)
             assert.are_near(5.6, ribs.point[4], 0.000001)
-            assert.are.equal(1, #timers) -- Drawing is deferred; slot reapplication stays immediate.
+            assert.are.equal(1, #timers) -- The layer handles scale changes. Only drawing is deferred.
             FlushRefresh()
             assert.are.equal(0, #timers)
             assert.are.same({10, 20, 10}, {meat.x, meat.y, meat.UiMapID})
@@ -2367,11 +2358,11 @@ describe("QuestiePolygon world-map adapter", function()
             assert.spy(Geometry.Build).was.called(2)
         end)
 
-        it("restores an icon and removes its callback before pooling, then recenters the survivor", function()
+        it("restores an icon and clears its offset before pooling, then recenters the survivor", function()
             Polygon.RemoveQuest(317)
             assert.are.equal(0, meat.point[4])
             assert.is_nil(meat.polygonMarker)
-            assert.is_nil(meat.OnWorldMapPinUpdated)
+            assert.is_nil(meat.worldMapOffsetX)
             FlushRefresh()
             assert.are.equal(0, ribs.point[4])
         end)

@@ -250,6 +250,11 @@ end
 function TrackerUtils:FlashObjectives(objectives)
     local frames = {}
     for _, objective in pairs(objectives) do
+        -- In blob mode an objective's markers stand for its icons. QuestiePolygon owns them, so they are
+        -- not in AlreadySpawned.
+        for _, marker in ipairs(QuestiePolygon.GetObjectiveMarkers(objective)) do
+            tinsert(frames, marker)
+        end
         for _, spawn in pairs(objective.AlreadySpawned or {}) do
             for _, frame in pairs(spawn.mapRefs or {}) do
                 tinsert(frames, frame)

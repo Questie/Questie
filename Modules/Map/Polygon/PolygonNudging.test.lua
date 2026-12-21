@@ -4,7 +4,13 @@ describe("Polygon fixed horizontal stacks", function()
     local Nudging
 
     before_each(function()
-        QuestieLoader:ImportModule("HBDPins").worldmapPinTemplate = "HereBeDragonsPins-Questie-WorldMapPin"
+        local pins = QuestieLoader:ImportModule("HBDPins")
+        pins.worldmapPinTemplate = "Questie-WorldMapLayer"
+        pins.SetWorldMapIconOffset = function(frame, offset)
+            if frame.worldMapOffsetX == offset then return end
+            frame.worldMapOffsetX = offset
+            frame:SetPoint("CENTER", frame.parent, "TOPLEFT", offset or 0, 0)
+        end
         dofile("Modules/Map/Polygon/PolygonNudging.lua")
         Nudging = QuestieLoader:ImportModule("PolygonNudging")
     end)
@@ -105,7 +111,7 @@ describe("Polygon fixed horizontal stacks", function()
         local function Marker(id)
             local frame = {data = {ObjectiveIndex = 1, IconScale = 1}, UiMapID = 1426, x = 50, y = 50,
                 effectiveScale = 1, anchors = 0, width = 16, height = 16}
-            local parent = {pinTemplate = "HereBeDragonsPins-Questie-WorldMapPin", icon = frame, effectiveScale = 1,
+            local parent = {pinTemplate = "Questie-WorldMapLayer", effectiveScale = 1,
                 GetEffectiveScale = function(self) return self.effectiveScale end}
             frame.parent, frame.point = parent, {"CENTER", parent, "CENTER", 0, 0}
             frame.GetParent = function(self) return self.parent end
@@ -126,14 +132,12 @@ describe("Polygon fixed horizontal stacks", function()
             first, second = Marker(317), Marker(384)
         end)
 
-        it("registers callbacks once and never accumulates offsets or repeats grouping for identical input", function()
+        it("never accumulates offsets or repeats grouping for identical input", function()
             local original = Nudging.Calculate
             Nudging.Calculate = spy.new(original)
             layout:Update({second, first}, 1)
-            local callback = first.frame.OnWorldMapPinUpdated
             layout:Update({first, second}, 1)
 
-            assert.are.equal(callback, first.frame.OnWorldMapPinUpdated)
             assert.are_near(-5.6, first.frame.point[4], 0.000001)
             assert.are_near(5.6, second.frame.point[4], 0.000001)
             assert.are.equal(0, first.frame.point[5])
@@ -179,8 +183,6 @@ describe("Polygon fixed horizontal stacks", function()
             -- HBD compensates canvas zoom, but its interpolated pin size still grows by 20%.
             first.frame.parent.effectiveScale, second.frame.parent.effectiveScale = 1.2, 1.2
             first.frame.effectiveScale, second.frame.effectiveScale = 1.2, 1.2
-            first.frame:OnWorldMapPinUpdated(first.frame.parent)
-            second.frame:OnWorldMapPinUpdated(second.frame.parent)
             separation = second.frame.point[4] * second.frame.effectiveScale - first.frame.point[4] * first.frame.effectiveScale
             assert.are_near(13.44, separation, 0.000001)
             assert.are_near(19.2, first.frame.width * first.frame.effectiveScale, 0.000001)
@@ -197,7 +199,7 @@ describe("Polygon fixed horizontal stacks", function()
             assert.spy(calculate).was.called(1)
         end)
 
-        it("ignores tracker size animation while retaining the current wrapper scale", function()
+        it("ignores tracker size animation while retaining the current icon scale", function()
             local calculate = spy.on(Nudging, "Calculate")
             first.frame.parent.effectiveScale, second.frame.parent.effectiveScale = 1.2, 1.2
             first.frame.effectiveScale, second.frame.effectiveScale = 1.2, 1.2
@@ -207,36 +209,6 @@ describe("Polygon fixed horizontal stacks", function()
             assert.are_near(-5.6, first.frame.point[4], 0.000001)
             assert.are_near(5.6, second.frame.point[4], 0.000001)
             assert.spy(calculate).was.called(1)
-        end)
-
-        it("converts a shared wrapper-space displacement into different child anchor scales", function()
-            first.frame.parent.effectiveScale, second.frame.parent.effectiveScale = 1.2, 1.2
-            first.frame.effectiveScale, second.frame.effectiveScale = 1.2, 2.4
-            layout:Update({first, second}, 1)
-            assert.are_near(-5.6, first.frame.point[4], 0.000001)
-            assert.are_near(2.8, second.frame.point[4], 0.000001)
-            assert.are_near(-6.72, first.frame.point[4] * first.frame.effectiveScale, 0.000001)
-            assert.are_near(6.72, second.frame.point[4] * second.frame.effectiveScale, 0.000001)
-        end)
-
-        it("reapplies after queued acquisition and reacquisition without an OnShow event or polling", function()
-            local wrapper = first.frame.parent
-            first.frame.parent = {}
-            layout:Update({first, second}, 1)
-            assert.are.equal(0, first.frame.anchors)
-            first.frame.parent = wrapper
-            first.frame.point = {"CENTER", wrapper, "CENTER", 0, 0}
-            first.frame:OnWorldMapPinUpdated(wrapper)
-            assert.are_near(-5.6, first.frame.point[4], 0.000001)
-
-            local replacement = {pinTemplate = "HereBeDragonsPins-Questie-WorldMapPin", icon = first.frame,
-                GetEffectiveScale = function() return 1 end}
-            first.frame.parent = replacement
-            first.frame.point = {"CENTER", replacement, "CENTER", 0, 0}
-            first.frame:OnWorldMapPinUpdated(replacement)
-            assert.are.equal(replacement, first.frame.point[2])
-            assert.are_near(-5.6, first.frame.point[4], 0.000001)
-            assert.are.equal(0, first.frame.point[5])
         end)
 
         it("keeps hidden members' slots instead of sliding the remaining icon", function()
@@ -296,16 +268,16 @@ describe("Polygon fixed horizontal stacks", function()
             assert.are_near(5.6, second.frame.point[4], 0.000001)
         end)
 
-        it("releases its callback and recenters the surviving singleton after removal", function()
+        it("clears its offset and recenters the surviving singleton after removal", function()
             layout:Update({first, second}, 1)
             layout:Remove(first.frame)
             assert.are.equal(0, first.frame.point[4])
-            assert.is_nil(first.frame.OnWorldMapPinUpdated)
+            assert.is_nil(first.frame.worldMapOffsetX)
             first.frame.polygonMarker = nil
             layout:Update({second}, 1)
             assert.are.equal(0, second.frame.point[4])
             layout:Clear()
-            assert.is_nil(second.frame.OnWorldMapPinUpdated)
+            assert.is_nil(second.frame.worldMapOffsetX)
             assert.are.same({}, layout.owned)
         end)
 
@@ -313,24 +285,21 @@ describe("Polygon fixed horizontal stacks", function()
             layout:Update({first, second}, 1)
             layout:SetEnabled(false)
             assert.are.equal(0, first.frame.point[4])
-            first.frame:OnWorldMapPinUpdated(first.frame.parent)
-            assert.are.equal(0, first.frame.point[4])
             layout:SetEnabled(true)
             assert.are_near(-5.6, first.frame.point[4], 0.000001)
         end)
 
-        it("does not reanchor a recycled ordinary icon or erase a later callback", function()
+        it("does not reanchor a recycled ordinary icon or erase a later offset", function()
             layout:Update({first, second}, 1)
-            local staleCallback = first.frame.OnWorldMapPinUpdated
-            local replacement = function() end
+            local replacement = 15
             first.frame.polygonMarker = nil
-            first.frame.OnWorldMapPinUpdated = replacement
+            first.frame.worldMapOffsetX = replacement
             first.frame.point = {"TOPLEFT", {}, "TOPLEFT", 55, 66}
-            staleCallback(first.frame, first.frame.parent)
+            layout:Reapply()
             layout:Clear()
             assert.are.equal("TOPLEFT", first.frame.point[1])
             assert.are.equal(55, first.frame.point[4])
-            assert.are.equal(replacement, first.frame.OnWorldMapPinUpdated)
+            assert.are.equal(replacement, first.frame.worldMapOffsetX)
         end)
 
         it("removes old ownership when original coordinates become invalid", function()
@@ -338,7 +307,7 @@ describe("Polygon fixed horizontal stacks", function()
             first.frame.x = -1
             layout:Update({first, second}, 1)
             assert.are.equal(0, first.frame.point[4])
-            assert.is_nil(first.frame.OnWorldMapPinUpdated)
+            assert.is_nil(first.frame.worldMapOffsetX)
             assert.are.equal(0, second.frame.point[4])
         end)
     end)

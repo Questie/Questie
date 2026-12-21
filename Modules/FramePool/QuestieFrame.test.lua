@@ -247,7 +247,8 @@ describe("QuestieFrame", function()
         local function Icon(data)
             local function Region() return {Hide = function() end, SetVertexColor = function() end} end
             return {data = data, minimapTwin = {}, texture = Region(), glowTexture = Region(), overlayTexture = Region(),
-                SetScript = function() end, GetName = function() return "QuestieFrame1" end, Hide = function() end}
+                SetScript = function() end, GetName = function() return "QuestieFrame1" end, Hide = function() end,
+                SetFlattensRenderLayers = function() end}
         end
 
         -- Records each event with what the icon showed at that moment.
@@ -336,11 +337,12 @@ describe("QuestieFrame", function()
             assert.is_nil(queued.minimapTwin)
 
             local drawn = Icon(data)
-            drawn._loaded = true
+            drawn._loaded, drawn.poolGeneration = true, 2
             QuestieFrame.private.Unload(drawn)
             assert.are.equal(3, #heard)
             assert.are.equal(data, heard[3].iconData)
             assert.is_nil(drawn.data)
+            assert.are.equal(2, drawn.poolGeneration)
         end)
 
         it("finishes an unload whatever a listener does, and reports a failing listener once", function()
@@ -364,13 +366,14 @@ describe("QuestieFrame", function()
             assert.is_nil(second.data)
         end)
 
-        it("forgets that a flash hid the icon when it unloads", function()
+        it("forgets the flash size and hidden state when the icon unloads", function()
             local icon = Icon({Id = 123})
-            icon._loaded, icon._hidden_by_flash = true, true
+            icon._loaded, icon._hidden_by_flash, icon._size = true, true, 16
 
             QuestieFrame.private.Unload(icon)
 
             assert.is_nil(icon._hidden_by_flash)
+            assert.is_nil(icon._size)
         end)
 
         it("leaves a plain left-click on an icon on its own map to features", function()
@@ -476,6 +479,7 @@ describe("QuestieFrame", function()
         icon.texture.SetTexture, icon.texture.SetVertexColor, icon.overlayTexture.Hide = function() end, function() end, function() end
         icon.overlayTexture.SetTexture, icon.SetAlpha = function() end, function() end
         icon.SetSize = function(_, width) size = width end
+        icon.SetFlattensRenderLayers = function() end
         QuestieFrame.private.UpdateTexture(icon, "texture")
         assert.are.same({24, 24}, icon.texture.size)
 
@@ -546,91 +550,6 @@ describe("QuestieFrame", function()
         end)
     end)
 
-    describe("waypoint paths", function()
-        before_each(function()
-            QuestieWaypoints.OwnerChanged = spy.new(function() end)
-        end)
-
-        it("should redraw the icon's paths when it is fake hidden or shown", function()
-            local shown = true
-            QuestieFrameInstance.IsShown = function() return shown end
-            QuestieFrameInstance.Hide = function() shown = false end
-            QuestieFrameInstance.Show = function() shown = true end
-
-            QuestieFrame.private.FakeHide(QuestieFrameInstance)
-            assert.spy(QuestieWaypoints.OwnerChanged).was.called_with(QuestieFrameInstance)
-            assert.is_true(QuestieFrameInstance.hidden)
-
-            QuestieFrame.private.FakeShow(QuestieFrameInstance)
-            assert.spy(QuestieWaypoints.OwnerChanged).was.called(2)
-            assert.is_false(QuestieFrameInstance.hidden)
-        end)
-
-        it("should release the icon's paths and minimap twin when it unloads", function()
-            local HBDPins = QuestieLoader:ImportModule("HBDPins")
-            HBDPins.RemoveMinimapIcon = function() end
-            HBDPins.RemoveWorldMapIcon = function() end
-            dofile("Modules/FramePool/QuestieFrame.lua")
-            QuestieLoader:ImportModule("QuestieDBMIntegration").UnregisterHudQuestIcon = function() end
-            QuestieMap.questIdFrames = {}
-            QuestieWaypoints.RemoveOwner = spy.new(function() end)
-            local function Region() return {Hide = function() end, SetVertexColor = function() end} end
-            local icon = {_loaded = true, poolGeneration = 2, data = {Id = 123}, minimapTwin = {}, texture = Region(), glowTexture = Region(),
-                overlayTexture = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
-                Hide = function() end, SetFlattensRenderLayers = function() end}
-
-            QuestieFrame.private.Unload(icon)
-
-            -- Spies copy their arguments, and Unload clears the icon afterwards; compare the reference.
-            assert.spy(QuestieWaypoints.RemoveOwner).was.called(1)
-            assert.are.equal(icon, QuestieWaypoints.RemoveOwner.calls[1].refs[1])
-            assert.is_nil(icon.minimapTwin)
-            assert.are.equal(2, icon.poolGeneration)
-        end)
-
-        it("forgets both hidden state and flash size when an icon unloads", function()
-            local HBDPins = QuestieLoader:ImportModule("HBDPins")
-            HBDPins.RemoveMinimapIcon = function() end
-            HBDPins.RemoveWorldMapIcon = function() end
-            dofile("Modules/FramePool/QuestieFrame.lua")
-            QuestieLoader:ImportModule("QuestieDBMIntegration").UnregisterHudQuestIcon = function() end
-            QuestieMap.questIdFrames = {}
-            QuestieWaypoints.RemoveOwner = function() end
-            local function Region() return {Hide = function() end, SetVertexColor = function() end} end
-            local icon = {_loaded = true, _hidden_by_flash = true, _size = 16, data = {Id = 123}, texture = Region(), glowTexture = Region(),
-                overlayTexture = Region(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
-                Hide = function() end, SetFlattensRenderLayers = function() end}
-
-            QuestieFrame.private.Unload(icon)
-
-            assert.is_nil(icon._hidden_by_flash)
-            assert.is_nil(icon._size)
-        end)
-
-        it("should release the icon's paths when it unloads while still waiting in the draw queue", function()
-            QuestieWaypoints.RemoveOwner = spy.new(function() end)
-            local icon = {data = {Id = 123}}
-
-            QuestieFrame.private.Unload(icon)
-
-            assert.spy(QuestieWaypoints.RemoveOwner).was.called(1)
-            assert.are.equal(icon, QuestieWaypoints.RemoveOwner.calls[1].refs[1])
-            assert.is_true(icon._needsUnload)
-        end)
-
-        it("should redraw the icon's paths when it fades", function()
-            local function Texture()
-                return {GetVertexColor = function() return 1, 1, 1, 1 end, SetVertexColor = function() end}
-            end
-            QuestieFrameInstance.texture, QuestieFrameInstance.glowTexture = Texture(), Texture()
-
-            QuestieFrame.private.FadeOut(QuestieFrameInstance)
-            QuestieFrame.private.FadeIn(QuestieFrameInstance)
-
-            assert.spy(QuestieWaypoints.OwnerChanged).was.called(2)
-        end)
-    end)
-
     describe("UpdateTexture", function()
         local QUEST_ICON = "available.blp"
         local LOOT_ICON = "loot.blp"
@@ -681,7 +600,6 @@ describe("QuestieFrame", function()
         before_each(function()
             savedIcons, savedCreateFrame = Questie.icons, _G.CreateFrame
             Questie.icons = {loot = LOOT_ICON, object = OBJECT_ICON}
-            QuestieWaypoints.OwnerChanged = function() end
         end)
 
         after_each(function()
@@ -745,7 +663,6 @@ describe("QuestieFrame", function()
             local HBDPins = QuestieLoader:ImportModule("HBDPins")
             HBDPins.RemoveMinimapIcon, HBDPins.RemoveWorldMapIcon = function() end, function() end
             QuestieLoader:ImportModule("QuestieDBMIntegration").UnregisterHudQuestIcon = function() end
-            QuestieWaypoints.RemoveOwner = function() end
             QuestieMap.questIdFrames = {}
             local frame = IconFrame()
             Draw(frame, "Object")
@@ -763,7 +680,6 @@ describe("QuestieFrame", function()
             local HBDPins = QuestieLoader:ImportModule("HBDPins")
             HBDPins.RemoveMinimapIcon, HBDPins.RemoveWorldMapIcon = function() end, function() end
             QuestieLoader:ImportModule("QuestieDBMIntegration").UnregisterHudQuestIcon = function() end
-            QuestieWaypoints.RemoveOwner = function() end
             QuestieMap.questIdFrames = {}
             local frame = IconFrame()
             Draw(frame, "Object")
@@ -1243,187 +1159,6 @@ describe("QuestieFrame", function()
             local result = QuestieFrame.private.ShouldBeHidden(QuestieFrameInstance)
 
             assert.is_false(result)
-        end)
-    end)
-
-    describe("SetHoverHighlight", function()
-        ---@return Texture
-        local function CreateIconTexture()
-            return {
-                width = 16,
-                height = 16,
-                fillsFrame = true,
-                ClearAllPoints = function(self) self.fillsFrame = false end,
-                SetPoint = function() end,
-                SetSize = function(self, width, height) self.width, self.height = width, height end,
-                SetAllPoints = function(self) self.fillsFrame = true; self.width, self.height = 16, 16 end,
-                GetWidth = function(self) return self.width end,
-                GetHeight = function(self) return self.height end,
-                SetVertexColor = function() end,
-                GetVertexColor = function() return 1, 1, 1, 1 end,
-            }
-        end
-
-        ---@return IconFrame
-        local function CreateHoverIcon()
-            return {
-                data = {Type = "monster", ObjectiveData = {Color = {0.5, 0.25, 0.75}}},
-                texture = CreateIconTexture(),
-                overlayTexture = CreateIconTexture(),
-                glowTexture = {
-                    shown = false,
-                    width = 16,
-                    height = 16,
-                    SetSize = function(self, width, height) self.width, self.height = width, height end,
-                    GetWidth = function(self) return self.width end,
-                    GetHeight = function(self) return self.height end,
-                    SetVertexColor = function(self, r, g, b, a) self.r, self.g, self.b, self.a = r, g, b, a end,
-                    Show = function(self) self.shown = true end,
-                    Hide = function(self) self.shown = false end,
-                    IsShown = function(self) return self.shown end,
-                },
-                GetWidth = function() return 16 end,
-                GetHeight = function() return 16 end,
-                miniMapIcon = false,
-            }
-        end
-
-        it("should grow the icon textures and show a white glow while highlighted", function()
-            local icon = CreateHoverIcon()
-
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-
-            assert.are.equal(16 * 1.2, icon.texture:GetWidth())
-            assert.are.equal(16 * 1.2, icon.overlayTexture:GetWidth())
-            assert.is_false(icon.texture.fillsFrame)
-            assert.is_true(icon.glowTexture:IsShown())
-            assert.are.equal(16 * 1.2 * 1.5, icon.glowTexture:GetWidth())
-            assert.are.equal(1, icon.glowTexture.r)
-            assert.are.equal(1, icon.glowTexture.g)
-            assert.are.equal(1, icon.glowTexture.b)
-        end)
-
-        it("should fill the frame again and hide the glow when the highlight ends", function()
-            Questie.db.profile.alwaysGlowMap = false
-            local icon = CreateHoverIcon()
-
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-            QuestieFrame.private.SetHoverHighlight(icon, false)
-
-            assert.are.equal(16, icon.texture:GetWidth())
-            assert.are.equal(16, icon.overlayTexture:GetWidth())
-            assert.is_true(icon.texture.fillsFrame)
-            assert.is_false(icon.glowTexture:IsShown())
-        end)
-
-        it("should restore the colored always-glow behind the icon", function()
-            local icon = CreateHoverIcon()
-
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-            QuestieFrame.private.SetHoverHighlight(icon, false)
-
-            assert.are.equal(16 * 1.13, icon.glowTexture:GetWidth())
-            assert.are.equal(0.5, icon.glowTexture.r)
-            assert.are.equal(0.25, icon.glowTexture.g)
-            assert.are.equal(0.75, icon.glowTexture.b)
-        end)
-
-        it("should highlight minimap icons without scaling the frame", function()
-            local icon = CreateHoverIcon()
-            icon.miniMapIcon = true
-            icon.SetScale = spy.new(function() end)
-
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-
-            assert.are.equal(16 * 1.2, icon.texture:GetWidth())
-            assert.is_true(icon.glowTexture:IsShown())
-            assert.spy(icon.SetScale).was.not_called()
-        end)
-
-        it("should restore the minimap always-glow behind a minimap icon", function()
-            local icon = CreateHoverIcon()
-            icon.miniMapIcon = true
-            Questie.db.profile.alwaysGlowMap = false
-
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-            QuestieFrame.private.SetHoverHighlight(icon, false)
-
-            assert.are.equal(16, icon.texture:GetWidth())
-            assert.is_true(icon.glowTexture:IsShown())
-            assert.are.equal(0.5, icon.glowTexture.r)
-        end)
-
-        it("should follow a frame resize while highlighted", function()
-            local icon = CreateHoverIcon()
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-            icon.GetWidth = function() return 20 end
-            icon.GetHeight = function() return 20 end
-
-            QuestieFrame.private.OnSizeChanged(icon)
-
-            assert.are.equal(20 * 1.2, icon.texture:GetWidth())
-            assert.are.equal(20 * 1.2 * 1.5, icon.glowTexture:GetWidth())
-        end)
-
-        it("should ignore size changes while not highlighted", function()
-            local icon = CreateHoverIcon()
-
-            QuestieFrame.private.OnSizeChanged(icon)
-
-            assert.is_true(icon.texture.fillsFrame)
-            assert.are.equal(16, icon.texture:GetWidth())
-        end)
-
-        it("should keep the hover textures in step when the icon is rescaled", function()
-            local icon = CreateHoverIcon()
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-            icon.GetWidth = function() return 20 end
-            icon.GetHeight = function() return 20 end
-
-            QuestieFrame.private.GlowUpdate(icon)
-
-            assert.are.equal(20 * 1.2, icon.texture:GetWidth())
-            assert.are.equal(20 * 1.2 * 1.5, icon.glowTexture:GetWidth())
-            assert.are.equal(1, icon.glowTexture.r)
-        end)
-
-        it("should apply the hover glow when the icon is shown while highlighted", function()
-            local icon = CreateHoverIcon()
-            QuestieFrame.private.SetHoverHighlight(icon, true)
-            icon.glowTexture:Hide()
-
-            QuestieFrame.private.BaseOnShow(icon)
-
-            assert.is_true(icon.glowTexture:IsShown())
-            assert.are.equal(16 * 1.2, icon.texture:GetWidth())
-            assert.are.equal(16 * 1.2 * 1.5, icon.glowTexture:GetWidth())
-        end)
-
-        it("should forget the highlight and restore the textures when the icon unloads", function()
-            local HBDPins = QuestieLoader:ImportModule("HBDPins")
-            HBDPins.RemoveMinimapIcon = function() end
-            HBDPins.RemoveWorldMapIcon = function() end
-            dofile("Modules/FramePool/QuestieFrame.lua")
-            QuestieLoader:ImportModule("QuestieDBMIntegration").UnregisterHudQuestIcon = function() end
-            QuestieMap.questIdFrames = {}
-            QuestieWaypoints.RemoveOwner = function() end
-            local function Texture()
-                return {
-                    Hide = function() end,
-                    SetVertexColor = function() end,
-                    ClearAllPoints = function() end,
-                    SetAllPoints = function(self) self.fillsFrame = true end,
-                }
-            end
-            local icon = {_loaded = true, data = {Id = 123}, texture = Texture(), glowTexture = Texture(),
-                overlayTexture = Texture(), SetScript = function() end, GetName = function() return "QuestieFrame1" end,
-                Hide = function() end, SetFlattensRenderLayers = function() end, questLogHovered = true}
-
-            QuestieFrame.private.Unload(icon)
-
-            assert.is_nil(icon.questLogHovered)
-            assert.is_true(icon.texture.fillsFrame)
-            assert.is_true(icon.overlayTexture.fillsFrame)
         end)
     end)
 end)

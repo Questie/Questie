@@ -73,6 +73,11 @@ describe("MapIconTooltip objective wording", function()
         pins.EnumerateWorldMapIcons = function()
             return pairs({[icon] = true})
         end
+        -- Outside blob mode, objective lines start with no area colour, and no areas lie beneath icons.
+        local QuestiePolygon = QuestieLoader:ImportModule("QuestiePolygon")
+        QuestiePolygon.ObjectiveSwatch = function() end
+        QuestiePolygon.AreaIconsAt = function() return {} end
+        QuestiePolygon.ClickHint = function() end
         dofile("Modules/Tooltips/MapIconTooltip.lua")
         MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
         now = 1
@@ -490,14 +495,12 @@ describe("MapIconTooltip objective wording", function()
 
         before_each(function()
             shown = {}
-            pins.worldmapProvider.GetMap = function()
-                return {EnumeratePinsByTemplate = function()
-                    local i = 0
-                    return function()
-                        i = i + 1
-                        return shown[i] and {icon = shown[i]}
-                    end
-                end}
+            pins.EnumerateWorldMapIcons = function()
+                local i = 0
+                return function()
+                    i = i + 1
+                    return shown[i]
+                end
             end
         end)
 
@@ -635,6 +638,115 @@ describe("MapIconTooltip objective wording", function()
         end)
     end)
 
+    describe("for given icons", function()
+        -- A tooltip frame acting like GameTooltip: the last SetOwner holds it until it hides.
+        local function HoldingTooltip()
+            local tooltip = {}
+            function tooltip:SetOwner(frame, anchor, x, y) self.holder, self.anchor, self.offset = frame, anchor, {x, y} end
+            function tooltip:IsOwned(frame) return self.holder == frame end
+            function tooltip:IsShown() return self.holder ~= nil end
+            function tooltip:GetAnchorType() return self.anchor end
+            function tooltip:ClearLines() end
+            function tooltip:SetFrameStrata() end
+            function tooltip:Show() end
+            tooltip.Hide = spy.new(function(self) self.holder = nil end)
+            return tooltip
+        end
+
+        it("starts the icons' own objective lines with their area colour, not party lines", function()
+            cached[1] = {objectives = {[3] = {text = "Windstone Cluster: 9/15"}}}
+            QuestieComms.GetQuest = function() return {Bob = {[3] = {fulfilled = 3, required = 15}}} end
+            QuestieLoader:ImportModule("QuestiePolygon").ObjectiveSwatch = function(swatched)
+                assert.are.equal(icon, swatched)
+                return "[area] "
+            end
+
+            MapIconTooltip.ShowForIcons({}, {icon}, GameTooltip)
+
+            assert.are.same({
+                ["[area] |cFFEEEEEEWindstone Cluster: 9/15 (|cFFFFFFFFLocal Fullname|r|cFFEEEEEE)|r"] = true,
+                ["|cFFEEEEEEWindstone Cluster: 3/15 (|cFFFFFFFFBob|r|cFFEEEEEE)|r"] = true,
+            }, ObjectiveLines())
+        end)
+
+        it("lists them wherever they are and however faded, for the frame given", function()
+            local tooltip = HoldingTooltip()
+            _G.Minimap = {}
+            -- HereBeDragons shows neither minimap icon, and the second is faded out, in another zone.
+            local faraway = {
+                x = 90, y = 10, AreaID = 2, miniMapIcon = true,
+                texture = {a = 0, GetVertexColor = function() return 1, 1, 1, 0 end},
+                data = {Id = 2, Type = "item", ObjectiveIndex = 3, ObjectiveData = objective, Name = "Windstone"},
+            }
+
+            MapIconTooltip.ShowForIcons(_G.Minimap, {icon, faraway}, tooltip)
+
+            assert.are.equal(_G.Minimap, MapIconTooltip.GetOwner(tooltip))
+            assert.is_not_nil(tooltip.questOrder[1])
+            assert.is_not_nil(tooltip.questOrder[2])
+        end)
+
+        it("releases only the tooltip shown for its owner", function()
+            local tooltip = HoldingTooltip()
+            local area, other = {}, {}
+
+            -- A map icon tooltip shown since for another frame stays.
+            MapIconTooltip.ShowForIcons(area, {icon}, tooltip)
+            MapIconTooltip.ShowForIcons(other, {icon}, tooltip)
+            MapIconTooltip.Release(area, tooltip)
+            assert.spy(tooltip.Hide).was.not_called()
+            assert.are.equal(other, MapIconTooltip.GetOwner(tooltip))
+
+            MapIconTooltip.Release(other, tooltip)
+            assert.spy(tooltip.Hide).was.called(1)
+            assert.is_nil(MapIconTooltip.GetOwner(tooltip))
+
+            -- Another addon's tooltip for the same frame is not a map icon tooltip.
+            tooltip:SetOwner(area, "ANCHOR_CURSOR")
+            MapIconTooltip.Release(area, tooltip)
+            assert.spy(tooltip.Hide).was.called(1)
+            assert.are.equal(area, tooltip.holder)
+        end)
+
+        it("stops counting a tooltip another frame took, and leaves that frame's tooltip alone", function()
+            local tooltip = HoldingTooltip()
+            local area, pin = {}, {}
+            MapIconTooltip.ShowForIcons(area, {icon}, tooltip)
+
+            -- A Blizzard pin takes the tooltip. The tracker's own `_owner` field means nothing here.
+            tooltip:SetOwner(pin, "ANCHOR_RIGHT")
+            tooltip._owner = area
+            assert.is_nil(MapIconTooltip.GetOwner(tooltip))
+            MapIconTooltip.Redraw()
+            MapIconTooltip.Release(area, tooltip)
+
+            assert.spy(tooltip.Hide).was.not_called()
+            assert.are.equal(pin, tooltip.holder)
+        end)
+
+        it("redraws every tooltip its owner still holds, at the same anchor and offset", function()
+            local mapTooltip, gamepadTooltip, endedTooltip = HoldingTooltip(), HoldingTooltip(), HoldingTooltip()
+            local ended = {}
+            MapIconTooltip.ShowForIcons(icon, {icon}, mapTooltip)
+            MapIconTooltip.ShowForIcons(icon, {icon}, gamepadTooltip)
+            -- The gamepad's tooltip sits beside its cursor.
+            gamepadTooltip:SetOwner(icon, "ANCHOR_RIGHT")
+            MapIconTooltip.ShowForIcons(ended, {icon}, endedTooltip)
+            MapIconTooltip.Release(ended, endedTooltip)
+            local rendered = {}
+            QuestieLoader:ImportModule("TooltipLayout").Render = function(_, tooltip) rendered[tooltip] = true end
+
+            MapIconTooltip.Redraw()
+
+            assert.are.same({[mapTooltip] = true, [gamepadTooltip] = true}, rendered)
+            assert.are.equal("ANCHOR_CURSOR_RIGHT", mapTooltip.anchor)
+            assert.are.same({5, 2}, mapTooltip.offset)
+            assert.are.equal("ANCHOR_RIGHT", gamepadTooltip.anchor)
+            assert.are.same({}, gamepadTooltip.offset)
+            assert.are.equal(icon, gamepadTooltip.holder)
+        end)
+    end)
+
     describe("manual icons", function()
         local rendered
 
@@ -651,15 +763,10 @@ describe("MapIconTooltip objective wording", function()
                 data = {Id = id, id = id, Type = "manual", Name = title, ManualTooltipData = {Title = title, Body = {}}}}
         end
 
-        it("starts the icons' own objective lines with their area colour, not party lines", function()
-            cached[1] = {objectives = {[3] = {text = "Windstone Cluster: 9/15"}}}
-            QuestieComms.GetQuest = function() return {Bob = {[3] = {fulfilled = 3, required = 15}}} end
-            QuestieLoader:ImportModule("QuestiePolygon").ObjectiveSwatch = function(swatched)
-                assert.are.equal(icon, swatched)
-                return "[area] "
-            end
+        it("should list every manual icon at the hovered location", function()
+            local hovered = ManualIcon(1, "Anvil")
 
-            MapIconTooltip.ShowForIcons({}, {icon}, GameTooltip)
+            MapIconTooltip.ShowForIcons(hovered, {hovered, ManualIcon(2, "Forge"), ManualIcon(3, "Innkeeper")}, GameTooltip)
 
             local titles = {}
             for _, line in ipairs(rendered) do
@@ -671,7 +778,7 @@ describe("MapIconTooltip objective wording", function()
         it("should list manual icons with the same title separately", function()
             local hovered = ManualIcon(1, "Copper Vein (Object)")
 
-            MapIconTooltip.ShowOnTooltip(hovered, GameTooltip, nil, {hovered, ManualIcon(2, "Copper Vein (Object)")})
+            MapIconTooltip.ShowForIcons(hovered, {hovered, ManualIcon(2, "Copper Vein (Object)")}, GameTooltip)
 
             local titles = 0
             for _, line in ipairs(rendered) do

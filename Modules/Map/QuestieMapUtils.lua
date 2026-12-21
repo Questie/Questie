@@ -2,6 +2,8 @@
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap");
 ---@type MapIconVisibility
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 ---@class QuestieMapUtils
 QuestieMap.utils = QuestieMap.utils or {}
 
@@ -49,7 +51,7 @@ local DRAW_ORDER_BY_ICON_NAME = {
 -- order, below every quest icon.
 local NOTE_DRAW_ORDER = 0
 
-local iconTypes = LibQuestieDB and LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
+local iconTypes = LibQuestieDB.Enum and LibQuestieDB.Enum.iconTypes or {}
 ---@type table<number, number>
 local DRAW_ORDER_BY_ICON_TYPE = {}
 -- One more than the highest draw order, so it also counts them.
@@ -100,15 +102,45 @@ local reportedIconTypes = {}
 ---The icon's tier, 0 to TIERS - 1: notes first, then the quest icons by their icon type's draw order,
 ---and turn-ins on top.
 ---@param frame IconFrame
----@param baseFrameLevel? number @Omit for the default world map order and for all minimap icons.
----@param manualLevel? number @Lower base for townsfolk and other manual icons when an addon draws between the two ranges.
-function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel, manualLevel)
-    -- The default clears the WorldMapFrame scroll container (around 2000) and sits one level above WaypointMap's lines (2015).
-    local frameLevel = (frame.isManualIcon and manualLevel) or baseFrameLevel or 2016
+---@param data IconData
+---@return number
+local function _Tier(frame, data)
+    if data.Type == "complete" then return DRAW_ORDER_QUEST_COMPLETE end
+    if frame.isManualIcon then return NOTE_DRAW_ORDER end
+    local order = DRAW_ORDER_BY_ICON_TYPE[data.Icon]
+    if not order then
+        -- An icon type QuestieDB added after this list: drawn with the objectives until it is listed.
+        if not reportedIconTypes[data.Icon] then
+            reportedIconTypes[data.Icon] = true
+            Questie.Error("No map draw order for icon type", tostring(data.Icon))
+        end
+        order = DRAW_ORDER_BY_ICON_NAME.ICON_TYPE_SLAY
+    end
+    return MAX_DRAW_ORDER_BY_ICON_TYPE + order
+end
 
-    if frame.data and frame.data.Type == "complete" then
-        -- Show quest finishers always infront of other icons.
-        frameLevel = frameLevel + DRAW_ORDER_QUEST_COMPLETE
+---Sets the icon's frame level from its tier, its place on its map and whether it is grown. HereBeDragons
+---sets the parent frame and strata; the level stays fixed as the parent changes.
+---@param frame IconFrame
+---@param baseFrameLevel? number @An addon can request a compact range of nine levels.
+---@param manualLevel? number @Optional lower base for manual icons.
+function QuestieMap.utils.SetDrawOrder(frame, baseFrameLevel, manualLevel)
+    local data = frame.data
+    -- A pooled icon shows nothing; its next draw sets its level.
+    if not data then return end
+    local frameLevel
+    local tier = _Tier(frame, data)
+    local start = not baseFrameLevel and not frame.miniMapIcon and _BlockStart()
+    if baseFrameLevel then
+        -- Stay within the public API's range even while a highlight grows the icon.
+        if frame.isManualIcon then
+            frameLevel = (manualLevel or baseFrameLevel) + (DRAW_ORDER_BY_ICON_TYPE[data.Icon] or NOTE_DRAW_ORDER)
+        else
+            frameLevel = baseFrameLevel + tier
+        end
+    elseif start then
+        local row = frame.pictureScale and Y_STEPS or math.floor(math.min(math.max(frame.y or 0, 0), 100) / 2)
+        frameLevel = start + tier * TIER_LEVELS + row
     else
         -- Two levels per tier: its icons', and a grown icon's above them.
         frameLevel = FIXED_LEVEL + tier * 2 + (frame.pictureScale and 1 or 0)

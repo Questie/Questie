@@ -1076,6 +1076,9 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
     -- A draw queued before completion can start afterward. Even a required source item can outlast the quest.
     -- Other party members can still need that objective, regardless of our own completion flag.
     if completed or (quest.WasComplete and not objective.IsPartyObjective) then
+        if not objective.IsPartyObjective then
+            QuestiePolygon.RemoveObjective(quest.Id, objective.Index or objectiveIndex)
+        end
         _UnloadAlreadySpawnedIcons(objective)
         return
     end
@@ -1147,7 +1150,7 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
             end
             _DrawObjectiveWaypoints(objective, icon, iconPerZone, acceptance)
         end
-    else
+    elseif not objective.IsPartyObjective then
         QuestiePolygon.RemoveObjective(quest.Id, objective.Index or objectiveIndex)
     end
 end
@@ -1511,18 +1514,11 @@ _DrawObjectiveWaypoints = function(objective, icon, iconPerZone, acceptance)
             for zone, waypoints in pairs(spawnData.Waypoints) do
                 local firstWaypoint = waypoints[1][1]
 
-                -- Create a fallback owner only when no spawn marker represents this waypoint zone.
-                if (not iconPerZone[zone]) and icon and firstWaypoint[1] ~= -1 and firstWaypoint[2] ~= -1 then
-                    -- Phase is already checked where the spawns were collected.
-                    local x, y = firstWaypoint[1], firstWaypoint[2]
-                    local iconMap, iconMini
-                    if waypointWork then
-                        iconMap = QuestieMap:DrawWorldIcon(_FallbackIconData(icon.data), zone, x, y, nil, nil, "map")
-                        if iconMap then
-                            local _, minimapIcon = QuestieMap:DrawWorldIcon(_FallbackIconData(icon.data), zone, x, y,
-                                nil, nil, "minimap")
-                            if not QuestiePolygon.OwnWaypointMarker(iconMap, waypointWork, minimapIcon) then return end
-                        end
+                if (not iconPerZone[zone]) and icon and firstWaypoint[1] ~= -1 and firstWaypoint[2] ~= -1 then -- spawn an icon in this zone for the mob
+                    -- Phase is already checked in _DetermineIconsToDraw
+                    local iconMap, iconMini = QuestieMap:DrawWorldIcon(icon.data, zone, firstWaypoint[1], firstWaypoint[2]) -- clustering code takes care of duplicates as long as min-dist is more than 0
+
+                    if iconMap and iconMini then
                         iconPerZone[zone] = {iconMap, firstWaypoint[1], firstWaypoint[2]}
                         local spawn = objective.AlreadySpawned[icon.data.AlreadySpawnedId]
                         tinsert(spawn.mapRefs, iconMap)

@@ -40,6 +40,7 @@ describe("QuestieMapUtils", function()
             manual.isManualIcon = true
             local quest = CreateMockFrameWithData(6, false)
             local complete = CreateMockFrameWithData(8, true)
+            complete.pictureScale = 1.35
             local levels = {}
             for _, frame in ipairs({manual, quest, complete}) do
                 frame.SetFrameLevel = function(_, level) levels[#levels + 1] = level end

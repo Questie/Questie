@@ -61,7 +61,7 @@ local spotlight
 local function _Size(icon, pictureScale, glowScale)
     local wasGrown = icon.pictureScale ~= nil
     icon.pictureScale, icon.glowScale = pictureScale, glowScale
-    if (pictureScale ~= nil) ~= wasGrown then QuestieMap.utils.SetDrawOrder(icon) end
+    if (pictureScale ~= nil) ~= wasGrown then QuestieMap.SetIconDrawOrder(icon) end
     icon:GlowUpdate()
 end
 
@@ -125,8 +125,7 @@ local function _Spotlight(icon)
     _EndSpotlight()
     local current = {questId = data.Id, hovers = {[icon] = data}, icons = {}}
     spotlight = current
-    for pin in map:EnumeratePinsByTemplate(HBDPins.worldmapPinTemplate) do
-        local other = pin.icon
+    for other in HBDPins.EnumerateWorldMapIcons() do
         local otherData = other.data
         local alpha = other.texture.a
         if otherData and _InSpotlight(otherData) and (other == icon or not (other.hidden or alpha == 0)) then
