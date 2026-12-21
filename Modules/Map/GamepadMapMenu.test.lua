@@ -1,9 +1,12 @@
 dofile("setupTests.lua")
 
 describe("GamepadMapMenu", function()
+    local previousProfile
     local Menu, icon, tracker, waypoint, current, tracked, oldQuest, oldSelect, oldBack, oldTrack
 
     before_each(function()
+        previousProfile = Questie.db.profile
+        Questie.db.profile = {trackerEnabled = true}
         oldQuest, oldSelect, oldBack, oldTrack = _G.YES, _G.ACTION_LABEL_SELECT, _G.FRAME_ACTION_BACK, _G.TRACK_QUEST
         _G.YES, _G.ACTION_LABEL_SELECT, _G.FRAME_ACTION_BACK, _G.TRACK_QUEST = "Yes", "Select", "Back", "Track Quest"
         dofile("Localization/l10n.lua")
@@ -22,6 +25,7 @@ describe("GamepadMapMenu", function()
     end)
 
     after_each(function()
+        Questie.db.profile = previousProfile
         _G.YES, _G.ACTION_LABEL_SELECT, _G.FRAME_ACTION_BACK, _G.TRACK_QUEST = oldQuest, oldSelect, oldBack, oldTrack
     end)
 
@@ -60,6 +64,16 @@ describe("GamepadMapMenu", function()
         Menu.Press(menu, "PADDDOWN", tracker)
         Menu.Press(menu, "PAD1", tracker)
         assert.spy(tracker.UntrackQuestId).was.called_with(tracker, 93)
+    end)
+
+    it("checks tracker eligibility when opening and confirming alongside a user-owned marker", function()
+        waypoint.Offer = function() return nil end
+        local menu = Menu.Open(icon, tracker)
+        Questie.db.profile.trackerEnabled = false
+        assert.is_false(Menu.CanManage(icon, tracker))
+        assert.is_nil(Menu.Open(icon, tracker))
+        assert.are.equal("close", Menu.Press(menu, "PAD1", tracker))
+        assert.spy(tracker.TrackQuestId).was.not_called()
     end)
 
     it("retains Hide after the player backs out of the selected waypoint action", function()

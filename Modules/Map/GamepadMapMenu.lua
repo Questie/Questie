@@ -30,6 +30,19 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field index number
 ---@field confirming boolean?
 
+-- /questie tracker can disable the tracker after it has started.
+---@param tracker QuestieTracker
+local function _CanTrack(tracker)
+    return tracker.started and Questie.db.profile.trackerEnabled
+end
+
+---Available quests always have Hide. A logged quest needs at least one of these commands.
+---@param icon IconFrame
+---@param tracker QuestieTracker
+function GamepadMapMenu.CanManage(icon, tracker)
+    return _CanTrack(tracker) or Waypoint.Offer(icon) ~= nil
+end
+
 ---@param icon IconFrame
 ---@param tracker QuestieTracker
 ---@return MarkerMenu?
@@ -45,7 +58,7 @@ function GamepadMapMenu.Open(icon, tracker)
     end
     if target == "available" then
         entries[#entries + 1] = l10n("Hide Quest") .. "…"
-    elseif tracker.started then
+    elseif _CanTrack(tracker) then
         tracked = tracker.IsTrackedByQuestie(data.Id)
         entries[#entries + 1] = tracked and l10n("Untrack Quest") or TRACK_QUEST
     end
@@ -118,7 +131,7 @@ function GamepadMapMenu.Press(menu, button, tracker)
             if not Waypoint.Apply(menu.waypoint, menu.icon) then Questie:Print(l10n("Could not update the waypoint.")) end
         elseif menu.target == "available" then
             return "hide"
-        elseif tracker.started and tracker.IsTrackedByQuestie(menu.id) == menu.tracked then
+        elseif _CanTrack(tracker) and tracker.IsTrackedByQuestie(menu.id) == menu.tracked then
             if menu.tracked then
                 tracker:UntrackQuestId(menu.id)
             else

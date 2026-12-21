@@ -88,14 +88,30 @@ function GamepadMapActions.Dismiss()
     dismissed = held and key or nil
 end
 
+local function _ReadGesture()
+    local key, held = _ReadModifier()
+    if not held or key ~= dismissed then dismissed = nil end
+    return key, held
+end
+
+---An empty crosshair has no GetControls call. Closing the map ends the gesture outright.
+---@param closed boolean
+function GamepadMapActions.UpdateDismissal(closed)
+    if not dismissed then return end
+    if closed then
+        dismissed = nil
+    else
+        _ReadGesture()
+    end
+end
+
 ---@param data IconData
 ---@param count integer
 ---@param isFocused QuestFocusQuery
 ---@param canManage boolean? Whether the accepted quest has any menu actions.
 ---@return GamepadMapControls
 function GamepadMapActions.GetControls(data, count, isFocused, canManage)
-    local modifier, held = _ReadModifier()
-    if not held or modifier ~= dismissed then dismissed = nil end
+    local modifier, held = _ReadGesture()
     local expanded = not dismissed and (held or not modifier)
     local enabled = held and expanded and not InCombatLockdown()
     local target = enabled and GamepadMapActions.GetTarget(data)

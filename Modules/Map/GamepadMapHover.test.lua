@@ -19,7 +19,7 @@ describe("GamepadMapHover", function()
     local cursorX, cursorY
     local gamepadUIEnabled, tooltipsDisabled, mapShown, softCursorShown
     local held, combat, mapID, focused, topDialog, input, toggleFocus, saved
-    local tracker
+    local tracker, previousProfile
     local globals = {"GameTooltip", "CONTEXT_ACTION_LABEL_MORE_ACTIONS", "FRAME_ACTION_BACK", "ACTION_LABEL_SELECT", "TRACK_QUEST",
         "GamepadMode", "GetCurrentKeyBoardFocus", "GetCVar", "IsKeyDown", "InCombatLockdown", "C_GamePad",
         "InputIconTextureSetUtility", "CreateAtlasMarkup", "InputDeviceIconSetManager", "SmartNavigation", "C_QuestLog", "YES", "NO"}
@@ -47,6 +47,8 @@ describe("GamepadMapHover", function()
         for _, name in ipairs(globals) do saved[name] = _G[name] end
         held, combat, mapID, focused, topDialog, input = false, false, 1, true, nil, nil
         Questie.db.char = {hidden = {}, complete = {}}
+        previousProfile = Questie.db.profile
+        Questie.db.profile = {trackerEnabled = true}
         dofile("Localization/l10n.lua")
         dofile("Modules/Quest/ActiveQuests.lua")
         QuestieLoader:ImportModule("QuestiePopup").GetTopDialog = function() return topDialog end
@@ -212,6 +214,7 @@ describe("GamepadMapHover", function()
     end)
 
     after_each(function()
+        Questie.db.profile = previousProfile
         for _, name in ipairs(globals) do _G[name] = saved[name] end
         _G.CreateFrame = originalCreateFrame
         _G.GetCVarBool = originalGetCVarBool
@@ -353,6 +356,44 @@ describe("GamepadMapHover", function()
         held = false
         _GamepadMapHover.Update()
         assert.is_false(input.shown)
+    end)
+
+    it("accepts a fresh gesture after a release off the marker or while the map is closed", function()
+        pins, held = {QuestPin(1, 1)}, true
+        _GamepadMapHover.Update()
+        input:OnGamePadButtonDown("PAD2")
+        cursorX, held = 500, false
+        _GamepadMapHover.Update()
+        cursorX, held = 100, true
+        _GamepadMapHover.Update()
+        assert.is_true(input.shown)
+        input:OnGamePadButtonDown("PAD2")
+        mapShown, held = false, false
+        _GamepadMapHover.updateFrame:OnHide()
+        mapShown, held = true, true
+        _GamepadMapHover.updateFrame:OnShow()
+        _GamepadMapHover.Update()
+        assert.is_true(input.shown)
+    end)
+
+    it("cancels the visible controls even when a different marker replaces the target before Back", function()
+        pins, held = {QuestPin(1, 1)}, true
+        _GamepadMapHover.Update()
+        pins[1].icon.data = QuestPin(2, 1).icon.data
+        assert.is_false(input:OnGamePadButtonDown("PAD2"))
+        _GamepadMapHover.Update()
+        assert.is_false(input.shown)
+        assert.is_false(tooltip.questieGamepad.expanded)
+        assert.spy(toggleFocus).was.not_called()
+    end)
+
+    it("keeps focus available without advertising an empty actions menu", function()
+        Questie.db.profile.trackerEnabled = false
+        pins, held = {QuestPin(1, 1)}, true
+        _GamepadMapHover.Update()
+        assert.is_nil(tooltip.questieGamepad.menuHint)
+        assert.is_false(input:OnGamePadButtonDown("PAD1"))
+        assert.spy(toggleFocus).was.called(1)
     end)
 
     it("tracks the selected quest from a menu after the trigger is released", function()

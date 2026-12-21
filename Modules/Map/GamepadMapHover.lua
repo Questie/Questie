@@ -8,8 +8,6 @@ local Actions = QuestieLoader:ImportModule("GamepadMapActions")
 local MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
 ---@type GamepadMapMenu
 local Menu = QuestieLoader:ImportModule("GamepadMapMenu")
----@type MapWaypoint
-local Waypoint = QuestieLoader:ImportModule("MapWaypoint")
 ---@type QuestieFrame
 local QuestieFrame = QuestieLoader:ImportModule("QuestieFrame")
 ---@type GamepadMapSelection
@@ -96,7 +94,7 @@ end
 ---@param icon IconFrame
 ---@param count integer
 local function _Controls(icon, count)
-    return Actions.GetControls(icon.data, count, isFocused, tracker.started or Waypoint.CanPlace(icon))
+    return Actions.GetControls(icon.data, count, isFocused, Menu.CanManage(icon, tracker))
 end
 
 ---@param icon IconFrame
@@ -117,6 +115,7 @@ end
 local function _Stop()
     if not mapID then return end
     mapID, menu = nil, nil
+    Actions.UpdateDismissal(true)
     Selection.Reset()
     _Leave()
     -- A pending hide dialog owns the listener after the hover has already ended.
@@ -165,6 +164,7 @@ function _GamepadMapHover.Update()
     if icon then
         _Display(icon, position, count)
     else
+        Actions.UpdateDismissal(false)
         _Leave()
         _ShowInput(false)
     end
@@ -212,11 +212,15 @@ function _GamepadMapHover.OnButton(_, button)
         return false
     end
 
+    -- Back cancels the gesture the player saw, even when the previous pin was just recycled.
+    if button == "PAD2" and _GamepadMapHover.tooltip.questieGamepad.canBack then
+        _Dismiss()
+        _GamepadMapHover.Update()
+        return false
+    end
     if icon ~= hoveredIcon or icon.data ~= hoveredData then return true end
     local controls = _Controls(icon, count)
-    if button == "PAD2" and controls.canBack then
-        _Dismiss()
-    elseif button == "PAD4" and controls.canOpen then
+    if button == "PAD4" and controls.canOpen then
         menu = Menu.Open(icon, tracker)
         if menu then Menu.Show(menu, _GamepadMapHover.tooltip) end
     elseif button == "PAD3" and controls.canCycle then
