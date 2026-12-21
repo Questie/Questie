@@ -141,6 +141,13 @@ function QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
         and ((not shownZoneId) or _IsQuestInZone(quest, complete, shownZoneId)) and true or false
 end
 
+---@param quest TrackerQuest
+---@param complete number
+---@return boolean
+local function _IsMinimizable(quest, complete)
+    return complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
+end
+
 ---@param questId QuestId
 ---@param questDetails table<QuestId, QuestSortDetails>
 ---@return boolean
@@ -151,8 +158,7 @@ local function _ShowsQuestItems(questId, questDetails)
 
     local quest = questDetails[questId].quest
     local complete = quest:IsComplete()
-    local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
-    local autoCollapsed = Questie.db.profile.collapseCompletedQuests and isMinimizable and (not quest.trackTimedQuest)
+    local autoCollapsed = Questie.db.profile.collapseCompletedQuests and _IsMinimizable(quest, complete) and (not quest.trackTimedQuest)
     return (not autoCollapsed) and #TrackerUtils.GetQuestItemIds(quest, complete) > 0
 end
 
@@ -178,6 +184,20 @@ function QuestSection.HasVisibleQuestItems(groups, questDetails)
         end
     end
     return false
+end
+
+---A compact row represents the title the player will see on opening the bar.
+---Measuring it must leave the quest's saved collapse state alone.
+---@param quest TrackerQuest
+---@param isMinimizable boolean
+---@return string
+local function _QuestTitle(quest, isMinimizable)
+    local profile = Questie.db.profile
+    local showState = (isMinimizable and profile.collapseCompletedQuests) or TrackerCollapse.IsQuestCollapsed(quest.Id)
+    if quest.trackTimedQuest and not isMinimizable then
+        showState = false
+    end
+    return TrackerData.GetColoredQuestName(quest, profile.trackerShowQuestLevel, showState, profile.showQuestIDs.tracker)
 end
 
 ---Draws the title of a quest and, unless it is collapsed, its timer and objectives.
@@ -220,26 +240,14 @@ local function _DrawQuest(quest, zoneName)
         completionText = "|cFF28FF28" .. completionText
     end
 
-    -- Set minimizable quest flag
-    local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
-
-    -- Handles the collapseCompletedQuests option from the Questie Config --> Tracker options.
+    -- Timed quests keep their timer visible even when the title shows their state.
+    local isMinimizable = _IsMinimizable(quest, complete)
     if Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest) then
         TrackerCollapse.CollapseQuest(quest.Id)
     end
 
-    -- Set Quest Title - This handles the "Auto Minimize Completed Quests" option but we don't auto-minimize timed quests.
-    local showState
-    if timedQuest then
-        showState = isMinimizable and (Questie.db.profile.collapseCompletedQuests or TrackerCollapse.IsQuestCollapsed(quest.Id))
-    else
-        showState = (isMinimizable and Questie.db.profile.collapseCompletedQuests) or TrackerCollapse.IsQuestCollapsed(quest.Id)
-    end
-    local profile = Questie.db.profile
-    local coloredQuestName = TrackerData.GetColoredQuestName(quest, profile.trackerShowQuestLevel, showState, profile.showQuestIDs.tracker)
-
     line = LineBuilder.AddTitle({
-        text = coloredQuestName,
+        text = _QuestTitle(quest, isMinimizable),
         colored = true,
         clickMode = "quest",
         target = quest,
@@ -387,7 +395,6 @@ local function _DrawGroup(group, questDetails)
     if #questIdsBehindBar == 0 then
         return true
     end
-    local profile = Questie.db.profile
     local appearance = TrackerLayout.GetBarAppearance()
     if TrackerCollapse.IsBarOpen(group.name) then
         local position = appearance.expandedDividerPosition
@@ -408,13 +415,14 @@ local function _DrawGroup(group, questDetails)
 
     -- Only visible rows need formatted titles. The colors also give the bar the total for its overflow count.
     local questColors = {}
-    local kind = profile.trackerDistantQuestStyle
+    local kind = Questie.db.profile.trackerDistantQuestStyle
     local questNames = kind == "rows" and {} or nil
     for i, questId in ipairs(questIdsBehindBar) do
         local quest = questDetails[questId].quest
         questColors[i] = TrackerData.GetQuestColor(quest)
         if questNames and i <= appearance.maxRows then
-            questNames[i] = TrackerData.GetColoredQuestName(quest, profile.trackerShowQuestLevel, false, profile.showQuestIDs.tracker)
+            local isMinimizable = _IsMinimizable(quest, quest:IsComplete())
+            questNames[i] = _QuestTitle(quest, isMinimizable)
         end
     end
     return LineBuilder.AddBar({

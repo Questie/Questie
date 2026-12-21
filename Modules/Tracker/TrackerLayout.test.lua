@@ -50,6 +50,24 @@ describe("TrackerLayout", function()
         _G.GetScreenWidth = originalGetScreenWidth
     end)
 
+    it("resolves the title face, size and outline from the current profile", function()
+        local original = _G.LibStub
+        _G.LibStub = function()
+            return {Fetch = function(_, kind, name) return kind .. "/" .. name end}
+        end
+        dofile("Modules/Tracker/TrackerLayout.lua")
+        _G.LibStub = original
+
+        Questie.db.profile.trackerFontQuest = "Morpheus"
+        Questie.db.profile.trackerFontSizeQuest = 14
+        Questie.db.profile.trackerFontOutline = "OUTLINE"
+        assert.are.same({"font/Morpheus", 14, "OUTLINE"}, {TrackerLayout.GetQuestTitleFont()})
+    end)
+
+    it("defaults the compact rows to 75% opacity", function()
+        assert.are.equal(0.75, TrackerLayout.GetBarAppearance().alpha)
+    end)
+
     it("places the distant quest summary above the rows and the collapse control after the expanded quests", function()
         local appearance = TrackerLayout.GetBarAppearance()
         assert.are.equal("above", appearance.dividerPosition)

@@ -88,6 +88,19 @@ describe("TrackerLine untrack click", function()
         _G.IsShiftKeyDown = function() return true end
     end
 
+    it("uses the same font for quest titles as for the compact rows", function()
+        local layout = QuestieLoader:ImportModule("TrackerLayout")
+        layout.GetQuestTitleFont = function() return "quest font", 14, "OUTLINE" end
+        local line = TrackerLine.New(1, {}, nil, function() end, function() end, function() end)
+        line.label.SetFont = spy.new(function() end)
+        line.label.SetHeight = spy.new(function() end)
+
+        line:SetMode("quest")
+
+        assert.spy(line.label.SetFont).was.called_with(line.label, "quest font", 14, "OUTLINE")
+        assert.spy(line.label.SetHeight).was.called_with(line.label, 14)
+    end)
+
     it("should highlight the quest while hovering a button in front of the title", function()
         local onEnter, onLeave = spy.new(function() end), spy.new(function() end)
         local line = TrackerLine.New(1, {}, nil, onEnter, onLeave, function() end)

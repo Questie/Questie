@@ -3,6 +3,8 @@
 ---@class TrackerLayout
 local TrackerLayout = QuestieLoader:CreateModule("TrackerLayout")
 
+local SharedMedia = LibStub("LibSharedMedia-3.0")
+
 TrackerLayout.MARGIN_LEFT = 14
 TrackerLayout.MARGIN_RIGHT = 30
 
@@ -21,7 +23,7 @@ local BAR_APPEARANCE = {
     offset = 17, -- measured from the +/- column
     thickness = 2,
     length = 0.7, -- fraction of each word's measured width
-    alpha = 0.6,
+    alpha = 0.75,
 }
 
 -- Playtest only. AceDB uses the permanent layout as the defaults for each profile.
@@ -37,6 +39,13 @@ function TrackerLayout.GetBarAppearance()
         return setmetatable({expandedDividerPosition = BAR_APPEARANCE.expandedDividerPosition}, {__index = appearance})
     end
     return appearance
+end
+
+---The expanded title and the strokes that represent its words use the same font.
+---@return string path, number size, string outline
+function TrackerLayout.GetQuestTitleFont()
+    local profile = Questie.db.profile
+    return SharedMedia:Fetch("font", profile.trackerFontQuest), profile.trackerFontSizeQuest, profile.trackerFontOutline
 end
 
 ---@class TrackerMargins

@@ -17,7 +17,7 @@ describe("TrackerBar", function()
     local function _Texture()
         local texture = {}
         for _, name in ipairs({"SetTexture", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetHeight", "SetSize", "ClearAllPoints", "SetPoint",
-            "SetVertexColor", "SetColorTexture", "SetTexCoord", "Show", "Hide"}) do
+            "SetVertexColor", "SetColorTexture", "SetAlpha", "SetTexCoord", "Show", "Hide"}) do
             texture[name] = spy.new(function() end)
         end
         ---@param self table
@@ -47,9 +47,13 @@ describe("TrackerBar", function()
             },
             GetEffectiveScale = function() return 1 end,
         }
-        line.CreateTexture = function() return _Texture() end
+        line.CreateTexture = function(_, _, layer)
+            local texture = _Texture()
+            texture.layer = layer
+            return texture
+        end
         line.CreateFontString = function()
-            return {Hide = function() end, SetFont = function() end, SetText = line.label.SetText,
+            return {Hide = function() end, SetFont = spy.new(function() end), SetText = line.label.SetText,
                 GetUnboundedStringWidth = line.label.GetUnboundedStringWidth}
         end
         return line
@@ -117,6 +121,29 @@ describe("TrackerBar", function()
         }, margin)
     end
 
+    it("keeps each word's black shadow one screen pixel down and right when the scale changes", function()
+        local line = _Line()
+        _DrawSummary(line, {YELLOW}, 20, {"Two words"})
+        local shadow = line.bar.wordShadows[2]
+        assert.are.equal("BORDER", shadow.layer)
+        assert.are.same({0, 0, 0, 1}, _LastCall(shadow.SetColorTexture))
+        assert.spy(shadow.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line.bar.words[2]), "TOPLEFT", 0.5, -0.5)
+
+        -- At 1.2 pixels per unit the offset must change, even on a reused texture.
+        line.GetEffectiveScale = function() return 0.6 end
+        _DrawSummary(line, {GREEN}, 20, {"The Stormwind Library"})
+        assert.is_true(shadow == line.bar.wordShadows[2])
+        for i, word in ipairs(line.bar.words) do
+            local shade = line.bar.wordShadows[i]
+            local point = _LastCall(shade.SetPoint)
+            assert.spy(shade.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(word), "TOPLEFT", point[4], point[5])
+            assert.is_near(1, point[4] * 1.2, 1e-6)
+            assert.is_near(-1, point[5] * 1.2, 1e-6)
+            assert.are.same(_LastCall(word.SetSize), _LastCall(shade.SetSize))
+            assert.is_true(shade.isShown)
+        end
+    end)
+
     it("reuses each style's textures and restores only the current quest colors after hover", function()
         local line = _Line()
         _DrawSummary(line, {YELLOW, GREEN}, 20, {"Two words", "Three"})
@@ -124,6 +151,7 @@ describe("TrackerBar", function()
         TrackerBar.SetHovered(line, true)
         TrackerBar.Draw(line, {kind = "expanded", dividerPosition = "above"}, 20)
         assert.is_false(word.isShown)
+        assert.is_false(line.bar.wordShadows[1].isShown)
 
         _DrawSummary(line, {GREEN}, 20)
         local dot = line.bar.dots[1]
@@ -138,10 +166,13 @@ describe("TrackerBar", function()
         assert.is_true(word == line.bar.words[1])
         assert.is_true(word.isShown)
         assert.is_false(line.bar.words[2].isShown)
+        assert.is_false(line.bar.wordShadows[2].isShown)
         assert.is_false(dot.isShown)
-        assert.are.same({0.5, 0.5, 0.5, 0.4}, _LastCall(word.SetVertexColor))
+        assert.are.same({0.5, 0.5, 0.5, 1}, _LastCall(word.SetVertexColor))
+        assert.are.same({0.4}, _LastCall(word.SetAlpha))
         _DrawSummary(line, {YELLOW}, 20)
         assert.is_true(dot == line.bar.dots[1])
+        assert.is_false(line.bar.wordShadows[1].isShown)
         assert.are.same({1, 1, 0, 1}, _LastCall(dot.SetVertexColor))
     end)
 
@@ -179,6 +210,18 @@ describe("TrackerBar", function()
     end)
 
     describe("header background", function()
+        it("remeasures the rows with the current quest title font, independently of the overflow label", function()
+            local line = _Line()
+            local layout = QuestieLoader:ImportModule("TrackerLayout")
+            layout.GetQuestTitleFont = function() return "quest font", 10, "OUTLINE" end
+            _DrawSummary(line, {YELLOW}, 24, {"Two words"})
+            assert.are.same({"quest font", 10, "OUTLINE"}, _LastCall(line.bar.measure.SetFont))
+
+            layout.GetQuestTitleFont = function() return "other font", 14, "" end
+            _DrawSummary(line, {YELLOW}, 24, {"Two words"})
+            assert.are.same({"other font", 14, ""}, _LastCall(line.bar.measure.SetFont))
+        end)
+
         it("moves both ends of the divider, the dots and the overflow count by the same amount", function()
             local line = _Line()
             appearance.barOffset = -12
@@ -206,9 +249,8 @@ describe("TrackerBar", function()
             assert.are.equal(26.5, _LastCall(words[1].SetPoint)[4])
             assert.are.equal(40.5, _LastCall(words[2].SetPoint)[4])
             assert.are.equal(10, _LastCall(words[1].SetPoint)[5] - _LastCall(words[3].SetPoint)[5])
-            assert.are.same({0.25, 0.75, 0.25, 0.6}, _LastCall(words[3].SetVertexColor))
-            TrackerBar.SetHovered(line, true)
-            assert.are.same({1, 1, 0.4, 0.6}, _LastCall(words[2].SetVertexColor))
+            assert.are.same({0.25, 0.75, 0.25, 1}, _LastCall(words[3].SetVertexColor))
+            assert.are.same({appearance.alpha}, _LastCall(words[3].SetAlpha))
 
             settings.barOffset = -15
             settings.dividerPosition = "below"
@@ -460,22 +502,37 @@ describe("TrackerBar", function()
     end)
 
     describe("SetHovered", function()
-        it("should make the dots lighter and the number gold while the mouse is over the bar, and turn them back after", function()
+        it("shows the original quest colors at full opacity on hover and restores the chosen row opacity on leave", function()
             local line = _Line()
-            _DrawSummary(line, _Colors(9), 20)
+            appearance.alpha = 0.45
+            _DrawSummary(line, {YELLOW, GREEN}, 20, {"Two words", "Three"})
+            local words = line.bar.words
 
             TrackerBar.SetHovered(line, true)
+            assert.are.same({1}, _LastCall(words[2].SetAlpha))
+            assert.are.same({1}, _LastCall(words[3].SetAlpha))
+            assert.are.same({1}, _LastCall(line.bar.wordShadows[3].SetAlpha))
+            assert.are.same({1, 1, 0, 1}, _LastCall(words[2].SetVertexColor))
+            assert.are.same({0.25, 0.75, 0.25, 1}, _LastCall(words[3].SetVertexColor))
 
-            -- 40% of the way to white
-            assert.are.same({1, 1, 0.4, 1}, _LastCall(line.bar.dots[1].SetVertexColor))
-            local green = _LastCall(line.bar.dots[2].SetVertexColor)
-            assert.is_near(0.55, green[1], 1e-9)
-            assert.is_near(0.85, green[2], 1e-9)
+            TrackerBar.SetHovered(line, false)
+            assert.are.same({0.45}, _LastCall(words[3].SetAlpha))
+            assert.are.same({0.45}, _LastCall(line.bar.wordShadows[3].SetAlpha))
+            assert.spy(words[3].SetVertexColor).was.called(1)
+        end)
+
+        it("leaves dots at full quest color while the overflow count turns gold on hover", function()
+            local line = _Line()
+            _DrawSummary(line, _Colors(9), 20)
+            local dot = line.bar.dots[2]
+
+            TrackerBar.SetHovered(line, true)
+            assert.are.same({0.25, 0.75, 0.25, 1}, _LastCall(dot.SetVertexColor))
             assert.are.equal("|cFFFFD100+1|r", line.label.text)
 
             TrackerBar.SetHovered(line, false)
-
-            assert.are.same({1, 1, 0, 1}, _LastCall(line.bar.dots[1].SetVertexColor))
+            assert.spy(dot.SetVertexColor).was.called(1)
+            assert.spy(dot.SetAlpha).was.not_called()
             assert.are.equal("|cFFD9D9D9+1|r", line.label.text)
         end)
     end)
