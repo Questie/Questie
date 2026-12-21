@@ -448,7 +448,7 @@ function QuestieInit.OnAddonLoaded()
         if startupFailed then return end
         HBDHooks:Init()
         if Questie.IsForever then
-            GamepadMapHover.Initialize(QuestFocus.IsFocused, QuestFocus.ToggleFocus)
+            GamepadMapHover.Initialize(QuestFocus.IsFocused, QuestFocus.ToggleFocus, QuestieTracker)
             TaintWatch.Initialize()
         end
         QuestieShutUp:ToggleFilters(Questie.db.profile.questieShutUp)

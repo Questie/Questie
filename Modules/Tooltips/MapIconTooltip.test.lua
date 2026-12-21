@@ -763,6 +763,7 @@ describe("MapIconTooltip objective wording", function()
             _G.IsShiftKeyDown = function() return false end
             GameTooltip.questieGamepad = {
                 expanded = true, action = "focus", actionHint = "<A> Focus Quest", cycleHint = "<X> Next marker (2/2)",
+                menuHint = "<Y> Actions", backHint = "<B> Back",
             }
             local giver = {x = 50, y = 50, AreaID = 1, texture = icon.texture,
                 data = {Id = 2, Type = "complete", Name = "Giver", QuestData = {}}}
@@ -771,8 +772,9 @@ describe("MapIconTooltip objective wording", function()
 
             assert.are.equal("Quest 1", rendered[1])
             assert.are.equal("|cFFDDDDDDWindstone", rendered[2])
-            assert.are.equal("<A> Focus Quest", rendered[#rendered - 1])
-            assert.are.equal("<X> Next marker (2/2)", rendered[#rendered])
+            assert.are.equal("<A> Focus Quest", rendered[#rendered - 2])
+            assert.are.equal("<X> Next marker (2/2)", rendered[#rendered - 1])
+            assert.are.same({"<Y> Actions", "<B> Back"}, rendered[#rendered])
         end)
 
         it("should list the next quests of an active quest below its objectives with Shift", function()

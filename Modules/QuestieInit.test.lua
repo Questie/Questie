@@ -596,7 +596,7 @@ describe("QuestieInit", function()
                 tickers[1].callback()
                 Questie.IsForever = previous
                 assert.is_nil(QuestieStatus.GetBadgeIssue())
-                assert.spy(hover.Initialize).was.called_with(focus.IsFocused, focus.ToggleFocus)
+                assert.spy(hover.Initialize).was.called_with(focus.IsFocused, focus.ToggleFocus, QuestieLoader:ImportModule("QuestieTracker"))
             end)
 
             it("keeps a nil Lua error renderable in the status tooltip", function()

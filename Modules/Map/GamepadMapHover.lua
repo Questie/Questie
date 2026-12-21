@@ -6,6 +6,10 @@ local _GamepadMapHover = GamepadMapHover.private
 local Actions = QuestieLoader:ImportModule("GamepadMapActions")
 ---@type MapIconTooltip
 local MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
+---@type GamepadMapMenu
+local Menu = QuestieLoader:ImportModule("GamepadMapMenu")
+---@type MapWaypoint
+local Waypoint = QuestieLoader:ImportModule("MapWaypoint")
 ---@type QuestieFrame
 local QuestieFrame = QuestieLoader:ImportModule("QuestieFrame")
 ---@type GamepadMapSelection
@@ -18,6 +22,10 @@ local elapsedSinceUpdate = 0
 local isFocused
 ---@type QuestFocusToggle
 local toggleFocus
+---@type QuestieTracker
+local tracker
+---@type MarkerMenu?
+local menu
 local inputFrame
 ---@type IconFrame?
 local hoveredIcon
@@ -72,22 +80,28 @@ local function _Leave()
 end
 
 ---@param icon IconFrame
+---@param count integer
+local function _Controls(icon, count)
+    return Actions.GetControls(icon.data, count, isFocused, tracker.started or Waypoint.CanPlace(icon))
+end
+
+---@param icon IconFrame
 ---@param position integer
 ---@param count integer
 local function _Display(icon, position, count)
     local previous = _GamepadMapHover.tooltip and _GamepadMapHover.tooltip.questieGamepad
-    local controls = Actions.GetControls(icon.data, count, isFocused)
+    local controls = _Controls(icon, count)
     local hints = Actions.GetHints(previous, controls, position, count)
     if icon ~= hoveredIcon or icon.data ~= hoveredData or previous ~= hints then
         _Leave()
         _Enter(icon, hints)
     end
-    _ShowInput((controls.action ~= nil or controls.canCycle) and _GamepadMapHover.tooltip:IsShown())
+    _ShowInput((controls.action ~= nil or controls.canCycle or controls.canOpen) and _GamepadMapHover.tooltip:IsShown())
 end
 
 local function _Stop()
     if not mapID then return end
-    mapID = nil
+    mapID, menu = nil, nil
     Selection.Reset()
     _Leave()
     -- A pending hide dialog owns the listener after the hover has already ended.
@@ -95,24 +109,49 @@ local function _Stop()
     _ShowInput(false)
 end
 
+local function _Dismiss()
+    Actions.Dismiss()
+    menu = nil
+    _Leave()
+    _ShowInput(false)
+end
+
 function _GamepadMapHover.Update()
     if not Actions.IsMapActive() then return _Stop() end
     local dialog, canConfirm = Actions.CheckDialog(true)
     local currentMap = WorldMapFrame:GetMapID()
-    if currentMap ~= mapID or dialog then
+    if currentMap ~= mapID then
         Selection.Reset()
-        mapID = currentMap
+        mapID, menu = currentMap, nil
         _Leave()
     end
-    if not dialog then
-        local icon, position, count = Selection.Find()
-        if icon then
-            _Display(icon, position, count)
+    if dialog then
+        if not canConfirm then menu = nil end
+        _Leave()
+        _ShowInput(canConfirm)
+        return
+    end
+
+    local icon, position, count = Selection.Find()
+    if menu then
+        if InCombatLockdown() or not Menu.IsCurrent(menu, icon) or (hoveredIcon and not _GamepadMapHover.tooltip:IsShown()) then
+            _Dismiss()
+        else
+            -- A cancelled hide dialog leaves the selection on the same command.
+            if not hoveredIcon then
+                _Display(icon, position, count)
+                Menu.Show(menu, _GamepadMapHover.tooltip)
+                _ShowInput(true)
+            end
             return
         end
     end
-    _Leave()
-    _ShowInput(canConfirm)
+    if icon then
+        _Display(icon, position, count)
+    else
+        _Leave()
+        _ShowInput(false)
+    end
 end
 
 ---Only consume the exact chord for a current, visible target. A cursor move or a recycled frame
@@ -121,40 +160,65 @@ end
 ---@param button string
 ---@return boolean propagate
 function _GamepadMapHover.OnButton(_, button)
-    if button ~= "PAD1" and button ~= "PAD2" and button ~= "PAD3" then return true end
     local active = Actions.IsMapActive()
     local dialog, canConfirm = Actions.CheckDialog(active)
     if dialog then
         if canConfirm and button == "PAD1" then
+            menu = nil
+            Actions.Dismiss()
             dialog:Choose(1)
+            _GamepadMapHover.Update()
             return false
         end
         return true
     end
-    if not active or InCombatLockdown() or not hoveredIcon or mapID ~= WorldMapFrame:GetMapID()
-        or not _GamepadMapHover.tooltip:IsShown() or hoveredIcon.data ~= hoveredData then return true end
+    if not active or InCombatLockdown() or mapID ~= WorldMapFrame:GetMapID() then
+        _Stop()
+        return true
+    end
+    if not hoveredIcon or not _GamepadMapHover.tooltip:IsShown() then return true end
 
     local icon, position, count = Selection.Find()
-    if icon ~= hoveredIcon then return true end
-    local controls = Actions.GetControls(hoveredData, count, isFocused)
-    if button == "PAD3" and controls.canCycle then
-        _Display(Selection.Cycle(position))
-    elseif button == controls.actionButton then
-        if controls.action == "hide" then
-            Actions.BeginHide(QuestieFrame.ConfirmHideQuest(hoveredData.Id))
+    if menu then
+        if not Menu.IsCurrent(menu, icon) then
+            _Dismiss()
+            return false
+        end
+        local result = Menu.Press(menu, button, tracker)
+        if result == "hide" then
+            Actions.BeginHide(QuestieFrame.ConfirmHideQuest(menu.id))
+        elseif result == "close" then
+            _Dismiss()
         else
-            toggleFocus(hoveredData.Id, hoveredData.QuestData)
+            Menu.Show(menu, _GamepadMapHover.tooltip)
         end
         _GamepadMapHover.Update()
+        return false
+    end
+
+    if icon ~= hoveredIcon or icon.data ~= hoveredData then return true end
+    local controls = _Controls(icon, count)
+    if button == "PAD2" and controls.canBack then
+        _Dismiss()
+    elseif button == "PAD4" and controls.canOpen then
+        menu = Menu.Open(icon, tracker)
+        if menu then Menu.Show(menu, _GamepadMapHover.tooltip) end
+    elseif button == "PAD3" and controls.canCycle then
+        _Display(Selection.Cycle(position))
+        return false
+    elseif button == "PAD1" and controls.action then
+        toggleFocus(hoveredData.Id, hoveredData.QuestData)
     else
         return true
     end
+    _GamepadMapHover.Update()
     return false
 end
 
 ---A still cursor also needs new objective progress when a party member updates.
 ---@param questId QuestId
 function GamepadMapHover.RefreshQuest(questId)
+    if menu then return end
     local questOrder = _GamepadMapHover.tooltip and _GamepadMapHover.tooltip.questOrder
     if hoveredData and (hoveredData.Id == questId or (questOrder and questOrder[questId])) then
         local icon, data = hoveredIcon, hoveredData
@@ -192,16 +256,21 @@ end
 ---be open when Questie loads. Only a revalidated controller press may toggle focus.
 ---@param getFocus QuestFocusQuery
 ---@param toggle QuestFocusToggle
-function GamepadMapHover.Initialize(getFocus, toggle)
+---@param questTracker QuestieTracker
+function GamepadMapHover.Initialize(getFocus, toggle, questTracker)
     -- Only Forever exposes IsGamepadUIEnabled in Gethe's InputUtil across the six clients.
     -- Listen for the same interface notification as Blizzard and handle startup separately.
     if not InputUtil or not InputUtil.IsGamepadUIEnabled then return end
 
-    isFocused, toggleFocus = getFocus, toggle
+    isFocused, toggleFocus, tracker = getFocus, toggle, questTracker
     local frame = CreateFrame("Frame", nil, WorldMapFrame)
     _GamepadMapHover.updateFrame = frame
     frame:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
-    frame:SetScript("OnEvent", _UpdatePolling)
+    frame:RegisterEvent("GAME_PAD_DISCONNECTED")
+    frame:SetScript("OnEvent", function(_, event)
+        if event == "GAME_PAD_DISCONNECTED" then _Stop() end
+        _UpdatePolling(frame)
+    end)
     frame:SetScript("OnShow", _UpdatePolling)
     frame:SetScript("OnHide", _UpdatePolling)
     _UpdatePolling(frame)

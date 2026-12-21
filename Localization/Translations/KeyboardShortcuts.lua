@@ -146,6 +146,54 @@ local keyboardShortcutLocales = {
         ["zhCN"] = "隐藏任务", -- AI 🤖
         ["zhTW"] = "隱藏任務", -- AI 🤖
     },
+    ["Set waypoint here"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wegpunkt hier setzen", -- AI 🤖
+        ["esES"] = "Poner marcador aquí", -- AI 🤖
+        ["esMX"] = "Poner marcador aquí", -- AI 🤖
+        ["frFR"] = "Placer un repère ici", -- AI 🤖
+        ["koKR"] = "여기에 경유지 설정", -- AI 🤖
+        ["ptBR"] = "Definir ponto de rota aqui", -- AI 🤖
+        ["ruRU"] = "Установить метку здесь", -- AI 🤖
+        ["zhCN"] = "在此设置标记", -- AI 🤖
+        ["zhTW"] = "在此設定標記", -- AI 🤖
+    },
+    ["Clear waypoint"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wegpunkt entfernen", -- AI 🤖
+        ["esES"] = "Quitar marcador", -- AI 🤖
+        ["esMX"] = "Quitar marcador", -- AI 🤖
+        ["frFR"] = "Retirer le repère", -- AI 🤖
+        ["koKR"] = "경유지 지우기", -- AI 🤖
+        ["ptBR"] = "Remover ponto de rota", -- AI 🤖
+        ["ruRU"] = "Убрать метку", -- AI 🤖
+        ["zhCN"] = "清除标记", -- AI 🤖
+        ["zhTW"] = "清除標記", -- AI 🤖
+    },
+    ["Replace waypoint?"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wegpunkt ersetzen?", -- AI 🤖
+        ["esES"] = "¿Reemplazar marcador?", -- AI 🤖
+        ["esMX"] = "¿Reemplazar marcador?", -- AI 🤖
+        ["frFR"] = "Remplacer le repère ?", -- AI 🤖
+        ["koKR"] = "경유지를 바꾸시겠습니까?", -- AI 🤖
+        ["ptBR"] = "Substituir ponto de rota?", -- AI 🤖
+        ["ruRU"] = "Заменить метку?", -- AI 🤖
+        ["zhCN"] = "替换标记？", -- AI 🤖
+        ["zhTW"] = "取代標記？", -- AI 🤖
+    },
+    ["Could not update the waypoint."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Wegpunkt konnte nicht aktualisiert werden.", -- AI 🤖
+        ["esES"] = "No se pudo actualizar el marcador.", -- AI 🤖
+        ["esMX"] = "No se pudo actualizar el marcador.", -- AI 🤖
+        ["frFR"] = "Impossible de mettre à jour le repère.", -- AI 🤖
+        ["koKR"] = "경유지를 갱신할 수 없습니다.", -- AI 🤖
+        ["ptBR"] = "Não foi possível atualizar o ponto de rota.", -- AI 🤖
+        ["ruRU"] = "Не удалось обновить метку.", -- AI 🤖
+        ["zhCN"] = "无法更新标记。", -- AI 🤖
+        ["zhTW"] = "無法更新標記。", -- AI 🤖
+    },
     ["Next marker"] = {
         ["enUS"] = true,
         ["deDE"] = "Nächste Markierung", -- AI 🤖

@@ -19,7 +19,8 @@ describe("GamepadMapHover", function()
     local cursorX, cursorY
     local gamepadUIEnabled, tooltipsDisabled, mapShown, softCursorShown
     local held, combat, mapID, focused, topDialog, input, toggleFocus, saved
-    local globals = {"GamepadMode", "GetCurrentKeyBoardFocus", "GetCVar", "IsKeyDown", "InCombatLockdown", "C_GamePad",
+    local tracker
+    local globals = {"CONTEXT_ACTION_LABEL_MORE_ACTIONS", "FRAME_ACTION_BACK", "ACTION_LABEL_SELECT", "TRACK_QUEST","GamepadMode", "GetCurrentKeyBoardFocus", "GetCVar", "IsKeyDown", "InCombatLockdown", "C_GamePad",
         "InputIconTextureSetUtility", "CreateAtlasMarkup", "InputDeviceIconSetManager", "SmartNavigation", "C_QuestLog", "YES", "NO"}
 
     local function CreatePin(x, y, alpha, hidden, scale)
@@ -62,11 +63,21 @@ describe("GamepadMapHover", function()
         }}
         local active = QuestieLoader:ImportModule("ActiveQuests")
         _G.C_QuestLog = {IsOnQuest = function(id) return active.Get(id) ~= nil end}
+        dofile("Modules/Libs/GamepadButtons.lua")
+        tracker = {started = true, IsTrackedByQuestie = function() return false end, TrackQuestId = spy.new(function() end)}
+        _G.CONTEXT_ACTION_LABEL_MORE_ACTIONS, _G.FRAME_ACTION_BACK = "Actions", "Back"
+        _G.ACTION_LABEL_SELECT, _G.TRACK_QUEST = "Select", "Track"
+        dofile("Modules/Map/MapWaypoint.lua")
         dofile("Modules/Map/GamepadMapActions.lua")
+        dofile("Modules/Map/GamepadMapMenu.lua")
+        QuestieLoader:ImportModule("QuestieLib").GetColoredQuestName = function(_, id) return "Quest " .. id end
         tooltipShown = true
         tooltipCreations = 0
         tooltip = {
             IsShown = function() return tooltipShown end,
+            ClearLines = function() end,
+            AddLine = spy.new(function() end),
+            AddDoubleLine = function() end,
             SetAnchorType = spy.new(function() end),
             Show = spy.new(function() end),
             Hide = spy.new(function() end),
@@ -137,12 +148,12 @@ describe("GamepadMapHover", function()
         _GamepadMapHover.updateFrame = nil
         ---@param id QuestId
         toggleFocus = spy.new(function(id) Questie.db.char.TrackerFocus = id end)
-        GamepadMapHover.Initialize(_IsFocused, toggleFocus)
+        GamepadMapHover.Initialize(_IsFocused, toggleFocus, tracker)
     end)
 
     it("should not poll until gamepad mode is enabled and should stop and clean up when it is disabled", function()
         gamepadUIEnabled = false
-        GamepadMapHover.Initialize(_IsFocused, toggleFocus)
+        GamepadMapHover.Initialize(_IsFocused, toggleFocus, tracker)
         local frame = _GamepadMapHover.updateFrame
         assert.is_nil(frame.OnUpdate)
         assert.is_true(frame.events.INPUT_DEVICE_INTERFACE_TRANSITION)
@@ -190,7 +201,7 @@ describe("GamepadMapHover", function()
         _GamepadMapHover.updateFrame = nil
         local createFrame = spy.on(_G, "CreateFrame")
 
-        GamepadMapHover.Initialize(_IsFocused, toggleFocus)
+        GamepadMapHover.Initialize(_IsFocused, toggleFocus, tracker)
 
         assert.spy(createFrame).was.not_called()
         assert.is_nil(_GamepadMapHover.updateFrame)
@@ -271,7 +282,7 @@ describe("GamepadMapHover", function()
         held = true
         _GamepadMapHover.Update()
         assert.is_true(tooltip.questieGamepad.expanded)
-        assert.matches("icon%-PAD2", tooltip.questieGamepad.actionHint)
+        assert.matches("icon%-PAD4", tooltip.questieGamepad.menuHint)
         held = false
         _GamepadMapHover.Update()
         assert.is_false(tooltip.questieGamepad.expanded)
@@ -316,6 +327,53 @@ describe("GamepadMapHover", function()
         assert.are.equal(pins[1].icon, GamepadMapHover.GetHoveredIcon())
     end)
 
+    it("dismisses a held trigger on Back without hiding an available quest or reopening on the next tick", function()
+        pins, held = {QuestPin(1)}, true
+        _GamepadMapHover.Update()
+        assert.is_false(input:OnGamePadButtonDown("PAD2"))
+        _GamepadMapHover.Update()
+        assert.is_false(input.shown)
+        assert.is_false(tooltip.questieGamepad.expanded)
+        held = false
+        _GamepadMapHover.Update()
+        held = true
+        _GamepadMapHover.Update()
+        assert.is_true(input.shown)
+    end)
+
+    it("dismisses focus controls on the first Back and lets Blizzard take the next one", function()
+        pins, held = {QuestPin(1, 1)}, true
+        _GamepadMapHover.Update()
+        assert.is_false(input:OnGamePadButtonDown("PAD2"))
+        assert.is_false(input.shown)
+        held = false
+        _GamepadMapHover.Update()
+        assert.is_false(input.shown)
+    end)
+
+    it("tracks the selected quest from a menu after the trigger is released", function()
+        pins, held = {QuestPin(7, 1)}, true
+        _GamepadMapHover.Update()
+        assert.is_false(input:OnGamePadButtonDown("PAD4"))
+        held = false
+        _GamepadMapHover.Update()
+        assert.is_true(input.shown)
+        assert.is_false(input:OnGamePadButtonDown("PAD1"))
+        assert.spy(tracker.TrackQuestId).was.called_with(7)
+        assert.is_false(input.shown)
+    end)
+
+    it("drops a pending command when the pin is recycled between ticks", function()
+        pins, held = {QuestPin(7, 1)}, true
+        _GamepadMapHover.Update()
+        input:OnGamePadButtonDown("PAD4")
+        pins[1].icon.data = QuestPin(9, 1).icon.data
+        input:OnGamePadButtonDown("PAD1")
+        assert.spy(tracker.TrackQuestId).was.not_called()
+        assert.spy(toggleFocus).was.not_called()
+        assert.is_false(input.shown)
+    end)
+
     it("does not claim buttons for details without an available action", function()
         local pin = QuestPin(8, 1)
         pin.icon.data.ObjectiveData.IsPartyObjective = true
@@ -332,7 +390,6 @@ describe("GamepadMapHover", function()
         held = false -- Release between the hover update and the button press.
         assert.is_true(input:OnGamePadButtonDown("PAD1"))
         held = true
-        assert.is_true(input:OnGamePadButtonDown("PAD2"))
         assert.is_true(input:OnGamePadButtonDown("PAD3"))
         assert.is_true(input:OnGamePadButtonDown("PADDUP"))
         focused = false
@@ -427,8 +484,10 @@ describe("GamepadMapHover", function()
             held, pins = true, {QuestPin(11), QuestPin(12, nil, 102)}
             _GamepadMapHover.Update()
             input:OnGamePadButtonDown("PAD3")
-            assert.is_false(input:OnGamePadButtonDown("PAD2"))
+            assert.is_false(input:OnGamePadButtonDown("PAD4"))
             held = false
+            _GamepadMapHover.Update()
+            assert.is_false(input:OnGamePadButtonDown("PAD1"))
         end)
 
         after_each(function()
@@ -456,6 +515,10 @@ describe("GamepadMapHover", function()
             assert.is_false(dialog:OnGamePadButtonDown("PAD2"))
             assert.is_nil(popup.GetTopDialog())
             assert.spy(quest.HideQuest).was.not_called()
+            _GamepadMapHover.Update()
+            assert.is_true(input.shown)
+            assert.is_false(input:OnGamePadButtonDown("PAD2"))
+            assert.is_false(input.shown)
         end)
 
         it("does not confirm a mouse replacement on the same popup frame", function()

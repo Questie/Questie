@@ -2,12 +2,13 @@ dofile("setupTests.lua")
 
 describe("GamepadMapActions", function()
     local Actions, active, key, buttons, style, saved
-    local globals = {"C_GamePad", "C_QuestLog", "GetCVar", "IsKeyDown", "InCombatLockdown", "GetBindingText",
+    local globals = {"CONTEXT_ACTION_LABEL_MORE_ACTIONS", "FRAME_ACTION_BACK", "C_GamePad", "C_QuestLog", "GetCVar", "IsKeyDown", "InCombatLockdown", "GetBindingText",
         "InputDeviceIconSetManager", "InputIconTextureSetUtility", "CreateAtlasMarkup"}
 
     before_each(function()
         saved = {}
         for _, name in ipairs(globals) do saved[name] = _G[name] end
+        _G.CONTEXT_ACTION_LABEL_MORE_ACTIONS, _G.FRAME_ACTION_BACK = "Actions", "Back"
         Questie.db.char = {complete = {}, hidden = {}}
         key, buttons, style = "PADRTRIGGER", {false, false, false}, "Letters"
         _G.GetCVar = function(name)
@@ -33,6 +34,7 @@ describe("GamepadMapActions", function()
         dofile("Localization/Translations/KeyboardShortcuts.lua")
         dofile("Modules/Quest/ActiveQuests.lua")
         active = QuestieLoader:ImportModule("ActiveQuests")
+        dofile("Modules/Libs/GamepadButtons.lua")
         dofile("Modules/Map/GamepadMapActions.lua")
         Actions = QuestieLoader:ImportModule("GamepadMapActions")
     end)
@@ -57,11 +59,24 @@ describe("GamepadMapActions", function()
         buttons[3] = true
         hints = _Hints(hints, 2, 4)
         assert.is_true(hints.expanded)
-        assert.are.equal("<Letters-PAD2> Hide Quest", hints.actionHint)
+        assert.is_nil(hints.actionHint)
+        assert.are.equal("<Letters-PAD4> Actions", hints.menuHint)
+        assert.are.equal("<Letters-PAD2> Back", hints.backHint)
         assert.are.equal("<Letters-PAD3> Next marker (2/4)", hints.cycleHint)
         style = "Shapes"
         hints = _Hints(hints, 2, 4)
-        assert.are.equal("<Shapes-PAD2> Hide Quest", hints.actionHint)
+        assert.are.equal("<Shapes-PAD4> Actions", hints.menuHint)
+    end)
+
+    it("keeps a dismissed gesture compact until release even over another marker", function()
+        buttons[3] = true
+        Actions.Dismiss()
+        assert.is_false(_Hints(nil, 2, 2).expanded)
+        assert.is_false(_Hints(nil, 1, 1).canOpen)
+        buttons[3] = false
+        _Hints(nil, 1, 1)
+        buttons[3] = true
+        assert.is_true(_Hints(nil, 1, 1).canOpen)
     end)
 
     it("uses a readable fallback for a custom modifier without Blizzard artwork", function()
@@ -106,8 +121,8 @@ describe("GamepadMapActions", function()
 
     it("does not offer to hide a quest accepted since the marker was drawn", function()
         buttons[3] = true
-        assert.are.equal("hide", Actions.GetControls(available, 1, function() return false end).action)
+        assert.is_true(Actions.GetControls(available, 1, function() return false end).canOpen)
         _G.C_QuestLog.IsOnQuest = function() return true end
-        assert.is_nil(Actions.GetControls(available, 1, function() return false end).action)
+        assert.is_false(Actions.GetControls(available, 1, function() return false end).canOpen)
     end)
 end)

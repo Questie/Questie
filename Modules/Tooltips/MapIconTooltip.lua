@@ -193,7 +193,7 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
         end
         -- Compact rows show the cluster. When a shortcut targets one marker, retain all nearby
         -- sources of its objective. PopulateObjective shares ObjectiveData across those spawns.
-        if gamepad and (gamepad.action or gamepad.canCycle) and icon ~= self then
+        if gamepad and (gamepad.action or gamepad.canCycle or gamepad.canOpen) and icon ~= self then
             if iconData.Id ~= self.data.Id or not iconData.ObjectiveData or iconData.ObjectiveData ~= self.data.ObjectiveData then
                 return
             end
@@ -572,6 +572,9 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
         if gamepad then
             if gamepad.actionHint then tooltipRows:AddLine(gamepad.actionHint, 0.2, 1, 0.2) end
             if gamepad.cycleHint then tooltipRows:AddLine(gamepad.cycleHint, 0.2, 1, 0.2) end
+            if gamepad.menuHint or gamepad.backHint then
+                tooltipRows:AddDoubleLine(gamepad.menuHint or "", gamepad.backHint or "", 0.2, 1, 0.2, 0.2, 1, 0.2)
+            end
         end
 
         -- Measure fixed rows, expand descriptions, then render once to avoid dynamic width feedback.

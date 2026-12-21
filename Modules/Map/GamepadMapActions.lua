@@ -1,6 +1,8 @@
 ---@class GamepadMapActions
 local GamepadMapActions = QuestieLoader:CreateModule("GamepadMapActions")
 
+---@type GamepadButtons
+local GamepadButtons = QuestieLoader:ImportModule("GamepadButtons")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
 ---@type QuestiePopup
@@ -43,17 +45,6 @@ local function _ReadModifier()
     return key, state ~= nil and state.buttons[index + 1] == true
 end
 
--- SharedTooltipTemplates uses the normal atlas from the active device's texture set.
--- The normal-atlas helper indexes the result unconditionally, but custom keys can lack artwork.
----@param key string
----@return string
-local function _Glyph(key)
-    local textures = InputIconTextureSetUtility.GetActiveInputIconButtonTextures(key)
-    local atlas = textures and textures[1]
-    if type(atlas) == "string" then return CreateAtlasMarkup(atlas, 24, 24) end
-    return GetBindingText(key, "KEY_")
-end
-
 ---@param questId QuestId
 ---@return boolean
 local function _CanHide(questId)
@@ -61,17 +52,15 @@ local function _CanHide(questId)
     return not (char.hidden[questId] or char.complete[questId] or ActiveQuests.Get(questId) or C_QuestLog.IsOnQuest(questId))
 end
 
----@alias GamepadQuestAction "hide"|"focus"|"unfocus"
----@type table<GamepadQuestAction, string>
-local ACTION_BUTTON = {hide = "PAD2", focus = "PAD1", unfocus = "PAD1"}
+---@alias GamepadMapTarget "available"|"accepted"
 
+---Never hand a party-only or recycled marker to an action.
 ---@param data IconData
----@param isFocused QuestFocusQuery
----@return GamepadQuestAction?
-local function _GetAction(data, isFocused)
+---@return GamepadMapTarget?
+function GamepadMapActions.GetTarget(data)
     if data.Type == "manual" or not data.Id or not data.QuestData then return end
     if data.Type == "available" then
-        if _CanHide(data.Id) then return "hide" end
+        if _CanHide(data.Id) then return "available" end
         return
     end
 
@@ -79,41 +68,59 @@ local function _GetAction(data, isFocused)
     if data.ObjectiveData and data.ObjectiveData.IsPartyObjective then return end
     local acceptance = ActiveQuests.Get(data.Id)
     if acceptance and acceptance.quest == data.QuestData and C_QuestLog.IsOnQuest(data.Id) then
-        return isFocused(data.Id) and "unfocus" or "focus"
+        return "accepted"
     end
 end
 
 ---@class GamepadMapControls
 ---@field modifier string? Nil when Shift emulation has no button.
 ---@field expanded boolean
----@field action GamepadQuestAction?
----@field actionButton string?
+---@field action "focus"|"unfocus"|nil
+---@field canOpen boolean
+---@field canBack boolean
 ---@field canCycle boolean
 
----Read the current chord and quest state again on each press. The last displayed hint can be a tick old.
+-- B dismisses the whole modifier gesture. Polling a stationary marker must not reopen it.
+local dismissed
+
+function GamepadMapActions.Dismiss()
+    local key, held = _ReadModifier()
+    dismissed = held and key or nil
+end
+
 ---@param data IconData
----@param count integer Number of distinct quest markers under the crosshair.
+---@param count integer
 ---@param isFocused QuestFocusQuery
+---@param canManage boolean? Whether the accepted quest has any menu actions.
 ---@return GamepadMapControls
-function GamepadMapActions.GetControls(data, count, isFocused)
+function GamepadMapActions.GetControls(data, count, isFocused, canManage)
     local modifier, held = _ReadModifier()
-    local enabled = held and not InCombatLockdown()
-    local action = enabled and _GetAction(data, isFocused) or nil
-    -- A remapped modifier cannot also be the button that triggers the shortcut.
-    if ACTION_BUTTON[action] == modifier then action = nil end
+    if not held or modifier ~= dismissed then dismissed = nil end
+    local expanded = not dismissed and (held or not modifier)
+    local enabled = held and expanded and not InCombatLockdown()
+    local target = enabled and GamepadMapActions.GetTarget(data)
+    local action
+    if target == "accepted" and modifier ~= "PAD1" then
+        action = isFocused(data.Id) and "unfocus" or "focus"
+    end
+    local canCycle = enabled and count > 1 and modifier ~= "PAD3"
+    local canOpen = modifier ~= "PAD4" and (target == "available" or (target == "accepted" and canManage == true))
     return {
         modifier = modifier,
-        expanded = held or not modifier,
+        expanded = expanded,
         action = action,
-        actionButton = ACTION_BUTTON[action],
-        canCycle = enabled and count > 1 and modifier ~= "PAD3",
+        canCycle = canCycle,
+        canOpen = canOpen,
+        canBack = modifier ~= "PAD2" and (action ~= nil or canCycle or canOpen),
     }
 end
 
 ---@class GamepadMapHints
 ---@field modifier string?
 ---@field expanded boolean
----@field action GamepadQuestAction?
+---@field action "focus"|"unfocus"|nil
+---@field canOpen boolean
+---@field canBack boolean
 ---@field canCycle boolean
 ---@field position integer
 ---@field count integer
@@ -121,6 +128,8 @@ end
 ---@field detailHint string?
 ---@field actionHint string?
 ---@field cycleHint string?
+---@field menuHint string?
+---@field backHint string?
 
 ---The hover reuses its tooltip while this returns the same table. A controller style change
 ---also invalidates the rows because the glyphs come from the active device.
@@ -133,24 +142,28 @@ function GamepadMapActions.GetHints(previous, controls, position, count)
     local style = InputDeviceIconSetManager:GetActiveInputDeviceIconSet()
     if previous and previous.modifier == controls.modifier and previous.expanded == controls.expanded
         and previous.action == controls.action and previous.canCycle == controls.canCycle
+        and previous.canOpen == controls.canOpen and previous.canBack == controls.canBack
         and previous.style == style and previous.position == position and previous.count == count then
         return previous
     end
 
     local hints = {
         modifier = controls.modifier, expanded = controls.expanded, action = controls.action, canCycle = controls.canCycle,
+        canOpen = controls.canOpen, canBack = controls.canBack,
         style = style, position = position, count = count,
     }
     local action = controls.action
     if not controls.expanded then
-        hints.detailHint = l10n("Hold %s", _Glyph(controls.modifier))
+        hints.detailHint = l10n("Hold %s", GamepadButtons.Glyph(controls.modifier))
     end
     if action then
-        local label = action == "hide" and l10n("Hide Quest") or action == "focus" and l10n("Focus Quest") or l10n("Unfocus")
-        hints.actionHint = _Glyph(controls.actionButton) .. " " .. label
+        local label = action == "focus" and l10n("Focus Quest") or l10n("Unfocus")
+        hints.actionHint = GamepadButtons.Glyph("PAD1") .. " " .. label
     end
+    if controls.canOpen then hints.menuHint = GamepadButtons.Glyph("PAD4") .. " " .. CONTEXT_ACTION_LABEL_MORE_ACTIONS end
+    if controls.canBack then hints.backHint = GamepadButtons.Glyph("PAD2") .. " " .. FRAME_ACTION_BACK end
     if controls.canCycle then
-        hints.cycleHint = _Glyph("PAD3") .. " " .. l10n("Next marker") .. " (" .. position .. "/" .. count .. ")"
+        hints.cycleHint = GamepadButtons.Glyph("PAD3") .. " " .. l10n("Next marker") .. " (" .. position .. "/" .. count .. ")"
     end
     return hints
 end
@@ -170,8 +183,8 @@ local pendingHide
 function GamepadMapActions.BeginHide(frame)
     if not frame or not frame.active then return end
     pendingHide = {frame = frame, generation = frame.generation, id = frame.data, mapID = WorldMapFrame:GetMapID()}
-    frame.Button1:SetText(_Glyph("PAD1") .. " " .. YES)
-    frame.Button2:SetText(_Glyph("PAD2") .. " " .. NO)
+    frame.Button1:SetText(GamepadButtons.Glyph("PAD1") .. " " .. YES)
+    frame.Button2:SetText(GamepadButtons.Glyph("PAD2") .. " " .. NO)
     frame:Resize()
 end
 

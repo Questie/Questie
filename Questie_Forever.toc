@@ -197,7 +197,10 @@ Modules\Map\MapIconFlash.lua
 Modules\Map\QuestieMapUtils.lua
 Modules\Map\MapIconVisibility.lua
 Modules\Map\HBDHooks.lua
+Modules\Libs\GamepadButtons.lua
+Modules\Map\MapWaypoint.lua
 Modules\Map\GamepadMapActions.lua
+Modules\Map\GamepadMapMenu.lua
 Modules\Map\GamepadMapSelection.lua
 Modules\Map\GamepadMapHover.lua
 Modules\Map\QuestMapHover.lua
