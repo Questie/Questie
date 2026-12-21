@@ -245,6 +245,18 @@ function AvailableQuests.DrawAvailableQuest(quest) -- prevent recursion
                     end
                 end
             end
+            if item.vendors then
+                for _, vendor in ipairs(item.vendors) do
+                    local npc = QuestieDB:GetNPC(vendor)
+                    if npc and QuestieDB.IsFriendlyToPlayer(npc.friendlyToFaction) then
+                        if limit == 0 or added < limit then
+                            added = added + _AddStarter(npc, quest, "im_" .. vendor, (limit == 0 and 0) or (limit - added))
+                        else
+                            QuestieTooltips:RegisterQuestStartTooltip(quest.Id, npc.name, vendor, "m_" .. vendor, "itemFromMonster")
+                        end
+                    end
+                end
+            end
             if item.objectDrops then
                 for _, obj in ipairs(item.objectDrops) do
                     local oo = QuestieDB:GetObject(obj)

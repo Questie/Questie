@@ -645,6 +645,73 @@ describe("AvailableQuests", function()
             assert.spy(QuestieTooltips.RegisterQuestStartTooltip).was.called_with(QuestieTooltips, QUEST_ID, nil, NPC_ID, "m_" .. NPC_ID, "NPC")
         end)
 
+        describe("vendors selling the starting item", function()
+            local originalIsFriendlyToPlayer
+            local originalGetNPC
+            local originalRegister
+
+            before_each(function()
+                originalIsFriendlyToPlayer = QuestieDB.IsFriendlyToPlayer
+                originalGetNPC = QuestieDB.GetNPC
+                originalRegister = QuestieTooltips.RegisterQuestStartTooltip
+                QuestieDB.IsFriendlyToPlayer = function(faction) return faction ~= "A" end
+                QuestieTooltips.RegisterQuestStartTooltip = spy.new(function() end)
+            end)
+
+            after_each(function()
+                QuestieDB.IsFriendlyToPlayer = originalIsFriendlyToPlayer
+                QuestieDB.GetNPC = originalGetNPC
+                QuestieTooltips.RegisterQuestStartTooltip = originalRegister
+            end)
+
+            it("should add a quest started by an item sold by a vendor", function()
+                QuestieDB.GetItem = function() return {vendors = {NPC_ID}} end
+                QuestieDB.GetNPC = spy.new(function() return {id = NPC_ID, name = "Test Vendor"} end)
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.spy(QuestieTooltips.RegisterQuestStartTooltip).was.called_with(QuestieTooltips, QUEST_ID, "Test Vendor", NPC_ID, "m_" .. NPC_ID, "itemFromMonster")
+            end)
+
+            it("should not add a vendor that is not friendly to the player", function()
+                QuestieDB.GetItem = function() return {vendors = {NPC_ID}} end
+                QuestieDB.GetNPC = function() return {id = NPC_ID, name = "Test Vendor", friendlyToFaction = "A"} end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.spy(QuestieTooltips.RegisterQuestStartTooltip).was_not.called()
+            end)
+
+            it("should ignore a vendor missing from the database", function()
+                QuestieDB.GetItem = function() return {vendors = {NPC_ID}} end
+                QuestieDB.GetNPC = function() return nil end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.spy(QuestieTooltips.RegisterQuestStartTooltip).was_not.called()
+            end)
+
+            it("should only register a tooltip for a vendor beyond the icon limit", function()
+                local originalLimit = Questie.db.profile.availableIconLimit
+                local originalAddStarterDraw = QuestieMap.DrawWorldIcon
+                local originalGetQuestIcon = QuestieLib.GetQuestIcon
+                QuestieLib.GetQuestIcon = function() return 6 end
+                Questie.db.profile.availableIconLimit = 1
+                local drawSpy = spy.new(function() return {} end)
+                QuestieMap.DrawWorldIcon = drawSpy
+                QuestieDB.GetItem = function() return {vendors = {NPC_ID, NPC_ID + 1}} end
+                QuestieDB.GetNPC = function(_, id) return {id = id, name = "Vendor" .. id, spawns = {[12] = {{50, 50}}}} end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                Questie.db.profile.availableIconLimit = originalLimit
+                QuestieMap.DrawWorldIcon = originalAddStarterDraw
+                QuestieLib.GetQuestIcon = originalGetQuestIcon
+                assert.spy(drawSpy).was.called(1)
+                assert.spy(QuestieTooltips.RegisterQuestStartTooltip).was.called_with(QuestieTooltips, QUEST_ID, "Vendor" .. (NPC_ID + 1), NPC_ID + 1, "m_" .. (NPC_ID + 1), "itemFromMonster")
+            end)
+        end)
+
         describe("starter waypoints", function()
             local ZONE = 12
             local WAYPOINTS = {{{10, 10}, {20, 20}}}
