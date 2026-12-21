@@ -98,18 +98,6 @@ local trackerUILocales = {
         ["zhCN"] = "地图位置不可用", -- AI 🤖
         ["zhTW"] = "地圖位置無法使用", -- AI 🤖
     },
-    ["Bind to bar"] = {
-        ["enUS"] = true,
-        ["deDE"] = "Auf Leiste legen", -- AI 🤖
-        ["esES"] = "Asignar a barra", -- AI 🤖
-        ["esMX"] = "Asignar a barra", -- AI 🤖
-        ["frFR"] = "Assigner à la barre", -- AI 🤖
-        ["koKR"] = "단축바에 지정", -- AI 🤖
-        ["ptBR"] = "Atribuir à barra", -- AI 🤖
-        ["ruRU"] = "На панель", -- AI 🤖
-        ["zhCN"] = "绑定到动作条", -- AI 🤖
-        ["zhTW"] = "綁定至快捷列", -- AI 🤖
-    },
     ["Bind from bags"] = {
         ["enUS"] = true,
         ["deDE"] = "Über die Tasche zuweisen", -- AI 🤖

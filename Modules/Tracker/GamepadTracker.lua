@@ -109,7 +109,7 @@ local function _Draw(message)
         restricted = restriction ~= nil,
         primary = QuestFocus.IsFocused(row.quest.Id) and l10n("Unfocus") or l10n("Focus Quest"),
         left = left, right = right, preview = preview, message = message or restriction,
-        itemName = itemName, canUse = canUse, canBind = row.item and Item.CanBind(),
+        itemName = itemName, canUse = canUse,
         menu = menu and menu.entries, actionIndex = menu and menu.index,
     })
 end
@@ -243,16 +243,8 @@ _OnButton = function(_, button)
     elseif button == "PAD4" then
         menu = Actions.Build(row, nil, QuestSection.IsShowingAll())
     elseif row.item then
-        if button == "ITEM_USED" then
-            Selection.ReturnToTitle()
-        elseif button == "PAD3" and Item.CanBind() and Item.IsOwned(row) then
-            _Close()
-            GamepadActionBarEditFrame:BindItem(row.itemId)
-            return false
-        elseif button ~= "ITEM_BLOCKED" then
-            _Draw(l10n("Use from bags"))
-            return false
-        end
+        -- Only the secure item button can report a use. A and X must never act on the title underneath.
+        if button == "ITEM_USED" then Selection.ReturnToTitle() end
     elseif button == "PAD1" then
         QuestFocus.ToggleFocus(row.quest.Id, row.quest.enrichment)
     elseif button == "PAD3" then

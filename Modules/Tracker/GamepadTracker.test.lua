@@ -441,24 +441,28 @@ describe("GamepadTracker", function()
         assert.are.equal("Map location unavailable", display.message)
     end)
 
-    it("leaves navigation before handing an item to the action bar editor", function()
+    it("keeps X on the selected item without entering Blizzard's protected binding editor", function()
         local button = {itemId = 123, questID = 93, GetParent = function() return lines[2] end, IsShown = function() return true end}
         lines[2].Button = button
         local items = QuestieLoader:ImportModule("GamepadTrackerItem")
         local click
         items.Capture = function(_, _, onButton) click = onButton return true end
         items.Describe = function() return "Mallet" end
+        local bind = spy.new(function() end)
+        _G.GamepadActionBarEditFrame = {BindItem = bind}
         items.IsOwned = function() return true end
-        _G.GamepadActionBarEditFrame = {BindItem = spy.new(function()
-            assert.is_false(driver.shown)
-            assert.is_nil(display)
-        end)}
         _Open()
         _Press("PADDLEFT")
         assert.are.equal("Mallet", display.itemName)
         assert.is_false(input.shown)
         click(nil, "PAD3")
-        assert.spy(GamepadActionBarEditFrame.BindItem).was.called_with(GamepadActionBarEditFrame, 123)
+        assert.spy(bind).was.not_called()
+        assert.spy(focus.ToggleFocus).was.not_called()
+        assert.is_true(driver.shown)
+        assert.are.equal(123, display.row.itemId)
+        click(nil, "PAD2")
+        assert.is_nil(display.row.item)
+        assert.is_true(input.shown)
     end)
 
     it("routes both tracking commands through the tracker", function()

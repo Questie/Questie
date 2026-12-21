@@ -3,7 +3,7 @@ local match = require("luassert.match")
 
 describe("GamepadTrackerItem", function()
     local globals = {"CreateFrame", "SetOverrideBindingClick", "ClearOverrideBindings", "RegisterStateDriver", "GetBindingAction",
-        "InCombatLockdown", "GamepadActionBarEditFrame", "GetTime", "UnitExists", "C_Item", "ERR_OUT_OF_RANGE"}
+        "InCombatLockdown", "GetTime", "UnitExists", "C_Item", "ERR_OUT_OF_RANGE"}
     local previous, Item, row, button, bindings, owner, utils, delay, inRange, combat, current, onButton
     local function IsCurrent(selected)
         return current and selected == row
@@ -49,7 +49,6 @@ describe("GamepadTrackerItem", function()
         _G.UnitExists = function(unit) return unit == "target" end
         _G.C_Item = {IsItemInRange = function() return inRange end}
         _G.ERR_OUT_OF_RANGE = "Too far"
-        _G.GamepadActionBarEditFrame = nil
         local compat = QuestieLoader:ImportModule("QuestieCompat")
         compat.GetItemCooldown = function() return 500, delay end
         compat.GetItemInfo = function() return "Quest tool" end
@@ -96,7 +95,7 @@ describe("GamepadTrackerItem", function()
         assert.is_nil(button.attr.type1)
     end)
 
-    it("rechecks cooldown and range on press and only advertises an available editor", function()
+    it("rechecks cooldown and range on press", function()
         Item.Capture(row, IsCurrent, onButton)
         delay = 2.4
         local name, reason = Item.Describe(row)
@@ -108,9 +107,6 @@ describe("GamepadTrackerItem", function()
         assert.are.equal("Too far", select(2, Item.Describe(row)))
         button:PreClick("LeftButton", true)
         assert.is_nil(button.attr.type1)
-        assert.is_false(Item.CanBind())
-        _G.GamepadActionBarEditFrame = {BindItem = function() end}
-        assert.is_true(Item.CanBind())
     end)
 
     it("drops a contested binding and releases during lockdown without insecure writes", function()

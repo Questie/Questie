@@ -2981,7 +2981,6 @@ globals = {
     "CreateAtlasMarkup",
     "GamepadMode.FrameControlsManager",
     "GamepadMainActionBarFrame.PageUnit",
-    "GamepadActionBarEditFrame.BindItem",
     "CONTEXT_ACTION_LABEL_USE",
     "ERR_OUT_OF_RANGE",
     "GamepadSharedUtility.InputBindingManager",

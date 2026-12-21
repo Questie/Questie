@@ -109,7 +109,6 @@ end
 ---@field itemName string?
 ---@field canUse boolean?
 ---@field restricted boolean?
----@field canBind boolean?
 ---@field message string?
 ---@field menu TrackerMenuAction[]?
 ---@field actionIndex integer?
@@ -127,12 +126,7 @@ local function _Shortcuts(display)
     local primary, secondary = display.primary
     if display.row.item then
         primary = display.canUse and CONTEXT_ACTION_LABEL_USE or nil
-        secondary = display.canBind and l10n("Bind to bar") or nil
-        if not display.canUse then
-            tooltip:AddLine(l10n("Use from bags"), 1, 0.82, 0)
-        elseif not display.canBind then
-            tooltip:AddLine(l10n("Bind from bags"), 1, 0.82, 0)
-        end
+        tooltip:AddLine(display.canUse and l10n("Bind from bags") or l10n("Use from bags"), 1, 0.82, 0)
     elseif display.preview == "finisher" then
         secondary = l10n("Show turn-in")
     elseif display.preview == "objective" then

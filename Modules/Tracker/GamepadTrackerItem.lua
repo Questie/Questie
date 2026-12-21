@@ -9,6 +9,9 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local BUTTON_NAME = "Questie_GamepadQuestItem"
+-- Reserve X with the other navigation buttons so it cannot fire a gameplay action.
+-- Calling Blizzard's BindItem from Questie taints the editor and triggers
+-- ADDON_ACTION_FORBIDDEN on Forever 71542. Leave binding to the native bag menu.
 local NAVIGATION = {"PAD2", "PAD3", "PAD4", "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADLSHOULDER", "PADRSHOULDER"}
 local button
 local selection, isCurrent, onButton
@@ -119,11 +122,4 @@ function GamepadTrackerItem.Describe(row)
     local charges = row.item.charges
     if charges and charges > 0 then name = name .. " ×" .. charges end
     return name, _Unavailable(row)
-end
-
----Only Forever has Blizzard_GamepadActionBars. Its tracker calls BindItem after leaving
----navigation (checked Era, TBC, Titan, Cata, Mists and Forever).
----@return boolean
-function GamepadTrackerItem.CanBind()
-    return GamepadActionBarEditFrame ~= nil and GamepadActionBarEditFrame.BindItem ~= nil
 end

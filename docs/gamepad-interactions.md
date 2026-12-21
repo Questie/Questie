@@ -56,7 +56,7 @@ Horizontal presses never repeat or wrap into an item.
 | Quest title | Focus / Unfocus | Show on map | Actions | Exit |
 | Objective | Focus quest | Show objective | Actions | Return to title |
 | Ready to turn in | Focus / Unfocus | Show turn-in | Actions | Exit |
-| Item | Use item | Bind to bar | Quest actions | Return to title |
+| Item | Use item | — | Quest actions | Return to title |
 | Actions | Choose | — | Close menu | Cancel |
 
 The [native tracker][native-tracker] already teaches X for the quest map and Y for options. A direct map shortcut
@@ -72,9 +72,11 @@ explain how to track one. Restore the normal view and saved folds on exit.
 
 **Items.** Show the item's name, charges and any known cooldown or range restriction. Keep unavailable actions in
 their normal positions with a short reason. Use requires a fresh physical press on the selected item. Let Blizzard
-handle targeting and bar placement. Release Questie input before that handoff. If safe activation or binding cannot
-be verified in the client, omit that shortcut and point to the [bag controls][bags]. Return to the title after use
-if Questie still has control. Never queue use after combat.
+handle targeting and return to the title after use if Questie still has control. Never queue use after combat.
+
+To bind a quest item, select it in Blizzard's [bags][bags] and choose **More → Bind to Action Bar**. On Forever
+build 71542, calling `GamepadActionBarEditFrame:BindItem` from the tracker opened the editor with Questie taint
+and raised `ADDON_ACTION_FORBIDDEN`. X stays inactive while an item is selected.
 
 **Opening the map.** Transfer control once. On success, remember the quest and, for an objective lookup, its identity
 for the next explicit tracker shortcut. Restore that objective only if it still exists and is visible. Closing the map

@@ -4,13 +4,15 @@ describe("GamepadTrackerView", function()
     local View, scroll, model, highlight, tooltip, offset, lines
     local outline
     local previous = {}
-    local globals = {"CreateFrame", "UIParent", "ACTION_LABEL_SELECT", "FRAME_ACTION_BACK", "CONTEXT_ACTION_LABEL_MORE_ACTIONS", "CLOSE"}
+    local globals = {"CONTEXT_ACTION_LABEL_USE", "CreateFrame", "UIParent", "ACTION_LABEL_SELECT", "FRAME_ACTION_BACK",
+        "CONTEXT_ACTION_LABEL_MORE_ACTIONS", "CLOSE"}
 
     before_each(function()
         for _, key in ipairs(globals) do previous[key] = _G[key] end
         local fixture = dofile("cli/testData/addonDialog/PopupUIHarness.lua")
         local env = fixture.NewEnvironment()
         _G.UIParent = env.UIParent
+        _G.CONTEXT_ACTION_LABEL_USE = "Use"
         _G.ACTION_LABEL_SELECT, _G.FRAME_ACTION_BACK, _G.CONTEXT_ACTION_LABEL_MORE_ACTIONS, _G.CLOSE = "Select", "Back", "Actions", "Close"
         ---@param kind string
         ---@param name string?
@@ -120,6 +122,20 @@ describe("GamepadTrackerView", function()
         assert.are.equal(139, offset)
         assert.are.equal(10.5, outline.points[1][4])
         assert.are.equal(-5, outline.points[1][5])
+    end)
+
+    it("directs item binding to bags even when the item itself is usable", function()
+        model.row.item = {
+            GetHeight = function() return 22 end,
+            GetWidth = function() return 22 end,
+            GetCenter = function() return 1221, 0 end,
+            GetPoint = function() return "TOPLEFT", model.row.line, "TOPLEFT", 0, 1 end,
+        }
+        model.itemName, model.canUse = "Mallet", true
+        View.Show(scroll, model)
+        assert.matches("Bind from bags", table.concat(lines))
+        assert.matches("<PAD1> Use", table.concat(lines))
+        assert.is_nil(table.concat(lines):find("<PAD3>", 1, true))
     end)
 
     it("shows navigation prompts until the actions menu takes over", function()
