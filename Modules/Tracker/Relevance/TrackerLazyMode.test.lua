@@ -316,7 +316,7 @@ describe("TrackerLazyMode", function()
             }, _OrderedNames())
         end)
 
-        it("orders groups with work nearby by their summed score, whatever the number of quests", function()
+        it("uses the summed score when neither zone has specific work here or in the zone just left", function()
             -- Two quests next door pull Zulu up by 1; one quest in the player's zone pulls Alpha up by 1 too,
             -- and a third of a quest more (an item from three zones) puts Mike first.
             _AddQuest(1, "Zulu", "neighbour")
@@ -346,6 +346,28 @@ describe("TrackerLazyMode", function()
             hereScores[1], hereScores[2] = 1, 1
 
             assert.are.same({"Stormwind City", "Wetlands", "Duskwood", "Badlands"}, _OrderedNames())
+        end)
+
+        it("prefers the smaller group on a positive tie here, before comparing work in the zone just left", function()
+            _AddQuest(1, "Westfall", "current")
+            _AddQuest(2, "Duskwood", "current")
+            _AddQuest(3, "Duskwood", "recent")
+            scores[1], scores[2], scores[3] = 1, 1, 0.5
+            hereScores[1], hereScores[2], justLeftScores[3] = 1, 1, 1
+
+            assert.are.same({"Westfall", "Duskwood"}, _OrderedNames())
+        end)
+
+        it("counts quests behind the bar but leaves untracked quests out of a tie", function()
+            Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+            _AddQuest(1, "Westfall", "current")
+            _AddQuest(2, "Westfall", "far").isShown = false
+            _AddQuest(3, "Duskwood", "current")
+            _AddQuest(4, "Duskwood", "far")
+            scores[1], scores[3], hereScores[1], hereScores[3] = 1, 1, 1, 1
+
+            assert.are.same({"Westfall", "Duskwood"}, _OrderedNames())
+            assert.is_true(questDetails[4].isBehindBar)
         end)
 
         it("lists groups with specific work in the zone just left next, after work here", function()
