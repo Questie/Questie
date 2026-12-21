@@ -445,8 +445,8 @@ end
 
 ---Where a group is listed:
 ---1. the group of the player's zone,
----2. groups with work nearby: the most specific work in the player's zone first, then in the zone just left, then
----   the highest score,
+---2. groups with work nearby, by specific work here (smaller groups first on a positive tie), then by specific work
+---   in the zone just left, then by total score,
 ---3. categories without work nearby, which are never treated as far,
 ---4. zones and dungeons without work nearby, by how far their nearest target is from where the player entered their
 ---   zone.
@@ -505,10 +505,12 @@ function TrackerLazyMode.OrderGroups(groups)
         end
 
         if sectionA == 2 then
-            -- Work the player can do where they stand beats any amount next door or in the zones they came from, and
-            -- work in the zone they just left beats the rest: that group stays near the top after a zone change.
             if stateA.hereScore ~= stateB.hereScore then
                 return stateA.hereScore > stateB.hereScore
+            end
+            -- When both groups offer the same work here, putting the smaller one first helps both fit on screen.
+            if stateA.hereScore > 0 and #stateA.quests ~= #stateB.quests then
+                return #stateA.quests < #stateB.quests
             end
             if stateA.justLeftScore ~= stateB.justLeftScore then
                 return stateA.justLeftScore > stateB.justLeftScore
