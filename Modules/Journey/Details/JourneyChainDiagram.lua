@@ -1118,18 +1118,17 @@ local function _SetProfessionPictures(graph)
     end
 end
 
-local function _GetRequirementPictures(node, races, classes)
+local function _GetRequirementPictures(node, races, classes, showFactions)
     local pictures = {}
-    local routeCrest = node.faction and Questie.icons[FACTION_ICON_KEYS[node.faction]]
     local alliance, horde = QuestieDB.raceKeys.ALL_ALLIANCE, QuestieDB.raceKeys.ALL_HORDE
-    -- A faction-only requirement is a route emblem when race requirements are visible.
-    -- Keep it on every restricted step so a mixed diagram does not lose the requirement
-    -- after the first Horde or Alliance quest in a sequential branch.
-    if races == alliance or races == horde then
-        routeCrest = Questie.icons[FACTION_ICON_KEYS[races == alliance and "Alliance" or "Horde"]] or routeCrest
+    local factionWide = races == alliance or races == horde
+    local crest, routeCrest
+    if showFactions and node.requiredFaction then
+        crest = Questie.icons[FACTION_ICON_KEYS[node.requiredFaction]]
+        if factionWide or node.faction then routeCrest = crest end
     end
     if not C_CreatureInfo then return node.professionPictures, routeCrest end
-    if races > 0 and races ~= alliance and races ~= horde then
+    if races > 0 and not factionWide then
         -- The DB's race mask includes high bits for Skyborne that the client's bit library would discard.
         local ids = {}
         local factionMask = node.requiredFaction == "Alliance" and alliance or horde
@@ -1140,7 +1139,6 @@ local function _GetRequirementPictures(node, races, classes)
                 if math.floor(factionMask / mask) % 2 == 1 then factionRaces = factionRaces + mask end
             end
         end
-        local crest = node.requiredFaction and Questie.icons[FACTION_ICON_KEYS[node.requiredFaction]]
         if crest and #ids > 1 and factionRaces == races then
             pictures[#pictures + 1] = crest
             routeCrest = nil
@@ -1170,23 +1168,26 @@ end
 local function _SetRequirementPictures(graph)
     local allRaces = QuestieDB.raceKeys.ALL_ALLIANCE + QuestieDB.raceKeys.ALL_HORDE
     local quests = {}
-    local firstRaces, firstClasses
-    local showRaces, showClasses = false, false
+    local showFactions, showRaces, showClasses = false, false, false
     for _, node in ipairs(graph.nodes) do
         if node.id then
             local races = QuestieDB.QueryQuestSingle(node.id, "requiredRaces") or 0
             if races < 0 or races == allRaces then races = 0 end
             local classes = _GetRequiredClasses(node.id)
-            firstRaces, firstClasses = firstRaces or races, firstClasses or classes
-            showRaces = showRaces or races ~= firstRaces
-            showClasses = showClasses or classes ~= firstClasses
+            local first = quests[1]
+            if first then
+                -- Different race masks can still belong to the same faction. A shared quest has no requiredFaction.
+                showFactions = showFactions or node.requiredFaction ~= first.node.requiredFaction
+                showRaces = showRaces or races ~= first.races
+                showClasses = showClasses or classes ~= first.classes
+            end
             quests[#quests + 1] = {node = node, races = races, classes = classes}
         end
     end
     for _, quest in ipairs(quests) do
         local node = quest.node
         node.requirementPictures, node.factionIcon = _GetRequirementPictures(node,
-            showRaces and quest.races or 0, showClasses and quest.classes or 0)
+            showRaces and quest.races or 0, showClasses and quest.classes or 0, showFactions)
     end
 end
 

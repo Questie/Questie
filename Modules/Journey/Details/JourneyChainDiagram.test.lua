@@ -1614,7 +1614,40 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("classicon-example", canvas.boxes[1].requirementIcons[1].atlas)
         end)
 
-        it("uses a single crest for multiple races from one faction", function()
+        it("shows the Rethban race restrictions without repeating the chain's Alliance crest", function()
+            local races = {[1] = "Human", [3] = "Dwarf", [4] = "NightElf", [7] = "Gnome"}
+            _G.C_CreatureInfo = {GetRaceInfo = function(id) return {clientFileString = races[id]} end}
+            ui.atlases = {}
+            for _, race in pairs(races) do ui.atlases["raceicon-" .. race:lower() .. "-male"] = {} end
+            Questie.icons.faction_alliance = "Alliance crest"
+            fields[1782] = {requiredRaces = ALLIANCE}
+            fields[1700] = {requiredRaces = 1, preQuestSingle = {1782}, breadcrumbForQuestId = 1705}
+            fields[1704] = {requiredRaces = 4 + 64, preQuestSingle = {1782}, breadcrumbForQuestId = 1708}
+            fields[1703] = {requiredRaces = 8, preQuestSingle = {1782}, breadcrumbForQuestId = 1710}
+            for _, id in ipairs({1705, 1708, 1710}) do fields[id] = {requiredRaces = ALLIANCE, preQuestSingle = {1782}} end
+            neededFor.BuildChains(function() end)
+
+            for _, faction in ipairs({"Horde", "Alliance"}) do
+                player.faction = faction
+                local _, canvas = ShowGraph(1782)
+                local pictures = {}
+                for _, box in ipairs(canvas.boxes) do
+                    assert.is_false(box.factionIcon:IsShown())
+                    local icons = {}
+                    for _, icon in ipairs(box.requirementIcons) do
+                        if icon:IsShown() then icons[#icons + 1] = icon.atlas or icon:GetTexture() end
+                    end
+                    if #icons > 0 then pictures[box.questId] = icons end
+                end
+                assert.are.same({
+                    [1700] = {"raceicon-human-male"},
+                    [1704] = {"raceicon-dwarf-male", "raceicon-gnome-male"},
+                    [1703] = {"raceicon-nightelf-male"},
+                }, pictures)
+            end
+        end)
+
+        it("uses a single crest for multiple races from one faction in a mixed diagram", function()
             local allianceSkyborne, hordeSkyborne = 4294967296, 8589934592
             QuestieLoader:ImportModule("LibQuestieDB").Enum.raceMaskById = {
                 [4] = 8, [6] = 32, [95] = allianceSkyborne, [96] = hordeSkyborne,
