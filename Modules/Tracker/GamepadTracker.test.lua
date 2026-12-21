@@ -208,6 +208,46 @@ describe("GamepadTracker", function()
         assert.spy(focus.ToggleFocus).was.called_with(7, nil)
     end)
 
+    it("refreshes before previewing an objective completed between layouts", function()
+        local objective = first.Objectives[2]
+        objective.enrichment = {Index = 4}
+        _Open()
+        assert.is_true(display.hasObjectives)
+
+        objective.Completed = true
+        _Press("PADDRIGHT")
+
+        assert.is_nil(display.row.objective)
+        assert.is_false(display.hasObjectives)
+        assert.spy(hover.HighlightQuest).was.not_called_with(first.Id, "Gamepad", objective.enrichment)
+        assert.is_true(input.shown)
+    end)
+
+    it("skips a removed quest when moving down before the pool redraws", function()
+        _Open()
+        quests[second.Id] = nil
+
+        _Press("PADDDOWN")
+
+        assert.are.equal(third, display.row.quest)
+        assert.are.equal(2, display.count)
+        assert.spy(hover.HighlightQuest).was.not_called_with(second.Id, "Gamepad", nil)
+    end)
+
+    it("does not page to a cached quest after it has left the native log", function()
+        _Open()
+        ---@type TrackerData
+        local data = QuestieLoader:ImportModule("TrackerData")
+        ---@param id QuestId
+        data.ContainsQuest = function(id) return id ~= third.Id end
+
+        _Press("PADRSHOULDER")
+
+        assert.is_nil(display)
+        assert.is_false(input.shown)
+        assert.spy(hover.HighlightQuest).was.not_called_with(third.Id, "Gamepad", nil)
+    end)
+
     it("pages by the visible height and stops at the ends", function()
         _Open()
         _Press("PADRSHOULDER")

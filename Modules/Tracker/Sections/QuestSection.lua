@@ -165,6 +165,18 @@ function QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
         and ((not shownZoneId) or _IsQuestInZone(quest, complete, shownZoneId)) and true or false
 end
 
+-- Measure the item column using the same automatic folds that Draw will apply.
+-- All Quests leaves saved folds intact and never creates new ones.
+---@param quest TrackerQuest
+---@param complete number
+---@return boolean isMinimizable
+---@return boolean autoCollapse
+local function _CollapseState(quest, complete)
+    local isMinimizable = complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
+    local autoCollapse = not showAll and Questie.db.profile.collapseCompletedQuests and isMinimizable and not quest.trackTimedQuest
+    return isMinimizable, autoCollapse
+end
+
 ---Collapsed quests and quests in collapsed zones hide their quest item buttons.
 ---@param sortedQuestIds QuestId[]
 ---@param questDetails table<QuestId, {quest: TrackerQuest, zoneName: string}>
@@ -177,10 +189,8 @@ function QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails)
         if QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
             and (showAll or not Questie.db.char.collapsedZones[questDetails[questId].zoneName])
             and (not Questie.db.char.collapsedQuests[questId]) then
-            local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
-            local timedQuest = quest.trackTimedQuest
-            local autoCollapsed = Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest)
-            if (not autoCollapsed) and #TrackerUtils.GetQuestItemIds(quest, complete) > 0 then
+            local _, autoCollapse = _CollapseState(quest, complete)
+            if not autoCollapse and #TrackerUtils.GetQuestItemIds(quest, complete) > 0 then
                 return true
             end
         end
@@ -251,11 +261,8 @@ function QuestSection.Draw(sortedQuestIds, questDetails)
                     completionText = "|cFF28FF28" .. completionText
                 end
 
-                -- Set minimizable quest flag
-                local isMinimizable = (complete == 1 or complete == -1) or (#quest.Objectives == 0 and quest.isComplete == true)
-
-                -- Handles the collapseCompletedQuests option from the Questie Config --> Tracker options.
-                if not showAll and Questie.db.profile.collapseCompletedQuests and isMinimizable and not timedQuest then
+                local isMinimizable, autoCollapse = _CollapseState(quest, complete)
+                if autoCollapse then
                     Questie.db.char.collapsedQuests[quest.Id] = true
                 end
 

@@ -536,6 +536,27 @@ describe("QuestSection", function()
             assert.is_false(QuestSection.HasVisibleQuestItems(_Details({{quest = _Quest(1, 1), zoneName = "Elwynn Forest"}})))
         end)
 
+        it("reserves the item column in All Quests for completed and failed quests with usable items", function()
+            Questie.db.profile.autoTrackQuests = false
+            Questie.db.profile.collapseCompletedQuests = true
+            QuestSection.SetShowAll(true)
+
+            for _, state in ipairs({1, -1}) do
+                local list = {{quest = _Quest(1, state), zoneName = "Westfall"}}
+                assert.is_true(QuestSection.HasVisibleQuestItems(_Details(list)))
+                QuestSection.Draw(_Details(list))
+                assert.is_nil(Questie.db.char.collapsedQuests[1])
+            end
+        end)
+
+        it("keeps a manually collapsed quest out of the preview item column", function()
+            Questie.db.profile.collapseCompletedQuests = true
+            Questie.db.char.collapsedQuests[1] = true
+            QuestSection.SetShowAll(true)
+
+            assert.is_false(QuestSection.HasVisibleQuestItems(_Details({{quest = _Quest(1, 1), zoneName = "Westfall"}})))
+        end)
+
         it("should return false when the quest with a quest item is in another zone than the current one", function()
             Questie.db.profile.trackerShowOnlyCurrentZoneQuests = true
 

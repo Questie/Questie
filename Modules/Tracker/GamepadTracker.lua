@@ -97,7 +97,8 @@ local function _Refresh()
     if opening and not row and next(TrackerData.GetQuests()) then
         return _ChangeFilter()
     end
-    if not row or not TrackerQuestFrame.questFrame:IsVisible() then return _Close() end
+    -- A quest can leave the native log before its cached row is removed.
+    if not row or not TrackerQuestFrame.questFrame:IsVisible() or not Selection.IsCurrent(row) then return _Close() end
 
     -- A passive redraw must never turn a pending menu confirmation into a focus press.
     if menu then
@@ -179,7 +180,15 @@ local function _OnButton(_, button)
         _Close()
         return true
     end
-    _Draw()
+
+    -- An incremental quest update can complete the destination objective without
+    -- changing the layout revision. Rebuild before highlighting a stale row.
+    local destination = Selection.Current()
+    if destination ~= row and not Selection.IsCurrent(destination) then
+        _Refresh()
+    else
+        _Draw()
+    end
     return false
 end
 
