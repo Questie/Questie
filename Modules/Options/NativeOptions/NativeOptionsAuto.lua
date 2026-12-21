@@ -273,8 +273,8 @@ function QuestieOptionsEngine.tabs.auto:Initialize()
                     autoreject_breadcrumb = {
                         type = "checkbox",
                         order = 3.3,
-                        title = "Protect breadcrumb and missable quests",
-                        tooltip = "Automatically abandon a quest if you accept it before completing its breadcrumb or if accepting it would lock you out of another quest you could do first. Block turn-ins that would make another available quest impossible to accept. Repeatable quests are excluded from turn-in protection.",
+                        title = "Protect missable quests",
+                        tooltip = "Automatically abandon an accepted quest if its breadcrumb is incomplete or accepting it would lock out another one-time quest you can still complete. Block turn-ins that would make an eligible quest unavailable. Legitimate mutually exclusive choices and repeatable, daily, or weekly quests are not blocked.",
                         width = "full",
                         get = function() return Questie.db.profile.autoAccept.abandonBreadcrumbFollowup end,
                         set = function(_, value)
