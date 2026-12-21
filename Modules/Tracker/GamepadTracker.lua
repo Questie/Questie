@@ -23,6 +23,8 @@ local QuestMapHover = QuestieLoader:ImportModule("QuestMapHover")
 local Selection = QuestieLoader:ImportModule("GamepadTrackerSelection")
 ---@type GamepadTrackerActions
 local Actions = QuestieLoader:ImportModule("GamepadTrackerActions")
+---@type GamepadTrackerItem
+local Item = QuestieLoader:ImportModule("GamepadTrackerItem")
 ---@type QuestieCombatQueue
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type QuestiePopup
@@ -48,6 +50,12 @@ local layoutDeadline
 local revision
 ---@type GamepadTrackerMenu?
 local menu
+local _OnButton
+local lastQuestId, resumeObjective
+local preview, previewDeadline
+local repeatButton, repeatAt
+local nextItemUpdate
+local REPEAT_DELAY, REPEAT_INTERVAL = 0.45, 0.14
 
 local function _CanNavigate()
     return Questie.started and QuestieTracker.started and Questie.db.profile.trackerEnabled and not InCombatLockdown()
@@ -59,7 +67,9 @@ end
 
 local function _Close()
     driver:UnregisterAllEvents()
-    if input:IsShown() then TrackerFadeTicker.Fade() end
+    if revision then TrackerFadeTicker.Fade() end
+    Item.Release()
+    repeatButton, previewDeadline, nextItemUpdate = nil, nil, nil
     input:Hide()
     driver:Hide()
     releaseDeadline, layoutDeadline, revision, menu = nil, nil, nil, nil
@@ -69,45 +79,73 @@ local function _Close()
     QuestSection.SetShowAll(false)
 end
 
-local function _Draw()
-    local row, index, count, hasObjectives = Selection.Current()
+---@param row GamepadTrackerRow
+local function _CanUse(row)
+    return driver:IsShown() and _CanNavigate() and TrackerQuestFrame.questFrame:IsVisible()
+        and not menu and not layoutDeadline and revision == TrackerLinePool.layoutRevision
+        and row == Selection.Current() and Selection.IsCurrent(row)
+end
+
+---@param message string?
+local function _Draw(message)
+    local row, index, count, left, right = Selection.Current()
     local objective = row.objective and row.objective.enrichment
+    local itemName, restriction, canUse
+    lastQuestId = row.quest.Id
+    preview = Actions.Destination(row)
+    if row.item and not menu then
+        input:Hide()
+        canUse = Item.Capture(row, _CanUse, _OnButton)
+        itemName, restriction = Item.Describe(row)
+        nextItemUpdate = GetTime() + 0.25
+    else
+        nextItemUpdate = nil
+        Item.Release()
+        input:Show()
+    end
     QuestMapHover.HighlightQuest(row.quest.Id, QuestMapHover.SOURCE_GAMEPAD, objective)
     View.Show(TrackerQuestFrame.questFrame.ScrollFrame, {
         row = row, index = index, count = count, showAll = QuestSection.IsShowingAll(),
+        restricted = restriction ~= nil,
         primary = QuestFocus.IsFocused(row.quest.Id) and l10n("Unfocus") or l10n("Focus Quest"),
-        hasObjectives = hasObjectives, menu = menu and menu.entries, actionIndex = menu and menu.index,
+        left = left, right = right, preview = preview, message = message or restriction,
+        itemName = itemName, canUse = canUse, canBind = row.item and Item.CanBind(),
+        menu = menu and menu.entries, actionIndex = menu and menu.index,
     })
 end
 
 local function _ChangeFilter()
     -- A queued update can be throttled or hide the tracker entirely. Block actions on the old
     -- rows until the pool resets, and give control back if no layout arrives within a second.
+    repeatButton = nil
     layoutDeadline = GetTime() + 1
     revision = TrackerLinePool.layoutRevision
     QuestSection.SetShowAll(not QuestSection.IsShowingAll())
 end
 
 local function _Refresh()
-    local opening = releaseDeadline ~= nil
+    repeatButton = nil
     releaseDeadline, layoutDeadline = nil, nil
     revision = TrackerLinePool.layoutRevision
-    Selection.Refresh()
+    local previous = Selection.Current()
+    Selection.Refresh(lastQuestId, resumeObjective)
     local row = Selection.Current()
-    if opening and not row and next(TrackerData.GetQuests()) then
+    if not row and not QuestSection.IsShowingAll() and next(TrackerData.GetQuests()) then
+        menu = nil
         return _ChangeFilter()
     end
-    -- A quest can leave the native log before its cached row is removed.
+    resumeObjective = nil
     if not row or not TrackerQuestFrame.questFrame:IsVisible() or not Selection.IsCurrent(row) then return _Close() end
+    -- Never turn a pending Use into a title press after losing the item.
+    if previous and previous.item and (row.quest ~= previous.quest or row.itemId ~= previous.itemId) then return _Close() end
 
     -- A passive redraw must never turn a pending menu confirmation into a focus press.
     if menu then
-        menu = Actions.Build(row, menu)
+        menu = Actions.Build(row, menu, QuestSection.IsShowingAll())
         if not menu then return _Close() end
     end
     TrackerFadeTicker.Unfade()
     _Draw()
-    input:Show()
 end
 
 ---@param button string
@@ -118,32 +156,64 @@ local function _MenuButton(button, row)
     elseif button == "PADDDOWN" then
         menu.index = math.min(#menu.entries, menu.index + 1)
     elseif button == "PAD1" then
-        local current = Actions.Build(row, menu)
+        local current = Actions.Build(row, menu, QuestSection.IsShowingAll())
         if not current then return _Close() end
         menu = nil
-        current.entries[current.index].func()
+        local entry = current.entries[current.index]
+        if entry.actionId == "showAll" or entry.actionId == "showTracked" then
+            if entry.actionId == "showTracked" and QuestieTracker.GetNumTrackedQuests() == 0 then
+                return _Draw(l10n("Track a quest first"))
+            end
+            return _ChangeFilter()
+        end
+        entry.func()
         if not _CanNavigate() or not TrackerQuestFrame.questFrame:IsVisible() then return _Close() end
         if revision ~= TrackerLinePool.layoutRevision then return _Refresh() end
     end
     _Draw()
 end
 
+-- Opening the map can finish on the next frame. Stop listening immediately,
+-- and resume on the same row if Blizzard declines the request.
+---@param row GamepadTrackerRow
+local function _Preview(row)
+    local opened, reason = Actions.Preview(row, preview)
+    if not opened then
+        if not Selection.IsCurrent(row) then return _Refresh() end
+        return _Draw(reason or l10n("Map location unavailable"))
+    end
+    input:Hide()
+    View.Hide()
+    previewDeadline = GetTime() + 1
+    if WorldMapFrame:IsShown() then
+        resumeObjective = row.nativeIndex
+        _Close()
+    end
+end
+
 ---Consume navigation only while Questie owns the selection. Drop a press that raced a redraw.
----@param _ Frame
+---@param _ Frame?
 ---@param button string
 ---@return boolean propagate
-local function _OnButton(_, button)
+_OnButton = function(_, button)
+    repeatButton = nil
     if not _CanNavigate() or not TrackerQuestFrame.questFrame:IsVisible() then
         _Close()
         return true
     end
     -- Back is safe across redraws. Handle it before discarding presses for stale rows,
     -- otherwise a pending confirmation stays armed after the player cancels it.
-    if menu and (button == "PAD2" or button == "PAD3") then
+    if menu and (button == "PAD2" or button == "PAD4") then
         menu = nil
         _Refresh()
         return false
     elseif button == "PAD2" then
+        local row = Selection.Current()
+        if not layoutDeadline and row and (row.item or row.objective) then
+            Selection.ReturnToTitle()
+            _Refresh()
+            return false
+        end
         _Close()
         return false
     end
@@ -165,16 +235,28 @@ local function _OnButton(_, button)
 
     if button == "PADDUP" or button == "PADDDOWN" then
         Selection.MoveQuest(button == "PADDUP" and -1 or 1)
+        repeatButton, repeatAt = button, GetTime() + REPEAT_DELAY
     elseif button == "PADDLEFT" or button == "PADDRIGHT" then
-        Selection.MoveObjective(button == "PADDLEFT" and -1 or 1)
+        Selection.MoveHorizontal(button == "PADDLEFT" and -1 or 1)
     elseif button == "PADLSHOULDER" or button == "PADRSHOULDER" then
         Selection.Page(button == "PADLSHOULDER" and -1 or 1, TrackerQuestFrame.questFrame.ScrollFrame:GetHeight())
+    elseif button == "PAD4" then
+        menu = Actions.Build(row, nil, QuestSection.IsShowingAll())
+    elseif row.item then
+        if button == "ITEM_USED" then
+            Selection.ReturnToTitle()
+        elseif button == "PAD3" and Item.CanBind() and Item.IsOwned(row) then
+            _Close()
+            GamepadActionBarEditFrame:BindItem(row.itemId)
+            return false
+        elseif button ~= "ITEM_BLOCKED" then
+            _Draw(l10n("Use from bags"))
+            return false
+        end
     elseif button == "PAD1" then
         QuestFocus.ToggleFocus(row.quest.Id, row.quest.enrichment)
     elseif button == "PAD3" then
-        menu = Actions.Build(row)
-    elseif button == "PAD4" then
-        _ChangeFilter()
+        _Preview(row)
         return false
     else
         _Close()
@@ -193,6 +275,18 @@ local function _OnButton(_, button)
 end
 
 local function _OnUpdate()
+    if previewDeadline then
+        if WorldMapFrame:IsShown() then
+            resumeObjective = Selection.Current().nativeIndex
+            return _Close()
+        end
+        if not _CanNavigate() then return _Close() end
+        if GetTime() < previewDeadline then return end
+        previewDeadline = nil
+        _Refresh()
+        if driver:IsShown() and not layoutDeadline then _Draw(l10n("Map location unavailable")) end
+        return
+    end
     if not _CanNavigate() then return _Close() end
     if releaseDeadline then
         -- Let Blizzard finish the opening chord. Capturing the releases can leave a shoulder
@@ -212,7 +306,19 @@ local function _OnUpdate()
         if revision == TrackerLinePool.layoutRevision then return end
     end
     if not TrackerQuestFrame.questFrame:IsVisible() then return _Close() end
-    if revision ~= TrackerLinePool.layoutRevision then _Refresh() end
+    if revision ~= TrackerLinePool.layoutRevision then return _Refresh() end
+    if repeatButton then
+        if not IsKeyDown(repeatButton) then
+            repeatButton = nil
+        elseif GetTime() >= repeatAt then
+            _OnButton(nil, repeatButton)
+            repeatAt = GetTime() + REPEAT_INTERVAL
+        end
+    elseif nextItemUpdate and GetTime() >= nextItemUpdate then
+        local row = Selection.Current()
+        if not Selection.IsCurrent(row) or not Item.IsOwned(row) then return _Close() end
+        _Draw()
+    end
 end
 
 ---@param _button Button

@@ -1,7 +1,7 @@
 dofile("setupTests.lua")
 
 describe("GamepadTracker", function()
-    local globals = {"CreateFrame", "InputUtil", "C_GamePad", "EventUtil", "GamepadMainActionBarFrame", "GamepadSharedUtility",
+    local globals = {"GamepadActionBarEditFrame", "IsKeyDown", "CreateFrame", "InputUtil", "C_GamePad", "EventUtil", "GamepadMainActionBarFrame", "GamepadSharedUtility",
         "GamepadMode", "WorldMapFrame", "ObjectiveTrackerFrame", "GetCurrentKeyBoardFocus", "InCombatLockdown",
         "TRACK_QUEST", "GetTime"}
     local saved, previousStarted, previousChar, previousProfile
@@ -63,6 +63,7 @@ describe("GamepadTracker", function()
         combat, held, map, visible = false, false, false, true
         now = 0
         _G.GetTime = function() return now end
+        _G.IsKeyDown = function() return held end
         _G.CreateFrame = function()
             if not driver then driver = _Frame() return driver end
             input = _Frame()
@@ -118,6 +119,7 @@ describe("GamepadTracker", function()
         ---@type QuestieTracker
         tracker = QuestieLoader:ImportModule("QuestieTracker")
         tracker.started = true
+        tracker.GetNumTrackedQuests = function() return 2 end
         ---@param id QuestId
         tracker.IsTrackedByQuestie = function(id) return id ~= 33 end
         tracker.UntrackQuestId = spy.new(function() end)
@@ -166,6 +168,7 @@ describe("GamepadTracker", function()
         dofile("Modules/Tracker/LinePool/TrackerMenu.lua")
         dofile("Modules/Tracker/GamepadTrackerSelection.lua")
         dofile("Modules/Tracker/GamepadTrackerActions.lua")
+        dofile("Modules/Tracker/GamepadTrackerItem.lua")
         dofile("Modules/Tracker/GamepadTracker.lua")
         QuestieLoader:ImportModule("GamepadTracker").Initialize()
     end)
@@ -212,13 +215,13 @@ describe("GamepadTracker", function()
         local objective = first.Objectives[2]
         objective.enrichment = {Index = 4}
         _Open()
-        assert.is_true(display.hasObjectives)
+        assert.are.equal(objective, display.right.objective)
 
         objective.Completed = true
         _Press("PADDRIGHT")
 
         assert.is_nil(display.row.objective)
-        assert.is_false(display.hasObjectives)
+        assert.is_nil(display.right)
         assert.spy(hover.HighlightQuest).was.not_called_with(first.Id, "Gamepad", objective.enrichment)
         assert.is_true(input.shown)
     end)
@@ -260,7 +263,7 @@ describe("GamepadTracker", function()
 
     it("retains the selected quest across redraws and never commits an action to a recycled line", function()
         _Open()
-        _Press("PAD3")
+        _Press("PAD4")
         _Press("PADDDOWN")
         assert.are.equal("Untrack Quest", display.menu[display.actionIndex].text)
         lines[2].Quest, lines[6].Quest = second, first
@@ -274,7 +277,7 @@ describe("GamepadTracker", function()
 
     it("dismisses the menu when Back arrives between a layout change and the next frame", function()
         _Open()
-        _Press("PAD3")
+        _Press("PAD4")
         _Press("PADDDOWN")
         pool.layoutRevision = 2
 
@@ -287,7 +290,7 @@ describe("GamepadTracker", function()
 
     it("keeps a pending confirmation on Untrack through a passive tracker redraw", function()
         _Open()
-        _Press("PAD3")
+        _Press("PAD4")
         _Press("PADDDOWN")
         assert.are.equal("Untrack Quest", display.menu[display.actionIndex].text)
 
@@ -301,7 +304,7 @@ describe("GamepadTracker", function()
 
     it("exits if Track replaces Untrack before confirmation without a layout change", function()
         _Open()
-        _Press("PAD3")
+        _Press("PAD4")
         _Press("PADDDOWN")
         tracker.IsTrackedByQuestie = function() return false end
 
@@ -338,7 +341,7 @@ describe("GamepadTracker", function()
     it("does not retarget a pending objective command when its row disappears", function()
         _Open()
         _Press("PADDRIGHT")
-        _Press("PAD3")
+        _Press("PAD4")
         first.Objectives[2].Completed = true
         pool.layoutRevision = 2
         driver:OnUpdate()
@@ -360,6 +363,7 @@ describe("GamepadTracker", function()
     it("restores tracked quests if the requested layout never arrives", function()
         _Open()
         _Press("PAD4")
+        _Press("PAD1")
         now = 6
         driver:OnUpdate()
 
@@ -371,24 +375,100 @@ describe("GamepadTracker", function()
         first.enrichment = {Id = 93}
         local original = {Index = 4, spawnList = {{}}}
         first.Objectives[2].enrichment = original
-        utils.ShowObjectiveOnMap = spy.new(function() map = true end)
+        utils.ShowObjectiveOnMap = spy.new(function() map = true return true end)
+        _Open()
+        _Press("PADDRIGHT")
+        assert.are.equal("objective", display.preview)
+        _Press("PAD3")
+        assert.spy(utils.ShowObjectiveOnMap).was.called_with(utils, original)
+        assert.is_false(input.shown)
+        map = false
+        _Open()
+        assert.are.equal(4, display.row.nativeIndex)
+        _Press("PAD2")
+        assert.is_nil(display.row.objective)
+        assert.is_true(input.shown)
+        _Press("PAD2")
+        assert.is_false(input.shown)
+    end)
+
+    it("remembers a title without rearming a pending action", function()
+        _Open()
+        _Press("PADDDOWN")
+        _Press("PAD4")
+        driver:OnEvent("GAME_PAD_DISCONNECTED")
+        _Open()
+        assert.are.equal(second, display.row.quest)
+        assert.is_nil(display.menu)
+        assert.spy(tracker.UntrackQuestId).was.not_called()
+    end)
+
+    it("repeats a held direction only on the list and stops on redraw", function()
+        _Open()
+        held = true
+        _Press("PADDDOWN")
+        now = 0.3
+        driver:OnUpdate()
+        assert.are.equal(2, display.index)
+        now = 0.5
+        driver:OnUpdate()
+        assert.are.equal(3, display.index)
+        _Press("PADDUP")
+        pool.layoutRevision = 2
+        driver:OnUpdate()
+        now = 2
+        driver:OnUpdate()
+        assert.are.equal(2, display.index)
+        _Press("PAD4")
+        _Press("PADDDOWN")
+        now = 4
+        driver:OnUpdate()
+        assert.are.equal(2, display.actionIndex)
+    end)
+
+    it("retains the selection with an explanation if the client declines the preview", function()
+        first.enrichment = {Id = 93}
+        first.Objectives[2].enrichment = {Index = 4, spawnList = {{}}}
+        utils.ShowObjectiveOnMap = function() return true end
         _Open()
         _Press("PADDRIGHT")
         _Press("PAD3")
-        assert.are.equal("Show on Map", display.menu[1].text)
-        _Press("PAD1")
-        assert.spy(utils.ShowObjectiveOnMap).was.called_with(utils, original)
         assert.is_false(input.shown)
+        now = 2
+        driver:OnUpdate()
+        assert.is_true(input.shown)
+        assert.are.equal(4, display.row.nativeIndex)
+        assert.are.equal("Map location unavailable", display.message)
+    end)
+
+    it("leaves navigation before handing an item to the action bar editor", function()
+        local button = {itemId = 123, questID = 93, GetParent = function() return lines[2] end, IsShown = function() return true end}
+        lines[2].Button = button
+        local items = QuestieLoader:ImportModule("GamepadTrackerItem")
+        local click
+        items.Capture = function(_, _, onButton) click = onButton return true end
+        items.Describe = function() return "Mallet" end
+        items.IsOwned = function() return true end
+        _G.GamepadActionBarEditFrame = {BindItem = spy.new(function()
+            assert.is_false(driver.shown)
+            assert.is_nil(display)
+        end)}
+        _Open()
+        _Press("PADDLEFT")
+        assert.are.equal("Mallet", display.itemName)
+        assert.is_false(input.shown)
+        click(nil, "PAD3")
+        assert.spy(GamepadActionBarEditFrame.BindItem).was.called_with(GamepadActionBarEditFrame, 123)
     end)
 
     it("routes both tracking commands through the tracker", function()
         _Open()
-        _Press("PAD3")
+        _Press("PAD4")
         _Press("PADDDOWN")
         _Press("PAD1")
         assert.spy(tracker.UntrackQuestId).was.called_with(tracker, 93)
         _Press("PADRSHOULDER")
-        _Press("PAD3")
+        _Press("PAD4")
         _Press("PADDDOWN")
         _Press("PAD1")
         assert.spy(tracker.TrackQuestId).was.called_with(33)
@@ -397,6 +477,7 @@ describe("GamepadTracker", function()
     it("keeps actions off stale rows until the temporary all-quests layout arrives and restores the filter on combat", function()
         _Open()
         _Press("PAD4")
+        _Press("PAD1")
         assert.is_true(section.IsShowingAll())
         _Press("PAD1")
         assert.spy(focus.ToggleFocus).was.not_called()
@@ -419,6 +500,11 @@ describe("GamepadTracker", function()
         pool.layoutRevision = 2
         driver:OnUpdate()
         assert.are.equal(33, display.row.quest.Id)
+        tracker.GetNumTrackedQuests = function() return 0 end
+        _Press("PAD4")
+        _Press("PAD1")
+        assert.are.equal("Track a quest first", display.message)
+        assert.is_true(display.showAll)
         _Press("PAD2")
         assert.is_false(section.IsShowingAll())
     end)

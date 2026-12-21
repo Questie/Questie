@@ -172,7 +172,7 @@ describe("TrackerUtils", function()
         end)
 
         it("should let the client open the map for an objective", function()
-            TrackerUtils:ShowObjectiveOnMap({spawnList = {}})
+            assert.is_true(TrackerUtils:ShowObjectiveOnMap({spawnList = {}}))
 
             assert.stub(openMock).was.called_with(1429)
             assert.spy(WorldMapFrame.Show).was_not.called()
@@ -181,7 +181,7 @@ describe("TrackerUtils", function()
 
         it("isolates an explicitly selected finisher even when the quest is focused", function()
             Questie.db.char.TrackerFocus = 100
-            TrackerUtils:ShowFinisherOnMap({Id = 100, Finisher = {}})
+            assert.is_true(TrackerUtils:ShowFinisherOnMap({Id = 100, Finisher = {}}))
 
             assert.spy(flash.Flash).was.called_with({_G.QuestieFlashTestIcon})
             assert.spy(flash.Pulse).was.not_called()
@@ -300,7 +300,7 @@ describe("TrackerUtils", function()
             end)
 
             it("does nothing when no objective has a spawn", function()
-                TrackerUtils:ShowQuestObjectivesOnMap({{spawnList = {}}})
+                assert.is_false(TrackerUtils:ShowQuestObjectivesOnMap({{spawnList = {}}}))
 
                 assert.stub(openMock).was_not.called()
                 assert.is_nil(flashed)
@@ -646,6 +646,7 @@ describe("TrackerUtils", function()
 
             assert.is_true(shouldContinue)
             assert.spy(button.SetItem).was.called_with(_, 123, 1, 12, false)
+            assert.are.equal(button, line.Button)
             assert.is_true(button:IsVisible())
 
             assert.is_false(line.expandQuest:IsVisible())
@@ -710,6 +711,7 @@ describe("TrackerUtils", function()
 
             assert.is_true(shouldContinue)
             assert.spy(button.SetItem).was.called_with(_, 123, 1, 12, false)
+            assert.are.equal(button, line.Button)
             assert.is_true(button:IsVisible())
 
             assert.is_false(line.expandQuest:IsVisible())

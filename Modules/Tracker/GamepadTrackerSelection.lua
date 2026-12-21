@@ -13,26 +13,49 @@ local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@field objective table? Display objective, absent on a quest title.
 ---@field nativeIndex integer? Captured before TrackerData can reuse the display objective.
 ---@field objectives GamepadTrackerRow[]? Selectable children of a title.
+---@field items GamepadTrackerRow[]? Visible item buttons, starting with the one beside the title.
+---@field item Button?
+---@field itemId ItemId? Snapshot before the pool reuses the button.
 
 ---@type GamepadTrackerRow[]
 local titles = {}
--- Zero selects the title. Left and right wrap through the unfinished objectives and back to it.
-local titleIndex, objectiveIndex = 1, 0
+-- Negative positions are item icons to the left of the title. Positive positions
+-- are unfinished objectives. Never wrap from an objective into a usable item.
+local titleIndex, column = 1, 0
 
----Drop pooled line references and start the next session at the first quest.
+---Drop pooled frame references. The session owner only remembers IDs between visits.
 function GamepadTrackerSelection.Reset()
-    titles, titleIndex, objectiveIndex = {}, 1, 0
+    titles, titleIndex, column = {}, 1, 0
+end
+
+---@param title GamepadTrackerRow
+---@param index integer
+local function _At(title, index)
+    if index == 0 then return title end
+    if index < 0 then return title.items[-index] end
+    return title.objectives[index]
 end
 
 ---Read the last layout without scanning the pool. Revalidate before dispatching a press.
 ---@return GamepadTrackerRow? row Nil when there are no selectable quests.
 ---@return integer index One-based quest position, also when a child is selected.
 ---@return integer count
----@return boolean hasObjectives
+---@return GamepadTrackerRow? left
+---@return GamepadTrackerRow? right
 function GamepadTrackerSelection.Current()
     local title = titles[titleIndex]
-    if not title then return nil, 0, 0, false end
-    return title.objectives[objectiveIndex] or title, titleIndex, #titles, #title.objectives > 0
+    if not title then return nil, 0, 0 end
+    return _At(title, column), titleIndex, #titles, _At(title, column - 1), _At(title, column + 1)
+end
+
+---@param title GamepadTrackerRow
+---@param button Button?
+local function _AddItem(title, button)
+    if button and button.itemId and button.questID == title.quest.Id and button:IsShown() and button:GetParent() == title.line then
+        title.items[#title.items + 1] = {
+            quest = title.quest, line = title.line, top = title.top, item = button, itemId = button.itemId,
+        }
+    end
 end
 
 -- TrackerData compacts gaps in the native quest log. Index is the current display slot,
@@ -52,6 +75,10 @@ function GamepadTrackerSelection.IsCurrent(row)
     if line.Quest ~= quest or not line:IsShown() or TrackerData.GetQuest(quest.Id) ~= quest or not TrackerData.ContainsQuest(quest.Id) then
         return false
     end
+    if row.item then
+        return line.mode == "quest" and (line.Button == row.item or line.altButton == row.item)
+            and row.item:GetParent() == line and row.item:IsShown() and row.item.questID == quest.Id and row.item.itemId == row.itemId
+    end
     if not row.objective then return line.mode == "quest" end
     return line.mode == "objective" and line.Objective == row.objective and row.objective.NativeIndex == row.nativeIndex
         and _Selectable(quest, row.objective)
@@ -59,44 +86,58 @@ end
 
 ---Read the actual sorted, wrapped and filtered lines. Keep the same quest and native objective
 ---where possible, falling back to the title or the nearest remaining quest position.
-function GamepadTrackerSelection.Refresh()
+---@param resumeId QuestId? Last title when explicitly reopening the tracker.
+---@param resumeIndex integer? Only restored after a successful objective lookup.
+function GamepadTrackerSelection.Refresh(resumeId, resumeIndex)
     local previous = GamepadTrackerSelection.Current()
+    if previous then resumeId, resumeIndex = previous.quest.Id, previous.nativeIndex end
     titles = {}
     local top, title = 0, nil
-    local nextTitle, nextObjective
+    local nextTitle, nextColumn
     for i = 1, TrackerLinePool.GetHighestIndex() do
         local line = TrackerLinePool.GetLine(i)
         local quest = line.Quest
         if line.onClickMode == "quest" and quest and line:IsShown() and TrackerData.GetQuest(quest.Id) == quest then
             if line.mode == "quest" then
-                title = {line = line, quest = quest, top = top, objectives = {}}
+                title = {line = line, quest = quest, top = top, objectives = {}, items = {}}
+                _AddItem(title, line.altButton)
+                _AddItem(title, line.Button)
                 titles[#titles + 1] = title
-                if previous and previous.quest.Id == quest.Id then nextTitle = #titles end
+                if resumeId == quest.Id then
+                    nextTitle = #titles
+                    if previous and previous.itemId then
+                        for index, row in ipairs(title.items) do
+                            if row.itemId == previous.itemId then nextColumn = -index end
+                        end
+                    end
+                end
             elseif line.mode == "objective" and title and title.quest == quest and _Selectable(quest, line.Objective) then
                 local objective = line.Objective
                 local rows = title.objectives
                 rows[#rows + 1] = {line = line, quest = quest, top = top, objective = objective, nativeIndex = objective.NativeIndex}
-                if nextTitle == #titles and previous.nativeIndex == objective.NativeIndex then nextObjective = #rows end
+                if nextTitle == #titles and resumeIndex == objective.NativeIndex then nextColumn = #rows end
             end
         end
         top = top + line:GetHeight()
     end
     titleIndex = nextTitle or math.max(1, math.min(titleIndex, #titles))
-    objectiveIndex = nextObjective or 0
+    column = nextColumn or 0
 end
 
 ---Move to a quest title, stopping at the first or last quest.
 ---@param direction -1|1
 function GamepadTrackerSelection.MoveQuest(direction)
     titleIndex = math.max(1, math.min(#titles, titleIndex + direction))
-    objectiveIndex = 0
+    column = 0
 end
 
----Cycle through the selected quest's title and unfinished native objectives.
+function GamepadTrackerSelection.ReturnToTitle()
+    column = 0
+end
+
 ---@param direction -1|1
-function GamepadTrackerSelection.MoveObjective(direction)
-    local count = #titles[titleIndex].objectives
-    objectiveIndex = (objectiveIndex + direction) % (count + 1)
+function GamepadTrackerSelection.MoveHorizontal(direction)
+    if _At(titles[titleIndex], column + direction) then column = column + direction end
 end
 
 ---Move by a visible page of lines. Wrapped text and headers contribute to the distance.
@@ -107,5 +148,5 @@ function GamepadTrackerSelection.Page(direction, height)
     while titles[titleIndex + direction] and (titles[titleIndex].top - target) * direction < 0 do
         titleIndex = titleIndex + direction
     end
-    objectiveIndex = 0
+    column = 0
 end

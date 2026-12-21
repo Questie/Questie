@@ -76,7 +76,7 @@ end
 -- A controller menu survives redraws. Keep opposite commands distinct even when they occupy
 -- the same slot. Localized labels and callback closures can both change on a rebuild.
 ---@alias TrackerActionId "questWaypoint"|"objectiveWaypoint"|"maximize"|"minimize"|"showIcons"|"hideIcons"|"share"|"track"|"untrack"
----| "showObjective"|"showQuestObjectives"|"showFinisher"
+---| "showObjective"|"showQuestObjectives"|"showFinisher"|"showAll"|"showTracked"|"play"|"stop"
 
 ---@class TrackerMenuAction : MenuBuilderEntry
 ---@field actionId TrackerActionId

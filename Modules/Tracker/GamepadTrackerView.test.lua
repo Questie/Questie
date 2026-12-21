@@ -2,6 +2,7 @@ dofile("setupTests.lua")
 
 describe("GamepadTrackerView", function()
     local View, scroll, model, highlight, tooltip, offset, lines
+    local outline
     local previous = {}
     local globals = {"CreateFrame", "UIParent", "ACTION_LABEL_SELECT", "FRAME_ACTION_BACK", "CONTEXT_ACTION_LABEL_MORE_ACTIONS", "CLOSE"}
 
@@ -28,6 +29,16 @@ describe("GamepadTrackerView", function()
                 function frame:AddDoubleLine(left, right) self:AddLine(left .. " " .. right) end
             else
                 highlight = frame
+                local create = frame.CreateTexture
+                function frame:CreateTexture(_, layer)
+                    local tex = create(self)
+                    if layer == "OVERLAY" then
+                        outline = tex
+                        function tex:SetVertexColor() end
+                        function tex:SetBlendMode() end
+                    end
+                    return tex
+                end
             end
             return frame
         end
@@ -75,16 +86,34 @@ describe("GamepadTrackerView", function()
         assert.is_false(highlight:IsShown())
     end)
 
+    it("outlines the actual selected item and hides unavailable binding prompts", function()
+        model.row.item = {
+            GetHeight = function() return 28 end,
+            GetWidth = function() return 28 end,
+            GetPoint = function() return "TOPLEFT", model.row.line, "TOPLEFT", 18, 1 end,
+        }
+        model.itemName = "Mallet"
+        View.Show(scroll, model)
+        assert.is_true(outline:IsShown())
+        assert.are.equal(16, outline.points[1][4])
+        assert.are.equal("Mallet", lines[2])
+        assert.matches("Use from bags", table.concat(lines))
+        model.row.item, model.itemName = nil, nil
+        View.Show(scroll, model)
+        assert.is_false(outline:IsShown())
+    end)
+
     it("shows navigation prompts until the actions menu takes over", function()
-        model.hasObjectives = true
+        model.right, model.preview = {objective = {}}, "quest"
         View.Show(scroll, model)
         assert.are.equal("Dry Times 3/6", lines[1])
-        assert.are.equal("<DIRPADVERTICAL> Quests <DIRPADHORIZONTAL> Objectives", lines[2])
-        assert.are.equal("<PAD1> Focus Quest <PAD3> Actions", lines[4])
-        assert.are.equal("<PAD4> All Quests <PAD2> Close", lines[5])
+        assert.are.equal("<DIRPADVERTICAL> Quests Tracked Quests", lines[2])
+        assert.are.equal(" <PADDRIGHT> Objectives", lines[3])
+        assert.are.equal("<PAD1> Focus Quest <PAD3> Show on Map", lines[5])
+        assert.are.equal("<PAD4> Actions <PAD2> Close", lines[6])
         model.showAll = true
         View.Show(scroll, model)
-        assert.are.equal("<PAD4> Tracked Quests <PAD2> Close", lines[5])
+        assert.are.equal("<DIRPADVERTICAL> Quests All Quests", lines[2])
         model.row.objective = {Description = "Cask of Merlot"}
         model.menu, model.actionIndex = {{text = "Show on Map"}, {text = "Hide Icons"}}, 2
         View.Show(scroll, model)

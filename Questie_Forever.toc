@@ -329,6 +329,7 @@ Modules\Tracker\LinePool\TrackerLinePool.lua
 Modules\Tracker\LinePool\LineBuilder.lua
 Modules\Tracker\GamepadTrackerSelection.lua
 Modules\Tracker\GamepadTrackerActions.lua
+Modules\Tracker\GamepadTrackerItem.lua
 Modules\Tracker\GamepadTrackerView.lua
 Modules\Tracker\GamepadTracker.lua
 
