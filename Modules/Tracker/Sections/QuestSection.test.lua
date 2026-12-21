@@ -111,6 +111,7 @@ describe("QuestSection", function()
         dofile("Modules/Tracker/LinePool/LineBuilder.lua")
         dofile("Modules/Tracker/Sections/QuestSection.lua")
         QuestSection = QuestieLoader:ImportModule("QuestSection")
+        QuestSection.Initialize(function() end)
     end)
 
     it("should draw the zone header, the quest and its objectives", function()
@@ -120,6 +121,47 @@ describe("QuestSection", function()
 
         assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1", "Wolf slain: 1/5"}, texts)
         assert.spy(TrackerUtils.AddQuestItemButtons).was.called(1)
+    end)
+
+    it("requests one layout per view change, including restoration after browsing", function()
+        local redraw = spy.new(function() end)
+        QuestSection.Initialize(redraw)
+
+        QuestSection.SetShowAll(true)
+        assert.is_true(QuestSection.IsShowingAll())
+        QuestSection.SetShowAll(true)
+        assert.spy(redraw).was.called(1)
+        QuestSection.SetShowAll(false)
+        assert.is_false(QuestSection.IsShowingAll())
+        assert.spy(redraw).was.called(2)
+    end)
+
+    it("can preview all logged quests without changing watches, filters or collapsed zones", function()
+        Questie.db.profile.autoTrackQuests = false
+        Questie.db.profile.trackerShowCompleteQuests = false
+        Questie.db.char.collapsedZones["Elwynn Forest"] = true
+        local quest = _Quest(1, 0)
+        local list = {{quest = quest, zoneName = "Elwynn Forest"}}
+
+        QuestSection.SetShowAll(true)
+        QuestSection.Draw(_Details(list))
+        local completeShown = QuestSection.IsQuestShown(2, _Quest(2, 1), 1, 40)
+        QuestSection.SetShowAll(false)
+
+        assert.is_true(completeShown)
+        assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1"}, texts)
+        assert.is_true(Questie.db.char.collapsedZones["Elwynn Forest"])
+        assert.is_nil(Questie.db.char.TrackedQuests[1])
+        assert.is_false(QuestSection.IsQuestShown(1, quest, 0))
+    end)
+
+    it("does not save a new fold while previewing a completed, untracked quest", function()
+        Questie.db.profile.collapseCompletedQuests = true
+        Questie.db.profile.autoTrackQuests = false
+        QuestSection.SetShowAll(true)
+        QuestSection.Draw(_Details({{quest = _Quest(1, 1), zoneName = "Westfall"}}))
+        QuestSection.SetShowAll(false)
+        assert.is_nil(Questie.db.char.collapsedQuests[1])
     end)
 
     it("should indent the objectives of a quest with a secondary item button", function()
@@ -492,6 +534,27 @@ describe("QuestSection", function()
             Questie.db.profile.collapseCompletedQuests = true
 
             assert.is_false(QuestSection.HasVisibleQuestItems(_Details({{quest = _Quest(1, 1), zoneName = "Elwynn Forest"}})))
+        end)
+
+        it("reserves the item column in All Quests for completed and failed quests with usable items", function()
+            Questie.db.profile.autoTrackQuests = false
+            Questie.db.profile.collapseCompletedQuests = true
+            QuestSection.SetShowAll(true)
+
+            for _, state in ipairs({1, -1}) do
+                local list = {{quest = _Quest(1, state), zoneName = "Westfall"}}
+                assert.is_true(QuestSection.HasVisibleQuestItems(_Details(list)))
+                QuestSection.Draw(_Details(list))
+                assert.is_nil(Questie.db.char.collapsedQuests[1])
+            end
+        end)
+
+        it("keeps a manually collapsed quest out of the preview item column", function()
+            Questie.db.profile.collapseCompletedQuests = true
+            Questie.db.char.collapsedQuests[1] = true
+            QuestSection.SetShowAll(true)
+
+            assert.is_false(QuestSection.HasVisibleQuestItems(_Details({{quest = _Quest(1, 1), zoneName = "Westfall"}})))
         end)
 
         it("should return false when the quest with a quest item is in another zone than the current one", function()

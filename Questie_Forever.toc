@@ -327,6 +327,11 @@ Modules\Tracker\LinePool\SpokenPlayButton.lua
 Modules\Tracker\LinePool\TrackerLine.lua
 Modules\Tracker\LinePool\TrackerLinePool.lua
 Modules\Tracker\LinePool\LineBuilder.lua
+Modules\Tracker\GamepadTrackerSelection.lua
+Modules\Tracker\GamepadTrackerActions.lua
+Modules\Tracker\GamepadTrackerItem.lua
+Modules\Tracker\GamepadTrackerView.lua
+Modules\Tracker\GamepadTracker.lua
 
 # Tutorial
 Modules\Tutorial\ChooseObjectiveType.lua

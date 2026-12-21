@@ -263,6 +263,7 @@ function QuestieTracker.Initialize()
     end
 
     -- Initialize tracker functions
+    QuestSection.Initialize(QuestieTracker.QueueUpdate)
     TrackerLinePool.Initialize(trackerQuestFrame)
     if TrackerUtils:IsSpokenLoaded() then
         SpokenPlayButton.Initialize(function() QuestieTracker:Update() end)
