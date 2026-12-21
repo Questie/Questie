@@ -1015,16 +1015,16 @@ function QuestieTracker:Update(onlyIfChanged)
         end
 
         -- Challenge Mode and scenarios show no quests, so only sort them here
-        local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
+        local questGroups, questDetails = TrackerUtils.GetShownQuestGroups()
 
         -- Populate Achievements first then Quests
         local showAchievements = Expansions.Current >= Expansions.Wotlk
-        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails))
+        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(questGroups, questDetails))
         if Questie.db.profile.listAchievementsFirst and showAchievements then
             AchievementSection.Draw()
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
         else
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
             if showAchievements then
                 AchievementSection.Draw()
             end
@@ -1132,6 +1132,10 @@ function QuestieTracker:UpdateFormatting()
 
             TrackerLayout.TrackLineWidth(line.label:GetUnboundedStringWidth() + questMarginLeft)
         end)
+        -- The bar of a group reaches as far as the quest titles, with its dots in the middle.
+        TrackerLinePool.ForEachBarLine(function(line)
+            line:SetWidth(trackerBaseFrame:GetWidth() - trackerMarginRight)
+        end)
         QuestieTracker:UpdateHeight()
         TrackerQuestFrame:Update()
     end
@@ -1195,13 +1199,16 @@ function QuestieTracker:UpdateHeight()
     local trackerHeaderlessHeight = Questie.db.profile.trackerFontSizeZone + 22
 
     if Questie.db.char.isTrackerExpanded then
-        -- Removes any padding from the last line in the tracker
         local currentLine = TrackerLinePool.GetCurrentLine()
         if (not currentLine) then
             return
         end
 
-        currentLine:SetHeight(currentLine.label:GetStringHeight())
+        -- Only text lines can be trimmed to the label. A bar's label is empty or just the overflow count.
+        local isBar = currentLine.mode == "bar"
+        if not isBar then
+            currentLine:SetHeight(currentLine.label:GetStringHeight())
+        end
 
         -- Lines are stacked without gaps, so their summed heights are the content height.
         -- Screen coordinates (GetTop/GetBottom) are not used, because they are nil while the tracker has no resolved position.
@@ -1210,7 +1217,7 @@ function QuestieTracker:UpdateHeight()
             contentHeight = contentHeight + TrackerLinePool.GetLine(i):GetHeight()
         end
 
-        if currentLine.mode ~= "zone" then
+        if not isBar and currentLine.mode ~= "zone" then
             -- Add 3 pixels to bottom of tracker to account for text that traverses beyond the GetStringHeight() function such as lower case "g".
             contentHeight = contentHeight + 3
         end

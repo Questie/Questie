@@ -1,6 +1,9 @@
 ---@class QuestieOptionsDefaults
 local QuestieOptionsDefaults = QuestieLoader:CreateModule("QuestieOptionsDefaults");
 
+---@type TrackerLayout
+local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
+
 local Expansions = QuestieLoader:ImportModule("Expansions")
 
 function QuestieOptionsDefaults:Load()
@@ -135,6 +138,9 @@ function QuestieOptionsDefaults:Load()
             trackerZoneSortReversed = false,
             trackerQuestSort = "level",
             trackerQuestSortReversed = false,
+            trackerLazyBehindBarOrder = "level",
+            trackerDistantQuestStyle = "rows",
+            trackerRowsProto = TrackerLayout.BAR_APPEARANCE,
             trackerbindSetTomTom = "ctrlleft",
             trackerbindOpenQuestLog = "left",
             trackerbindUntrack = "disabled",
@@ -279,6 +285,7 @@ function QuestieOptionsDefaults:Load()
             polygon = {
                 objectiveVisibility = {},
             },
+            trackerLazyZones = {},
         },
         global = {
             questieLocale = "enUS",

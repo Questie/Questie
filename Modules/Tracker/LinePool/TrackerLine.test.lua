@@ -88,6 +88,19 @@ describe("TrackerLine untrack click", function()
         _G.IsShiftKeyDown = function() return true end
     end
 
+    it("uses the same font for quest titles as for the compact rows", function()
+        local layout = QuestieLoader:ImportModule("TrackerLayout")
+        layout.GetQuestTitleFont = function() return "quest font", 14, "OUTLINE" end
+        local line = TrackerLine.New(1, {}, nil, function() end, function() end, function() end)
+        line.label.SetFont = spy.new(function() end)
+        line.label.SetHeight = spy.new(function() end)
+
+        line:SetMode("quest")
+
+        assert.spy(line.label.SetFont).was.called_with(line.label, "quest font", 14, "OUTLINE")
+        assert.spy(line.label.SetHeight).was.called_with(line.label, 14)
+    end)
+
     it("should highlight the quest while hovering a button in front of the title", function()
         local onEnter, onLeave = spy.new(function() end), spy.new(function() end)
         local line = TrackerLine.New(1, {}, nil, onEnter, onLeave, function() end)
@@ -206,6 +219,19 @@ describe("TrackerLine untrack click", function()
 
             line.scripts.OnLeave(line)
             assert.are.same({started[1], started[2]}, ended)
+        end)
+
+        it("ends the quest preview when a redraw replaces the hovered line with a group bar", function()
+            line.mode = "quest"
+            line:SetQuest({Id = 42})
+            line.scripts.OnEnter(line)
+
+            line.mode = "bar"
+            line.Quest = nil
+            TrackerLine.StartPreview(line)
+
+            assert.are.same({{questId = 42}}, started)
+            assert.are.same({started[1]}, ended)
         end)
 
         it("ends its preview when the tracker ends it, which the cursor leaving then does not end again", function()
@@ -481,6 +507,73 @@ describe("TrackerLine untrack click", function()
 
             assert.spy(ChatEdit_InsertLink).was.called_with("[Achievement 42]")
             assert.spy(achievements.Untrack).was.not_called()
+        end)
+    end)
+
+    it("should light a bar up while the mouse is over it, and only a bar", function()
+        local bar = QuestieLoader:ImportModule("TrackerBar")
+        local originalSetHovered = bar.SetHovered
+        local hovered = {}
+        bar.SetHovered = function(line, isHovered) hovered[#hovered + 1] = {line, isHovered} end
+        local line = TrackerLine.New(1, {}, nil, function() end, function() end, function() end)
+
+        line.mode = "bar"
+        line.scripts.OnEnter(line)
+        line.scripts.OnLeave(line)
+        line.mode = "quest"
+        line.scripts.OnEnter(line)
+        line.scripts.OnLeave(line)
+
+        assert.are.same({{line, true}, {line, false}}, hovered)
+        bar.SetHovered = originalSetHovered
+    end)
+
+    describe("bar click", function()
+        local collapse, originalToggleBar, originalQueueUpdate
+
+        before_each(function()
+            collapse = QuestieLoader:ImportModule("TrackerCollapse")
+            originalToggleBar, originalQueueUpdate = collapse.ToggleBar, tracker.QueueUpdate
+            collapse.ToggleBar = spy.new(function() end)
+            tracker.QueueUpdate = spy.new(function() end)
+        end)
+
+        after_each(function()
+            collapse.ToggleBar, tracker.QueueUpdate = originalToggleBar, originalQueueUpdate
+        end)
+
+        local function _BarLine(groupName)
+            local line = TrackerLine.New(1, {}, nil, function() end, function() end, function() end)
+            line.mode = "bar"
+            line.barGroupName = groupName
+            line:SetOnClick("bar")
+            return line
+        end
+
+        it("should show or hide the quests behind the bar of its group and redraw the tracker", function()
+            local line = _BarLine("Duskwood")
+
+            line.scripts.OnClick(line, "LeftButton")
+
+            assert.spy(collapse.ToggleBar).was.called_with("Duskwood")
+            assert.spy(tracker.QueueUpdate).was.called_with()
+        end)
+
+        it("should do nothing on a right click", function()
+            local line = _BarLine("Duskwood")
+
+            line.scripts.OnClick(line, "RightButton")
+
+            assert.spy(collapse.ToggleBar).was.not_called()
+        end)
+
+        it("should do nothing on a former bar line that became a header, which keeps the click handler", function()
+            local line = _BarLine("Duskwood")
+            line.mode = "zone"
+
+            line.scripts.OnClick(line, "LeftButton")
+
+            assert.spy(collapse.ToggleBar).was.not_called()
         end)
     end)
 

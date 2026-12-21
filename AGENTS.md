@@ -70,6 +70,12 @@ Examples:
 
 These are commit-format defaults, not a requirement that every commit appear in the changelog. If the user requests a specific title, an unbracketed prefix, or exclusion from the changelog, follow that choice. Do not insist on brackets or require an instruction-file change or session reload. When changelog inclusion is unclear, use Conventional Commits without brackets.
 
+Every prefixed subject since the last release becomes a changelog line, and pull requests are merged with all their
+commits. So only the commit players should read about gets a prefix, usually one per feature or fix, in words that
+describe what they get. The other commits of a branch, such as steps, refactors, tests and variants tried along the way,
+use conventional style, which the changelog leaves out: `feat(tracker): add a lazy zone sort`, `refactor(map): ...`,
+`test(tooltips): ...`.
+
 ## Project Structure
 
 ```

@@ -8,6 +8,8 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+---@type TrackerBarPrototype
+local TrackerBarPrototype = QuestieLoader:ImportModule("TrackerBarPrototype")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 ---@type TrackerLinePool
@@ -26,6 +28,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@type QuestSort
 local QuestSort = QuestieLoader:ImportModule("QuestSort")
+---@type TrackerLazyMode
+local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
 
 QuestieOptionsEngine.tabs.tracker = { ... }
 
@@ -35,6 +39,7 @@ local _GetShortcuts
 local _GetObjectiveColors
 local _GetZoneSortOptions
 local _GetQuestSortOptions
+local _GetBehindBarOrders
 local _GetGrowthDirections
 
 ---Toggle tracker visibility based on a condition
@@ -392,7 +397,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 tooltip = "How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header.",
                                 width = "full",
                                 options = _GetZoneSortOptions,
-                                sortOrder = {"none", "alphabetical", "level", "proximity"},
+                                sortOrder = {"none", "alphabetical", "level", "proximity", "lazyScoreOpen", "lazyScoreBar"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerZoneSort end,
                                 set = function(key)
@@ -415,6 +420,40 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end,
                             },
+                            behindBarOrder = {
+                                type = "dropdown",
+                                order = 3,
+                                title = "Distant Quest Sorting",
+                                tooltip = "How distant quests are ordered at the end of a zone.",
+                                width = "full",
+                                options = _GetBehindBarOrders,
+                                sortOrder = {"level", "questSort"},
+                                -- Only a lazy mode with a bar has quests behind one
+                                shown = function() return TrackerLazyMode.HidesFarBehindBar() end,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerLazyBehindBarOrder end,
+                                set = function(key)
+                                    Questie.db.profile.trackerLazyBehindBarOrder = key
+                                    QuestieTracker:Update()
+                                end,
+                            },
+                            distantQuestStyle = {
+                                type = "dropdown",
+                                order = 4,
+                                title = "Distant Quest Appearance",
+                                width = "full",
+                                options = function()
+                                    return {rows = l10n("Compact quest rows"), dots = l10n("Horizontal dots")}
+                                end,
+                                sortOrder = {"rows", "dots"},
+                                shown = function() return TrackerLazyMode.HidesFarBehindBar() end,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerDistantQuestStyle end,
+                                set = function(key)
+                                    Questie.db.profile.trackerDistantQuestStyle = key
+                                    QuestieTracker:Update()
+                                end,
+                            },
                         },
                     },
                     questSortPane = {
@@ -430,7 +469,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 tooltip = "How the Quests under a header are ordered in the Questie Tracker.",
                                 width = "full",
                                 options = _GetQuestSortOptions,
-                                sortOrder = {"level", "complete", "latest", "proximity"},
+                                sortOrder = {"level", "complete", "latest", "proximity", "proximitySteady"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerQuestSort end,
                                 set = function(key)
@@ -456,6 +495,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                     },
                 },
             },
+            group_rows_prototype = TrackerBarPrototype.GetOptions(),
             group_tracker_window = {
                 type = "container",
                 order = 4,
@@ -1182,16 +1222,27 @@ _GetZoneSortOptions = function()
         ["alphabetical"] = l10n("By Name"),
         ["level"] = l10n("By Level"),
         ["proximity"] = l10n("By Proximity"),
+        ["lazyScoreOpen"] = l10n("Lazy (Score, No Collapse)"),
+        ["lazyScoreBar"] = l10n("Lazy (Score, Far Behind Bar)"),
     }
 end
 
 -- The keys are the sort names of QuestSort.
+-- The keys are the values of the trackerLazyBehindBarOrder setting
+_GetBehindBarOrders = function()
+    return {
+        ["level"] = l10n("By Level"),
+        ["questSort"] = l10n("Same as Quest Sorting"),
+    }
+end
+
 _GetQuestSortOptions = function()
     return {
         ["level"] = l10n("By Level"),
         ["complete"] = l10n("By %% Complete"),
         ["latest"] = l10n("By Latest"),
         ["proximity"] = l10n("By Proximity"),
+        ["proximitySteady"] = l10n("By Proximity (Steady)"),
     }
 end
 

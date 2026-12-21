@@ -3,8 +3,50 @@
 ---@class TrackerLayout
 local TrackerLayout = QuestieLoader:CreateModule("TrackerLayout")
 
+local SharedMedia = LibStub("LibSharedMedia-3.0")
+
 TrackerLayout.MARGIN_LEFT = 14
 TrackerLayout.MARGIN_RIGHT = 30
+
+-- Both the section that selects titles and the line that draws them use these limits and dimensions.
+-- Distances are in UI units. The renderer snaps them to screen pixels at the line's effective scale.
+---@class TrackerBarAppearance
+local BAR_APPEARANCE = {
+    dividerPosition = "above",
+    expandedDividerPosition = "below",
+    barOffset = -27, -- moves the divider, minus and horizontal dots together
+    dotSpacing = 3,
+    dotRowGap = 0, -- extra space above the dots and their count
+    maxRows = 10,
+    firstRowGap = 7.5, -- from the divider to the first visible stroke
+    gap = 3,
+    offset = 17, -- measured from the +/- column
+    thickness = 2,
+    length = 0.7, -- fraction of each word's measured width
+    alpha = 0.75,
+}
+
+-- Playtest only. AceDB uses the permanent layout as the defaults for each profile.
+TrackerLayout.BAR_APPEARANCE = BAR_APPEARANCE
+
+---Shared by all distant quest groups. Read the current profile on each layout so a profile swap takes effect immediately.
+---@return TrackerBarAppearance
+function TrackerLayout.GetBarAppearance()
+    local appearance = Questie.db.profile.trackerRowsProto
+    if not appearance then return BAR_APPEARANCE end
+    -- Older prototypes could hide the collapse button. Keep other overrides and leave the saved profile untouched.
+    if appearance.expandedDividerPosition == "none" then
+        return setmetatable({expandedDividerPosition = BAR_APPEARANCE.expandedDividerPosition}, {__index = appearance})
+    end
+    return appearance
+end
+
+---The expanded title and the strokes that represent its words use the same font.
+---@return string path, number size, string outline
+function TrackerLayout.GetQuestTitleFont()
+    local profile = Questie.db.profile
+    return SharedMedia:Fetch("font", profile.trackerFontQuest), profile.trackerFontSizeQuest, profile.trackerFontOutline
+end
 
 ---@class TrackerMargins
 ---@field left number
