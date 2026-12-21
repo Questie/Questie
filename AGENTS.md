@@ -382,6 +382,10 @@ end
 
 ### Blizzard UI behaviour
 
+Questie owns the rules and state for its features. Reuse Blizzard's UI where players can already complete the task.
+Prefer supported APIs and avoid modifying Blizzard's protected frames or replacing their handlers. An API can exist and
+still be restricted when called from addon code. Verify sensitive interactions in game through the same path a player uses.
+
 When code depends on how Blizzard's own UI behaves, check its source for every client Questie supports. Don't add code that guards against a
 client behaving differently until a client is known to: it costs work on every client and tells readers that some client needs it.
 
@@ -402,3 +406,5 @@ gh api "repos/Gethe/wow-ui-source/contents/Interface/AddOns/Blizzard_Menu/Dropdo
 ```
 
 Say in a comment what was checked, so the next reader doesn't have to check it again.
+
+When working on gamepad support, read [docs/gamepad.md](docs/gamepad.md).
