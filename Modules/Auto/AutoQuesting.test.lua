@@ -1317,7 +1317,7 @@ describe("AutoQuesting", function()
         end)
     end)
 
-    describe("Protecting missable quests at turn-in", function()
+    describe("Protecting missable quests at turn-in and training", function()
         local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
         local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
         local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
@@ -1385,6 +1385,111 @@ describe("AutoQuesting", function()
             QuestiePlayer.HasRequiredRace, QuestiePlayer.HasRequiredClass = originalHasRace, originalHasClass
             QuestieCorrections.hiddenQuests = originalHidden
             Questie.db.char.complete = originalComplete
+        end)
+
+        describe("trainer purchases", function()
+            local originalBuy, originalInfo, originalTooltip, originalEnum, originalSpell
+            local purchases, tooltip
+            before_each(function()
+                originalBuy, originalInfo = _G.BuyTrainerService, _G.GetTrainerServiceInfo
+                originalTooltip, originalEnum, originalSpell = _G.C_TooltipInfo, _G.Enum, _G.C_Spell
+                SetQuestFields({
+                    [97904] = {name = "Camping 101: Fishing", requiredSpell = -1229745},
+                    [12] = {requiredSpell = 99},
+                })
+                purchases = {}
+                _G.BuyTrainerService = function(index)
+                    purchases[#purchases + 1] = index
+                    return index
+                end
+                _G.GetTrainerServiceInfo = function(index)
+                    return index == 2 and "Pecera" or "Other", "available"
+                end
+                _G.Enum = {TooltipDataType = {Spell = 1, Item = 2}}
+                tooltip = {type = 1, id = 1229745}
+                _G.C_TooltipInfo = {GetTrainerService = function(index)
+                    if index == 2 then return tooltip end
+                    return {type = 1, id = 99}
+                end}
+                _G.C_Spell = {GetSpellName = function(id) if id == 1229745 then return "Pecera" end end}
+                Questie.db.profile.autoAccept.enabled = false
+                AutoQuesting.OnTrainerShow()
+            end)
+
+            after_each(function()
+                AutoQuesting.OnTrainerClosed()
+                _G.BuyTrainerService, _G.GetTrainerServiceInfo = originalBuy, originalInfo
+                _G.C_TooltipInfo, _G.Enum, _G.C_Spell = originalTooltip, originalEnum, originalSpell
+            end)
+
+            it("skips only the risky service in Train All, even after repeated show events", function()
+                AutoQuesting.OnTrainerShow()
+                for index = 1, 3 do BuyTrainerService(index) end
+                assert.are.same({1, 3}, purchases)
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Skipped training Pecera to keep <Camping 101: Fishing (97904)> available.")
+            end)
+
+            it("matches localized recipes with an item tooltip and allows training after acceptance", function()
+                tooltip = {type = 2, id = 279967}
+                BuyTrainerService(2)
+                assert.are.same({}, purchases)
+                QuestieCompat.GetQuestLogIndexByID = function(id) return id == 97904 and 1 or 0 end
+                assert.are.equal(2, BuyTrainerService(2))
+                assert.are.same({2}, purchases)
+            end)
+
+            it("does not guess from the name when another spell is identified", function()
+                tooltip = {type = 1, id = 99}
+                BuyTrainerService(2)
+                assert.are.same({2}, purchases)
+            end)
+
+            it("can identify a recipe by name while its tooltip is loading", function()
+                tooltip = nil
+                BuyTrainerService(2)
+                assert.are.same({}, purchases)
+                _G.GetTrainerServiceInfo = function() return nil, "available" end
+                BuyTrainerService(2)
+                assert.are.same({2}, purchases)
+            end)
+
+            it("allows completed, repeatable and ineligible quests and honors disabling protection", function()
+                Questie.db.char.complete[97904] = true
+                BuyTrainerService(2)
+                Questie.db.char.complete[97904] = nil
+                QuestieDB.IsRepeatable = function() return true end
+                BuyTrainerService(2)
+                QuestieDB.IsRepeatable = function() return false end
+                QuestieDB.IsDoable = function() return false end
+                BuyTrainerService(2)
+                QuestieDB.IsDoable = function() return true end
+                Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = false
+                BuyTrainerService(2)
+                assert.are.same({2, 2, 2, 2}, purchases)
+                assert.spy(Questie.Print).was.not_called()
+            end)
+
+            it("protects an attainable prerequisite route for an unrelated spell", function()
+                SetQuestFields({[11] = {requiredSpell = -99, preQuestSingle = {12}}, [12] = {}})
+                QuestieDB.IsDoable = function(id, _, _, _, state)
+                    return id == 12 or (state.canFinishPrerequisites and state.canFinishPrerequisites({12}, false))
+                end
+                BuyTrainerService(1)
+                assert.are.same({}, purchases)
+            end)
+
+            it("restores the previous buyer on close without overwriting a later addon", function()
+                local cached = BuyTrainerService
+                AutoQuesting.OnTrainerClosed()
+                assert.are.equal(1, cached(1))
+                assert.are.equal(2, BuyTrainerService(2))
+                AutoQuesting.OnTrainerShow()
+                local replacement = function() end
+                _G.BuyTrainerService = replacement
+                AutoQuesting.OnTrainerClosed()
+                assert.are.equal(replacement, BuyTrainerService)
+            end)
         end)
 
         it("closes the reward interaction before Questie can claim the reward", function()

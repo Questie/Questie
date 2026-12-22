@@ -2968,6 +2968,7 @@ globals = {
     "ScrollFrame_OnScrollRangeChanged",
     -- Forever globals
     "C_TooltipInfo.GetQuestPartyProgress",
+    "C_TooltipInfo.GetTrainerService",
     "C_CurveUtil",
     "C_Intl",
     "C_StringUtil",

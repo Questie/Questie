@@ -78,6 +78,52 @@ local function _GetPendingRequirement(questId, state, turnInId, ignoredActiveBlo
     return canFinish and pending or nil
 end
 
+-- Checked Blizzard_TrainerUI on Forever 1.60.1, Era, Anniversary, Titan,
+-- Cata 4.4.2 and Mists. All buy by service index. Only Forever supplies
+-- the tooltip API used here and returns availability in the second slot.
+local function _ProtectTraining(index)
+    local name, status = GetTrainerServiceInfo(index)
+    if status ~= "available" then return false end
+    local tooltip = C_TooltipInfo.GetTrainerService(index)
+    local spellId = tooltip and tooltip.type == Enum.TooltipDataType.Spell and tooltip.id or nil
+    local candidates = BreadcrumbQuests.GetTrainingLocks(spellId, name)
+    if not candidates then return false end
+
+    local state = BreadcrumbQuests.GetProtectionState()
+    for id in pairs(candidates) do
+        if BreadcrumbQuests.CanProtectNow(id, state) or _GetPendingRequirement(id, state) then
+            local label = name or C_Spell.GetSpellName(spellId) or tostring(spellId)
+            Questie:Print(l10n("Skipped training %s to keep %s available.", label, BreadcrumbQuests.GetQuestLabel(id)))
+            return true
+        end
+    end
+    return false
+end
+
+-- A post-hook runs after the purchase. Guard the shared call while the
+-- trainer is open so Train All can continue buying unrelated services.
+local previousBuyer, guardedBuyer
+
+function AutoQuesting.OnTrainerShow()
+    if guardedBuyer or not Questie.db.profile.autoAccept.abandonBreadcrumbFollowup then return end
+    -- Keep the original callable even if another addon caches our wrapper.
+    local buy = BuyTrainerService
+    guardedBuyer = function(index, ...)
+        if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup and _ProtectTraining(index) then return end
+        return buy(index, ...)
+    end
+    previousBuyer = buy
+    _G.BuyTrainerService = guardedBuyer
+end
+
+function AutoQuesting.OnTrainerClosed()
+    -- Never replace a newer wrapper installed by another addon.
+    if BuyTrainerService == guardedBuyer then
+        _G.BuyTrainerService = previousBuyer
+        previousBuyer, guardedBuyer = nil, nil
+    end
+end
+
 local function _ProtectQuestTurnIn()
     local questId = GetQuestID()
     if not questId or questId <= 0 then

@@ -111,6 +111,19 @@ describe("EventHandler event dispatch", function()
         assert.spy(GetQuestLogIndexByID).was.not_called()
     end)
 
+    it("registers the trainer purchase guard only on Forever", function()
+        assert.is_nil(callbacks.TRAINER_SHOW)
+        assert.is_nil(callbacks.TRAINER_CLOSED)
+        Questie.IsForever = true
+        local auto = QuestieLoader:ImportModule("AutoQuesting")
+        local show, close = auto.OnTrainerShow, auto.OnTrainerClosed
+        auto.OnTrainerShow, auto.OnTrainerClosed = function() end, function() end
+        QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
+        assert.are.equal(auto.OnTrainerShow, callbacks.TRAINER_SHOW)
+        assert.are.equal(auto.OnTrainerClosed, callbacks.TRAINER_CLOSED)
+        auto.OnTrainerShow, auto.OnTrainerClosed = show, close
+    end)
+
     it("resolves Forever's single quest ID without treating it as a log index", function()
         Questie.IsForever = true
 

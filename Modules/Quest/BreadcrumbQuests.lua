@@ -28,6 +28,7 @@ local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 local BREADCRUMB_LINK = "breadcrumbForQuestId"
 local ACCEPTANCE_LOCK = "exclusiveTo"
 local REWARD_LOCK = "availableUntilCompleted"
+local TRAINING_LOCK = "requiredSpell"
 local linkIndexes = {}
 local correctionRevision = 0
 local warmingLinks, warmupRequested
@@ -70,10 +71,16 @@ local function _ReplaceLinks(index, field, id, exists)
     if not exists then return end
     local value = QuestieDB.QueryQuestSingle(id, field)
     if not value or value == 0 then return end
+    -- Only negative requirements expire on learning. Spell IDs and quest IDs
+    -- are independent, so equal numbers here are not self-references.
+    if field == TRAINING_LOCK then
+        if value > 0 then return end
+        value = -value
+    end
     local targets = type(value) == "table" and value or {value}
     local recorded
     for _, target in ipairs(targets) do
-        if target > 0 and target ~= id then
+        if target > 0 and (field == TRAINING_LOCK or target ~= id) then
             local entries = index.byTarget[target]
             if not entries then
                 entries = {}
@@ -133,6 +140,7 @@ function BreadcrumbQuests.WarmLinkIndexes(yieldIfNeeded)
     local protect = profile.autoAccept and profile.autoAccept.abandonBreadcrumbFollowup
     if not protect and not profile.questAnnounceIncompleteBreadcrumb then return end
     local fields = protect and {BREADCRUMB_LINK, ACCEPTANCE_LOCK, REWARD_LOCK} or {BREADCRUMB_LINK}
+    if protect and Questie.IsForever then fields[#fields + 1] = TRAINING_LOCK end
     _IndexLinkFields(fields, yieldIfNeeded or ThreadLib.CreateFrameBudget(0.003).YieldIfSpent)
 end
 
@@ -153,7 +161,7 @@ function BreadcrumbQuests.ScheduleLinkIndexWarmup()
     end, 0, "Quest protection index failed", Finished, Finished, "QuestProtectionLinks")
 end
 
-local function _GetReverseLinks(field, id, requireComplete)
+local function _GetLinkIndex(field, requireComplete)
     local index = linkIndexes[field]
     if not index or index.pointers ~= QuestieDB.QuestPointers then
         -- An announcement can fall back to explicit links during a rebuild.
@@ -166,7 +174,12 @@ local function _GetReverseLinks(field, id, requireComplete)
         _IndexLinkFields({field})
         index = linkIndexes[field]
     end
-    return index.byTarget[id]
+    return index.byTarget
+end
+
+local function _GetReverseLinks(field, id, requireComplete)
+    local links = _GetLinkIndex(field, requireComplete)
+    return links and links[id]
 end
 
 function BreadcrumbQuests.GetChoiceShape(questIds)
@@ -312,6 +325,22 @@ local function _GetMissableChildren(parentId, earlyWarning)
         end
     end
     return result
+end
+
+-- Recipe tooltips can describe the crafted item instead of the learned spell.
+-- Compare client-localized names only across spells with a lock, never item IDs.
+function BreadcrumbQuests.GetTrainingLocks(spellId, serviceName)
+    local links = _GetLinkIndex(TRAINING_LOCK, true)
+    if spellId and spellId > 0 then return links[spellId] end
+    if not serviceName or serviceName == "" then return end
+    local match
+    for id, candidates in pairs(links) do
+        if C_Spell.GetSpellName(id) == serviceName then
+            if match then return end -- Ambiguous recipe.
+            match = candidates
+        end
+    end
+    return match
 end
 
 function BreadcrumbQuests.GetRewardLocks(id)

@@ -2,6 +2,18 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local autoLocales = {
+    ["Skipped training %s to keep %s available."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Das Erlernen von %s wurde übersprungen, damit %s verfügbar bleibt.", -- 🤖
+        ["esES"] = "Se omitió el aprendizaje de %s para que %s siga disponible.", -- 🤖
+        ["esMX"] = "Se omitió el aprendizaje de %s para que %s siga disponible.", -- 🤖
+        ["frFR"] = "L’apprentissage de %s a été ignoré pour que %s reste disponible.", -- 🤖
+        ["koKR"] = "%s 습득을 건너뛰어 %s 퀘스트를 계속 받을 수 있습니다.", -- 🤖
+        ["ptBR"] = "O aprendizado de %s foi ignorado para manter %s disponível.", -- 🤖
+        ["ruRU"] = "Изучение «%s» пропущено, чтобы задание «%s» осталось доступным.", -- 🤖
+        ["zhCN"] = "已跳过学习%s，以便仍可接取%s。", -- 🤖
+        ["zhTW"] = "已略過學習%s，以便仍可接取%s。", -- 🤖
+    },
     ["Complete %s to unlock %s before turning in %s."] = {
         ["enUS"] = true,
         ["deDE"] = "Schließe %s ab, um %s freizuschalten, bevor du %s abgibst.", -- 🤖

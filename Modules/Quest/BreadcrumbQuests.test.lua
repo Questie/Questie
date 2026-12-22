@@ -425,6 +425,26 @@ describe("BreadcrumbQuests", function()
         assert.spy(QuestieAnnounce.IncompleteBreadcrumbQuest).was.called_with(QUEST_ID, 101)
     end)
 
+    it("indexes only spells that lock quests and refreshes them on correction", function()
+        local fields = {[101] = {requiredSpell = -101}, [102] = {requiredSpell = 101}, [103] = {requiredSpell = -101}}
+        QuestieDB.QuestPointers = fields
+        QuestieDB.QueryQuestSingle = function(id, field) return fields[id][field] end
+        local wasForever = Questie.IsForever
+        Questie.IsForever = true
+        Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
+        BreadcrumbQuests.WarmLinkIndexes(function() end)
+        Questie.IsForever = wasForever
+        assert.are.same({[101] = true, [103] = true}, BreadcrumbQuests.GetTrainingLocks(101))
+        fields[103].requiredSpell = -202
+        BreadcrumbQuests.RefreshLinkIndexes(fields, {[103] = true})
+        assert.are.same({[101] = true}, BreadcrumbQuests.GetTrainingLocks(101))
+        assert.are.same({[103] = true}, BreadcrumbQuests.GetTrainingLocks(202))
+        local originalSpell = _G.C_Spell
+        _G.C_Spell = {GetSpellName = function() return "Same name" end}
+        assert.is_nil(BreadcrumbQuests.GetTrainingLocks(nil, "Same name"))
+        _G.C_Spell = originalSpell
+    end)
+
     it("invalidates stale snapshots and refreshes only changed quest links after a correction", function()
         Questie.db.profile.questAnnounceIncompleteBreadcrumb = true
         Questie.db.profile.autoAccept.abandonBreadcrumbFollowup = true
