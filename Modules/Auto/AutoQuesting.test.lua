@@ -1390,6 +1390,7 @@ describe("AutoQuesting", function()
         describe("trainer purchases", function()
             local originalBuy, originalInfo, originalTooltip, originalEnum, originalSpell
             local purchases, tooltip
+            local spellLink = "|cff71d5ff|Hspell:1229745|h[Pecera]|h|r"
             before_each(function()
                 originalBuy, originalInfo = _G.BuyTrainerService, _G.GetTrainerServiceInfo
                 originalTooltip, originalEnum, originalSpell = _G.C_TooltipInfo, _G.Enum, _G.C_Spell
@@ -1411,7 +1412,10 @@ describe("AutoQuesting", function()
                     if index == 2 then return tooltip end
                     return {type = 1, id = 99}
                 end}
-                _G.C_Spell = {GetSpellName = function(id) if id == 1229745 then return "Pecera" end end}
+                _G.C_Spell = {
+                    GetSpellName = function(id) if id == 1229745 then return "Pecera" end end,
+                    GetSpellLink = function(id) if id == 1229745 then return spellLink end end,
+                }
                 Questie.db.profile.autoAccept.enabled = false
                 AutoQuesting.OnTrainerShow()
             end)
@@ -1427,13 +1431,15 @@ describe("AutoQuesting", function()
                 for index = 1, 3 do BuyTrainerService(index) end
                 assert.are.same({1, 3}, purchases)
                 assert.spy(Questie.Print).was.called_with(Questie,
-                    "Skipped training Pecera to keep <Camping 101: Fishing (97904)> available.")
+                    "Skipped training " .. spellLink .. " to keep <Camping 101: Fishing (97904)> available.")
             end)
 
             it("matches localized recipes with an item tooltip and allows training after acceptance", function()
                 tooltip = {type = 2, id = 279967}
                 BuyTrainerService(2)
                 assert.are.same({}, purchases)
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Skipped training " .. spellLink .. " to keep <Camping 101: Fishing (97904)> available.")
                 QuestieCompat.GetQuestLogIndexByID = function(id) return id == 97904 and 1 or 0 end
                 assert.are.equal(2, BuyTrainerService(2))
                 assert.are.same({2}, purchases)
@@ -1443,6 +1449,14 @@ describe("AutoQuesting", function()
                 tooltip = {type = 1, id = 99}
                 BuyTrainerService(2)
                 assert.are.same({2}, purchases)
+            end)
+
+            it("prints the localized trainer name when the client cannot provide a spell link", function()
+                _G.C_Spell.GetSpellLink = function() return nil end
+                BuyTrainerService(2)
+                assert.are.same({}, purchases)
+                assert.spy(Questie.Print).was.called_with(Questie,
+                    "Skipped training Pecera to keep <Camping 101: Fishing (97904)> available.")
             end)
 
             it("can identify a recipe by name while its tooltip is loading", function()

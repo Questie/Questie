@@ -331,16 +331,16 @@ end
 -- Compare client-localized names only across spells with a lock, never item IDs.
 function BreadcrumbQuests.GetTrainingLocks(spellId, serviceName)
     local links = _GetLinkIndex(TRAINING_LOCK, true)
-    if spellId and spellId > 0 then return links[spellId] end
+    if spellId and spellId > 0 then return links[spellId], spellId end
     if not serviceName or serviceName == "" then return end
-    local match
-    for id, candidates in pairs(links) do
+    local matchedSpellId
+    for id in pairs(links) do
         if C_Spell.GetSpellName(id) == serviceName then
-            if match then return end -- Ambiguous recipe.
-            match = candidates
+            if matchedSpellId then return end -- Ambiguous recipe.
+            matchedSpellId = id
         end
     end
-    return match
+    if matchedSpellId then return links[matchedSpellId], matchedSpellId end
 end
 
 function BreadcrumbQuests.GetRewardLocks(id)

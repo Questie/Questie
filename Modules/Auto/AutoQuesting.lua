@@ -86,13 +86,14 @@ local function _ProtectTraining(index)
     if status ~= "available" then return false end
     local tooltip = C_TooltipInfo.GetTrainerService(index)
     local spellId = tooltip and tooltip.type == Enum.TooltipDataType.Spell and tooltip.id or nil
-    local candidates = BreadcrumbQuests.GetTrainingLocks(spellId, name)
+    local candidates, learnedSpellId = BreadcrumbQuests.GetTrainingLocks(spellId, name)
     if not candidates then return false end
 
     local state = BreadcrumbQuests.GetProtectionState()
     for id in pairs(candidates) do
         if BreadcrumbQuests.CanProtectNow(id, state) or _GetPendingRequirement(id, state) then
-            local label = name or C_Spell.GetSpellName(spellId) or tostring(spellId)
+            local label = C_Spell.GetSpellLink(learnedSpellId) or name
+                or C_Spell.GetSpellName(learnedSpellId) or tostring(learnedSpellId)
             Questie:Print(l10n("Skipped training %s to keep %s available.", label, BreadcrumbQuests.GetQuestLabel(id)))
             return true
         end

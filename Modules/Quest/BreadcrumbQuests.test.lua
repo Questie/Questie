@@ -440,6 +440,10 @@ describe("BreadcrumbQuests", function()
         assert.are.same({[101] = true}, BreadcrumbQuests.GetTrainingLocks(101))
         assert.are.same({[103] = true}, BreadcrumbQuests.GetTrainingLocks(202))
         local originalSpell = _G.C_Spell
+        _G.C_Spell = {GetSpellName = function(id) if id == 202 then return "Recipe" end end}
+        local candidates, spellId = BreadcrumbQuests.GetTrainingLocks(nil, "Recipe")
+        assert.are.same({[103] = true}, candidates)
+        assert.are.equal(202, spellId)
         _G.C_Spell = {GetSpellName = function() return "Same name" end}
         assert.is_nil(BreadcrumbQuests.GetTrainingLocks(nil, "Same name"))
         _G.C_Spell = originalSpell
