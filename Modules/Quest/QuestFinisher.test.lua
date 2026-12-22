@@ -43,6 +43,7 @@ describe("QuestFinisher", function()
         QuestieTooltips.RegisterQuestStartTooltip = spy.new(function() end)
         QuestieDB.IsActiveEventQuest = function() return false end
         QuestieDB.IsPvPQuest = function() return false end
+        QuestieDB.IsDungeonQuest = function() return false end
         ZoneDB.IsDungeonZone = function() return false end
         QuestieEvent.IsEventQuest = function() return false end
         QuestieEvent.IsEventActiveForQuest = function() return false end
@@ -271,6 +272,30 @@ describe("QuestFinisher", function()
 
         local firstIconData = QuestieMap.DrawWorldIcon.calls[1].vals[2]
         assert.is_equal(Questie.ICON_TYPE_PVPQUEST_COMPLETE, firstIconData.Icon)
+    end)
+
+    it("should add NPC finisher for dungeon quests", function()
+        ActiveQuests.Add(1)
+        QuestieDB.GetNPC = spy.new(function()
+            return {id = 123, name = "Test Finisher", spawns = {[1] = {{50, 50}}}}
+        end)
+        QuestieDB.GetObject = spy.new(function() end)
+        QuestieDB.IsDungeonQuest = spy.new(function() return true end)
+        local quest = {
+            Id = 1,
+            Finisher = {
+                NPC = {123},
+            },
+            IsComplete = function()
+                return 1
+            end,
+            IsRepeatable = false
+        }
+
+        QuestFinisher.AddFinisher(quest)
+
+        local firstIconData = QuestieMap.DrawWorldIcon.calls[1].vals[2]
+        assert.is_equal(Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE, firstIconData.Icon)
     end)
 
     it("should add NPC finisher for repeatable quests", function()

@@ -253,6 +253,8 @@ Questie.icons = {
     ["eventquest_complete"] = "Interface\\Addons\\Questie\\Icons\\eventquest_complete.blp",
     ["pvpquest"] = "Interface\\Addons\\Questie\\Icons\\pvpquest.blp",
     ["pvpquest_complete"] = "Interface\\Addons\\Questie\\Icons\\pvpquest_complete.blp",
+    ["dungeonquest"] = "Interface\\Addons\\Questie\\Icons\\dungeonquest.blp",
+    ["dungeonquest_complete"] = "Interface\\Addons\\Questie\\Icons\\dungeonquest_complete.blp",
     ["node"] = "Interface\\Addons\\Questie\\Icons\\node.tga",
     ["player"] = "Interface\\WorldMap\\WorldMapPartyIcon",
     ["checkmark"] = "Interface\\RaidFrame\\ReadyCheck-Ready",
@@ -310,6 +312,8 @@ Questie.ICON_TYPE_NODE_HERB = 21
 Questie.ICON_TYPE_NODE_ORE = 22
 Questie.ICON_TYPE_CHEST = 23
 Questie.ICON_TYPE_PET_BATTLE = 24
+Questie.ICON_TYPE_DUNGEONQUEST = 25
+Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE = 26
 
 -- Load icon pathes from SavedVariables or set the default ones
 function Questie.SetIcons()
@@ -329,6 +333,8 @@ function Questie.SetIcons()
     Questie.usedIcons[Questie.ICON_TYPE_EVENTQUEST_COMPLETE] = Questie.db.profile.ICON_EVENTQUEST_COMPLETE or Questie.icons["eventquest_complete"]
     Questie.usedIcons[Questie.ICON_TYPE_PVPQUEST] = Questie.db.profile.ICON_PVPQUEST or Questie.icons["pvpquest"]
     Questie.usedIcons[Questie.ICON_TYPE_PVPQUEST_COMPLETE] = Questie.db.profile.ICON_PVPQUEST_COMPLETE or Questie.icons["pvpquest_complete"]
+    Questie.usedIcons[Questie.ICON_TYPE_DUNGEONQUEST] = Questie.db.profile.ICON_DUNGEONQUEST or Questie.icons["dungeonquest"]
+    Questie.usedIcons[Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE] = Questie.db.profile.ICON_DUNGEONQUEST_COMPLETE or Questie.icons["dungeonquest_complete"]
     Questie.usedIcons[Questie.ICON_TYPE_INTERACT] = Questie.db.profile.ICON_INTERACT or Questie.icons["interact"]
     Questie.usedIcons[Questie.ICON_TYPE_SODRUNE] = Questie.icons["sod_rune"]
     Questie.usedIcons[Questie.ICON_TYPE_MOUNT_UP] = Questie.icons["mount_up"]

@@ -1057,6 +1057,38 @@ function QuestieOptionsEngine.tabs.icons:Initialize()
                             QuestieQuest:SmoothReset()
                         end,
                     },
+                    iconTypeDungeonQuest = {
+                        type = "dropdown",
+                        order = 18,
+                        title = "Available dungeon quests",
+                        tooltip = "The icon that is displayed for available dungeon quests",
+                        width = "half",
+                        options = _GetIconTypes,
+                        sortOrder = _GetIconTypesSort,
+                        enabled = _IsEnabled,
+                        get = function() return Questie:GetIconNameFromPath(Questie.db.profile.ICON_DUNGEONQUEST) or "dungeonquest" end,
+                        set = function(key)
+                            Questie.db.profile.ICON_DUNGEONQUEST = Questie.icons[key]
+                            Questie:SetIcons()
+                            QuestieQuest:SmoothReset()
+                        end,
+                    },
+                    iconTypeDungeonQuestComplete = {
+                        type = "dropdown",
+                        order = 19,
+                        title = "Complete dungeon quests",
+                        tooltip = "The icon that is displayed for dungeon quests that can be handed in",
+                        width = "half",
+                        options = _GetIconTypes,
+                        sortOrder = _GetIconTypesSort,
+                        enabled = _IsEnabled,
+                        get = function() return Questie:GetIconNameFromPath(Questie.db.profile.ICON_DUNGEONQUEST_COMPLETE) or "dungeonquest_complete" end,
+                        set = function(key)
+                            Questie.db.profile.ICON_DUNGEONQUEST_COMPLETE = Questie.icons[key]
+                            Questie:SetIcons()
+                            QuestieQuest:SmoothReset()
+                        end,
+                    },
                 },
             },
         },
@@ -1083,6 +1115,8 @@ _GetIconTypes = function()
         ["eventquest_complete"] = "|T" .. Questie.icons["eventquest_complete"] .. ":0|t " .. l10n("Event Quest Complete"),
         ["pvpquest"] = "|T" .. Questie.icons["pvpquest"] .. ":0|t " .. l10n("PvP Quest"),
         ["pvpquest_complete"] = "|T" .. Questie.icons["pvpquest_complete"] .. ":0|t " .. l10n("PvP Quest Complete"),
+        ["dungeonquest"] = "|T" .. Questie.icons["dungeonquest"] .. ":0|t " .. l10n("Dungeon Quest"),
+        ["dungeonquest_complete"] = "|T" .. Questie.icons["dungeonquest_complete"] .. ":0|t " .. l10n("Dungeon Quest Complete"),
         ["fav"] = "|T" .. Questie.icons["fav"] .. ":0|t " .. l10n("Favourite"),
         ["hand"] = "|T" .. Questie.icons["hand"] .. ":0|t " .. l10n("Hand"),
         ["faction_alliance"] = "|T" .. Questie.icons["faction_alliance"] .. ":0|t " .. l10n("Alliance"),
@@ -1125,6 +1159,8 @@ _GetIconTypesSort = function()
         "eventquest_complete",
         "pvpquest",
         "pvpquest_complete",
+        "dungeonquest",
+        "dungeonquest_complete",
         "startend",
         "startendstart",
         "node",

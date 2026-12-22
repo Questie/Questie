@@ -54,6 +54,8 @@ local function IsHudIconEnabled(icon)
             icon == Questie.ICON_TYPE_INCOMPLETE or
             icon == Questie.ICON_TYPE_PVPQUEST or
             icon == Questie.ICON_TYPE_PVPQUEST_COMPLETE or
+            icon == Questie.ICON_TYPE_DUNGEONQUEST or
+            icon == Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE or
             icon == Questie.ICON_TYPE_REPEATABLE or
             icon == Questie.ICON_TYPE_REPEATABLE_COMPLETE or
             icon == Questie.ICON_TYPE_SODRUNE) or

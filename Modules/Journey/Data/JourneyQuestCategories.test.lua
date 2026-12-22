@@ -43,7 +43,7 @@ describe("JourneyQuestCategories", function()
     local originals, originalIsOnQuest
     local hiddenQuests, eventQuests, levels, xp, questLog, objectives
     -- What QuestieDB says a quest is, for its icon
-    local pvpQuests, repeatableQuests, activeEventQuests
+    local pvpQuests, dungeonQuests, repeatableQuests, activeEventQuests
 
     ---@param questId QuestId
     ---@param fields table<string, unknown> Values by questKeys name
@@ -130,7 +130,7 @@ describe("JourneyQuestCategories", function()
         _G.C_QuestLog.IsOnQuest = function(questId) return ActiveQuests.Get(questId) ~= nil end
 
         hiddenQuests, eventQuests, levels, xp, questLog, objectives = {}, {}, {}, {}, {}, {}
-        pvpQuests, repeatableQuests, activeEventQuests = {}, {}, {}
+        pvpQuests, dungeonQuests, repeatableQuests, activeEventQuests = {}, {}, {}, {}
         QuestieLoader:ImportModule("JourneyThread").YieldIfNeeded = function() end
         QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = hiddenQuests
         local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
@@ -167,6 +167,7 @@ describe("JourneyQuestCategories", function()
         QuestieDB.IsComplete = function(questId) return questLog[questId] or 0 end
         QuestieDB.GetQuest = function(questId) return {Id = questId, Objectives = objectives[questId] or {}} end
         QuestieDB.IsPvPQuest = function(questId) return pvpQuests[questId] == true end
+        QuestieDB.IsDungeonQuest = function(questId) return dungeonQuests[questId] == true end
         QuestieDB.IsRepeatable = function(questId) return repeatableQuests[questId] == true end
         QuestieDB.IsActiveEventQuest = function(questId) return activeEventQuests[questId] == true end
         QuestieDB.IsTrivial = function(level) return level < 6 end -- Too low for the player at 11
@@ -750,6 +751,16 @@ describe("JourneyQuestCategories", function()
             assert.are_same({"eventquest_complete", "pvpquest_complete", "repeatable_complete", "complete"}, {
                 JourneyQuestCategories.GetCompleteIcon(WOLVES), JourneyQuestCategories.GetCompleteIcon(KOBOLDS),
                 JourneyQuestCategories.GetCompleteIcon(ORDINARY_QUEST), JourneyQuestCategories.GetCompleteIcon(FOLLOW_UP),
+            })
+        end)
+
+        it("should show the dungeon icons for a dungeon quest after PvP and before repeatable", function()
+            dungeonQuests[WOLVES], repeatableQuests[WOLVES] = true, true
+            dungeonQuests[KOBOLDS], pvpQuests[KOBOLDS] = true, true
+
+            assert.are_same({"dungeonquest", "pvpquest", "dungeonquest_complete", "pvpquest_complete"}, {
+                JourneyQuestCategories.GetStartIcon(WOLVES), JourneyQuestCategories.GetStartIcon(KOBOLDS),
+                JourneyQuestCategories.GetCompleteIcon(WOLVES), JourneyQuestCategories.GetCompleteIcon(KOBOLDS),
             })
         end)
 
