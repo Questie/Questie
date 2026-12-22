@@ -94,7 +94,8 @@ local function _ProtectTraining(index)
         if BreadcrumbQuests.CanProtectNow(id, state) or _GetPendingRequirement(id, state) then
             local label = C_Spell.GetSpellLink(learnedSpellId) or name
                 or C_Spell.GetSpellName(learnedSpellId) or tostring(learnedSpellId)
-            Questie:Print(l10n("Skipped training %s to keep %s available.", label, BreadcrumbQuests.GetQuestLabel(id)))
+            Questie:Print(l10n("Automatically prevented learning %s because it would make %s unavailable.",
+                label, BreadcrumbQuests.GetQuestLabel(id)))
             return true
         end
     end

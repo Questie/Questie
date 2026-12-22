@@ -1431,7 +1431,8 @@ describe("AutoQuesting", function()
                 for index = 1, 3 do BuyTrainerService(index) end
                 assert.are.same({1, 3}, purchases)
                 assert.spy(Questie.Print).was.called_with(Questie,
-                    "Skipped training " .. spellLink .. " to keep <Camping 101: Fishing (97904)> available.")
+                    "Automatically prevented learning " .. spellLink
+                    .. " because it would make <Camping 101: Fishing (97904)> unavailable.")
             end)
 
             it("matches localized recipes with an item tooltip and allows training after acceptance", function()
@@ -1439,7 +1440,8 @@ describe("AutoQuesting", function()
                 BuyTrainerService(2)
                 assert.are.same({}, purchases)
                 assert.spy(Questie.Print).was.called_with(Questie,
-                    "Skipped training " .. spellLink .. " to keep <Camping 101: Fishing (97904)> available.")
+                    "Automatically prevented learning " .. spellLink
+                    .. " because it would make <Camping 101: Fishing (97904)> unavailable.")
                 QuestieCompat.GetQuestLogIndexByID = function(id) return id == 97904 and 1 or 0 end
                 assert.are.equal(2, BuyTrainerService(2))
                 assert.are.same({2}, purchases)
@@ -1456,7 +1458,7 @@ describe("AutoQuesting", function()
                 BuyTrainerService(2)
                 assert.are.same({}, purchases)
                 assert.spy(Questie.Print).was.called_with(Questie,
-                    "Skipped training Pecera to keep <Camping 101: Fishing (97904)> available.")
+                    "Automatically prevented learning Pecera because it would make <Camping 101: Fishing (97904)> unavailable.")
             end)
 
             it("can identify a recipe by name while its tooltip is loading", function()

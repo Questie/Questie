@@ -2,17 +2,17 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local autoLocales = {
-    ["Skipped training %s to keep %s available."] = {
+    ["Automatically prevented learning %s because it would make %s unavailable."] = {
         ["enUS"] = true,
-        ["deDE"] = "Das Erlernen von %s wurde übersprungen, damit %s verfügbar bleibt.", -- 🤖
-        ["esES"] = "Se omitió el aprendizaje de %s para que %s siga disponible.", -- 🤖
-        ["esMX"] = "Se omitió el aprendizaje de %s para que %s siga disponible.", -- 🤖
-        ["frFR"] = "L’apprentissage de %s a été ignoré pour que %s reste disponible.", -- 🤖
-        ["koKR"] = "%s 습득을 건너뛰어 %s 퀘스트를 계속 받을 수 있습니다.", -- 🤖
-        ["ptBR"] = "O aprendizado de %s foi ignorado para manter %s disponível.", -- 🤖
-        ["ruRU"] = "Изучение «%s» пропущено, чтобы задание «%s» осталось доступным.", -- 🤖
-        ["zhCN"] = "已跳过学习%s，以便仍可接取%s。", -- 🤖
-        ["zhTW"] = "已略過學習%s，以便仍可接取%s。", -- 🤖
+        ["deDE"] = "Das Erlernen von %s wurde automatisch verhindert, weil %s dadurch nicht mehr verfügbar wäre.", -- 🤖
+        ["esES"] = "Se impidió automáticamente aprender %s porque eso haría que %s dejara de estar disponible.", -- 🤖
+        ["esMX"] = "Se impidió automáticamente aprender %s porque eso haría que %s dejara de estar disponible.", -- 🤖
+        ["frFR"] = "L’apprentissage de %s a été automatiquement empêché, car %s deviendrait indisponible.", -- 🤖
+        ["koKR"] = "%s 습득으로 인해 %s 퀘스트를 이용할 수 없게 되므로 자동으로 학습을 막았습니다.", -- 🤖
+        ["ptBR"] = "O aprendizado de %s foi impedido automaticamente porque isso tornaria %s indisponível.", -- 🤖
+        ["ruRU"] = "Изучение «%s» автоматически предотвращено, поскольку задание «%s» станет недоступным.", -- 🤖
+        ["zhCN"] = "已自动阻止学习%s，因为这会使%s无法接取。", -- 🤖
+        ["zhTW"] = "已自動阻止學習%s，因為這會使%s無法接取。", -- 🤖
     },
     ["Complete %s to unlock %s before turning in %s."] = {
         ["enUS"] = true,
