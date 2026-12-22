@@ -146,6 +146,54 @@ describe("QuestieLib", function()
         end)
     end)
 
+    describe("GetQuestIcon", function()
+        local mocks
+
+        before_each(function()
+            Questie.ICON_TYPE_EVENTQUEST, Questie.ICON_TYPE_DUNGEONQUEST, Questie.ICON_TYPE_AVAILABLE_GRAY = 13, 25, 7
+            mocks = {
+                stub(QuestieDB, "IsSoDRuneQuest", function() return false end),
+                stub(QuestieDB, "IsActiveEventQuest", function() return false end),
+                stub(QuestieDB, "IsPvPQuest", function() return false end),
+                stub(QuestieDB, "IsDungeonQuest", function() return true end),
+                stub(QuestieDB, "IsTrivial", function() return false end),
+                stub(QuestieLoader:ImportModule("QuestiePlayer"), "GetPlayerLevel", function() return 60 end),
+            }
+        end)
+
+        after_each(function()
+            for _, mock in ipairs(mocks) do
+                mock:revert()
+            end
+        end)
+
+        it("should show the event icon for an active event quest inside a dungeon", function()
+            QuestieDB.IsActiveEventQuest = function() return true end
+
+            assert.are.equal(Questie.ICON_TYPE_EVENTQUEST, QuestieLib.GetQuestIcon({Id = 1, level = 60, requiredLevel = 1}))
+        end)
+
+        it("should show the dungeon icon for a dungeon quest", function()
+            assert.are.equal(Questie.ICON_TYPE_DUNGEONQUEST, QuestieLib.GetQuestIcon({Id = 1, level = 60, requiredLevel = 1}))
+        end)
+
+        it("should show the gray icon for a trivial dungeon quest", function()
+            QuestieDB.IsTrivial = function() return true end
+
+            assert.are.equal(Questie.ICON_TYPE_AVAILABLE_GRAY, QuestieLib.GetQuestIcon({Id = 1, level = 10, requiredLevel = 1}))
+        end)
+
+        it("should show the gray icon for a dungeon quest the player is too low level for", function()
+            assert.are.equal(Questie.ICON_TYPE_AVAILABLE_GRAY, QuestieLib.GetQuestIcon({Id = 1, level = 65, requiredLevel = 61}))
+        end)
+
+        it("should show the repeatable icon for a repeatable dungeon quest", function()
+            Questie.ICON_TYPE_REPEATABLE = 10
+
+            assert.are.equal(Questie.ICON_TYPE_REPEATABLE, QuestieLib.GetQuestIcon({Id = 1, level = 60, requiredLevel = 1, IsRepeatable = true}))
+        end)
+    end)
+
     describe("addon version", function()
         local getMetadataMock
 

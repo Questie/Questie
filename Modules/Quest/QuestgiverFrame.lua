@@ -33,6 +33,8 @@ local function determineAppropriateQuestIcon(questID, isActive)
                 icon = Questie.icons["pvpquest_complete"]
             elseif QuestieDB.IsActiveEventQuest(questID) then
                 icon = Questie.icons["eventquest_complete"]
+            elseif QuestieDB.IsDungeonQuest(questID) then
+                icon = Questie.icons["dungeonquest_complete"]
             elseif QuestieDB.IsRepeatable(questID) then
                 icon = Questie.icons["repeatable_complete"]
             else
@@ -44,6 +46,8 @@ local function determineAppropriateQuestIcon(questID, isActive)
             icon = Questie.icons["pvpquest"]
         elseif QuestieDB.IsActiveEventQuest(questID) then
             icon = Questie.icons["eventquest"]
+        elseif QuestieDB.IsDungeonQuest(questID) then
+            icon = Questie.icons["dungeonquest"]
         elseif QuestieDB.IsRepeatable(questID) then
             icon = Questie.icons["repeatable"]
         end

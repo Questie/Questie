@@ -47,6 +47,7 @@ describe("QuestgiverFrame greeting icons", function()
             stub(QuestieDB, "IsRepeatable", function() return false end),
             stub(QuestieDB, "GetQuestIDFromName", function() return 33 end),
             stub(Questie, "Error"),
+            stub(QuestieDB, "IsDungeonQuest", function() return false end),
         }
         _G.UnitGUID = spy.new(function() return npcGuid end)
         _G.GetNumActiveQuests = function() return 2 end
@@ -314,6 +315,7 @@ describe("QuestgiverFrame gossip icons", function()
             stub(QuestieDB, "IsPvPQuest", function() return false end),
             stub(QuestieDB, "IsActiveEventQuest", function() return false end),
             stub(QuestieDB, "IsRepeatable", function() return false end),
+            stub(QuestieDB, "IsDungeonQuest", function() return false end),
         }
 
         originalAvailableSetup = function() end

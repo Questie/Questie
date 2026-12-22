@@ -908,6 +908,9 @@ function QuestieLib.GetQuestIcon(quest)
     if QuestieDB.IsTrivial(quest.level) then
         return Questie.ICON_TYPE_AVAILABLE_GRAY
     end
+    if QuestieDB.IsDungeonQuest(quest.Id) then
+        return Questie.ICON_TYPE_DUNGEONQUEST
+    end
     return Questie.ICON_TYPE_AVAILABLE
 end
 

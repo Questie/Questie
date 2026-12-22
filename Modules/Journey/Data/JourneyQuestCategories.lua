@@ -252,6 +252,8 @@ local function _GetKind(questId)
         return "eventquest"
     elseif QuestieDB.IsPvPQuest(questId) then
         return "pvpquest"
+    elseif QuestieDB.IsDungeonQuest(questId) then
+        return "dungeonquest"
     elseif QuestieDB.IsRepeatable(questId) then
         return _IsTurnInOnly(questId) and "repeatable_complete" or "repeatable"
     end
@@ -280,6 +282,8 @@ function JourneyQuestCategories.GetCompleteIcon(questId)
         return Questie.icons["eventquest_complete"]
     elseif QuestieDB.IsPvPQuest(questId) then
         return Questie.icons["pvpquest_complete"]
+    elseif QuestieDB.IsDungeonQuest(questId) then
+        return Questie.icons["dungeonquest_complete"]
     elseif QuestieDB.IsRepeatable(questId) then
         return Questie.icons["repeatable_complete"]
     end
