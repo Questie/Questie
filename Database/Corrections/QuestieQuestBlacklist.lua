@@ -1146,7 +1146,7 @@ function QuestieQuestBlacklist:Load()
 
         -- <NYI> quests
         [3482] = true, -- <NYI> <TXT> The Pocked Black Box
-        [7741] = true, -- Praise from the Emerald Circle <NYI> <TXT>
+        [7741] = not Questie.IsForever, -- Praise from the Emerald Circle <NYI> <TXT>
         [8339] = true, -- Royalty of the Council <NYI> <TXT> UNUSED
         [8340] = true, -- Twilight Signet Ring <NYI> <TXT>
 

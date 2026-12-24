@@ -2837,6 +2837,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [96916] = {41, l10n("PvP")}, -- Field of Honor: Week 5
         [96917] = {41, l10n("PvP")}, -- Field of Honor: Week 6
         [96918] = {41, l10n("PvP")}, -- Field of Honor: Week 7
+        [96919] = {41, l10n("PvP")}, -- Field of Honor: Week 8
         [96983] = {1, l10n("Elite")}, -- Yashiro's Windwalk
         [96984] = {81, l10n("Dungeon")}, -- Heart of Disruption
         [96986] = {81, l10n("Dungeon")}, -- The Grave Knight
