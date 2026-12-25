@@ -50,8 +50,12 @@ describe("QuestFocusButton", function()
         QuestieCompat.SetSuperTrackedQuestID = spy.new(function() end)
         QuestieCompat.ClearSuperTrackedQuest = spy.new(function() end)
 
+        dofile("Modules/Tracker/QuestFocus.lua")
         dofile("Modules/Tracker/LinePool/QuestFocusButton.lua")
         QuestFocusButton = QuestieLoader:ImportModule("QuestFocusButton")
+        ---@type QuestFocus
+        local focus = QuestieLoader:ImportModule("QuestFocus")
+        QuestFocusButton.Initialize(focus.IsFocused, focus.ToggleFocus)
     end)
 
     describe("New", function()
@@ -354,6 +358,8 @@ describe("QuestFocusButton", function()
             _G.WorldMapFrame = {IsShown = function() return true end}
             local button = QuestFocusButton.New(1, CreateFrame("Button"))
             button:SetQuest(quest, false)
+            -- A synchronous tracker redraw can give the same button to a different quest.
+            QuestieTracker.QueueUpdate = function() button:SetQuest({Id = 999}, false) end
 
             button.scripts.OnClick(button)
 

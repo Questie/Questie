@@ -311,6 +311,10 @@ function Dialogs.IsShown(which) return Dialogs.FindVisible(which) ~= nil end
 ---@return boolean
 function Dialogs.IsAnyDialogShown() return #active > 0 end
 
+---The only decision eligible for a controller shortcut, even when several dialogs are open.
+---@return DialogFrame?
+function Dialogs.GetTopDialog() return active[#active] end
+
 ---Only the newest active decision in this addon can consume the game-menu binding,
 ---and only with hideOnEscape. Older dialogs do not take over if it opts out.
 ---@param key string
