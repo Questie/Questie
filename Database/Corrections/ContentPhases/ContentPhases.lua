@@ -8,7 +8,7 @@ ContentPhases.activePhases = {
     SoD = 7,
     Anniversary = 6, -- Phase 6 is the final state of the game.
     MoP = 5,
-    TBC = 4,
+    TBC = 5,
     Forever = 2,
 }
 
