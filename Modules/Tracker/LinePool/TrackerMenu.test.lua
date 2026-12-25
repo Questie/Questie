@@ -1,5 +1,7 @@
 dofile("setupTests.lua")
 
+local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
+
 describe("TrackerMenu", function()
     ---@type TrackerMenu
     local TrackerMenu
@@ -19,8 +21,17 @@ describe("TrackerMenu", function()
     local colorizeOriginal
     local getQuestOriginal, getColoredQuestNameOriginal
     local TrackerData, displayQuests
+    ---@type QuestieDB
+    local QuestieDB
+    ---@type QuestieDBMock
+    local mock
 
     before_each(function()
+        mock = LoadQuestieDBMock()
+        local mockAccess = mock.lib.Enum.factionRaceMasks -- fake variable access for luacheck
+        dofile("Database/QuestieDB.lua")
+        QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+        QuestieDB.GetQuest = function() return true end
         originalDialogs = _G.StaticPopupDialogs
         globalOriginals = {
             C_Timer = _G.C_Timer,
@@ -118,7 +129,7 @@ describe("TrackerMenu", function()
                 labels[#labels + 1] = entry.text
             end
             assert.are.same({
-                "Nibbled-On Book", "Minimize Quest", "Show in Quest Log", "Link Quest to chat",
+                "Nibbled-On Book", "Minimize Quest", "Show in Quest Log", "Show in Questie Journey", "Link Quest to chat",
                 "Untrack Quest", "Abandon Quest", "|cFF39c0edWoWHead URL|r", "Lock Tracker", CANCEL,
             }, labels)
         end)

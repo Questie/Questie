@@ -29,6 +29,12 @@ local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 local DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
 ---@type QuestiePopup
 local Popup = QuestieLoader:ImportModule("QuestiePopup")
+---@type JourneyWindow
+local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type QuestieJourney
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
@@ -306,6 +312,19 @@ TrackerMenu.addShowInQuestLogOption = function(menu, quest)
     })
 end
 
+TrackerMenu.addShowInQuestieJourneyOption = function(menu, quest)
+    if QuestieDB.GetQuest(quest.Id) then
+        tinsert(menu, {
+            text = l10n("Show in Questie Journey"),
+            func = function()
+                if QuestieJourney.OpenTab() then
+                    JourneyWindow.OpenLink("quest", quest.Id)
+                end
+            end
+        })
+    end
+end
+
 TrackerMenu.addAbandonedQuest = function(menu, quest)
     tinsert(menu, {
         text = l10n('Abandon Quest'),
@@ -549,6 +568,7 @@ function TrackerMenu:GetMenuForQuest(quest)
     end
     TrackerMenu.minMaxQuestOption(menu, quest)
     TrackerMenu.addShowInQuestLogOption(menu, quest)
+    TrackerMenu.addShowInQuestieJourneyOption(menu, quest)
     TrackerMenu.addLinkToChatOption(menu, quest)
     TrackerMenu.addUntrackOption(menu, quest)
     TrackerMenu.addAbandonedQuest(menu, quest)
