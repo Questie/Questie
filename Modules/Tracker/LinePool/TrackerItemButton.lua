@@ -17,6 +17,29 @@ local LSM30 = LibStub("LibSharedMedia-3.0")
 local GetItemCount = QuestieCompat.GetItemCount
 local IsItemInRange = C_Item.IsItemInRange or IsItemInRange
 
+local activeButtons = {}
+local rangeFrame
+
+local function _UpdateRangeTicker()
+    if next(activeButtons) and UnitExists("target") then
+        if not rangeFrame then
+            rangeFrame = CreateFrame("Frame")
+            rangeFrame:SetScript("OnUpdate", function(_, elapsed)
+                if not UnitExists("target") then
+                    rangeFrame:Hide()
+                    return
+                end
+                for btn in pairs(activeButtons) do
+                    btn:OnUpdate(elapsed)
+                end
+            end)
+        end
+        rangeFrame:Show()
+    elseif rangeFrame then
+        rangeFrame:Hide()
+    end
+end
+
 ---@param buttonName string
 ---@param OnHighlightEnter function @Callback function to highlight the quest of a line
 ---@param OnHighlightLeave function @Callback function to remove the highlight
@@ -52,6 +75,7 @@ function TrackerItemButton.New(buttonName, OnHighlightEnter, OnHighlightLeave)
             self.questID = questId
             self.charges = GetItemCount(self.itemId, nil, true)
             self.rangeTimer = -1
+            self.lastInRange = nil
 
             self:SetNormalTexture(validTexture)
             self:SetPushedTexture(validTexture)
@@ -130,12 +154,14 @@ function TrackerItemButton.New(buttonName, OnHighlightEnter, OnHighlightLeave)
     btn.OnEvent = function(self, event, ...)
         if (event == "PLAYER_TARGET_CHANGED") then
             self.rangeTimer = -1
+            self.lastInRange = nil
             self.range:Hide()
+            _UpdateRangeTicker()
         elseif (not self.itemId) then
             return
         elseif (event == "BAG_UPDATE_COOLDOWN") then
             self:UpdateCooldown()
-        elseif (event == "BAG_UPDATE") then
+        elseif (event == "BAG_UPDATE_DELAYED") then
             self:UpdateCharges()
         end
     end
@@ -153,12 +179,15 @@ function TrackerItemButton.New(buttonName, OnHighlightEnter, OnHighlightLeave)
                 if (rangeTimer <= 0) and (not UnitIsFriend("player", "target") or (not InCombatLockdown())) then
                     local isInRange = IsItemInRange(self.itemId, "target")
 
-                    if isInRange == false then
-                        self.range:SetVertexColor(1.0, 0.1, 0.1)
-                        self.range:Show()
-                    elseif isInRange == true then
-                        self.range:SetVertexColor(0.6, 0.6, 0.6)
-                        self.range:Show()
+                    if isInRange ~= self.lastInRange then
+                        self.lastInRange = isInRange
+                        if isInRange == false then
+                            self.range:SetVertexColor(1.0, 0.1, 0.1)
+                            self.range:Show()
+                        elseif isInRange == true then
+                            self.range:SetVertexColor(0.6, 0.6, 0.6)
+                            self.range:Show()
+                        end
                     end
 
                     rangeTimer = 0.3
@@ -171,7 +200,9 @@ function TrackerItemButton.New(buttonName, OnHighlightEnter, OnHighlightLeave)
     btn.OnShow = function(self)
         self:RegisterEvent("PLAYER_TARGET_CHANGED")
         self:RegisterEvent("BAG_UPDATE_COOLDOWN")
-        self:RegisterEvent("BAG_UPDATE")
+        self:RegisterEvent("BAG_UPDATE_DELAYED")
+        activeButtons[self] = true
+        _UpdateRangeTicker()
         -- Events were missed while hidden
         if self.itemId then
             self:UpdateCooldown()
@@ -181,7 +212,10 @@ function TrackerItemButton.New(buttonName, OnHighlightEnter, OnHighlightLeave)
     btn.OnHide = function(self)
         self:UnregisterEvent("PLAYER_TARGET_CHANGED")
         self:UnregisterEvent("BAG_UPDATE_COOLDOWN")
-        self:UnregisterEvent("BAG_UPDATE")
+        self:UnregisterEvent("BAG_UPDATE_DELAYED")
+        activeButtons[self] = nil
+        self.lastInRange = nil
+        _UpdateRangeTicker()
     end
     btn.OnEnter = function(self)
         local centerX = select(1, self:GetCenter()) or 0
@@ -216,8 +250,6 @@ function TrackerItemButton.New(buttonName, OnHighlightEnter, OnHighlightLeave)
         self:SetScript("OnEnter", nil)
         self:SetScript("OnLeave", nil)
     end
-
-    btn:HookScript("OnUpdate", btn.OnUpdate)
 
     btn:FakeHide()
 
