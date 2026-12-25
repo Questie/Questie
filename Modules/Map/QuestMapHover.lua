@@ -1,5 +1,6 @@
----Highlights the map and minimap icons of a hovered quest: the quest hovered in the map's quest log, or
----the quest line hovered in Questie's tracker.
+---Grows the map and minimap icons of the quest hovered in the map's quest log, as hovering one of them does,
+---but without the spotlight an icon's own hover adds. IconHighlight grows them. In blob mode the quest's area
+---markers are among them. A quest hovered in Questie's tracker previews through MapPreview instead.
 ---
 ---Blizzard's map quest log reports the hovered quest through EventRegistry: its highlight manager
 ---(QuestPOIHighlightManager on Wrath, Cata and Mists, POIButtonHighlightManager on Forever) fires
@@ -13,77 +14,48 @@ local QuestMapHover = QuestieLoader:CreateModule("QuestMapHover")
 
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type IconHighlight
+local IconHighlight = QuestieLoader:ImportModule("IconHighlight")
 
----Where a highlight was asked for, so leaving one surface does not clear another surface's highlight.
-QuestMapHover.SOURCE_MAP_QUEST_LOG = "MapQuestLog"
-QuestMapHover.SOURCE_TRACKER = "Tracker"
-
----Icons of the quest currently highlighted, so exactly those are restored.
+---Icons of the quest currently highlighted, so exactly those shrink back.
 ---@type IconFrame[]
 local highlightedIcons = {}
-
----The surface that asked for the current highlight, one of the SOURCE_ constants.
----@type string?
-local highlightSource
 
 ---Whether QuestMapFrame's OnHide is already hooked.
 local questMapFrameHooked
 
 local function _ClearHighlight()
     for i = #highlightedIcons, 1, -1 do
-        highlightedIcons[i]:SetHoverHighlight(false)
+        IconHighlight.Unmark(highlightedIcons[i], QuestMapHover)
     end
     highlightedIcons = {}
-    highlightSource = nil
 end
 
----Highlights the world map and minimap icons of a quest.
 ---@param questId QuestId
----@param source string @One of the SOURCE_ constants
-function QuestMapHover.HighlightQuest(questId, source)
+local function _HighlightQuest(questId)
     _ClearHighlight()
-    highlightSource = source
-
     for _, icon in pairs(QuestieMap:GetFramesForQuest(questId)) do
-        icon:SetHoverHighlight(true)
+        IconHighlight.Mark(icon, QuestMapHover)
         highlightedIcons[#highlightedIcons + 1] = icon
     end
 end
 
----Drops the highlight, unless another surface owns it.
----@param source string @One of the SOURCE_ constants
-function QuestMapHover.ClearQuest(source)
-    if highlightSource ~= source then
-        return
-    end
-    _ClearHighlight()
-end
-
 ---The quest log can close under the mouse without its entries sending OnLeave, which would leave the
 ---highlight behind until the mouse moves. Clear it when the panel it belongs to hides.
-local function _OnQuestMapHide()
-    QuestMapHover.ClearQuest(QuestMapHover.SOURCE_MAP_QUEST_LOG)
-end
-
 local function _HookQuestMapFrameOnHide()
     if questMapFrameHooked or not QuestMapFrame then
         return
     end
     questMapFrameHooked = true
-    QuestMapFrame:HookScript("OnHide", _OnQuestMapHide)
+    QuestMapFrame:HookScript("OnHide", _ClearHighlight)
 end
 
 ---@param _ QuestMapHover
 ---@param questId QuestId
 local function _OnSetHighlightedQuestPOI(_, questId)
     _HookQuestMapFrameOnHide()
-    QuestMapHover.HighlightQuest(questId, QuestMapHover.SOURCE_MAP_QUEST_LOG)
-end
-
----@param _ QuestMapHover
-local function _OnClearHighlightedQuestPOI(_)
-    QuestMapHover.ClearQuest(QuestMapHover.SOURCE_MAP_QUEST_LOG)
+    _HighlightQuest(questId)
 end
 
 EventRegistry:RegisterCallback("SetHighlightedQuestPOI", _OnSetHighlightedQuestPOI, QuestMapHover)
-EventRegistry:RegisterCallback("ClearHighlightedQuestPOI", _OnClearHighlightedQuestPOI, QuestMapHover)
+EventRegistry:RegisterCallback("ClearHighlightedQuestPOI", _ClearHighlight, QuestMapHover)
