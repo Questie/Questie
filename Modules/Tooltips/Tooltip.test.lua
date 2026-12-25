@@ -1295,6 +1295,24 @@ describe("Tooltip", function()
     end)
 
     describe("GetTooltip", function()
+        it("adds the attempt count after the percentage for a Forever quest item", function()
+            local forever = Questie.IsForever
+            Questie.IsForever = true
+            QuestieLoader:ImportModule("DropAttempts").Format = function() return " 12/49" end
+            dofile("Modules/Tooltips/Tooltip.lua")
+            Questie.IsForever = forever
+            Questie.db.profile.enableTooltipDroprates = true
+            QuestieDB.GetItemDroprate = function() return {6} end
+            ActiveQuests.Add(553)
+            QuestieTooltips:RegisterObjectiveTooltip(553, "m_2249", {
+                Id = 3708, Type = "item", Index = 1, Needed = 1, Collected = 0, Description = "Helcular's Rod",
+            })
+
+            assert.are_same({
+                "Quest Name", "   gold0/1 Helcular's Rod  |cFF999999[6.0%] 12/49|r",
+            }, QuestieTooltips.GetTooltip("m_2249")) -- spec 1
+        end)
+
         it("uses the quest ID when coloring the starter icon", function()
             Questie.db.profile.showQuestsInNpcTooltip = true
             QuestieLib.GetEffectiveQuestLevel = function() return 2 end
