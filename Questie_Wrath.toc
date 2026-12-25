@@ -291,6 +291,7 @@ Modules\Journey\tabs\Quests\QuestsTab.lua
 Modules\Tracker\AutoCompleteFrame.lua
 Modules\Tracker\TrackerQuestieBehavior.lua
 Modules\Tracker\TrackerData.lua
+Modules\Tracker\TrackerCollapse.lua
 Modules\Tracker\TrackerQuestTooltip.lua
 Modules\Tracker\AchievementTracking.lua
 Modules\Tracker\TrackerAchievements.lua
@@ -306,6 +307,13 @@ Modules\Tracker\QuestAcceptOrder.lua
 Modules\Tracker\Sorter\Sorter.lua
 Modules\Tracker\Sorter\QuestSort.lua
 Modules\Tracker\Sorter\ZoneSort.lua
+Modules\Tracker\Relevance\ZoneBorderCorrections.lua
+Modules\Tracker\Relevance\ZoneBorders\classicZoneBorders.lua
+Modules\Tracker\Relevance\ZoneBorders\tbcZoneBorders.lua
+Modules\Tracker\Relevance\ZoneBorders\wrathZoneBorders.lua
+Modules\Tracker\Relevance\ZoneAdjacency.lua
+Modules\Tracker\Relevance\QuestRelevance.lua
+Modules\Tracker\Relevance\TrackerLazyMode.lua
 Modules\Tracker\TrackerUtils.lua
 Modules\Tracker\TrackerShortcuts.lua
 Modules\Tracker\TrackerSuperTrack.lua
@@ -325,6 +333,7 @@ Modules\Tracker\LinePool\VoiceOverPlayButton.lua
 Modules\Tracker\LinePool\SpokenPlayButton.lua
 Modules\Tracker\LinePool\TrackerLine.lua
 Modules\Tracker\LinePool\TrackerLinePool.lua
+Modules\Tracker\LinePool\TrackerBar.lua
 Modules\Tracker\LinePool\LineBuilder.lua
 
 # Tutorial
@@ -349,6 +358,7 @@ Modules\Options\NativeOptions\NativeOptionsIcons.lua
 Modules\Options\NativeOptions\NativeOptionsMap.lua
 Modules\Options\NativeOptions\NativeOptionsNameplate.lua
 Modules\Options\NativeOptions\NativeOptionsProfiles.lua
+Modules\Options\NativeOptions\TrackerBarPrototype.lua
 Modules\Options\NativeOptions\NativeOptionsTracker.lua
 
 # Cleanup

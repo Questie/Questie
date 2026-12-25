@@ -14,13 +14,25 @@ local HBD = QuestieLoader:ImportModule("HBD")
 local _GetDistance
 local alreadyErroredZoneIds = {}
 
+---A point in world coordinates, as HBD:GetPlayerWorldPosition returns it.
+---@class WorldPosition
+---@field x number
+---@field y number
+---@field instance number The continent.
+
 ---@param spawns table<AreaId, CoordPair[]>>
+---@param from WorldPosition? Where to measure from; where the player stands when nil.
 ---@return CoordPair, AreaId, number
-function DistanceUtils.GetNearestSpawn(spawns)
+function DistanceUtils.GetNearestSpawn(spawns, from)
     local bestDistance = 999999999
     local bestSpawn, bestSpawnZone
 
-    local playerX, playerY, playerI = HBD:GetPlayerWorldPosition()
+    local playerX, playerY, playerI
+    if from then
+        playerX, playerY, playerI = from.x, from.y, from.instance
+    else
+        playerX, playerY, playerI = HBD:GetPlayerWorldPosition()
+    end
     if (not playerX) or (not playerY) then
         playerX, playerY = 0, 0
     end
@@ -56,13 +68,14 @@ function DistanceUtils.GetNearestSpawn(spawns)
 end
 
 ---@param objectiveSpawnList SpawnListBase[]
+---@param from WorldPosition? Where to measure from; where the player stands when nil.
 ---@return CoordPair, AreaId, string, number
-function DistanceUtils.GetNearestObjective(objectiveSpawnList)
+function DistanceUtils.GetNearestObjective(objectiveSpawnList, from)
     local bestDistance = 999999999
     local bestSpawn, bestSpawnZone, bestSpawnName
 
     for _, spawnData in pairs(objectiveSpawnList or {}) do
-        local spawn, zone, distance = DistanceUtils.GetNearestSpawn(spawnData.Spawns)
+        local spawn, zone, distance = DistanceUtils.GetNearestSpawn(spawnData.Spawns, from)
         if distance < bestDistance then
             bestDistance = distance
             bestSpawn = spawn
@@ -75,15 +88,16 @@ function DistanceUtils.GetNearestObjective(objectiveSpawnList)
 end
 
 ---@param finisherOrStarter Finisher|Starters
+---@param from WorldPosition? Where to measure from; where the player stands when nil.
 ---@return CoordPair, AreaId, string, number
-function DistanceUtils.GetNearestFinisherOrStarter(finisherOrStarter)
+function DistanceUtils.GetNearestFinisherOrStarter(finisherOrStarter, from)
     local bestDistance = 999999999
     local bestSpawn, bestSpawnZone, bestSpawnName
 
     for _, npcId in pairs(finisherOrStarter.NPC or {}) do
         local npc = QuestieDB:GetNPC(npcId)
         if npc and npc.spawns and npc.friendly then
-            local spawn, zone, distance = DistanceUtils.GetNearestSpawn(npc.spawns)
+            local spawn, zone, distance = DistanceUtils.GetNearestSpawn(npc.spawns, from)
             if distance < bestDistance then
                 bestDistance = distance
                 bestSpawn = spawn
@@ -96,7 +110,7 @@ function DistanceUtils.GetNearestFinisherOrStarter(finisherOrStarter)
     for _, objectId in pairs(finisherOrStarter.GameObject or {}) do
         local object = QuestieDB:GetObject(objectId)
         if object and object.spawns then
-            local spawn, zone, distance = DistanceUtils.GetNearestSpawn(object.spawns)
+            local spawn, zone, distance = DistanceUtils.GetNearestSpawn(object.spawns, from)
             if distance < bestDistance then
                 bestDistance = distance
                 bestSpawn = spawn
@@ -110,11 +124,12 @@ function DistanceUtils.GetNearestFinisherOrStarter(finisherOrStarter)
 end
 
 ---@param quest Quest
+---@param from WorldPosition? Where to measure from; where the player stands when nil.
 ---@return CoordPair, AreaId, string, number
-function DistanceUtils.GetNearestSpawnForQuest(quest)
+function DistanceUtils.GetNearestSpawnForQuest(quest, from)
     local complete = quest:IsComplete()
     if complete == 1 or (complete ~= -1 and quest.isComplete) then
-        return DistanceUtils.GetNearestFinisherOrStarter(quest.Finisher)
+        return DistanceUtils.GetNearestFinisherOrStarter(quest.Finisher, from)
     end
 
     local bestDistance = 999999999
@@ -122,7 +137,7 @@ function DistanceUtils.GetNearestSpawnForQuest(quest)
 
     for _, objective in pairs(quest.Objectives) do
         if  ((not objective.Needed) or objective.Needed ~= objective.Collected) then
-            local spawn, zone, Name, dist = DistanceUtils.GetNearestObjective(objective.spawnList)
+            local spawn, zone, Name, dist = DistanceUtils.GetNearestObjective(objective.spawnList, from)
             if spawn and dist < bestDistance then
                 bestDistance = dist
                 bestSpawn = spawn
@@ -134,7 +149,7 @@ function DistanceUtils.GetNearestSpawnForQuest(quest)
 
     for _, objective in pairs(quest.SpecialObjectives) do
         if objective.spawnList and ((not objective.Needed) or objective.Needed ~= objective.Collected) then
-            local spawn, zone, Name, dist = DistanceUtils.GetNearestObjective(objective.spawnList)
+            local spawn, zone, Name, dist = DistanceUtils.GetNearestObjective(objective.spawnList, from)
             if spawn and dist < bestDistance then
                 bestDistance = dist
                 bestSpawn = spawn

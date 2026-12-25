@@ -1,4 +1,6 @@
 dofile("setupTests.lua")
+dofile("Modules/Tracker/TrackerCollapse.lua")
+dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 local match = require("luassert.match")
 
 describe("LineBuilder", function()
@@ -75,6 +77,68 @@ describe("LineBuilder", function()
 
         dofile("Modules/Tracker/LinePool/LineBuilder.lua")
         LineBuilder = QuestieLoader:ImportModule("LineBuilder")
+    end)
+
+    describe("AddBar", function()
+        local QUEST_COLORS = {{r = 1, g = 1, b = 0}, {r = 0.25, g = 0.75, b = 0.25}}
+        local TrackerBar
+
+        before_each(function()
+            TrackerBar = QuestieLoader:ImportModule("TrackerBar")
+            -- What the bar draws is 25 units wide
+            TrackerBar.Draw = spy.new(function() return 25, 16 end)
+        end)
+
+        it("should return nil when the line pool is exhausted", function()
+            TrackerLinePool.GetNextLine = function() return nil end
+
+            assert.is_nil(LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, kind = "dots", dividerPosition = "above"}))
+            assert.spy(TrackerBar.Draw).was.not_called()
+        end)
+
+        it("should make the line the bar of the group and draw it in the colors of the quests behind it", function()
+            -- A line from the pool still holds what it showed before
+            nextLine.Quest, nextLine.Objective = {Id = 1}, {}
+
+            local names = {"The Night Watch", "The Hermit"}
+            local options = {key = "Duskwood", questColors = QUEST_COLORS, questNames = names, kind = "rows", dividerPosition = "above"}
+            local line = LineBuilder.AddBar(options)
+
+            assert.spy(line.SetMode).was.called_with(match._, "bar")
+            assert.spy(line.SetOnClick).was.called_with(match._, "bar")
+            assert.are.equal("Duskwood", line.barGroupName)
+            assert.is_nil(line.Quest)
+            assert.is_nil(line.Objective)
+            -- From where the quest titles start
+            assert.spy(TrackerBar.Draw).was.called_with(match.is_ref(line), match.is_ref(options), 20)
+        end)
+
+        it("makes the whole expanded divider collapse the current group on a reused line", function()
+            nextLine.barGroupName = "Old group"
+            local options = {key = "Duskwood", kind = "expanded", dividerPosition = "above"}
+            local line = LineBuilder.AddBar(options)
+            assert.spy(line.SetOnClick).was.called_with(match._, "bar")
+            assert.are.equal("Duskwood", line.barGroupName)
+            assert.spy(TrackerBar.Draw).was.called_with(match.is_ref(line), match.is_ref(options), 20)
+        end)
+
+        it("uses the renderer's new height when a line changes from rows to dots", function()
+            local options = {key = "Duskwood", questColors = QUEST_COLORS, questNames = {"A", "B"}, kind = "rows", dividerPosition = "above"}
+            TrackerBar.Draw = function() return 25, 30 end
+            local line = LineBuilder.AddBar(options)
+            assert.are.equal(30, line.SetHeight.calls[#line.SetHeight.calls].vals[2])
+
+            TrackerBar.Draw = function() return 25, 19 end
+            LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, kind = "dots", dividerPosition = "below"})
+            assert.are.equal(19, line.SetHeight.calls[#line.SetHeight.calls].vals[2])
+        end)
+
+        it("should leave room for some line on both sides of what the bar shows", function()
+            LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, kind = "dots", dividerPosition = "above"})
+
+            -- Quest margin 20, what the bar shows 25 wide, 30 on each side
+            assert.are.same({105}, trackedWidths)
+        end)
     end)
 
     describe("AddHeader", function()

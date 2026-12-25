@@ -18,6 +18,10 @@ local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 local TrackerQuestTimers = QuestieLoader:ImportModule("TrackerQuestTimers")
 ---@type TrackerFadeTicker
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
+---@type TrackerLayout
+local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type TrackerMenu
 local TrackerMenu = QuestieLoader:ImportModule("TrackerMenu")
 ---@type VoiceOverPlayButton
@@ -48,10 +52,12 @@ local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
 local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
 ---@type TrackerQuestLogButton
 local TrackerQuestLogButton = QuestieLoader:ImportModule("TrackerQuestLogButton")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 
 local LSM30 = LibStub("LibSharedMedia-3.0")
 
-local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe
+local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe, _OnClickBar
 
 local lineMarginLeft = 10
 
@@ -161,6 +167,8 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
             self:SetScript("OnClick", _OnClickAchieve)
         elseif onClickMode == "recipe" then
             self:SetScript("OnClick", _OnClickRecipe)
+        elseif onClickMode == "bar" then
+            self:SetScript("OnClick", _OnClickBar)
         end
     end
 
@@ -172,6 +180,9 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         TrackerFadeTicker.Unfade()
         TrackerQuestTooltip.Show(self)
         TrackerQuestLogButton.Attach(self)
+        if self.mode == "bar" then
+            TrackerBar.SetHovered(self, true)
+        end
     end)
 
     line:SetScript("OnLeave", function(self)
@@ -181,6 +192,9 @@ function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestA
         OnLeave(self)
         TrackerFadeTicker.Fade()
         TrackerQuestTooltip.Hide(self)
+        if self.mode == "bar" then
+            TrackerBar.SetHovered(self, false)
+        end
     end)
 
     line:SetScript("OnHide", TrackerQuestTooltip.Hide)
@@ -218,10 +232,10 @@ _SetMode = function(self, mode)
             self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontZone), trackerFontSizeZone, Questie.db.profile.trackerFontOutline)
             self.label:SetHeight(trackerFontSizeZone)
         elseif mode == "quest" or mode == "achieve" then
-            local trackerFontSizeQuest = Questie.db.profile.trackerFontSizeQuest
-            self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontQuest), trackerFontSizeQuest, Questie.db.profile.trackerFontOutline)
-            self.label:SetHeight(trackerFontSizeQuest)
-        elseif mode == "objective" then
+            local font, size, outline = TrackerLayout.GetQuestTitleFont()
+            self.label:SetFont(font, size, outline)
+            self.label:SetHeight(size)
+        elseif mode == "objective" or mode == "bar" then
             local trackerFontSizeObjective = Questie.db.profile.trackerFontSizeObjective
             self.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontObjective), trackerFontSizeObjective, Questie.db.profile.trackerFontOutline)
             self.label:SetHeight(trackerFontSizeObjective)
@@ -329,4 +343,20 @@ _OnClickRecipe = function(self, button)
     elseif TrackerShortcuts.Matches("trackerbindOpenQuestLog", button) then
         TrackerRecipes.OpenRecipe(self.Recipe.Id)
     end
+end
+
+---Shows or hides the quests behind the bar of a group.
+---@param button string
+_OnClickBar = function(self, button)
+    -- A header keeps the click handler of the line it reuses, so a former bar line must not toggle anything.
+    if self.mode ~= "bar" or button ~= "LeftButton" then
+        return
+    end
+
+    if QuestieMenuBuilder.IsOpen() then
+        QuestieMenuBuilder.Close()
+    end
+
+    TrackerCollapse.ToggleBar(self.barGroupName)
+    QuestieTracker.QueueUpdate()
 end
