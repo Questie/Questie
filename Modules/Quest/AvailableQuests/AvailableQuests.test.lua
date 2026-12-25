@@ -2187,6 +2187,7 @@ describe("AvailableQuests", function()
             QuestieDB.autoBlacklist = {}
             QuestieDB.IsRepeatable = function() return false end
             QuestieDB.IsPvPQuest = function() return false end
+            QuestieDB.IsActiveEventQuest = function() return false end
             QuestieDB.IsDungeonQuest = function() return false end
             QuestieDB.IsRaidQuest = function() return false end
             QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests = {[5] = true}
@@ -2224,6 +2225,37 @@ describe("AvailableQuests", function()
             assert.are_same("_DrawAvailableQuest", submittedJobs[2].threadName)
             assert.are_same("_DrawAvailableQuest", submittedJobs[3].threadName)
             assert.is_nil(submittedJobs[4])
+        end)
+
+        describe("active event quests", function()
+            local originalShowEventQuests
+
+            before_each(function()
+                originalShowEventQuests = Questie.db.profile.showEventQuests
+                QuestieDB.IsActiveEventQuest = function(questId) return questId == 2 end
+            end)
+
+            after_each(function()
+                Questie.db.profile.showEventQuests = originalShowEventQuests
+            end)
+
+            it("are not available while the event quest option is disabled", function()
+                Questie.db.profile.showEventQuests = false
+
+                AvailableQuests.CalculateAndDrawAll()
+                submittedJobs[1].threadFunction()
+
+                assert.are_same({[3] = true}, AvailableQuests.__availableQuests)
+            end)
+
+            it("are available while the event quest option is enabled", function()
+                Questie.db.profile.showEventQuests = true
+
+                AvailableQuests.CalculateAndDrawAll()
+                submittedJobs[1].threadFunction()
+
+                assert.are_same({[2] = true, [3] = true}, AvailableQuests.__availableQuests)
+            end)
         end)
 
         describe("Isle of Quel'Danas quests on Era", function()
