@@ -49,7 +49,7 @@
 ---@field availableUntilCompleted integer Quest that must remain uncompleted for continued availability.
 ---@field availableStartingWith integer Quest that starts availability while active or completed.
 ---@field requiredRanks integer Alternative profession rank requirements.
----@field disabledByQuest integer Quest that temporarily disables this quest while active.
+---@field disabledByQuest integer Quests that temporarily disable this quest while active.
 
 ---@class QuestieDBNpcKeys
 ---@field name integer Localized NPC name.

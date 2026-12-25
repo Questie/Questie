@@ -48,7 +48,7 @@ describe("BreadcrumbQuests", function()
             questFields = {
                 [218] = {name = "The Stolen Journal"},
                 [282] = {name = "Senir's Observations", exclusiveTo = {287}, preQuestSingle = {218}},
-                [287] = {name = "Frostmane Hold", disabledByQuest = 420},
+                [287] = {name = "Frostmane Hold", disabledByQuest = {420}},
                 [420] = {name = "Senir's Observations", preQuestSingle = {282}},
                 [994] = {exclusiveTo = {995}},
                 [995] = {exclusiveTo = {994}},
