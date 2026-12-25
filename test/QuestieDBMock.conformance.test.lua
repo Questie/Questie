@@ -1060,6 +1060,89 @@ describe("QuestieLibrary on the real provider", function()
     end)
 end)
 
+describe("Quest protection on the real provider", function()
+    local savedLoader
+
+    before_each(function()
+        savedLoader = QuestieLoader
+        dofile("Modules/Libs/QuestieLoader.lua")
+    end)
+
+    after_each(function()
+        _G.QuestieLoader = savedLoader
+    end)
+
+    it("preserves both MoP variant models through correction writes and withdrawal", function()
+        local provider = QuestieLibrary(LoadProvider("MoP"))
+        QuestieLoader:ProvideModule("LibQuestieDB", provider)
+        QuestieLoader:ImportModule("SupportValidation").ValidateFactionTemplates = function() return true end
+        local player = QuestieLoader:ImportModule("QuestiePlayer")
+        player.HasRequiredRace, player.HasRequiredClass = function() return true end, function() return true end
+        player.GetPlayerLevel = function() return 90 end
+
+        dofile("Modules/Libs/QuestieLib.lua")
+        dofile("Modules/Quest/ActiveQuests.lua")
+        dofile("Modules/Quest/DailyQuests/DailyQuests.lua")
+        dofile("Database/Corrections/QuestieCorrections.lua")
+        dofile("Database/QuestieDB.lua")
+        dofile("Modules/Quest/BreadcrumbQuests.lua")
+        local db = QuestieLoader:ImportModule("QuestieDB")
+        local corrections = QuestieLoader:ImportModule("QuestieCorrections")
+        local protection = QuestieLoader:ImportModule("BreadcrumbQuests")
+        db.private.InitializeQuestTagInfoCorrections = function() end
+        db.Initialize(protection.RefreshLinkIndexes)
+
+        local selector, original, alternate, followup = 25951, 29611, 29612, 31853
+        local providerExclusions = db.QueryQuestSingle(original, "exclusiveTo")
+        local providerExpiry = db.QueryQuestSingle(original, "availableUntilCompleted")
+        local providerRewardLocks = providerExpiry == selector and {[original] = true} or nil
+        assert.are.same({selector}, db.QueryQuestSingle(alternate, "preQuestSingle"))
+        assert.are.same({original, alternate}, db.QueryQuestSingle(followup, "preQuestSingle"))
+        local before = {active = {[selector] = true}, completed = {[25860] = true}}
+        assert.are.same({}, protection.GetOneWayLockedQuestIds(selector, nil, before))
+
+        local state = {active = {}, completed = {[selector] = true}}
+        assert.is_false(protection.CanProtectNow(original, state))
+        assert.is_true(protection.CanProtectNow(alternate, state))
+        assert.are.same(providerRewardLocks, protection.GetRewardLocks(selector))
+        if providerRewardLocks then
+            assert.is_true(protection.IsReplacedAtTurnIn(selector, original, before))
+        end
+
+        -- Exercise both representations regardless of which one QuestieDB ships.
+        corrections.SetCorrection("Quest", "ProtectionConformance", {
+            [original] = {
+                [db.questKeys.exclusiveTo] = {selector, alternate},
+                [db.questKeys.availableUntilCompleted] = 0,
+            },
+        })
+        assert.are.same({selector, alternate}, db.QueryQuestSingle(original, "exclusiveTo"))
+        assert.are.same({}, protection.GetOneWayLockedQuestIds(selector, nil, before))
+        assert.is_nil(protection.GetRewardLocks(selector))
+        assert.is_false(protection.CanProtectNow(original, state))
+        assert.is_true(protection.CanProtectNow(alternate, state))
+
+        corrections.SetCorrection("Quest", "ProtectionConformance", {
+            [original] = {
+                [db.questKeys.exclusiveTo] = {alternate},
+                [db.questKeys.availableUntilCompleted] = selector,
+            },
+        })
+        assert.are.same({alternate}, db.QueryQuestSingle(original, "exclusiveTo"))
+        assert.are.same({[original] = true}, protection.GetRewardLocks(selector))
+        assert.is_true(protection.CanProtectNow(original, before))
+        assert.is_false(protection.CanProtectNow(alternate, before))
+        assert.is_true(protection.IsReplacedAtTurnIn(selector, original, before))
+        assert.is_false(protection.CanProtectNow(original, state))
+        assert.is_true(protection.CanProtectNow(alternate, state))
+
+        corrections.SetCorrection("Quest", "ProtectionConformance", nil)
+        assert.are.same(providerExclusions, db.QueryQuestSingle(original, "exclusiveTo"))
+        assert.are.equal(providerExpiry, db.QueryQuestSingle(original, "availableUntilCompleted"))
+        assert.are.same(providerRewardLocks, protection.GetRewardLocks(selector))
+    end)
+end)
+
 -- These integration cases use only the real provider, not the mock-conformance setup above.
 describe("Forever race encoding across provider and consumer", function()
     local foreverProvider, QuestiePlayer, QuestieDB, QuestieLib

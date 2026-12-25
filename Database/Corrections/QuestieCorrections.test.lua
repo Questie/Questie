@@ -262,6 +262,29 @@ describe("QuestieCorrections", function()
             assert.are_same({1}, LibQuestieDB.Quest.GetRaw(10944, "preQuestSingle"))
         end)
 
+        for _, flavor in ipairs({"Cata", "MoP"}) do
+            it("keeps the provider's Feralas prerequisites in " .. flavor, function()
+                Expansions.Current = Expansions[flavor]
+                local keys = QuestieDB.questKeys
+                for _, id in ipairs({14410, 26589}) do
+                    mock.SetBaseRow("Quest", id, {[keys.name] = "The Wilds of Feralas", [keys.preQuestGroup] = {14381, 14394}})
+                end
+                QuestieCorrections.Initialize()
+                assert.are.same({14381, 14394}, LibQuestieDB.Quest.Get(26589, "preQuestGroup"))
+                assert.are.same({14381, 14394}, LibQuestieDB.Quest.Get(14410, "preQuestGroup"))
+                assert.are_not.equal("Questie", LibQuestieDB.Corrections.GetProvenance("Quest", 26589, "preQuestGroup"))
+            end)
+        end
+
+        it("leaves a corrected provider's Feralas handoff untouched", function()
+            Expansions.Current = Expansions.MoP
+            local keys = QuestieDB.questKeys
+            mock.SetBaseRow("Quest", 26589, {[keys.name] = "The Wilds of Feralas", [keys.preQuestGroup] = {14346, 14394}})
+            QuestieCorrections.Initialize()
+            assert.are.same({14346, 14394}, LibQuestieDB.Quest.Get(26589, "preQuestGroup"))
+            assert.are_not.equal("Questie", LibQuestieDB.Corrections.GetProvenance("Quest", 26589, "preQuestGroup"))
+        end)
+
         it("replaces the prerequisites when a phase switch re-publishes the ContentPhasePolicy slot", function()
             Expansions.Current = Expansions.Tbc
             ContentPhases.activePhases.TBC = 2

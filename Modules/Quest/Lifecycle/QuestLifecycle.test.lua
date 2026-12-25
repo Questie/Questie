@@ -151,13 +151,17 @@ describe("QuestLifecycle", function()
             assert.is_true(Questie.db.char.complete[13687])
         end)
 
-        it("should set Xiao breadcrumb marker", function()
+        it("applies Xiao's predicted marker and keeps it after abandonment", function()
             local xiaoQuestId = 29577
             local quest = {IsComplete = function() return 0 end}
             QuestieDB.GetQuest = spy.new(function() return quest end)
 
+            assert.are.equal(30087, QuestLifecycle.GetAcceptanceMarker(xiaoQuestId))
+            assert.is_nil(Questie.db.char.complete[30087])
             QuestLifecycle:AcceptQuest(xiaoQuestId)
 
+            assert.is_true(Questie.db.char.complete[30087])
+            QuestLifecycle:AbandonQuest(xiaoQuestId)
             assert.is_true(Questie.db.char.complete[30087])
         end)
 
@@ -605,7 +609,7 @@ describe("QuestLifecycle", function()
         it("should set Alliance champion marker and clear tournament eligibility marker on WotLK+", function()
             _G.WOW_PROJECT_ID = 11 -- WotLK
             dofile("Modules/Expansions.lua")
-            local questId = 13699 -- in allianceChampionMarkerQuests
+            local questId = 13699
             Questie.db.char.complete[13686] = true
 
             QuestLifecycle:CompleteQuest(questId)
@@ -619,7 +623,7 @@ describe("QuestLifecycle", function()
         it("should set Horde champion marker and clear tournament eligibility marker on WotLK+", function()
             _G.WOW_PROJECT_ID = 11 -- WotLK
             dofile("Modules/Expansions.lua")
-            local questId = 13726 -- in hordeChampionMarkerQuests
+            local questId = 13726
             Questie.db.char.complete[13687] = true
 
             QuestLifecycle:CompleteQuest(questId)
@@ -753,7 +757,7 @@ describe("QuestLifecycle", function()
         end)
 
         it("should clear Alliance tournament eligibility marker", function()
-            local questId = 13684 -- in allianceTournamentMarkerQuests
+            local questId = 13684
             ActiveQuests.Add(questId, {})
             QuestieDB.GetQuest = spy.new(function() return {} end)
             Questie.db.char.complete[13686] = true
@@ -764,7 +768,7 @@ describe("QuestLifecycle", function()
         end)
 
         it("should clear Horde tournament eligibility marker", function()
-            local questId = 13691 -- in hordeTournamentMarkerQuests
+            local questId = 13691
             ActiveQuests.Add(questId, {})
             QuestieDB.GetQuest = spy.new(function() return {} end)
             Questie.db.char.complete[13687] = true

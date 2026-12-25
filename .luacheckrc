@@ -590,6 +590,7 @@ globals = {
     "C_Social.TwitterPostMessage",
     "C_Social.TwitterPostScreenshot",
     "C_Spell.DoesSpellExist",
+    "C_Spell.GetSpellLink",
     "C_Spell.GetSpellName",
     "C_Spell.IsSpellDataCached",
     "C_Spell.RequestLoadSpellData",
@@ -2971,6 +2972,7 @@ globals = {
     "ScrollFrame_OnScrollRangeChanged",
     -- Forever globals
     "C_TooltipInfo.GetQuestPartyProgress",
+    "C_TooltipInfo.GetTrainerService",
     "C_CurveUtil",
     "C_Intl",
     "C_StringUtil",

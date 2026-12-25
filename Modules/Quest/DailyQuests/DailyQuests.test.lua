@@ -73,6 +73,15 @@ describe("DailyQuests", function()
         DailyQuests.Initialize()
     end)
 
+    it("gets a turn-in marker only for quests belonging to the marked hub", function()
+        DailyQuests.hubs.TEST_HUB.turnInMarker = 77
+        for _, id in ipairs(DailyQuests.hubs.TEST_HUB.quests) do
+            assert.are.equal(77, DailyQuests.GetTurnInMarker(id))
+        end
+        assert.is_nil(DailyQuests.GetTurnInMarker(6))
+        assert.is_nil(DailyQuests.GetTurnInMarker(999))
+    end)
+
     describe("ShouldBeHidden", function()
         it("should return true when quest is registered and limit of quests is reached by completed quests", function()
             local completedQuests = {

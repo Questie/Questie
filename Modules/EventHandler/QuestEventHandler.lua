@@ -281,7 +281,7 @@ function QuestEventHandler.QuestAccepted(questLogIndex, questId)
     -- The title can be displayed before objective data finishes loading.
     QuestieTracker.QueueUpdate()
 
-    BreadcrumbQuests.CheckQuestAcceptance(questId)
+    BreadcrumbQuests.CheckQuestAcceptance(questId, QuestLifecycle.GetAcceptanceMarker(questId))
 end
 
 ---@param questId number
@@ -407,6 +407,7 @@ end
 ---@param questId number
 function QuestEventHandler.QuestRemoved(questId)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[Quest Event] QUEST_REMOVED", questId)
+    ActiveQuests.MarkLeftLog(questId)
 
     if (not questLog[questId]) then
         questLog[questId] = {}

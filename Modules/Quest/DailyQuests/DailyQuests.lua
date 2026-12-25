@@ -16,6 +16,12 @@ function DailyQuests.Initialize()
     end
 end
 
+function DailyQuests.GetTurnInMarker(questId)
+    for _, hub in ipairs(hubQuestLookup[questId] or {}) do
+        if hub.turnInMarker then return hub.turnInMarker end
+    end
+end
+
 ---@param hub Hub
 ---@param completedQuests table<QuestId, boolean> A table of completed quests
 ---@param questLog table<QuestId, Quest> A table of quests in the quest log
