@@ -368,6 +368,19 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end,
                             },
+                            showBankCounts = {
+                                type = "checkbox",
+                                order = 7,
+                                title = "Show Bank Counts",
+                                tooltip = "The chest shows how many items are in your bank. Green means you have enough in your bags and bank.",
+                                width = "half",
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerShowBankCounts end,
+                                set = function(_, value)
+                                    Questie.db.profile.trackerShowBankCounts = value
+                                    QuestieTracker.QueueUpdate()
+                                end,
+                            },
                         },
                     },
                 },

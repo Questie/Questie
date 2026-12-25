@@ -98,6 +98,7 @@ function QuestieOptionsDefaults:Load()
             trackerShowQuestFocusButtons = true,
             trackerShowPlayButtons = true,
             hideCompletedQuestObjectives = false,
+            trackerShowBankCounts = false,
             hideBlizzardCompletionText = false,
             hideCompletedAchieveObjectives = true,
             trackerHeaderEnabled = true,

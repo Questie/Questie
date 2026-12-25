@@ -408,6 +408,62 @@ describe("TrackerData", function()
         assert.are.equal("|cFFEEEEEE9/15 Windstone Cluster.", TrackerData.GetObjectiveText(objective))
     end)
 
+    describe("bank counts", function()
+        local objective, bank, getItemCount, colorize, chest
+        local plain = "|cFFEEEEEEClam Meat: 5/10"
+
+        before_each(function()
+            getItemCount, colorize, chest = compat.GetItemCount, Questie.Colorize, Questie.icons.chest
+            Questie.db.profile.trackerShowBankCounts = true
+            Questie.icons.chest = "chest"
+            Questie.Colorize = function(_, text, color) return color .. text end
+            objective = {Type = "item", Id = 7974, Description = "Clam Meat: 5/10", Collected = 5, Needed = 10, Completed = false}
+            bank = 5
+            compat.GetItemCount = spy.new(function(id, includeBank)
+                assert.are.equal(7974, id)
+                return includeBank and 5 + bank or 5
+            end)
+        end)
+
+        after_each(function()
+            compat.GetItemCount, Questie.Colorize, Questie.icons.chest = getItemCount, colorize, chest
+            TrackerData.bankItemCountProvider = nil
+        end)
+
+        it("only colors the bank quantity and drops it when the bank is empty", function()
+            assert.are.equal(plain .. " |Tchest:0|tgreen5", TrackerData.GetObjectiveText(objective))
+            assert.is_false(objective.Completed)
+            assert.are.equal(5, objective.Collected)
+            bank = 4
+            assert.are.equal(plain .. " |Tchest:0|tgray4", TrackerData.GetObjectiveText(objective))
+            bank = 0
+            assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
+        end)
+
+        it("skips inventory reads for disabled, completed, unmapped and non-item rows", function()
+            Questie.db.profile.trackerShowBankCounts = false
+            assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
+            Questie.db.profile.trackerShowBankCounts = true
+            objective.Completed = true
+            assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
+            objective.Completed, objective.Type = false, "monster"
+            assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
+            objective.Type, objective.Id = "item", nil
+            assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
+            assert.spy(compat.GetItemCount).was.not_called()
+        end)
+
+        it("uses a provider instead of adding it to the native bank count", function()
+            TrackerData.bankItemCountProvider = function(id) return id == 7974 and 2 or nil end
+            assert.are.equal(plain .. " |Tchest:0|tgray2", TrackerData.GetObjectiveText(objective))
+            assert.spy(compat.GetItemCount).was.called(1)
+            TrackerData.bankItemCountProvider = function() return 0 end
+            assert.are.equal(plain, TrackerData.GetObjectiveText(objective))
+            TrackerData.bankItemCountProvider = function() return nil end
+            assert.are.equal(plain .. " |Tchest:0|tgreen5", TrackerData.GetObjectiveText(objective))
+        end)
+    end)
+
     it("keeps partial-progress colors without rebuilding the text from counts", function()
         Questie.db.profile.trackerColorObjectives = "redToGreen"
         cached[91741] = {objectives = {{text = "Wolf slain: 1/4", type = "monster",
@@ -987,6 +1043,17 @@ describe("TrackerData", function()
 
             TrackerData.RefreshQuest(91741)
 
+            assert.are_not.equal(revision, TrackerData.GetLayoutRevision())
+        end)
+
+        it("redraws when an item mapping arrives without a progress change", function()
+            Questie.db.profile.trackerShowBankCounts = true
+            local item = {Type = "item"}
+            ActiveQuests.Add(91741, {Objectives = {item}, ObjectiveData = {{Type = "item"}}})
+            TrackerData.Refresh()
+            local revision = TrackerData.GetLayoutRevision()
+            item.Id = 7974
+            TrackerData.Refresh()
             assert.are_not.equal(revision, TrackerData.GetLayoutRevision())
         end)
 
