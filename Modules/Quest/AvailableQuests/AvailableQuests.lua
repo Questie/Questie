@@ -224,6 +224,8 @@ function AvailableQuests.DrawAvailableQuest(quest) -- prevent recursion
 
     local added = 0
     local limit = Questie.db.profile.availableIconLimit
+    ---@type table<AreaId, boolean>
+    local drawnDungeonZones = {}
     if quest.Starts.Item then
         local items = quest.Starts.Item
         for i = 1, #items do
@@ -239,7 +241,7 @@ function AvailableQuests.DrawAvailableQuest(quest) -- prevent recursion
                 for _, npc in ipairs(item.npcDrops) do
                     local no = QuestieDB:GetNPC(npc)
                     if limit == 0 or added < limit then
-                        added = added + _AddStarter(no, quest, "im_" .. npc, (limit == 0 and 0) or (limit - added))
+                        added = added + _AddStarter(no, quest, "im_" .. npc, (limit == 0 and 0) or (limit - added), drawnDungeonZones)
                     else
                         QuestieTooltips:RegisterQuestStartTooltip(quest.Id, no.name, npc, "m_" .. npc, "itemFromMonster")
                     end
@@ -261,7 +263,7 @@ function AvailableQuests.DrawAvailableQuest(quest) -- prevent recursion
                 for _, obj in ipairs(item.objectDrops) do
                     local oo = QuestieDB:GetObject(obj)
                     if limit == 0 or added < limit then
-                        added = added + _AddStarter(oo, quest, "io_" .. obj, (limit == 0 and 0) or (limit - added))
+                        added = added + _AddStarter(oo, quest, "io_" .. obj, (limit == 0 and 0) or (limit - added), drawnDungeonZones)
                     else
                         QuestieTooltips:RegisterQuestStartTooltip(quest.Id, oo.name, obj, "o_" .. obj, "itemFromObject")
                     end
@@ -768,8 +770,9 @@ end
 ---@param quest Quest A Quest from QuestieDB.
 ---@param tooltipKey string The tooltip key. For objects it's "o_<ID>", for NPCs it's "m_<ID>", for items it's "im_<ID>" or "io_<ID".
 ---@param limit number The number of icons left to draw before the limit set in AvailableQuests.DrawAvailableQuest is reached. Zero means no limit.
+---@param drawnDungeonZones table<AreaId, boolean>? Dungeon zones whose entrance icons are already drawn for this quest. Starters sharing it draw each dungeon's entrances only once.
 ---@return number added The amount of notes that were added (excluding waypoints)
-_AddStarter = function(starter, quest, tooltipKey, limit)
+_AddStarter = function(starter, quest, tooltipKey, limit, drawnDungeonZones)
     if (not starter) then
         return 0
     end
@@ -831,7 +834,10 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
 
                     if (coords[1] == -1 or coords[2] == -1) then
                         local dungeonLocation = ZoneDB:GetDungeonLocation(zone)
-                        if dungeonLocation then
+                        if dungeonLocation and not (drawnDungeonZones and drawnDungeonZones[zone]) then
+                            if drawnDungeonZones then
+                                drawnDungeonZones[zone] = true
+                            end
                             for _, value in ipairs(dungeonLocation) do
                                 QuestieMap:DrawWorldIcon(data, value[1], value[2], value[3])
                                 added = added + 1

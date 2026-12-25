@@ -868,6 +868,109 @@ describe("AvailableQuests", function()
                 assert.is_true(drawn[1].StarterInDungeon)
             end)
         end)
+
+        describe("droppers of the starting item sharing a dungeon", function()
+            local DUNGEON = 1581
+            local OTHER_DUNGEON = 1582
+            local ENTRANCES = {{40, 30.5, 72.8}, {40, 31.5, 73.8}}
+            local drawn
+            local registered
+            local originalDrawWorldIcon
+            local originalGetQuestIcon
+            local originalGetDungeonLocation
+            local originalRegister
+
+            before_each(function()
+                drawn = {}
+                registered = {}
+                originalDrawWorldIcon = QuestieMap.DrawWorldIcon
+                originalGetQuestIcon = QuestieLib.GetQuestIcon
+                originalGetDungeonLocation = ZoneDB.GetDungeonLocation
+                originalRegister = QuestieTooltips.RegisterQuestStartTooltip
+                QuestieMap.DrawWorldIcon = function(_, data, zone, x, y) drawn[#drawn + 1] = {data = data, zone = zone, x = x, y = y}; return {} end
+                QuestieLib.GetQuestIcon = function() return 6 end
+                QuestieTooltips.RegisterQuestStartTooltip = function(_, _, _, _, _, starterType) registered[#registered + 1] = starterType end
+                ZoneDB.GetDungeons = function() return {[DUNGEON] = {}, [OTHER_DUNGEON] = {}} end
+                ZoneDB.GetDungeonLocation = function(_, zone)
+                    if zone == DUNGEON then return ENTRANCES end
+                    return {{41, 10, 20}}
+                end
+                AvailableQuests.Initialize()
+            end)
+
+            after_each(function()
+                QuestieMap.DrawWorldIcon = originalDrawWorldIcon
+                QuestieLib.GetQuestIcon = originalGetQuestIcon
+                ZoneDB.GetDungeonLocation = originalGetDungeonLocation
+                QuestieTooltips.RegisterQuestStartTooltip = originalRegister
+            end)
+
+            it("should draw the entrance icons of a dungeon once for all droppers inside it", function()
+                QuestieDB.GetItem = function() return {npcDrops = {NPC_ID, NPC_ID + 1, NPC_ID + 2}} end
+                QuestieDB.GetNPC = function(_, id) return {id = id, name = "Dropper" .. id, spawns = {[DUNGEON] = {{-1, -1}}}} end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.are.equal(2, #drawn)
+                assert.are.same({40, 30.5, 72.8}, {drawn[1].zone, drawn[1].x, drawn[1].y})
+                assert.are.same({40, 31.5, 73.8}, {drawn[2].zone, drawn[2].x, drawn[2].y})
+            end)
+
+            it("should still register the quest in the tooltip of every dropper", function()
+                QuestieDB.GetItem = function() return {npcDrops = {NPC_ID, NPC_ID + 1, NPC_ID + 2}} end
+                QuestieDB.GetNPC = function(_, id) return {id = id, name = "Dropper" .. id, spawns = {[DUNGEON] = {{-1, -1}}}} end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.are.same({"itemFromMonster", "itemFromMonster", "itemFromMonster"}, registered)
+            end)
+
+            it("should draw the entrances of each dungeon the droppers are in", function()
+                QuestieDB.GetItem = function() return {npcDrops = {NPC_ID, NPC_ID + 1, NPC_ID + 2}} end
+                QuestieDB.GetNPC = function(_, id)
+                    local zone = id == NPC_ID + 2 and OTHER_DUNGEON or DUNGEON
+                    return {id = id, name = "Dropper" .. id, spawns = {[zone] = {{-1, -1}}}}
+                end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.are.equal(3, #drawn)
+                assert.are.equal(41, drawn[3].zone)
+            end)
+
+            it("should draw a dropper with a real spawn next to the dungeon entrances", function()
+                QuestieDB.GetItem = function() return {npcDrops = {NPC_ID, NPC_ID + 1, NPC_ID + 2}} end
+                QuestieDB.GetNPC = function(_, id)
+                    if id == NPC_ID + 2 then
+                        return {id = id, name = "Outdoor Dropper", spawns = {[12] = {{50, 50}}}}
+                    end
+                    return {id = id, name = "Dropper" .. id, spawns = {[DUNGEON] = {{-1, -1}}}}
+                end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.are.equal(3, #drawn)
+                assert.are.same({12, 50, 50}, {drawn[3].zone, drawn[3].x, drawn[3].y})
+            end)
+
+            it("should draw every dropper with real spawns", function()
+                QuestieDB.GetItem = function() return {npcDrops = {NPC_ID, NPC_ID + 1}} end
+                QuestieDB.GetNPC = function(_, id) return {id = id, name = "Dropper" .. id, spawns = {[12] = {{50, 50}}}} end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.are.equal(2, #drawn)
+            end)
+
+            it("should draw the entrance icons once for objects dropping the starting item", function()
+                QuestieDB.GetItem = function() return {objectDrops = {NPC_ID, NPC_ID + 1, NPC_ID + 2}} end
+                QuestieDB.GetObject = function(_, id) return {id = id, name = "Chest" .. id, spawns = {[DUNGEON] = {{-1, -1}}}} end
+
+                AvailableQuests.DrawAvailableQuest({Id = QUEST_ID, Starts = {Item = {789}}})
+
+                assert.are.equal(2, #drawn)
+            end)
+        end)
     end)
 
     describe("NPC GUID restrictions", function()
