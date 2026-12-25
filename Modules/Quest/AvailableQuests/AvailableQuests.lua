@@ -555,7 +555,8 @@ local function _UpdateDrawnAvailableIcons(questId)
                 -- Only the image follows the icon. UpdateTexture sets an icon up as if new, which would reset its
                 -- size and the alpha its fade code gave it. The minimap fade logic applies a fade only when it
                 -- changes, so a minimap icon would stay invisible. A starter keeps its picture and gets a new badge.
-                frame:SetQuestIcon(Questie.usedIcons[newIcon])
+                frame:SetQuestIcon(Questie.usedIcons[newIcon], newIcon) 
+                -- data.Icon is only updated below
                 newIconByData = newIconByData or {}
                 newIconByData[frame.data] = newIcon
             end
