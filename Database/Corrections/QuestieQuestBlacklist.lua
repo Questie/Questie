@@ -6796,6 +6796,7 @@ function QuestieQuestBlacklist:Load()
         [29385] = true, -- A Winter Veil Gift
         [28878] = true, -- A Winter Veil Gift
         [33252] = true, -- A Winter Veil Gift
+        [99145] = true, -- A Winter Veil Gift
 
         -- Brewfest
         [11413] = true, -- Did Someone Say "Souvenir?"
