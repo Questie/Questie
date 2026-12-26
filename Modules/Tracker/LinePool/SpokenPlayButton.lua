@@ -17,6 +17,7 @@ local playButtons = {}
 ---@param playButton Button
 local function _UpdateTexture(playButton)
     local isQueued = VoiceOver.QuestOverlayUI:QueuedLine(playButton.mode) ~= nil
+    playButton.isQueued = isQueued
     playButton:SetNormalTexture(isQueued and STOP_TEXTURE or PLAY_TEXTURE)
 end
 

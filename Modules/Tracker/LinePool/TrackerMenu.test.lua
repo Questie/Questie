@@ -199,6 +199,24 @@ describe("TrackerMenu", function()
             assert.is_nil(originalObjective.HideIcons)
         end)
 
+        it("gives shared actions stable identities when the icon command changes", function()
+            local objective = {Index = 7, spawnList = {{}}}
+            local quest = {Id = 19, enrichment = {Id = 19}, Objectives = {{enrichment = objective}}, IsComplete = function() return 0 end}
+            local capabilities = QuestieLoader:ImportModule("TrackerMapEligibility").GetCapabilities(quest)
+            local objectiveActions, questActions = {}, {}
+
+            TrackerMenu.AddObjectiveMapActions(objectiveActions, capabilities, objective)
+            TrackerMenu.AddQuestMapActions(questActions, quest, capabilities)
+            assert.are.equal("hideIcons", objectiveActions[2].actionId)
+            assert.are.equal("showObjective", objectiveActions[3].actionId)
+            assert.are.equal("showQuestObjectives", questActions[2].actionId)
+
+            objective.HideIcons = true
+            objectiveActions = {}
+            TrackerMenu.AddObjectiveMapActions(objectiveActions, capabilities, objective)
+            assert.are.equal("showIcons", objectiveActions[2].actionId)
+        end)
+
         it("offers Set TomTom Target for the quest and its objectives only while TomTom is available", function()
             local tomTomEntry = "Set |cFF54e33bTomTom|r Target"
             local originalObjective = {Index = 1, spawnList = {{Spawns = {}}}}

@@ -1,6 +1,10 @@
 # Gamepad support
 
-Start with the task the player wants to complete. Can they do it without a mouse, both with and without Questie enabled?
+Keep Questie recognisable on a controller. Follow Blizzard's conventions where players already know what to expect.
+Where Questie can make a task easier, design around the task. Can players discover it, complete it and get back to
+what they were doing without reaching for a mouse?
+
+See the [controller interaction design](gamepad-interactions.md) for controls, examples and regression checks.
 
 ## What Questie should provide
 
@@ -24,8 +28,8 @@ must keep working with gamepad support disabled.
 
 ## Handling input
 
-- Follow Blizzard's button conventions for equivalent actions. Build [map prompts](../Modules/Map/GamepadMapActions.lua)
-  from the player's configured modifier and the active device's button glyphs.
+- Build [map prompts](../Modules/Map/GamepadMapActions.lua) from the player's configured modifier and the active
+  device's button glyphs.
 - Capture input only while Questie owns the interaction. A visible map can sit behind chat or a submenu. Hovering a
   Questie pin alone must leave Back available to Blizzard.
 - Recheck the target and action on each press. Questie reuses pins and tracker rows. If a redraw replaces the target

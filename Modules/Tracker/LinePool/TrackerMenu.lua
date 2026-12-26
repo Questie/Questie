@@ -39,6 +39,10 @@ local tinsert = table.insert
 
 -- Commands recheck the snapshot and original-object identity before any map mutation. A menu can
 -- stay open across quest removal, objective replacement or a change in verified enrichment.
+---@param expectedQuest Quest?
+---@param expectedObjective? QuestObjective
+---@return TrackerQuest? current
+---@return TrackerMapCapabilities? capabilities Both results are absent for a stale target.
 local function _GetCurrentMapCapabilities(expectedQuest, expectedObjective)
     if not expectedQuest then
         return
@@ -69,13 +73,23 @@ local function _AddUnfocusEntry(menu, isStillFocused)
     })
 end
 
+-- A controller menu survives redraws. Keep opposite commands distinct even when they occupy
+-- the same slot. Localized labels and callback closures can both change on a rebuild.
+---@alias TrackerActionId "questWaypoint"|"objectiveWaypoint"|"maximize"|"minimize"|"showIcons"|"hideIcons"|"share"|"track"|"untrack"
+---| "showObjective"|"showQuestObjectives"|"showFinisher"|"showAll"|"showTracked"|"play"|"stop"
+
+---@class TrackerMenuAction : MenuBuilderEntry
+---@field actionId TrackerActionId
+---@field text string
+---@field func fun()
+
 -- Create local Quest Menu functions
----@param menu table
----@param quest Quest
+---@param menu MenuBuilderEntry[]
+---@param quest TrackerQuest
 TrackerMenu.addTomTomOptionForQuest = function(menu, quest)
     local expectedQuest = quest.enrichment
     tinsert(menu, {
-        text = l10n('Set |cFF54e33bTomTom|r Target'),
+        actionId = "questWaypoint", text = l10n('Set |cFF54e33bTomTom|r Target'),
         func = function()
             TrackerUtils.SetQuestTomTomTarget(quest.Id, expectedQuest)
         end
@@ -87,7 +101,7 @@ end
 ---@param objective QuestObjective
 TrackerMenu.addTomTomOptionForObjective = function(menu, quest, objective)
     tinsert(menu, {
-        text = l10n('Set |cFF54e33bTomTom|r Target'),
+        actionId = "objectiveWaypoint", text = l10n('Set |cFF54e33bTomTom|r Target'),
         func = function()
             if not _GetCurrentMapCapabilities(quest, objective) then
                 return
@@ -100,10 +114,12 @@ TrackerMenu.addTomTomOptionForObjective = function(menu, quest, objective)
     })
 end
 
+---@param menu MenuBuilderEntry[]
+---@param quest TrackerQuest
 TrackerMenu.minMaxQuestOption = function(menu, quest)
     if Questie.db.char.collapsedQuests[quest.Id] then
         tinsert(menu, {
-            text = l10n('Maximize Quest'),
+            actionId = "maximize", text = l10n('Maximize Quest'),
             func = function()
                 Questie.db.char.collapsedQuests[quest.Id] = false
 
@@ -112,7 +128,7 @@ TrackerMenu.minMaxQuestOption = function(menu, quest)
         })
     else
         tinsert(menu, {
-            text = l10n('Minimize Quest'),
+            actionId = "minimize", text = l10n('Minimize Quest'),
             func = function()
                 Questie.db.char.collapsedQuests[quest.Id] = true
 
@@ -122,10 +138,13 @@ TrackerMenu.minMaxQuestOption = function(menu, quest)
     end
 end
 
+---@param menu MenuBuilderEntry[]
+---@param quest Quest
+---@param objective QuestObjective
 TrackerMenu.addShowHideObjectivesOption = function(menu, quest, objective)
     if objective.HideIcons then
         tinsert(menu, {
-            text = l10n('Show Icons'),
+            actionId = "showIcons", text = l10n('Show Icons'),
             func = function()
                 -- Unlike quest Show Icons, keep the identity check. The saved key is the original index, which
                 -- a replacement objective can reuse; a stale menu must not clear the replacement's state.
@@ -140,7 +159,7 @@ TrackerMenu.addShowHideObjectivesOption = function(menu, quest, objective)
         })
     else
         tinsert(menu, {
-            text = l10n('Hide Icons'),
+            actionId = "hideIcons", text = l10n('Hide Icons'),
             func = function()
                 local _, capabilities = _GetCurrentMapCapabilities(quest, objective)
                 if not capabilities or capabilities.focusObjectives[objective.Index] ~= objective then
@@ -154,10 +173,12 @@ TrackerMenu.addShowHideObjectivesOption = function(menu, quest, objective)
     end
 end
 
+---@param menu MenuBuilderEntry[]
+---@param quest Quest
 TrackerMenu.addShowHideQuestsOption = function(menu, quest)
     if quest.HideIcons then
         tinsert(menu, {
-            text = l10n('Show Icons'),
+            actionId = "showIcons", text = l10n('Show Icons'),
             func = function()
                 -- Recovery action: clearing hidden state needs no eligibility check.
                 quest.HideIcons = nil
@@ -167,7 +188,7 @@ TrackerMenu.addShowHideQuestsOption = function(menu, quest)
         })
     else
         tinsert(menu, {
-            text = l10n('Hide Icons'),
+            actionId = "hideIcons", text = l10n('Hide Icons'),
             func = function()
                 local _, capabilities = _GetCurrentMapCapabilities(quest)
                 if not capabilities or not capabilities.canFocusQuest then
@@ -181,9 +202,12 @@ TrackerMenu.addShowHideQuestsOption = function(menu, quest)
     end
 end
 
+---@param menu MenuBuilderEntry[]
+---@param quest Quest
+---@param objective QuestObjective
 TrackerMenu.addShowObjectivesOnMapOption = function(menu, quest, objective)
     tinsert(menu, {
-        text = l10n('Show on Map'),
+        actionId = "showObjective", text = l10n('Show on Map'),
         func = function()
             if not _GetCurrentMapCapabilities(quest, objective) then
                 return
@@ -220,7 +244,7 @@ end
 ---@param quest Quest Original enriched quest.
 TrackerMenu.addShowQuestObjectivesOnMapOption = function(menu, quest)
     tinsert(menu, {
-        text = l10n('Show on Map'),
+        actionId = "showQuestObjectives", text = l10n('Show on Map'),
         func = function()
             local _, capabilities = _GetCurrentMapCapabilities(quest)
             -- A quest completed since the menu opened has no objective locations left.
@@ -257,9 +281,11 @@ TrackerMenu.addShowQuestObjectivesOnMapOption = function(menu, quest)
     })
 end
 
+---@param menu MenuBuilderEntry[]
+---@param quest Quest
 TrackerMenu.addShowFinisherOnMapOption = function(menu, quest)
     tinsert(menu, {
-        text = l10n('Show on Map'),
+        actionId = "showFinisher", text = l10n('Show on Map'),
         func = function()
             local _, capabilities = _GetCurrentMapCapabilities(quest)
             if capabilities and capabilities.canShowFinisher then
@@ -288,9 +314,11 @@ TrackerMenu.addLinkToChatOption = function(menu, quest)
     })
 end
 
+---@param menu MenuBuilderEntry[]
+---@param quest TrackerQuest
 TrackerMenu.addShareQuestOption = function(menu, quest)
     tinsert(menu, {
-        text = l10n('Share Quest'),
+        actionId = "share", text = l10n('Share Quest'),
         func = function()
             TrackerUtils.ShareQuest(quest.Id)
         end
@@ -334,9 +362,11 @@ TrackerMenu.addAbandonedQuest = function(menu, quest)
     })
 end
 
+---@param menu MenuBuilderEntry[]
+---@param quest TrackerQuest
 TrackerMenu.addUntrackOption = function(menu, quest)
     tinsert(menu, {
-        text = l10n('Untrack Quest'),
+        actionId = "untrack", text = l10n('Untrack Quest'),
         func = function()
             QuestieTracker:UntrackQuestId(quest.Id)
             local questLogFrame = QuestLogExFrame or ClassicQuestLog or QuestLogFrame
@@ -475,50 +505,71 @@ Popup.Dialogs["QUESTIE_WOWHEAD_URL"] = {
     hideOnEscape = true
 }
 
--- Create Quest Menu
-function TrackerMenu:GetMenuForQuest(quest)
-    local menu = {}
-    local subMenu = {}
+---Append actions only for the verified original objective. Display rows use a dense index
+---that can differ from the index stored with hidden icons.
+---@param menu MenuBuilderEntry[]
+---@param capabilities TrackerMapCapabilities
+---@param objective QuestObjective? Nil when Questie has no verified match for the native row.
+function TrackerMenu.AddObjectiveMapActions(menu, capabilities, objective)
+    if not capabilities.objectives[objective] then return end
+    local quest = capabilities.quest
+    if TrackerUtils.IsTomTomAvailable() then
+        TrackerMenu.addTomTomOptionForObjective(menu, quest, objective)
+    end
+    if capabilities.focusObjectives[objective.Index] == objective then
+        TrackerMenu.addShowHideObjectivesOption(menu, quest, objective)
+    end
+    TrackerMenu.addShowObjectivesOnMapOption(menu, quest, objective)
+end
 
+---Append the map commands the current quest can perform. A hidden quest can still recover
+---its icons after losing eligibility for new map actions.
+---@param menu MenuBuilderEntry[]
+---@param quest TrackerQuest
+---@param capabilities TrackerMapCapabilities
+function TrackerMenu.AddQuestMapActions(menu, quest, capabilities)
+    local original = capabilities.quest
+    if capabilities.canNavigateQuest and TrackerUtils.IsTomTomAvailable() then
+        TrackerMenu.addTomTomOptionForQuest(menu, quest)
+    end
+    if capabilities.canShowFinisher then
+        TrackerMenu.addShowFinisherOnMapOption(menu, original)
+    elseif next(capabilities.objectives) then
+        TrackerMenu.addShowQuestObjectivesOnMapOption(menu, original)
+    end
+    if capabilities.canFocusQuest or (original and original.HideIcons) then
+        TrackerMenu.addShowHideQuestsOption(menu, original)
+    end
+end
+
+---Build the mouse menu from the same map commands available on each controller row.
+---@param quest TrackerQuest
+---@return MenuBuilderEntry[]
+function TrackerMenu:GetMenuForQuest(quest)
+    ---@type MenuBuilderEntry[]
+    local menu = {}
+    ---@type MenuBuilderEntry[]
+    local subMenu = {}
     local capabilities = TrackerMapEligibility.GetCapabilities(quest)
     local enrichedQuest = capabilities.quest
-    -- Setting a TomTom target does nothing without TomTom, so its entries are left out.
-    local isTomTomAvailable = TrackerUtils.IsTomTomAvailable()
-    for _, objective in pairs(quest.Objectives) do
-        local enrichedObjective = objective.enrichment
-        if capabilities.objectives[enrichedObjective] then
-            local objectiveMenu = {}
 
-            -- Map actions mutate the original objective, never the display snapshot.
-            if isTomTomAvailable then
-                TrackerMenu.addTomTomOptionForObjective(objectiveMenu, enrichedQuest, enrichedObjective)
-            end
-            if capabilities.focusObjectives[enrichedObjective.Index] == enrichedObjective then
-                TrackerMenu.addShowHideObjectivesOption(objectiveMenu, enrichedQuest, enrichedObjective)
-            end
-            TrackerMenu.addShowObjectivesOnMapOption(objectiveMenu, enrichedQuest, enrichedObjective)
-
-            tinsert(subMenu, { text = objective.Description, menuList = objectiveMenu })
+    ---@param description string
+    ---@param original QuestObjective?
+    local function _AddObjective(description, original)
+        ---@type MenuBuilderEntry[]
+        local actions = {}
+        TrackerMenu.AddObjectiveMapActions(actions, capabilities, original)
+        if #actions > 0 then
+            tinsert(subMenu, {text = description, menuList = actions})
         end
     end
 
-    -- TrackerData exposes special objectives only when the live objectives matched.
-    if enrichedQuest then
-        for _, objective in pairs(quest.SpecialObjectives) do
-            if capabilities.objectives[objective] then
-                local objectiveMenu = {}
-
-                if isTomTomAvailable then
-                    TrackerMenu.addTomTomOptionForObjective(objectiveMenu, enrichedQuest, objective)
-                end
-                if capabilities.focusObjectives[objective.Index] == objective then
-                    TrackerMenu.addShowHideObjectivesOption(objectiveMenu, enrichedQuest, objective)
-                end
-                TrackerMenu.addShowObjectivesOnMapOption(objectiveMenu, enrichedQuest, objective)
-
-                tinsert(subMenu, { text = objective.Description, menuList = objectiveMenu })
-            end
-        end
+    for _, objective in pairs(quest.Objectives) do
+        _AddObjective(objective.Description, objective.enrichment)
+    end
+    -- Special objectives are already original Questie objects.
+    for _, objective in pairs(quest.SpecialObjectives or {}) do
+        _AddObjective(objective.Description, objective)
     end
 
     local coloredQuestName = TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, true, Questie.db.profile.showQuestIDs.tooltip)
@@ -535,18 +586,7 @@ function TrackerMenu:GetMenuForQuest(quest)
         -- Lost eligibility while focused.
         _AddUnfocusEntry(menu, function() return Questie.db.char.TrackerFocus == quest.Id end)
     end
-    if isTomTomAvailable and capabilities.canNavigateQuest then
-        TrackerMenu.addTomTomOptionForQuest(menu, quest)
-    end
-    if capabilities.canShowFinisher then
-        TrackerMenu.addShowFinisherOnMapOption(menu, enrichedQuest)
-    elseif next(capabilities.objectives) then
-        TrackerMenu.addShowQuestObjectivesOnMapOption(menu, enrichedQuest)
-    end
-    -- An ineligible hidden quest still gets Show Icons; it never gets Hide Icons.
-    if capabilities.canFocusQuest or (enrichedQuest and enrichedQuest.HideIcons) then
-        TrackerMenu.addShowHideQuestsOption(menu, enrichedQuest)
-    end
+    TrackerMenu.AddQuestMapActions(menu, quest, capabilities)
     TrackerMenu.minMaxQuestOption(menu, quest)
     TrackerMenu.addShowInQuestLogOption(menu, quest)
     TrackerMenu.addLinkToChatOption(menu, quest)

@@ -195,13 +195,16 @@ function TrackerUtils.ShowQuestOnMap(questId, expectedQuest)
 end
 
 ---@param objective QuestObjective
+---@return boolean
 function TrackerUtils:ShowObjectiveOnMap(objective)
     local _, zoneId = DistanceUtils.GetNearestObjective(objective.spawnList)
     if zoneId then
         if QuestieCompat.OpenWorldMap(ZoneDB:GetUiMapIdByAreaId(zoneId)) then
             TrackerUtils:FlashObjective(objective)
+            return true
         end
     end
+    return false
 end
 
 ---@param objectives QuestObjective[]
@@ -219,23 +222,29 @@ end
 
 ---Opens the map at the nearest objective and flashes all given objectives together.
 ---@param objectives QuestObjective[]
+---@return boolean
 function TrackerUtils:ShowQuestObjectivesOnMap(objectives)
     local zoneId = _GetNearestObjectiveZone(objectives)
     if zoneId then
         if QuestieCompat.OpenWorldMap(ZoneDB:GetUiMapIdByAreaId(zoneId)) then
             TrackerUtils:FlashObjectives(objectives)
+            return true
         end
     end
+    return false
 end
 
 ---@param quest Quest The table provided by QuestieDB.GetQuest(questId)
+---@return boolean
 function TrackerUtils:ShowFinisherOnMap(quest)
     local _, zoneId = DistanceUtils.GetNearestFinisherOrStarter(quest.Finisher)
     if zoneId then
         if QuestieCompat.OpenWorldMap(ZoneDB:GetUiMapIdByAreaId(zoneId)) then
             TrackerUtils:FlashFinisher(quest)
+            return true
         end
     end
+    return false
 end
 
 ---@param objective table The table provided by QuestieDB.GetQuest(questId).Objectives[objective]
@@ -701,6 +710,8 @@ end
 ---@param rePositionLine function @Callback function to reposition the line
 ---@return boolean @true if the quest item buttons were added successfully, false if the tracker should stop populating
 function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButtonSize, trackerQuestFrame, isMinimizable, rePositionLine)
+    -- Titles can be reused without passing through HideUnusedLines.
+    line.Button, line.altButton = nil, nil
     local usableQuestItems, nativeItemId = TrackerUtils.GetQuestItemIds(quest, complete)
     if #usableQuestItems > 0 then
         -- Get button from buttonPool
@@ -715,6 +726,7 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
 
         -- Setup button and set attributes
         if primaryButtonAdded then
+            line.Button = button
             local height = 0
             local frame = line
             while frame and frame ~= trackerQuestFrame do
@@ -754,13 +766,10 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
                     return false -- stop populating the tracker
                 end
 
-                -- We add the altButton to be able to position things correctly in QuestieTracker.lua
-                line.altButton = secondaryButton
-
-                -- TODO: Handle more than 2 buttons if required
                 local secondaryButtonAdded = secondaryButton:SetItem(usableQuestItems[2], questId, questItemButtonSize, usableQuestItems[2] == nativeItemId)
 
                 if secondaryButtonAdded then
+                    line.altButton = secondaryButton
                     height = 0
                     frame = line
 
@@ -798,8 +807,9 @@ function TrackerUtils.AddQuestItemButtons(quest, complete, line, questItemButton
     return true
 end
 
----@return boolean @true if the Tracker tracks a quest, false if not
+---@return boolean @Whether the tracker has content to show.
 function TrackerUtils.HasQuest()
+    if QuestSection.IsShowingAll() and next(TrackerData.GetQuests()) then return true end
     local hasQuest
 
     if (QuestieTracker.GetNumTrackedQuests() == 0) then

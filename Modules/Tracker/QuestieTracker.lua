@@ -96,6 +96,7 @@ local hiddenByInstance = false
 local minimizedByCombat = false
 local hiddenByCombat = false
 local trackerBaseFrame, trackerHeaderFrame, trackerQuestFrame
+local formatLines
 local QuestLogFrame = QuestLogExFrame or ClassicQuestLog or QuestLogFrame or QuestMapFrame
 local IsAddOnLoaded = QuestieCompat.IsAddOnLoaded
 local WatchFrame_Update = QuestWatch_Update or QuestieCompat.WatchFrame_Update
@@ -226,7 +227,8 @@ local function _RestoreSavedFocus(canWait)
     return false
 end
 
-function QuestieTracker.Initialize()
+---@param lineFormatter? fun(pool: TrackerLinePool, width: number) Adjust the wrapped rows before measuring the list.
+function QuestieTracker.Initialize(lineFormatter)
     assert(coroutine.running(), "QuestieTracker.Initialize must be called from a coroutine")
 
     if QuestieTracker.started then
@@ -248,6 +250,7 @@ function QuestieTracker.Initialize()
 
     durabilityInitialPosition = {DurabilityFrame:GetPoint()}
 
+    formatLines = lineFormatter
     -- Initialize tracker frames
     trackerBaseFrame = TrackerBaseFrame.Initialize()
     trackerHeaderFrame = TrackerHeaderFrame.Initialize(trackerBaseFrame, QuestieTracker.Update)
@@ -263,6 +266,7 @@ function QuestieTracker.Initialize()
     end
 
     -- Initialize tracker functions
+    QuestSection.Initialize(QuestieTracker.QueueUpdate)
     TrackerLinePool.Initialize(trackerQuestFrame)
     if TrackerUtils:IsSpokenLoaded() then
         SpokenPlayButton.Initialize(function() QuestieTracker:Update() end)
@@ -1195,13 +1199,17 @@ function QuestieTracker:UpdateHeight()
     local trackerHeaderlessHeight = Questie.db.profile.trackerFontSizeZone + 22
 
     if Questie.db.char.isTrackerExpanded then
-        -- Removes any padding from the last line in the tracker
         local currentLine = TrackerLinePool.GetCurrentLine()
         if (not currentLine) then
             return
         end
 
-        currentLine:SetHeight(currentLine.label:GetStringHeight())
+        if formatLines then
+            formatLines(TrackerLinePool, trackerBaseFrame:GetWidth())
+        else
+            -- The default layout removes the trailing padding from the last entry.
+            currentLine:SetHeight(currentLine.label:GetStringHeight())
+        end
 
         -- Lines are stacked without gaps, so their summed heights are the content height.
         -- Screen coordinates (GetTop/GetBottom) are not used, because they are nil while the tracker has no resolved position.

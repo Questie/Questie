@@ -28,15 +28,17 @@ function ExpandQuestButton.New(index, parent)
     function expandQuest:SetMode(mode)
         if mode ~= self.mode then
             self.mode = mode
-            local texture
-            if mode == 1 then
-                texture = "Interface\\Buttons\\UI-MinusButton-Up"
+            -- JourneyList uses the Settings category toggles. Only Forever ships
+            -- these atlases among the supported clients. Brighten the same icon on hover.
+            if Questie.IsForever then
+                local atlas = mode == 1 and "common-button-dropdown-open" or "common-button-dropdown-closed"
+                self.texture:SetAtlas(atlas)
+                self:SetHighlightAtlas(atlas, "ADD")
             else
-                texture = "Interface\\Buttons\\UI-PlusButton-Up"
+                local texture = mode == 1 and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up"
+                self.texture:SetTexture(texture)
+                self:SetHighlightTexture(texture, "ADD")
             end
-            self.texture:SetTexture(texture)
-            -- The icon itself added on top brightens it while hovered
-            self:SetHighlightTexture(texture, "ADD")
             self:SetWidth(Questie.db.profile.trackerFontSizeQuest + 3)
             self:SetHeight(Questie.db.profile.trackerFontSizeQuest + 3)
         end

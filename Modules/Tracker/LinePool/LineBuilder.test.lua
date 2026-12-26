@@ -78,6 +78,14 @@ describe("LineBuilder", function()
     end)
 
     describe("AddHeader", function()
+        it("can display a folded group open without saving a change", function()
+            Questie.db.char.collapsedZones.Westfall = true
+            local line, collapsed = LineBuilder.AddHeader({key = "Westfall", text = "Westfall", forceExpanded = true})
+            assert.is_false(collapsed)
+            assert.spy(line.expandZone.SetMode).was.called_with(line.expandZone, 1)
+            assert.is_true(Questie.db.char.collapsedZones.Westfall)
+        end)
+
         it("should return nil when the line pool is exhausted", function()
             TrackerLinePool.GetNextLine = function() return nil end
 

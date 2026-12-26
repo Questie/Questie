@@ -3,7 +3,7 @@ dofile("setupTests.lua")
 describe("ExpandQuestButton", function()
     ---@type ExpandQuestButton
     local ExpandQuestButton
-    local originalCreateFrame
+    local originalCreateFrame, originalForever
 
     local function _Button()
         return ExpandQuestButton.New(1, CreateFrame("Button"))
@@ -14,13 +14,19 @@ describe("ExpandQuestButton", function()
         Questie.db.profile.trackerFadeMinMaxButtons = false
 
         originalCreateFrame = _G.CreateFrame
+        originalForever = Questie.IsForever
+        Questie.IsForever = false
         -- The texture mock lacks the sizing functions of the expand button texture
         _G.CreateFrame = setmetatable({}, {
             __index = originalCreateFrame,
             __call = function(_, ...)
                 local frame = originalCreateFrame(...)
+                function frame:SetHighlightAtlas(atlas, blend)
+                    self.highlightAtlas, self.highlightBlend = atlas, blend
+                end
                 frame.CreateTexture = function()
                     local texture = {}
+                    function texture:SetAtlas(atlas) self.atlas = atlas end
                     setmetatable(texture, {__index = function() return function() end end})
                     return texture
                 end
@@ -34,6 +40,20 @@ describe("ExpandQuestButton", function()
 
     after_each(function()
         _G.CreateFrame = originalCreateFrame
+        Questie.IsForever = originalForever
+    end)
+
+    it("uses Journey's Forever artwork for both the icon and the hover highlight", function()
+        Questie.IsForever = true
+        local button = _Button()
+        assert.are.equal("common-button-dropdown-open", button.texture.atlas)
+        assert.are.equal(button.texture.atlas, button.highlightAtlas)
+        assert.are.equal("ADD", button.highlightBlend)
+
+        button:SetMode(0)
+        assert.are.equal("common-button-dropdown-closed", button.texture.atlas)
+        assert.are.equal(button.texture.atlas, button.highlightAtlas)
+        assert.are.equal("ADD", button.highlightBlend)
     end)
 
     it("expands a single quest in a minimized zone and requests a redraw", function()

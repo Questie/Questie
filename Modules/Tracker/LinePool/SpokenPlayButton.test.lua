@@ -83,6 +83,7 @@ describe("SpokenPlayButton", function()
 
         button.scripts.OnClick(button)
 
+        assert.is_true(button.isQueued)
         assert.spy(playNow).was.called(1)
         assert.are_same({
             event = 1,
@@ -98,6 +99,7 @@ describe("SpokenPlayButton", function()
 
         button.scripts.OnClick(button)
 
+        assert.is_false(button.isQueued)
         assert.spy(remove).was.called(1)
         assert.is_nil(queuedLines[123])
         assert.are_same("Interface\\Addons\\Questie\\Icons\\QuestLogPlayButton", button:GetNormalTexture():GetTexture())

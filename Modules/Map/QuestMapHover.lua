@@ -17,6 +17,7 @@ local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 ---Where a highlight was asked for, so leaving one surface does not clear another surface's highlight.
 QuestMapHover.SOURCE_MAP_QUEST_LOG = "MapQuestLog"
 QuestMapHover.SOURCE_TRACKER = "Tracker"
+QuestMapHover.SOURCE_GAMEPAD = "Gamepad"
 
 ---Icons of the quest currently highlighted, so exactly those are restored.
 ---@type IconFrame[]
@@ -40,13 +41,16 @@ end
 ---Highlights the world map and minimap icons of a quest.
 ---@param questId QuestId
 ---@param source string @One of the SOURCE_ constants
-function QuestMapHover.HighlightQuest(questId, source)
+---@param objective? QuestObjective Limit the preview to the original objective that owns the pins.
+function QuestMapHover.HighlightQuest(questId, source, objective)
     _ClearHighlight()
     highlightSource = source
 
     for _, icon in pairs(QuestieMap:GetFramesForQuest(questId)) do
-        icon:SetHoverHighlight(true)
-        highlightedIcons[#highlightedIcons + 1] = icon
+        if not objective or (icon.data and icon.data.ObjectiveData == objective) then
+            icon:SetHoverHighlight(true)
+            highlightedIcons[#highlightedIcons + 1] = icon
+        end
     end
 end
 
