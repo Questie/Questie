@@ -6,7 +6,7 @@ describe("native tracker options", function()
     local QuestieOptionsEngine, tracker, compat, visibility, trackerUtils
     local isVoiceOverLoadedStub, isSpokenLoadedStub
 
-    -- Visibility is decided once when the tab is defined, so each case defines the tab after setting up the addons.
+    -- Addon checks use static visibility. Sort and debug controls recheck their conditions on the same tab.
     local function LoadTab()
         dofile("Modules/Options/NativeOptions/NativeOptionsTracker.lua")
         return QuestieOptionsEngine.tabs.tracker:Initialize().items
@@ -44,7 +44,7 @@ describe("native tracker options", function()
         dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")
-        -- The sort panes ask the sorts and By Relevance which of their settings to show, also when a test lays them out
+        -- The sort panes use the real sort definitions to decide which controls to show.
         dofile("Modules/Tracker/Sorter/QuestSort.lua")
         dofile("Modules/Tracker/Sorter/ZoneSort.lua")
         dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
@@ -146,19 +146,33 @@ describe("native tracker options", function()
         assert.spy(tracker.Update).was.called(1)
     end)
 
-    it("keeps the tuning panel in sync with the style and zone sort on the same tab", function()
+    it("offers summaries, appearance and ordering without enabling debug", function()
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        local tab = LoadTab()
+        local sorting = tab.group_sorting.items.zoneSortPane.items
+
+        assert.is_false(sorting.summarizeDistantQuests.shown())
+        sorting.zoneSort.set("relevance")
+
+        assert.is_true(sorting.summarizeDistantQuests.shown())
+        assert.is_true(sorting.summarizeDistantQuests.get())
+        assert.is_true(sorting.distantQuestStyle.shown())
+        assert.is_true(sorting.behindBarOrder.shown())
+        assert.is_false(tab.group_rows_prototype.shown())
+    end)
+
+    it("restores the selected style, order and tuning when summaries are re-enabled in debug", function()
         dofile("Modules/Tracker/TrackerLayout.lua")
         dofile("Modules/Options/QuestieOptionsDefaults.lua")
         Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        Questie.db.profile.debugEnabled = true
         local tab = LoadTab()
         local sorting = tab.group_sorting.items.zoneSortPane.items
         local panel = tab.group_rows_prototype
 
         assert.is_false(panel.shown())
-        assert.is_false(sorting.summarizeDistantQuests.shown())
         sorting.zoneSort.set("relevance")
-        assert.is_true(sorting.summarizeDistantQuests.shown())
-        assert.is_true(sorting.summarizeDistantQuests.get())
         assert.is_true(panel.shown())
         assert.are.equal(7.5, panel.items.firstRowGap.get())
         sorting.distantQuestStyle.set("dots")
@@ -319,7 +333,7 @@ describe("native tracker options", function()
             assert.is_true(items.zoneSortReversed.shown())
         end)
 
-        it("should offer the order behind the bar only while a zone sort with a bar is chosen", function()
+        it("only offers distant quest controls for By Relevance", function()
             local items = _SortItems()
 
             Questie.db.profile.trackerSummarizeDistantQuests = true

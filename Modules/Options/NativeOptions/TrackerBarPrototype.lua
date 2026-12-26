@@ -73,14 +73,14 @@ local function _Slider(order, key, title, min, max, step, shown, isPercent)
     }
 end
 
----Build the tuning group for the tracker tab. Only the collapsed divider can be hidden.
+---Build the playtest controls for the tracker tab. Turning off debug hides the controls and leaves the saved layout in use.
 ---@return table
 function TrackerBarPrototype.GetOptions()
     return {
         type = "container",
         order = 3.6,
         title = "Distant Quest Tuning (Prototype)",
-        shown = RelevanceSort.SummarizesDistantQuests,
+        shown = function() return Questie.db.profile.debugEnabled and RelevanceSort.SummarizesDistantQuests() end,
         enabled = function() return Questie.db.profile.trackerEnabled end,
         items = {
             dividerPosition = {
@@ -91,6 +91,7 @@ function TrackerBarPrototype.GetOptions()
                 ---@param position string
                 set = function(position) _Set("dividerPosition", position) end,
             },
+            -- The expanded divider carries the minus button, so only the collapsed divider can be hidden.
             expandedDividerPosition = {
                 type = "dropdown", order = 2, title = "Expanded divider", width = "half",
                 options = function() return {above = "Above", below = "Below"} end,

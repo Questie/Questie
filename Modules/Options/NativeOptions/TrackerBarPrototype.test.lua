@@ -1,7 +1,7 @@
 dofile("setupTests.lua")
 
 describe("TrackerBarPrototype", function()
-    local engine, tracker, layout, tuning
+    local engine, tracker, layout, panel, tuning
 
     before_each(function()
         dofile("Localization/l10n.lua")
@@ -16,30 +16,40 @@ describe("TrackerBarPrototype", function()
 
         local defaults = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
         -- AceDB gives each profile a copy. Editing or resetting it must leave the baseline intact.
-        Questie.db.profile = {trackerDistantQuestStyle = defaults.trackerDistantQuestStyle, trackerRowsProto = {}}
-        for key, value in pairs(defaults.trackerRowsProto) do
-            Questie.db.profile.trackerRowsProto[key] = value
-        end
-        tuning = QuestieLoader:ImportModule("TrackerBarPrototype").GetOptions().items
+        Questie.db.profile = {
+            trackerZoneSort = "relevance",
+            trackerSummarizeDistantQuests = true,
+            debugEnabled = true,
+            trackerDistantQuestStyle = defaults.trackerDistantQuestStyle,
+            trackerRowsProto = CopyTable(defaults.trackerRowsProto),
+        }
+        panel = QuestieLoader:ImportModule("TrackerBarPrototype").GetOptions()
+        tuning = panel.items
     end)
 
-    it("only exposes tuning when the current profile summarizes distant quests", function()
-        local panel = QuestieLoader:ImportModule("TrackerBarPrototype").GetOptions()
-        local profile = Questie.db.profile
-        profile.trackerZoneSort = "relevance"
-        profile.trackerSummarizeDistantQuests = true
+    it("keeps the saved layout when debug hides the tuning controls", function()
         assert.is_true(panel.shown())
+        tuning.rowsMaxRows.set(nil, 3)
 
-        Questie.db.profile = {trackerZoneSort = "relevance", trackerSummarizeDistantQuests = false}
+        Questie.db.profile.debugEnabled = false
         assert.is_false(panel.shown())
-        Questie.db.profile = {trackerZoneSort = "level", trackerSummarizeDistantQuests = true}
-        assert.is_false(panel.shown())
+        assert.are.equal(3, layout.GetBarAppearance().maxRows)
+
+        Questie.db.profile.debugEnabled = true
+        assert.is_true(panel.shown())
+        assert.are.equal(3, tuning.rowsMaxRows.get())
     end)
 
     it("edits the current profile even when the window was built for a different one", function()
         local first = Questie.db.profile
-        local second = {trackerDistantQuestStyle = "dots", trackerRowsProto = {dotRowGap = 2}}
+        local second = {
+            trackerZoneSort = "relevance", trackerSummarizeDistantQuests = true, debugEnabled = false,
+            trackerDistantQuestStyle = "dots", trackerRowsProto = {dotRowGap = 2},
+        }
         Questie.db.profile = second
+        assert.is_false(panel.shown())
+        second.debugEnabled = true
+        assert.is_true(panel.shown())
         assert.are.equal(2, tuning.firstRowGap.get())
         tuning.firstRowGap.set(nil, 6)
         assert.are.equal(6, layout.GetBarAppearance().dotRowGap)
