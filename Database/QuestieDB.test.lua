@@ -1077,6 +1077,35 @@ describe("QuestieDB", function()
             end)
         end)
 
+        describe("GetQuestIDFromName", function()
+            local NPC_GUID = "Creature-0-0-0-0-100-0000000000"
+
+            before_each(function()
+                QuestieLoader:ImportModule("DailyQuests").ShouldBeHidden = function() return false end
+                QuestieLoader:ImportModule("ActiveQuests").Get = function(questId) return activeQuests[questId] end
+                QuestieDB.QueryNPCSingle = function() return {8961} end
+            end)
+
+            it("should resolve a manually hidden quest offered by the quest giver", function()
+                Questie.db.char.hidden[8961] = true
+
+                assert.are.equal(8961, QuestieDB.GetQuestIDFromName("Three Kings of Flame", NPC_GUID, true))
+            end)
+
+            it("should resolve a manually hidden quest which is active", function()
+                Questie.db.char.hidden[8961] = true
+                activeQuests[8961] = true
+
+                assert.are.equal(8961, QuestieDB.GetQuestIDFromName("Three Kings of Flame", NPC_GUID, false))
+            end)
+
+            it("should not resolve a completed quest", function()
+                Questie.db.char.complete[8961] = true
+
+                assert.are.equal(0, QuestieDB.GetQuestIDFromName("Three Kings of Flame", NPC_GUID, true))
+            end)
+        end)
+
         describe("IsDoableVerbose", function()
             local originalIsOnQuest, originalUnitLevel, originalGlobalDb
 
