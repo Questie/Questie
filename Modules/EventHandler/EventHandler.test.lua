@@ -19,8 +19,8 @@ describe("EventHandler event dispatch", function()
     local TrackerRecipes
     local PetFood
     local originalHideUnlearned
-    local TrackerLazyMode
-    local savedLazyModeFields
+    local ZoneHistory
+    local savedZoneHistoryFields
 
     before_each(function()
         savedGlobals = {
@@ -83,10 +83,10 @@ describe("EventHandler event dispatch", function()
         TrackerRecipes.IsSupported = function() return false end
         PetFood = QuestieLoader:ImportModule("PetFood")
         PetFood.IsNeeded = function() return false end
-        TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
-        savedLazyModeFields = {Started = TrackerLazyMode.OnLoadingScreenStarted, Ended = TrackerLazyMode.OnLoadingScreenEnded}
-        TrackerLazyMode.OnLoadingScreenStarted = spy.new(function() end)
-        TrackerLazyMode.OnLoadingScreenEnded = spy.new(function() end)
+        ZoneHistory = QuestieLoader:ImportModule("ZoneHistory")
+        savedZoneHistoryFields = {Started = ZoneHistory.OnLoadingScreenStarted, Ended = ZoneHistory.OnLoadingScreenEnded}
+        ZoneHistory.OnLoadingScreenStarted = spy.new(function() end)
+        ZoneHistory.OnLoadingScreenEnded = spy.new(function() end)
 
         dofile("Modules/EventHandler/EventHandler.lua")
         QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
@@ -109,8 +109,8 @@ describe("EventHandler event dispatch", function()
         QuestieProfessions.Update = savedSkillCallbacks.Update
         AvailableQuests.CalculateAndDrawAll = savedSkillCallbacks.CalculateAndDrawAll
         ProfessionStations.HideUnlearned = originalHideUnlearned
-        TrackerLazyMode.OnLoadingScreenStarted = savedLazyModeFields.Started
-        TrackerLazyMode.OnLoadingScreenEnded = savedLazyModeFields.Ended
+        ZoneHistory.OnLoadingScreenStarted = savedZoneHistoryFields.Started
+        ZoneHistory.OnLoadingScreenEnded = savedZoneHistoryFields.Ended
     end)
 
     it("preserves Classic's explicit log index and quest ID", function()
@@ -153,27 +153,27 @@ describe("EventHandler event dispatch", function()
         QuestLogCache.OnLoadingScreenEnabled = originalOnLoadingScreenEnabled
     end)
 
-    it("lets the tracker's lazy mode notice a flight at take-off, when the player loses control", function()
-        local originalUpdatePlayerZone = TrackerLazyMode.UpdatePlayerZone
-        TrackerLazyMode.UpdatePlayerZone = spy.new(function() end)
+    it("lets the tracker's zone history notice a flight at take-off, when the player loses control", function()
+        local originalUpdatePlayerZone = ZoneHistory.UpdatePlayerZone
+        ZoneHistory.UpdatePlayerZone = spy.new(function() end)
 
         callbacks.PLAYER_CONTROL_LOST("PLAYER_CONTROL_LOST")
 
-        assert.spy(TrackerLazyMode.UpdatePlayerZone).was.called(1)
-        TrackerLazyMode.UpdatePlayerZone = originalUpdatePlayerZone
+        assert.spy(ZoneHistory.UpdatePlayerZone).was.called(1)
+        ZoneHistory.UpdatePlayerZone = originalUpdatePlayerZone
     end)
 
-    it("tells the tracker's lazy mode when a loading screen starts and ends, to notice a trip", function()
+    it("tells the tracker's zone history when a loading screen starts and ends, to notice a trip", function()
         local QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
         local originalOnLoadingScreenEnabled = QuestLogCache.OnLoadingScreenEnabled
         QuestLogCache.OnLoadingScreenEnabled = function() end
 
         callbacks.LOADING_SCREEN_ENABLED("LOADING_SCREEN_ENABLED")
-        assert.spy(TrackerLazyMode.OnLoadingScreenStarted).was.called(1)
-        assert.spy(TrackerLazyMode.OnLoadingScreenEnded).was.not_called()
+        assert.spy(ZoneHistory.OnLoadingScreenStarted).was.called(1)
+        assert.spy(ZoneHistory.OnLoadingScreenEnded).was.not_called()
 
         callbacks.LOADING_SCREEN_DISABLED("LOADING_SCREEN_DISABLED")
-        assert.spy(TrackerLazyMode.OnLoadingScreenEnded).was.called(1)
+        assert.spy(ZoneHistory.OnLoadingScreenEnded).was.called(1)
         QuestLogCache.OnLoadingScreenEnabled = originalOnLoadingScreenEnabled
     end)
 

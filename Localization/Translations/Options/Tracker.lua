@@ -1166,7 +1166,7 @@ local trackerOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
-    ["Lazy (Score, Far Behind Bar)"] = {
+    ["By Relevance"] = {
         ["enUS"] = true,
         ["deDE"] = false,
         ["esES"] = false,
@@ -1178,7 +1178,19 @@ local trackerOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
-    ["Lazy (Score, No Collapse)"] = {
+    ["Summarize distant quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = false,
+        ["esES"] = false,
+        ["esMX"] = false,
+        ["frFR"] = false,
+        ["koKR"] = false,
+        ["ptBR"] = false,
+        ["ruRU"] = false,
+        ["zhCN"] = false,
+        ["zhTW"] = false,
+    },
+    ["Group distant quests behind a clickable bar. Turn this off to show them in the regular quest list."] = {
         ["enUS"] = true,
         ["deDE"] = false,
         ["esES"] = false,

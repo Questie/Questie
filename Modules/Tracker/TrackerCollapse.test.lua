@@ -9,7 +9,6 @@ describe("TrackerCollapse", function()
         originalChar = Questie.db.char
         Questie.db.char = {collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}}
 
-        dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
         dofile("Modules/Tracker/TrackerCollapse.lua")
         TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
     end)
@@ -19,6 +18,20 @@ describe("TrackerCollapse", function()
     end)
 
     describe("bars", function()
+        it("closes every bar without expanding saved quests or headers", function()
+            TrackerCollapse.ToggleQuest(1, "Duskwood")
+            TrackerCollapse.ToggleGroup("Elwynn")
+            TrackerCollapse.ToggleBar("Duskwood")
+            TrackerCollapse.ToggleBar("Westfall")
+
+            TrackerCollapse.CloseAllBars()
+
+            assert.is_false(TrackerCollapse.IsBarOpen("Duskwood"))
+            assert.is_false(TrackerCollapse.IsBarOpen("Westfall"))
+            assert.is_true(TrackerCollapse.IsQuestCollapsed(1))
+            assert.is_true(TrackerCollapse.IsGroupCollapsed("Elwynn"))
+        end)
+
         it("open on a click and close on the next, each group on its own, without saving anything", function()
             TrackerCollapse.ToggleBar("Duskwood")
             TrackerCollapse.ToggleBar("Westfall")
@@ -76,6 +89,20 @@ describe("TrackerCollapse", function()
             TrackerCollapse.ToggleQuest(1, "Wetlands")
 
             assert.is_nil(Questie.db.char.minAllQuestsInZone["Wetlands"])
+        end)
+    end)
+
+    describe("achievements", function()
+        it("saves a collapsed achievement with the quests and clears it on the next click", function()
+            TrackerCollapse.ToggleAchievement(1050, "Achievements")
+
+            assert.is_true(TrackerCollapse.IsAchievementCollapsed(1050))
+            assert.is_true(Questie.db.char.collapsedQuests[1050])
+
+            TrackerCollapse.ToggleAchievement(1050, "Achievements")
+
+            assert.is_false(TrackerCollapse.IsAchievementCollapsed(1050))
+            assert.is_nil(Questie.db.char.collapsedQuests[1050])
         end)
     end)
 

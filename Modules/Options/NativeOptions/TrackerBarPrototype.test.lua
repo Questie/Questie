@@ -7,6 +7,7 @@ describe("TrackerBarPrototype", function()
         dofile("Localization/l10n.lua")
         dofile("Modules/Tracker/TrackerLayout.lua")
         dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
         dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
         layout = QuestieLoader:ImportModule("TrackerLayout")
         engine = QuestieLoader:ImportModule("QuestieOptionsEngine")
@@ -20,6 +21,19 @@ describe("TrackerBarPrototype", function()
             Questie.db.profile.trackerRowsProto[key] = value
         end
         tuning = QuestieLoader:ImportModule("TrackerBarPrototype").GetOptions().items
+    end)
+
+    it("only exposes tuning when the current profile summarizes distant quests", function()
+        local panel = QuestieLoader:ImportModule("TrackerBarPrototype").GetOptions()
+        local profile = Questie.db.profile
+        profile.trackerZoneSort = "relevance"
+        profile.trackerSummarizeDistantQuests = true
+        assert.is_true(panel.shown())
+
+        Questie.db.profile = {trackerZoneSort = "relevance", trackerSummarizeDistantQuests = false}
+        assert.is_false(panel.shown())
+        Questie.db.profile = {trackerZoneSort = "level", trackerSummarizeDistantQuests = true}
+        assert.is_false(panel.shown())
     end)
 
     it("edits the current profile even when the window was built for a different one", function()

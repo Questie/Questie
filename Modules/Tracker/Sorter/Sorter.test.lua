@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+local match = require("luassert.match")
 
 describe("Sorter", function()
     ---@type Sorter
@@ -9,7 +10,7 @@ describe("Sorter", function()
     local ZoneSort
 
     local function _Details(questId, zoneName, level)
-        return {quest = {Id = questId, level = level}, zoneName = zoneName}
+        return {quest = {Id = questId, level = level}, zoneName = zoneName, isShown = true}
     end
 
     before_each(function()
@@ -76,42 +77,18 @@ describe("Sorter", function()
             }, groups)
         end)
 
-        it("keeps every quest in front of the bar for a zone sort that doesn't arrange its groups", function()
-            questDetails[1].isBehindBar = true
+        it("only groups shown quests but lets a custom arrangement observe the whole log", function()
+            questDetails[5] = _Details(5, "Hidden", 1)
+            questDetails[5].isShown = false
+            local questSort = {prepare = spy.new(function() end)}
+            local arrange = spy.new(function() end)
 
-            local groups = Sorter.Sort(questDetails, QuestSort.Get("level", false), ZoneSort.Get("alphabetical", false))
+            local groups = Sorter.Sort(questDetails, questSort, {arrange = arrange})
 
-            assert.are.same({3, 1}, groups[2].questIds)
-            assert.are.same({}, groups[2].questIdsBehindBar)
-        end)
-
-        it("lets a zone sort arrange the quests of its groups itself, once they are ordered and the quest sort prepared", function()
-            local questSort = {
-                compare = QuestSort.Get("level", false).compare,
-                prepare = function(all)
-                    for _, details in pairs(all) do
-                        details.isPrepared = true
-                    end
-                end,
-            }
-            local arranged
-            local zoneSort = {
-                order = ZoneSort.Get("alphabetical", false).order,
-                arrangeQuests = function(groups, details, handedQuestSort)
-                    arranged = {
-                        groupNames = {groups[1].name, groups[2].name},
-                        isPrepared = details[1].isPrepared,
-                        questSort = handedQuestSort,
-                    }
-                    -- What the zone sort arranges is what Sort returns
-                    groups[2].questIds, groups[2].questIdsBehindBar = {1}, {3}
-                end,
-            }
-
-            local groups = Sorter.Sort(questDetails, questSort, zoneSort)
-
-            assert.are.same({groupNames = {"Alpha", "Zulu"}, isPrepared = true, questSort = questSort}, arranged)
-            assert.are.same({name = "Zulu", questIds = {1}, questIdsBehindBar = {3}}, groups[2])
+            assert.are.equal(2, #groups)
+            assert.spy(questSort.prepare).was.called(1)
+            assert.is_nil(questSort.prepare.calls[1].vals[1][5])
+            assert.spy(arrange).was.called_with(match.is_ref(groups), match.is_ref(questDetails), match.is_ref(questSort))
         end)
 
         it("lets the quest sort prepare once, with every quest it sorts", function()

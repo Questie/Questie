@@ -132,7 +132,8 @@ function QuestieOptionsDefaults:Load()
             trackerZoneSortReversed = false,
             trackerQuestSort = "level",
             trackerQuestSortReversed = false,
-            trackerLazyBehindBarOrder = "level",
+            trackerSummarizeDistantQuests = true,
+            trackerDistantQuestOrder = "level",
             trackerDistantQuestStyle = "rows",
             trackerRowsProto = TrackerLayout.BAR_APPEARANCE,
             trackerbindSetTomTom = "ctrlleft",
@@ -272,6 +273,7 @@ function QuestieOptionsDefaults:Load()
             collapsedZones = {},
             minAllQuestsInZone = {},
             collapsedQuests = {},
+            -- Keep the per-character route under its original key across profile changes and reloads.
             trackerLazyZones = {},
         },
         global = {

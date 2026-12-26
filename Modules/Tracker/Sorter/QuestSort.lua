@@ -2,7 +2,7 @@
 --
 -- A quest sort only sees the quests the tracker shows. The player's position is shared with the zone sorts, so a sort
 -- asks for it with `usesPlayerPosition`; anything else it needs, it adds in its own `prepare`. A zone sort can arrange the
--- quests of its groups itself and still use the comparison: the lazy mode orders each side of its bar with it. A saved
+-- quests of its groups itself and still use the comparison: By Relevance orders each side of its bar with it. A saved
 -- name this version does not know leaves the quests unordered, so a new sort needs no migration.
 --
 -- To add a quest sort:
@@ -36,8 +36,8 @@ local HBD = QuestieLoader:ImportModule("HBD")
 
 -- "By Proximity (Steady)" sorts again only after the player moved this far, in yards, from where it last sorted.
 -- Plain proximity re-sorts every few seconds and flips two quests when the player walks along the line between them.
--- Measured on recorded play (LAZY_TRACKER.md, "Order inside your zone"): at 200 yards it re-sorts about every 2.4
--- minutes of moving, never right after quest progress, and lists the quest being worked on first 73% of the time.
+-- In recorded play the 200-yard threshold re-sorted about every 2.4 minutes of movement and put the quest
+-- being worked on first 73% of the time. Progress alone leaves the order intact.
 local STEADY_RESORT_YARDS = 200
 
 ---Quest type, then quest ID: the order of quests that share a level.

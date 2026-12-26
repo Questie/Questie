@@ -4,8 +4,8 @@ local TrackerBarPrototype = QuestieLoader:CreateModule("TrackerBarPrototype")
 
 ---@type TrackerLayout
 local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
----@type TrackerLazyMode
-local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type QuestieOptionsEngine
@@ -80,7 +80,7 @@ function TrackerBarPrototype.GetOptions()
         type = "container",
         order = 3.6,
         title = "Distant Quest Tuning (Prototype)",
-        shown = function() return TrackerLazyMode.HidesFarBehindBar() end,
+        shown = RelevanceSort.SummarizesDistantQuests,
         enabled = function() return Questie.db.profile.trackerEnabled end,
         items = {
             dividerPosition = {

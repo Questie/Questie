@@ -5,44 +5,34 @@
 -- tracker shows. The player's position is shared with the quest sorts, so a sort asks for it with `usesPlayerPosition`;
 -- anything else it needs, it can work out in its order function, which runs once per tracker update.
 --
--- A sort that needs more can give two functions. `evaluateQuests` runs before anything is sorted, with every quest the
--- tracker knows, also hidden ones; unlike the `prepare` of a quest sort, which only sees the shown quests. `arrangeQuests`
--- runs after the groups are ordered and arranges the quests inside them instead of the quest sort, which it is handed. The lazy mode uses both: TrackerLazyMode rates every quest, then puts the
--- quests with nothing left to do near the player behind a bar at the end of their group.
+-- By Relevance uses arrange to rank the groups and separate their distant quests together.
+-- Only this path observes hidden quests. They carry progress between updates but never join a group.
 --
 -- Settings of a sort go in its pane in NativeOptionsTracker.lua, shown while the sort is chosen. A saved name this
 -- version does not know lists all quests under one group, so a new sort needs no migration.
 --
 -- To add a zone sort:
 -- 1. Add an entry to `sorts` below with a `forward` and a `reversed` order function. Break ties by group name, so equal
---    groups keep their places between tracker updates. A sort with only one order gives the same function for both;
---    the options then offer no "Reverse" for it.
+--    groups keep their places between updates. Use arrange instead when the sort controls both groups and quests.
+--    Only sorts with two different order functions offer "Reverse".
 -- 2. Add its label to `_GetZoneSortOptions` and its name to the zone sort `sortOrder` in NativeOptionsTracker.lua,
 --    and translate the label in Localization/Translations/Options/Tracker.lua.
 -- 3. Test both directions in ZoneSort.test.lua and update the expected dropdown in NativeOptionsTracker.test.lua.
 ---@class ZoneSort
 local ZoneSort = QuestieLoader:CreateModule("ZoneSort")
 
----@type TrackerLazyMode
-local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
-
----A tracker header and the quests listed under it.
----@class QuestGroup
----@field name string Header text, which is also the name TrackerCollapse knows the group by.
----@field questIds QuestId[]
----@field questIdsBehindBar QuestId[] Listed after a bar that counts them, and shown only while the player opens it.
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 
 ---@alias GroupOrder fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>) Sorts the groups in place.
 
 ---One zone sort in one direction, as the tracker uses it.
 ---@class ZoneSortDefinition
----@field order GroupOrder
+---@field order GroupOrder? Orders the shown groups unless arrange handles both steps.
 ---@field usesPlayerPosition boolean? The sort reads `distance`. TrackerUtils sets it only when the zone sort or the
 ---quest sort asks for the player's position.
----@field evaluateQuests fun(questDetails: table<QuestId, QuestSortDetails>)? Runs once per tracker update before
----anything is sorted, with every quest the tracker knows, also hidden ones.
----@field arrangeQuests fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>, questSort: QuestSortDefinition?)?
----Arranges the quests inside the ordered groups instead of the quest sort, which it is handed already prepared.
+---@field arrange GroupArrangement? Takes over both the group and the quest order.
+---@alias GroupArrangement fun(groups: QuestGroup[], allQuests: table<QuestId, QuestSortDetails>, questSort: QuestSortDefinition?)
 
 ---A group is as near as its nearest quest.
 ---@param groups QuestGroup[]
@@ -124,14 +114,12 @@ local function _OrderByLevel(groups, questDetails, highestFirst)
     end)
 end
 
----A sort in both directions. Every field besides `forward` and `reversed` is set once for the sort and reaches both
----directions; a new one also belongs on ZoneSortDefinition.
+---An ordinary sort supplies both directions. A sort that also arranges the quests supplies arrange instead.
 ---@class ZoneSortEntry
----@field forward GroupOrder
----@field reversed GroupOrder
+---@field forward GroupOrder?
+---@field reversed GroupOrder?
 ---@field usesPlayerPosition boolean?
----@field evaluateQuests fun(questDetails: table<QuestId, QuestSortDetails>)?
----@field arrangeQuests fun(groups: QuestGroup[], questDetails: table<QuestId, QuestSortDetails>, questSort: QuestSortDefinition?)?
+---@field arrange GroupArrangement?
 
 -- By the value of the trackerZoneSort setting.
 ---@type table<string, ZoneSortEntry>
@@ -171,50 +159,26 @@ local sorts = {
             _OrderByProximity(groups, questDetails, true)
         end,
     },
+
+    -- The TOCs load RelevanceSort later, so resolve its function at sort time.
+    relevance = {
+        ---@param groups QuestGroup[]
+        ---@param allQuests table<QuestId, QuestSortDetails>
+        ---@param questSort QuestSortDefinition?
+        arrange = function(groups, allQuests, questSort)
+            RelevanceSort.Arrange(groups, allQuests, questSort)
+        end,
+    },
 }
-
--- The lazy mode has one order, the nearest groups first, so both directions are the same.
-local function _OrderLazily(groups)
-    TrackerLazyMode.OrderGroups(groups)
-end
----@type ZoneSortEntry
-local lazySort = {
-    -- TrackerLazyMode rates every quest and arranges the quests inside the groups, with the bar
-    evaluateQuests = function(questDetails)
-        TrackerLazyMode.Evaluate(questDetails)
-    end,
-    arrangeQuests = function(groups, questDetails, questSort)
-        TrackerLazyMode.ArrangeQuests(groups, questDetails, questSort)
-    end,
-
-    forward = _OrderLazily,
-    reversed = _OrderLazily,
-}
--- The lazy variants share the order function; TrackerLazyMode reads which one is chosen.
-sorts.lazyScoreOpen = lazySort
-sorts.lazyScoreBar = lazySort
-
----Everything a sort sets applies to both directions; only the order function differs.
----@param sort ZoneSortEntry
----@param order GroupOrder
----@return ZoneSortDefinition
-local function _Definition(sort, order)
-    local definition = {}
-    for key, value in pairs(sort) do
-        if key ~= "forward" and key ~= "reversed" then
-            definition[key] = value
-        end
-    end
-    -- The direction decides the order, whatever else the sort sets
-    definition.order = order
-    return definition
-end
 
 -- The definitions Get hands out, built once so a tracker update does not create tables.
 ---@type table<string, {forward: ZoneSortDefinition, reversed: ZoneSortDefinition}>
 local definitions = {}
 for sortName, sort in pairs(sorts) do
-    definitions[sortName] = {forward = _Definition(sort, sort.forward), reversed = _Definition(sort, sort.reversed)}
+    definitions[sortName] = {
+        forward = {order = sort.forward, usesPlayerPosition = sort.usesPlayerPosition, arrange = sort.arrange},
+        reversed = {order = sort.reversed, usesPlayerPosition = sort.usesPlayerPosition, arrange = sort.arrange},
+    }
 end
 
 ---@param sortName string Value of the trackerZoneSort setting.

@@ -1,6 +1,5 @@
 dofile("setupTests.lua")
 dofile("Modules/Tracker/TrackerCollapse.lua")
-dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 dofile("Modules/Quest/ActiveQuests.lua")
 ---@type ActiveQuests
 local ActiveQuests = QuestieLoader:ImportModule("ActiveQuests")
@@ -1940,12 +1939,18 @@ describe("TrackerUtils", function()
             assert.are.same({2, 4, 3, 1}, sortedIds)
         end)
 
-        describe("lazy zone sort", function()
+        describe("By Relevance", function()
             local QuestRelevance, QuestiePlayer, ZoneAdjacency, ZoneDB
-            local originalGetTier, originalGetCurrentZoneId, originalBuildPlayerContinent, originalGetParentZoneId, originalIsDungeonZone
+            local originalRate, originalGetCurrentZoneId, originalBuildPlayerContinent, originalGetParentZoneId, originalIsDungeonZone
             local originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalQuestLog, originalSecondsToTime
             local HBD, originalGetPlayerWorldPosition
             local tiers
+
+            local function _LoadRelevance()
+                dofile("Modules/Tracker/Relevance/ZoneHistory.lua")
+                dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
+                QuestieLoader:ImportModule("RelevanceSort").Initialize(function() end, function() end)
+            end
 
             local function _NewQuest(id, zoneName, level, tier)
                 tiers[id] = tier
@@ -1956,7 +1961,7 @@ describe("TrackerUtils", function()
                 QuestRelevance = QuestieLoader:ImportModule("QuestRelevance")
                 QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
                 ZoneAdjacency = QuestieLoader:ImportModule("ZoneAdjacency")
-                originalGetTier, originalGetCurrentZoneId = QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId
+                originalRate, originalGetCurrentZoneId = QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId
                 originalBuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent
                 ZoneDB = QuestieLoader:ImportModule("ZoneDB")
                 originalGetParentZoneId, originalIsDungeonZone = ZoneDB.GetParentZoneId, ZoneDB.IsDungeonZone
@@ -1983,13 +1988,14 @@ describe("TrackerUtils", function()
                 ZoneAdjacency.BuildPlayerContinent = function() end
                 _G.UnitOnTaxi = function() return false end
                 _G.UnitIsDeadOrGhost = function() return false end
-                Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
+                Questie.db.profile.trackerZoneSort = "relevance"
+                Questie.db.profile.trackerSummarizeDistantQuests = false
                 -- Module state of an earlier test must not carry over
-                dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+                _LoadRelevance()
             end)
 
             after_each(function()
-                QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId = originalGetTier, originalGetCurrentZoneId
+                QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId = originalRate, originalGetCurrentZoneId
                 ZoneAdjacency.BuildPlayerContinent = originalBuildPlayerContinent
                 ZoneDB.GetParentZoneId, ZoneDB.IsDungeonZone = originalGetParentZoneId, originalIsDungeonZone
                 HBD.GetPlayerWorldPosition = originalGetPlayerWorldPosition
@@ -2011,17 +2017,14 @@ describe("TrackerUtils", function()
                 -- Timed, the far quest is kept in view like the one next door, so only the work nearby puts Durotar first
                 trackerQuests[1].trackTimedQuest = true
 
-                local sortedIds, details = _QuestIdsInTrackerOrder()
+                local sortedIds = _QuestIdsInTrackerOrder()
 
                 assert.are.same({6, 4, 2, 3, 5, 1}, sortedIds)
-                assert.are.equal("far", details[1].tier)
-                assert.is_true(details[3].isCollapsed)
-                -- The mode folds nothing away, also not far quests
-                assert.is_false(details[6].isCollapsed)
+                assert.are.same({[3] = true}, Questie.db.char.collapsedQuests)
             end)
 
-            it("lists the far quests behind the bar of their group in the mode with a bar", function()
-                Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+            it("lists the far quests behind the bar of their group when summaries are enabled", function()
+                Questie.db.profile.trackerSummarizeDistantQuests = true
                 trackerQuests = {
                     [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
                     [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
@@ -2034,7 +2037,7 @@ describe("TrackerUtils", function()
             end)
 
             it("keeps a far quest behind the bar after it was untracked and tracked again, not taking it for a new one", function()
-                Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+                Questie.db.profile.trackerSummarizeDistantQuests = true
                 trackerQuests = {
                     [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
                     [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
@@ -2051,7 +2054,7 @@ describe("TrackerUtils", function()
 
             describe("with a quest sort other than by level", function()
                 before_each(function()
-                    Questie.db.profile.trackerZoneSort = "lazyScoreBar"
+                    Questie.db.profile.trackerSummarizeDistantQuests = true
                     Questie.db.profile.trackerQuestSort = "latest"
                     trackerQuests = {
                         [2] = _NewQuest(2, "Elwynn Forest", 7, "current"),
@@ -2068,6 +2071,21 @@ describe("TrackerUtils", function()
                     end
                 end)
 
+                it("sorts the whole group together with summaries off and restores the split when enabled again", function()
+                    local profile = Questie.db.profile
+                    profile.trackerDistantQuestOrder = "level"
+                    local split = TrackerUtils.GetShownQuestGroups()
+
+                    profile.trackerSummarizeDistantQuests = false
+                    local full = TrackerUtils.GetShownQuestGroups()
+                    assert.are.same({4, 7, 2, 3, 6}, full[1].questIds)
+                    assert.are.same({}, full[1].questIdsBehindBar)
+
+                    profile.trackerSummarizeDistantQuests = true
+                    local restored = TrackerUtils.GetShownQuestGroups()
+                    assert.are.same(split, restored)
+                end)
+
                 it("orders the quests in front of the bar by the quest sort and the ones behind it by level", function()
                     local groups = TrackerUtils.GetShownQuestGroups()
 
@@ -2075,7 +2093,7 @@ describe("TrackerUtils", function()
                 end)
 
                 it("orders the quests behind the bar by the quest sort too when the player chose so", function()
-                    Questie.db.profile.trackerLazyBehindBarOrder = "questSort"
+                    Questie.db.profile.trackerDistantQuestOrder = "questSort"
 
                     local groups = TrackerUtils.GetShownQuestGroups()
 
@@ -2147,31 +2165,42 @@ describe("TrackerUtils", function()
                     _G.IsInInstance = originalIsInInstance
                 end)
 
-                ---Groups the quests with every combination, each from freshly loaded sorts and lazy mode.
-                ---@param check fun(groups: QuestGroup[], details: table<QuestId, QuestSortDetails>, combination: string)
+                -- Keep both summary choices in the matrix even though they now share one zone sort.
+                ---@param check fun(groups: QuestGroup[], combination: string)
                 local function _ForEveryCombination(check)
                     local zoneSorts = QuestieLoader:ImportModule("ZoneSort").GetNames()
                     zoneSorts[#zoneSorts + 1] = "none"
+                    local questSorts = QuestieLoader:ImportModule("QuestSort").GetNames()
+                    local profile = Questie.db.profile
+
+                    local function _CheckOrder()
+                        -- Steady ranks, recent zones and the cached accept order would carry over.
+                        dofile("Modules/Tracker/Sorter/QuestSort.lua")
+                        _LoadRelevance()
+                        dofile("Modules/Tracker/QuestAcceptOrder.lua")
+                        local combination = string.format("%s%s, %s%s, distant quests: %s", profile.trackerZoneSort,
+                            profile.trackerZoneSortReversed and " reversed" or "", profile.trackerQuestSort,
+                            profile.trackerQuestSortReversed and " reversed" or "",
+                            profile.trackerSummarizeDistantQuests and profile.trackerDistantQuestOrder or "no summary")
+                        local ok, groups = pcall(TrackerUtils.GetShownQuestGroups)
+                        assert.is_true(ok, combination .. ": " .. tostring(groups))
+                        check(groups, combination)
+                    end
+
                     for _, zoneSort in ipairs(zoneSorts) do
-                        for _, questSort in ipairs(QuestieLoader:ImportModule("QuestSort").GetNames()) do
+                        for _, questSort in ipairs(questSorts) do
+                            profile.trackerZoneSort, profile.trackerQuestSort = zoneSort, questSort
                             for _, zoneReversed in ipairs({false, true}) do
                                 for _, questReversed in ipairs({false, true}) do
-                                    for _, behindBarOrder in ipairs({"level", "questSort"}) do
-                                        -- Steady ranks, recent zones and the cached accept order would carry over
-                                        dofile("Modules/Tracker/Sorter/QuestSort.lua")
-                                        dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
-                                        dofile("Modules/Tracker/QuestAcceptOrder.lua")
-                                        local profile = Questie.db.profile
-                                        profile.trackerZoneSort, profile.trackerQuestSort = zoneSort, questSort
-                                        profile.trackerZoneSortReversed, profile.trackerQuestSortReversed = zoneReversed, questReversed
-                                        profile.trackerLazyBehindBarOrder = behindBarOrder
-                                        local combination = string.format("%s%s, %s%s, behind the bar %s", zoneSort,
-                                            zoneReversed and " reversed" or "", questSort, questReversed and " reversed" or "", behindBarOrder)
-
-                                        local isGrouped, groups, details = pcall(TrackerUtils.GetShownQuestGroups)
-
-                                        assert.is_true(isGrouped, combination .. ": " .. tostring(groups))
-                                        check(groups, details, combination)
+                                    profile.trackerZoneSortReversed, profile.trackerQuestSortReversed = zoneReversed, questReversed
+                                    for _, order in ipairs({"level", "questSort"}) do
+                                        profile.trackerDistantQuestOrder = order
+                                        profile.trackerSummarizeDistantQuests = true
+                                        _CheckOrder()
+                                        if zoneSort == "relevance" then
+                                            profile.trackerSummarizeDistantQuests = false
+                                            _CheckOrder()
+                                        end
                                     end
                                 end
                             end
@@ -2180,7 +2209,9 @@ describe("TrackerUtils", function()
                 end
 
                 it("lists every shown quest exactly once and no hidden quest", function()
-                    _ForEveryCombination(function(groups, _, combination)
+                    ---@param groups QuestGroup[]
+                    ---@param combination string
+                    _ForEveryCombination(function(groups, combination)
                         local listed = {}
                         for _, group in ipairs(groups) do
                             for _, questIds in ipairs({group.questIds, group.questIdsBehindBar}) do
@@ -2196,35 +2227,39 @@ describe("TrackerUtils", function()
                     end)
                 end)
 
-                it("puts only quests with nothing left to do near the player behind a bar, and only in the mode with a bar", function()
+                it("puts only quests with nothing left to do near the player behind a bar, and only when summaries are enabled", function()
                     local behindBarCount = 0
-                    _ForEveryCombination(function(groups, details, combination)
+                    ---@param groups QuestGroup[]
+                    ---@param combination string
+                    _ForEveryCombination(function(groups, combination)
                         for _, group in ipairs(groups) do
                             for _, questId in ipairs(group.questIdsBehindBar) do
-                                assert.are.equal("lazyScoreBar", Questie.db.profile.trackerZoneSort, combination .. ": quest " .. questId)
-                                assert.are.equal("far", details[questId].tier, combination .. ": quest " .. questId)
+                                assert.are.equal("relevance", Questie.db.profile.trackerZoneSort, combination)
+                                assert.is_true(Questie.db.profile.trackerSummarizeDistantQuests, combination)
+                                assert.are.equal("far", tiers[questId], combination .. ": quest " .. questId)
                                 behindBarCount = behindBarCount + 1
                             end
                         end
                     end)
 
-                    -- The mode with a bar did use it, so the rule was really checked
+                    -- At least one combination used a bar, so the rule was really checked
                     assert.is_true(behindBarCount > 0)
                 end)
             end)
 
-            it("keeps every quest open and in level order in the mode that folds nothing", function()
-                Questie.db.profile.trackerZoneSort = "lazyScoreOpen"
+            it("keeps every quest open and in level order when summaries are off", function()
+                Questie.db.profile.trackerZoneSort = "relevance"
+                Questie.db.profile.trackerSummarizeDistantQuests = false
                 trackerQuests = {
                     [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
                     [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
                     [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
                 }
 
-                local sortedIds, details = _QuestIdsInTrackerOrder()
+                local sortedIds = _QuestIdsInTrackerOrder()
 
                 assert.are.same({6, 3, 2}, sortedIds)
-                assert.is_false(details[3].isCollapsed)
+                assert.is_nil(Questie.db.char.collapsedQuests[3])
             end)
         end)
 

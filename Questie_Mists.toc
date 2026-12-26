@@ -317,7 +317,8 @@ Modules\Tracker\Relevance\ZoneBorders\cataZoneBorders.lua
 Modules\Tracker\Relevance\ZoneBorders\mistsZoneBorders.lua
 Modules\Tracker\Relevance\ZoneAdjacency.lua
 Modules\Tracker\Relevance\QuestRelevance.lua
-Modules\Tracker\Relevance\TrackerLazyMode.lua
+Modules\Tracker\Relevance\ZoneHistory.lua
+Modules\Tracker\Relevance\RelevanceSort.lua
 Modules\Tracker\TrackerUtils.lua
 Modules\Tracker\TrackerShortcuts.lua
 Modules\Tracker\TrackerSuperTrack.lua

@@ -7,8 +7,9 @@
 ---@class TrackerCollapse
 local TrackerCollapse = QuestieLoader:CreateModule("TrackerCollapse")
 
----@type TrackerLazyMode
-local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
+-- Bar clicks last only until the next zone. Ordinary quest and header clicks stay saved on the character.
+---@type table<string, true>
+local openBars = {}
 
 ---A quest is collapsed when the player collapsed it, until they expand it again.
 ---@param questId QuestId
@@ -80,15 +81,20 @@ function TrackerCollapse.ToggleGroup(groupName)
     Questie.db.char.collapsedZones[groupName] = collapse or nil
 end
 
----Only the lazy mode puts quests behind a bar, and it closes the bars when the player enters another zone.
+---Whether the player has opened this group's distant quests in the current zone.
 ---@param groupName string
----@return boolean open The quests behind the bar of the group are shown.
+---@return boolean
 function TrackerCollapse.IsBarOpen(groupName)
-    return TrackerLazyMode.IsBarOpen(groupName)
+    return openBars[groupName] == true
 end
 
----Shows the quests behind the bar of a group, or hides them again.
+---Show or hide the distant quests without changing any individual quest's saved state.
 ---@param groupName string
 function TrackerCollapse.ToggleBar(groupName)
-    TrackerLazyMode.SetBarOpen(groupName, not TrackerLazyMode.IsBarOpen(groupName))
+    openBars[groupName] = not openBars[groupName] or nil
+end
+
+---Forget all bar clicks when the player enters a different zone.
+function TrackerCollapse.CloseAllBars()
+    openBars = {}
 end

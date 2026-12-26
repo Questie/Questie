@@ -28,8 +28,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@type QuestSort
 local QuestSort = QuestieLoader:ImportModule("QuestSort")
----@type TrackerLazyMode
-local TrackerLazyMode = QuestieLoader:ImportModule("TrackerLazyMode")
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 
 QuestieOptionsEngine.tabs.tracker = { ... }
 
@@ -397,7 +397,7 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                 tooltip = "How the zones are ordered in the Questie Tracker.\n\n\"None\" lists all Quests under one header.",
                                 width = "full",
                                 options = _GetZoneSortOptions,
-                                sortOrder = {"none", "alphabetical", "level", "proximity", "lazyScoreOpen", "lazyScoreBar"},
+                                sortOrder = {"none", "alphabetical", "level", "proximity", "relevance"},
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerZoneSort end,
                                 set = function(key)
@@ -420,33 +420,46 @@ function QuestieOptionsEngine.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end,
                             },
+                            summarizeDistantQuests = {
+                                type = "checkbox",
+                                order = 3,
+                                title = "Summarize distant quests",
+                                tooltip = "Group distant quests behind a clickable bar. Turn this off to show them in the regular quest list.",
+                                width = "full",
+                                shown = RelevanceSort.IsActive,
+                                enabled = function() return Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerSummarizeDistantQuests end,
+                                set = function(_, value)
+                                    Questie.db.profile.trackerSummarizeDistantQuests = value
+                                    QuestieTracker:Update()
+                                end,
+                            },
                             behindBarOrder = {
                                 type = "dropdown",
-                                order = 3,
+                                order = 4,
                                 title = "Distant Quest Sorting",
                                 tooltip = "How distant quests are ordered at the end of a zone.",
                                 width = "full",
                                 options = _GetBehindBarOrders,
                                 sortOrder = {"level", "questSort"},
-                                -- Only a lazy mode with a bar has quests behind one
-                                shown = function() return TrackerLazyMode.HidesFarBehindBar() end,
+                                shown = RelevanceSort.SummarizesDistantQuests,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerLazyBehindBarOrder end,
+                                get = function() return Questie.db.profile.trackerDistantQuestOrder end,
                                 set = function(key)
-                                    Questie.db.profile.trackerLazyBehindBarOrder = key
+                                    Questie.db.profile.trackerDistantQuestOrder = key
                                     QuestieTracker:Update()
                                 end,
                             },
                             distantQuestStyle = {
                                 type = "dropdown",
-                                order = 4,
+                                order = 5,
                                 title = "Distant Quest Appearance",
                                 width = "full",
                                 options = function()
                                     return {rows = l10n("Compact quest rows"), dots = l10n("Horizontal dots")}
                                 end,
                                 sortOrder = {"rows", "dots"},
-                                shown = function() return TrackerLazyMode.HidesFarBehindBar() end,
+                                shown = RelevanceSort.SummarizesDistantQuests,
                                 enabled = function() return Questie.db.profile.trackerEnabled end,
                                 get = function() return Questie.db.profile.trackerDistantQuestStyle end,
                                 set = function(key)
@@ -1222,13 +1235,11 @@ _GetZoneSortOptions = function()
         ["alphabetical"] = l10n("By Name"),
         ["level"] = l10n("By Level"),
         ["proximity"] = l10n("By Proximity"),
-        ["lazyScoreOpen"] = l10n("Lazy (Score, No Collapse)"),
-        ["lazyScoreBar"] = l10n("Lazy (Score, Far Behind Bar)"),
+        ["relevance"] = l10n("By Relevance"),
     }
 end
 
--- The keys are the sort names of QuestSort.
--- The keys are the values of the trackerLazyBehindBarOrder setting
+-- The keys are the values of the trackerDistantQuestOrder setting.
 _GetBehindBarOrders = function()
     return {
         ["level"] = l10n("By Level"),
@@ -1236,6 +1247,7 @@ _GetBehindBarOrders = function()
     }
 end
 
+-- The keys are the sort names of QuestSort.
 _GetQuestSortOptions = function()
     return {
         ["level"] = l10n("By Level"),

@@ -1,7 +1,6 @@
 -- Forever's own zones and boats (ZoneBorderCorrections), on top of Classic's world. Listed in the TOC file of Forever
--- only. Measured in Forever's player traces; David confirmed the three boats (LAZY_TRACKER.md, "Zone borders players
--- cross"). "Gameplay choice" marks a close call decided by how the game is meant to be travelled, not by the numbers,
--- as in classicZoneBorders.lua.
+-- only. The routes come from Forever recordings. David confirmed the three boats.
+-- "Gameplay choice" follows the same rule for close calls as classicZoneBorders.lua.
 
 ---@type ZoneBorderCorrections
 local ZoneBorderCorrections = QuestieLoader:ImportModule("ZoneBorderCorrections")

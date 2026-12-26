@@ -166,6 +166,21 @@ describe("ZoneBorderCorrections", function()
     end)
 
     describe("the TOC files", function()
+        it("loads the route and the relevance sort once on every client", function()
+            for tocPath in pairs(DATA_FILES_BY_TOC) do
+                local modules = {}
+                for line in io.lines(tocPath) do
+                    local name = line:match("^Modules\\Tracker\\Relevance\\([%w]+)%.lua$")
+                    if name then
+                        assert.is_nil(modules[name], tocPath .. " lists " .. name .. " twice")
+                        modules[name] = true
+                    end
+                end
+                assert.is_true(modules.ZoneHistory, tocPath)
+                assert.is_true(modules.RelevanceSort, tocPath)
+            end
+        end)
+
         it("list each client's data files after the module they add to, in their order", function()
             for tocPath, dataFiles in pairs(DATA_FILES_BY_TOC) do
                 local listed, moduleLine, lineNumber = {}, nil, 0

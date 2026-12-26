@@ -16,6 +16,8 @@ local TrackerHeaderFrame = QuestieLoader:ImportModule("TrackerHeaderFrame")
 local TrackerQuestFrame = QuestieLoader:ImportModule("TrackerQuestFrame")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type TrackerLayout
 local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type RecipeSection
@@ -233,6 +235,13 @@ function QuestieTracker.Initialize()
         -- The Tracker was already initialized, so we don't need to do it again.
         return
     end
+
+    -- Keep following zone changes even while the tracker is disabled or another sort is selected.
+    RelevanceSort.Initialize(QuestieTracker.QueueUpdate, function()
+        if trackerQuestFrame then
+            trackerQuestFrame.ScrollFrame:SetVerticalScroll(0)
+        end
+    end)
 
     -- Register keybinding label unconditionally so it's available in Key Bindings UI
     -- even when tracker starts disabled

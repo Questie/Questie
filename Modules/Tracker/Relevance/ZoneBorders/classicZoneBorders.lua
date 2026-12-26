@@ -1,7 +1,6 @@
 -- Classic's world as players travel it (ZoneBorderCorrections). Listed in the TOC files of Vanilla, TBC, Wrath and
--- Forever; Cataclysm reshaped the world. Measured in Forever's player traces (LAZY_TRACKER.md, "Zone borders players
--- cross"): a border is impassable when fewer than 1% of the walks of the quieter of its two zones cross it, with at
--- least 200 to judge by; a link is a route many players take.
+-- Forever; Cataclysm reshaped the world. Forever recordings mark a border as impassable when fewer than 1% of walks
+-- in the quieter zone cross it, with at least 200 walks to judge by. A link is a route many players take.
 -- "Gameplay choice" marks a close call, about 1 to 3% of the walks, where a few players swimming or dropping off a cliff
 -- look the same as a route. Those follow how the game is meant to be travelled (decided by David), not the numbers.
 

@@ -404,6 +404,26 @@ local migrationFunctions = {
         profile.enableTooltipsItemID = nil
         profile.enableTooltipsSpellID = nil
     end,
+    [60] = function()
+        -- A profile switch can happen without reloading. Convert the saved sort in inactive profiles too.
+        ---@param profile table
+        local function _MigrateRelevance(profile)
+            local sort = profile.trackerZoneSort
+            if sort == "lazyScoreOpen" or sort == "lazyScoreBar" then
+                profile.trackerZoneSort = "relevance"
+                profile.trackerSummarizeDistantQuests = sort == "lazyScoreBar"
+            end
+            if profile.trackerLazyBehindBarOrder then
+                profile.trackerDistantQuestOrder = profile.trackerLazyBehindBarOrder
+                profile.trackerLazyBehindBarOrder = nil
+            end
+        end
+
+        _MigrateRelevance(Questie.db.profile)
+        for _, profile in pairs(Questie.db.profiles or {}) do
+            _MigrateRelevance(profile)
+        end
+    end,
 }
 
 function Migration:Migrate()

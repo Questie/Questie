@@ -60,6 +60,12 @@ describe("QuestSort", function()
     end)
 
     describe("level", function()
+        it("can order distant quests without preparing a second sort", function()
+            local sort = QuestSort.Get("level", false)
+            assert.is_nil(sort.prepare)
+            assert.is_true(sort.compare(_Details(1, 10), _Details(2, 20)))
+        end)
+
         local function _Quests()
             typePriorities[2] = 7
             return {_Details(5, 10), _Details(2, 10), _Details(9, 3), _Details(4, 10)}

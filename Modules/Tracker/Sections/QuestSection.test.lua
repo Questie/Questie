@@ -1,6 +1,5 @@
 dofile("setupTests.lua")
 dofile("Modules/Tracker/TrackerCollapse.lua")
-dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
 local match = require("luassert.match")
 
 describe("QuestSection", function()
@@ -67,7 +66,7 @@ describe("QuestSection", function()
         drawnLines = {}
         availableLines = 100
         -- Bars opened by an earlier test must not carry over
-        dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+        QuestieLoader:ImportModule("TrackerCollapse").CloseAllBars()
 
         Questie.db.char.collapsedZones = {}
         Questie.db.char.collapsedQuests = {}
@@ -548,7 +547,7 @@ describe("QuestSection", function()
 
         it("puts the expanded divider before the first distant quest when positioned above", function()
             appearance.expandedDividerPosition = "above"
-            QuestieLoader:ImportModule("TrackerLazyMode").SetBarOpen("Duskwood", true)
+            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Duskwood")
             QuestSection.Draw(_Groups({
                 {quest = _Quest(1, 0), zoneName = "Duskwood"},
                 {quest = _Quest(2, 0, objectives), zoneName = "Duskwood", isBehindBar = true},
@@ -561,7 +560,7 @@ describe("QuestSection", function()
         end)
 
         it("keeps the expanded controls in their own zone when the next zone is collapsed", function()
-            QuestieLoader:ImportModule("TrackerLazyMode").SetBarOpen("Thousand Needles", true)
+            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Thousand Needles")
 
             QuestSection.Draw(_Groups({
                 {quest = _Quest(1, 0), zoneName = "Thousand Needles"},
@@ -625,7 +624,7 @@ describe("QuestSection", function()
         end)
 
         it("should return true when the quest with a quest item is behind an open bar", function()
-            QuestieLoader:ImportModule("TrackerLazyMode").SetBarOpen("Elwynn Forest", true)
+            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Elwynn Forest")
 
             assert.is_true(QuestSection.HasVisibleQuestItems(_Groups({
                 {quest = _Quest(1, 0), zoneName = "Elwynn Forest", isBehindBar = true},
@@ -633,7 +632,7 @@ describe("QuestSection", function()
         end)
 
         it("should return false when the quest with a quest item is behind an open bar in a collapsed zone", function()
-            QuestieLoader:ImportModule("TrackerLazyMode").SetBarOpen("Elwynn Forest", true)
+            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Elwynn Forest")
             Questie.db.char.collapsedZones["Elwynn Forest"] = true
 
             assert.is_false(QuestSection.HasVisibleQuestItems(_Groups({

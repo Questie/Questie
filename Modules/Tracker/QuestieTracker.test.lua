@@ -45,6 +45,7 @@ describe("QuestieTracker", function()
         QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
         QuestieCombatQueue.Queue = function(_, callback) callback() end
 
+        QuestieLoader:ImportModule("RelevanceSort").Initialize = spy.new(function() end)
         dofile("Modules/Tracker/TrackerLayout.lua")
         dofile("Modules/Tracker/QuestieTracker.lua")
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
@@ -574,7 +575,7 @@ describe("QuestieTracker", function()
         local startupUpdate, baseFrame, originalPetBattles
         local timeMock, combatMock, countMock, instanceMock, infoMock, screenMock
         local header, pool, revision, RecipeSection, ScenarioSection, AchievementSection, QuestSection, drawnSections
-        local scrollChild
+        local scrollChild, scrollFrame
 
         before_each(function()
             now, inCombat = 0, false
@@ -624,6 +625,8 @@ describe("QuestieTracker", function()
                 local questFrame = CreateFrame("Frame")
                 scrollChild = CreateFrame("Frame")
                 questFrame.ScrollChildFrame = scrollChild
+                scrollFrame = {SetVerticalScroll = spy.new(function() end)}
+                questFrame.ScrollFrame = scrollFrame
                 return questFrame
             end
             frame.Update = function() end
@@ -675,6 +678,14 @@ describe("QuestieTracker", function()
             _G.C_Timer, _G.DurabilityFrame = originalTimer, originalDurability
             _G.C_PetBattles = originalPetBattles
             _G.BINDING_NAME_QUESTIE_TOGGLE_TRACKER = originalBindingLabel
+        end)
+
+        it("lets a relevance zone change scroll the current tracker to the top", function()
+            local initialize = QuestieLoader:ImportModule("RelevanceSort").Initialize
+            local args = initialize.calls[#initialize.calls].vals
+            assert.are.equal(QuestieTracker.QueueUpdate, args[1])
+            args[2]()
+            assert.spy(scrollFrame.SetVerticalScroll).was.called_with(scrollFrame, 0)
         end)
 
         describe("last line sizing", function()

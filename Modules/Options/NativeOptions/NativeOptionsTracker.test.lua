@@ -44,10 +44,10 @@ describe("native tracker options", function()
         dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")
-        -- The sort panes ask the sorts and the lazy mode which of their settings to show, also when a test lays them out
+        -- The sort panes ask the sorts and By Relevance which of their settings to show, also when a test lays them out
         dofile("Modules/Tracker/Sorter/QuestSort.lua")
         dofile("Modules/Tracker/Sorter/ZoneSort.lua")
-        dofile("Modules/Tracker/Relevance/TrackerLazyMode.lua")
+        dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
     end)
 
     after_each(function()
@@ -155,13 +155,27 @@ describe("native tracker options", function()
         local panel = tab.group_rows_prototype
 
         assert.is_false(panel.shown())
-        sorting.zoneSort.set("lazyScoreBar")
+        assert.is_false(sorting.summarizeDistantQuests.shown())
+        sorting.zoneSort.set("relevance")
+        assert.is_true(sorting.summarizeDistantQuests.shown())
+        assert.is_true(sorting.summarizeDistantQuests.get())
         assert.is_true(panel.shown())
         assert.are.equal(7.5, panel.items.firstRowGap.get())
         sorting.distantQuestStyle.set("dots")
         assert.are.equal(0, panel.items.firstRowGap.get())
-        sorting.zoneSort.set("lazyScoreOpen")
+        sorting.behindBarOrder.set("questSort")
+        panel.items.firstRowGap.set(nil, 5)
+        sorting.summarizeDistantQuests.set(nil, false)
         assert.is_false(panel.shown())
+        assert.is_true(sorting.summarizeDistantQuests.shown())
+        assert.is_false(sorting.distantQuestStyle.shown())
+        assert.is_false(sorting.behindBarOrder.shown())
+        assert.are.equal("relevance", sorting.zoneSort.get())
+        sorting.summarizeDistantQuests.set(nil, true)
+        assert.is_true(panel.shown())
+        assert.are.equal("dots", sorting.distantQuestStyle.get())
+        assert.are.equal("questSort", sorting.behindBarOrder.get())
+        assert.are.equal(5, panel.items.firstRowGap.get())
     end)
 
     describe("tracker sorting", function()
@@ -218,8 +232,8 @@ describe("native tracker options", function()
             local items = _SortItems()
 
             -- The dropdown only shows options that are listed in sortOrder
-            assert.are.same({"none", "alphabetical", "level", "proximity", "lazyScoreOpen", "lazyScoreBar"}, items.zoneSort.sortOrder)
-            assert.are.equal(6, _CountKeys(items.zoneSort.options()))
+            assert.are.same({"none", "alphabetical", "level", "proximity", "relevance"}, items.zoneSort.sortOrder)
+            assert.are.equal(5, _CountKeys(items.zoneSort.options()))
             for _, sortName in ipairs(items.zoneSort.sortOrder) do
                 assert.is_string(items.zoneSort.options()[sortName])
                 if sortName ~= "none" then
@@ -297,12 +311,8 @@ describe("native tracker options", function()
             assert.is_false(items.zoneSortReversed.shown())
             assert.is_true(items.questSortReversed.shown())
 
-            -- The lazy modes have one order.
-            for _, zoneSort in ipairs({"lazyScoreOpen", "lazyScoreBar"}) do
-                Questie.db.profile.trackerZoneSort = zoneSort
-
-                assert.is_false(items.zoneSortReversed.shown())
-            end
+            Questie.db.profile.trackerZoneSort = "relevance"
+            assert.is_false(items.zoneSortReversed.shown())
 
             Questie.db.profile.trackerZoneSort = "alphabetical"
 
@@ -312,9 +322,11 @@ describe("native tracker options", function()
         it("should offer the order behind the bar only while a zone sort with a bar is chosen", function()
             local items = _SortItems()
 
-            for zoneSort, isShown in pairs({lazyScoreBar = true, lazyScoreOpen = false, lazy = false, alphabetical = false, none = false}) do
+            Questie.db.profile.trackerSummarizeDistantQuests = true
+            for zoneSort, isShown in pairs({relevance = true, alphabetical = false, none = false}) do
                 Questie.db.profile.trackerZoneSort = zoneSort
 
+                assert.are.equal(isShown, items.summarizeDistantQuests.shown(), zoneSort)
                 assert.are.equal(isShown, items.behindBarOrder.shown(), zoneSort)
                 assert.are.equal(isShown, items.distantQuestStyle.shown(), zoneSort)
             end
@@ -325,7 +337,7 @@ describe("native tracker options", function()
 
             setting.set("questSort")
 
-            assert.are.equal("questSort", Questie.db.profile.trackerLazyBehindBarOrder)
+            assert.are.equal("questSort", Questie.db.profile.trackerDistantQuestOrder)
             assert.are.equal("questSort", setting.get())
             assert.spy(tracker.Update).was.called_with(tracker)
             for _, order in ipairs(setting.sortOrder) do

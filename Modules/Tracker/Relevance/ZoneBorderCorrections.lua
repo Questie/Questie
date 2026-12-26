@@ -1,4 +1,4 @@
--- Corrects the map borders that lazy mode treats as next door (ZoneAdjacency) to how players travel. Some borders run
+-- Adjusts which zones count as neighbours in By Relevance (ZoneAdjacency). Some map borders run
 -- over mountains nobody crosses, and boats, zeppelins and the tram link zones that share no border.
 -- The corrections come from data files that the TOC file of each client lists (ZoneBorders/), so a client gets those
 -- of its own world. They add up in two chains: Classic, then TBC, then Wrath (and Forever's own on top of Classic),

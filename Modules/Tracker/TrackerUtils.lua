@@ -448,18 +448,20 @@ local function _AddProximityDetails(questDetails)
     local playerContinent = _GetContinent(C_Map.GetBestMapForUnit("player"))
 
     for _, details in pairs(questDetails) do
-        local _, zoneId, _, distance = DistanceUtils.GetNearestSpawnForQuest(details.quest)
-        if not zoneId and Questie.db.profile.debugEnabled then
-            Questie.Debug(Questie.DEBUG_CRITICAL, "No zone for quest, zoneName, zoneOrSort: ", details.quest.Id, details.quest.zoneName, details.quest.zoneOrSort)
-            for i, j in pairs(details.quest.Objectives) do
-                Questie.Debug(Questie.DEBUG_CRITICAL, "Objective", i , "(complete: ", j.Completed ,"):", j.Type, j.Id, j.Description)
+        if details.isShown then
+            local _, zoneId, _, distance = DistanceUtils.GetNearestSpawnForQuest(details.quest)
+            if not zoneId and Questie.db.profile.debugEnabled then
+                Questie.Debug(Questie.DEBUG_CRITICAL, "No zone for quest, zoneName, zoneOrSort: ", details.quest.Id, details.quest.zoneName, details.quest.zoneOrSort)
+                for i, j in pairs(details.quest.Objectives) do
+                    Questie.Debug(Questie.DEBUG_CRITICAL, "Objective", i , "(complete: ", j.Completed ,"):", j.Type, j.Id, j.Description)
+                end
             end
+            -- Without a spawn there is no zone, and the distance is only DistanceUtils' "nothing found" value.
+            details.distance = zoneId and distance or nil
+            -- An unknown continent matches nothing, also when the player's own continent is unknown
+            local questContinent = zoneId and _GetContinent(ZoneDB:GetUiMapIdByAreaId(zoneId))
+            details.isOnPlayerContinent = questContinent ~= "UNKNOWN" and questContinent == playerContinent
         end
-        -- Without a spawn there is no zone, and the distance is only DistanceUtils' "nothing found" value.
-        details.distance = zoneId and distance or nil
-        -- An unknown continent matches nothing, also when the player's own continent is unknown
-        local questContinent = zoneId and _GetContinent(ZoneDB:GetUiMapIdByAreaId(zoneId))
-        details.isOnPlayerContinent = questContinent ~= "UNKNOWN" and questContinent == playerContinent
     end
 end
 
@@ -553,27 +555,14 @@ function TrackerUtils.GetShownQuestGroups()
         end
     end
 
-    -- The sorts only see the quests the tracker shows, so a hidden quest cannot move a header or take a place
     _AddShownState(questDetails)
-    ---@type table<QuestId, QuestSortDetails>
-    local shownQuestDetails = {}
-    for questId, details in pairs(questDetails) do
-        if details.isShown then
-            shownQuestDetails[questId] = details
-        end
-    end
 
     -- Add what the chosen sorts need beyond the quest itself
     local questSort, zoneSort = Sorter.GetSorts()
     local usesPlayerPosition = (questSort ~= nil and questSort.usesPlayerPosition) or (zoneSort ~= nil and zoneSort.usesPlayerPosition)
     -- Instances have no distances to the quests outside, and measuring them is the most expensive part of a sort
     if usesPlayerPosition and (not IsInInstance()) then
-        _AddProximityDetails(shownQuestDetails)
-    end
-    -- The zone sort evaluates every quest, also hidden ones: the lazy mode would otherwise take a quest that is tracked
-    -- again for one just accepted
-    if zoneSort and zoneSort.evaluateQuests then
-        zoneSort.evaluateQuests(questDetails)
+        _AddProximityDetails(questDetails)
     end
 
     -- Follow the player only while a sort depends on their position
@@ -588,7 +577,7 @@ function TrackerUtils.GetShownQuestGroups()
         TrackerUtils.FilterProximityTimer = nil
     end
 
-    return Sorter.Sort(shownQuestDetails, questSort, zoneSort), questDetails
+    return Sorter.Sort(questDetails, questSort, zoneSort), questDetails
 end
 
 -- Spoken disables AI_VoiceOver and takes over the VoiceOver global when both are installed
