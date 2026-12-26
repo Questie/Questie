@@ -195,9 +195,7 @@ QuestieInit.Stages[1] = function() -- run as a coroutine
     QuestieDB.PreloadEntityData()
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage1] Entity locale forwarding.")
-    -- Entity localization is provider-owned; the effective UI locale is forwarded outside l10n.
-    local effectiveLocale = l10n:GetUILocale()
-    LibQuestieDB.l10n.SetLocale(effectiveLocale)
+    LibQuestieDB.l10n.SetLocale(l10n.GetEntityLocale())
     l10n.PublishLocaleOverrideEntityNames()
     coYield()
 
