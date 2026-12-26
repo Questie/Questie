@@ -8,6 +8,7 @@ local _QuestieNameplate = {}
 local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
 
 local activeGUIDs = {}
+local activeTokens = {}
 local npFrames = {}
 local npUnusedFrames = {}
 local npFramesCount = 0
@@ -44,7 +45,17 @@ function QuestieNameplate:NameplateCreated(token)
     local icon = QuestieNameplate.GetIcon(unitGUID)
 
     if icon then
+        local previousToken = activeGUIDs[unitGUID]
+        if previousToken and previousToken ~= token then
+            activeTokens[previousToken] = nil
+        end
+        local previousGUID = activeTokens[token]
+        if previousGUID and previousGUID ~= unitGUID then
+            activeGUIDs[previousGUID] = nil
+            _QuestieNameplate.RemoveFrame(previousGUID)
+        end
         activeGUIDs[unitGUID] = token
+        activeTokens[token] = unitGUID
 
         local f = _QuestieNameplate.GetFrame(unitGUID)
         f.Icon:SetTexture(icon)
@@ -58,11 +69,11 @@ function QuestieNameplate:NameplateDestroyed(token)
     Questie.Debug(Questie.DEBUG_SPAM, "[QuestieNameplate:NameplateDestroyed]")
 
     -- The removed unit's GUID may be missing or restricted. Clean up the identity we recorded at creation.
-    for guid, activeToken in pairs(activeGUIDs) do
-        if activeToken == token then
-            activeGUIDs[guid] = nil
-            _QuestieNameplate.RemoveFrame(guid)
-        end
+    local guid = activeTokens[token]
+    if guid then
+        activeTokens[token] = nil
+        activeGUIDs[guid] = nil
+        _QuestieNameplate.RemoveFrame(guid)
     end
 end
 
@@ -84,6 +95,7 @@ function QuestieNameplate:UpdateNameplate()
             else
                 -- tooltip removed but we still have the frame active, remove it
                 activeGUIDs[guid] = nil
+                activeTokens[token] = nil
                 _QuestieNameplate.RemoveFrame(guid)
             end
         end
@@ -139,8 +151,9 @@ function QuestieNameplate:RedrawIcons()
 end
 
 function QuestieNameplate:HideCurrentFrames()
-    for guid, _ in pairs(activeGUIDs) do
+    for guid, token in pairs(activeGUIDs) do
         activeGUIDs[guid] = nil
+        activeTokens[token] = nil
         _QuestieNameplate.RemoveFrame(guid)
     end
 end
@@ -234,6 +247,10 @@ function _QuestieNameplate.GetFrame(guid)
     if (not frame) then
         frame = CreateFrame("Frame")
         npFramesCount = npFramesCount + 1
+
+        frame.Icon = frame:CreateTexture(nil, "ARTWORK")
+        frame.Icon:ClearAllPoints()
+        frame.Icon:SetAllPoints(frame)
     end
 
     local iconScale = Questie.db.profile.nameplateScale
@@ -244,11 +261,8 @@ function _QuestieNameplate.GetFrame(guid)
     frame:SetHeight(16 * iconScale)
     frame:EnableMouse(false)
     frame:SetParent(parent)
+    frame:ClearAllPoints()
     frame:SetPoint("LEFT", Questie.db.profile.nameplateX, Questie.db.profile.nameplateY)
-
-    frame.Icon = frame:CreateTexture(nil, "ARTWORK")
-    frame.Icon:ClearAllPoints()
-    frame.Icon:SetAllPoints(frame)
 
     npFrames[guid] = frame
 
