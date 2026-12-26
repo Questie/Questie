@@ -38,14 +38,14 @@ Never resume on Use, a menu or a confirmation.
 | Up / Down | Previous / next visible quest title in display order. Stop at the ends. |
 | Left | Select the adjacent visible quest item. A second Left reaches a second item if present. |
 | Right | Select the first visible unfinished objective. Continue Right through the remaining objectives. |
-| LB / RB | Page by the visible height, accounting for headers and wrapped rows. |
+| LB / RB | Jump to the first quest in the previous / next visible group. With only one group, move by a page. |
 
 Blizzard puts items on the [right of a quest][native-items]. [Questie's item column][item-layout] is on the left.
 Follow the visible layout. A player can reach either an item or the first objective in one press, regardless of how
 many of the other kind there are. Outline the exact icon when an item is selected.
 
 Reverse direction to retrace the same steps. Stop at the outer edges. B from any child returns directly to its title.
-Up, Down and paging from a child land on a title. Skip hidden buttons, completed objectives, headers and timers.
+Up, Down and shoulder jumps from a child land on a title. Skip hidden buttons, completed objectives, headers and timers.
 Allow held Up / Down to repeat after a delay on the quest list only. Stop repeat on a redraw or change of view.
 Horizontal presses never repeat or wrap into an item.
 
@@ -123,14 +123,24 @@ Dismiss the active controls and hide the listener so Blizzard handles the next p
 
 ## What the player sees
 
-- Keep the selected row and its tooltip visible together. Anchor the tooltip on the side with room. Use the existing
-  gold highlight for the browsing cursor and the existing focus icon for the focused quest.
+- Use the same tracker list, quest colours and fonts in both input modes. In the controller UI,
+  underline each heading across the list, one physical pixel below the text. Give quest items room inside their
+  rows, even while navigation is idle.
+- While navigating the tracker, show a dark, 70% opaque backdrop with a gold border behind the list and header.
+  Remove it with the controls on exit, leaving the player's normal backdrop and fade settings intact.
+- Mark the selection with a gold diamond. On a title, highlight the quest and its objectives together. On an
+  objective or item, mark just that target. The focus icon still identifies the focused quest.
+- Open the shortcuts at the bottom of the tracker. Actions expands into the list above it. Keep the outer frame
+  and saved dimensions stable. If the controls would cover the selected quest, put them just outside the tracker.
+  Hide the controls on exit. When a secure item locks the list in combat, restore its full height after combat.
 - Lead with the target and progress. Add one useful fact, such as a questgiver, a known distance, party progress or
   an item constraint. Leave longer descriptions and reward comparisons to the native log.
 - Keep A/X and Y/B prompts in stable positions. Use the active device's glyphs and localised verbs. Wrap long
   names before dropping essential prompts. Never convey selection or an unavailable action by colour alone.
-- Show the current filter and position. Only show directional hints for reachable neighbours. Pages handle long
-  lists even when quests are sorted by distance or level and zone jumps would be ambiguous.
+- Show the current filter and position. Only show directional hints for reachable neighbours. Follow the tracker's
+  displayed headings, skipping collapsed groups. Keep the list still if the whole destination group is visible.
+  Otherwise scroll just enough to show it from its heading through its last objective. If the group is taller
+  than the viewport, start at its heading. With one group, page by the visible height, including wrapped rows.
 
 ## Checks before shipping
 
@@ -138,6 +148,10 @@ Use the [gamepad verification guide](gamepad.md#verifying-a-change). Exercise th
 
 | Start | Try | Expected result |
 |---|---|---|
+| Controller UI, navigation idle | Open the tracker, Y, B, B | The list makes room for controls, then returns to its original height. The tracker stays put. |
+| Middle of a group | RB, then LB | Land on the first quest of the next group, then the first quest of the original group. |
+| Next group has a visible title and a clipped objective | RB | Scroll until the last objective is visible. Leave the first title selected. |
+| Single long group | RB, then LB | Move by a screenful in each direction without wrapping. |
 | Title with two items and two objectives | Left twice, B, Right twice, B | Each visible item and unfinished objective is reachable. Both B presses return to the same title. |
 | Item or menu selected | Remove the item or replace Track with Untrack just before A | Cancel the stale command. Never use another item, focus the parent or run the opposite command. |
 | Untracked quest in All | Track it, switch views, exit | The same title stays selected if visible. Saved filters and folds survive. |

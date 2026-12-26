@@ -703,6 +703,35 @@ describe("QuestieTracker", function()
             _G.BINDING_NAME_QUESTIE_TOGGLE_TRACKER = originalBindingLabel
         end)
 
+        it("measures the formatted rows before sizing the scroll child", function()
+            local list = CreateFrame("Frame")
+            list.ScrollChildFrame = CreateFrame("Frame")
+            QuestieLoader:ImportModule("TrackerQuestFrame").Initialize = function() return list end
+            header.Initialize = function()
+                local frame = CreateFrame("Frame")
+                frame:SetHeight(16)
+                return frame
+            end
+            local line = CreateFrame("Button")
+            line.mode = "quest"
+            pool.GetCurrentLine = function() return line end
+            pool.GetHighestIndex = function() return 1 end
+            pool.GetLine = function() return line end
+            local function Format(lines, width)
+                assert.are.equal(200, width)
+                lines.GetLine(1):SetHeight(34)
+            end
+            QuestieTracker.started = false
+            local initialized, err = coroutine.resume(coroutine.create(QuestieTracker.Initialize), Format)
+            assert.is_true(initialized, err)
+            Questie.db.profile.trackerHeightRatio, Questie.db.profile.TrackerHeight = 0.5, 0
+            local original = _G.GetScreenHeight
+            _G.GetScreenHeight = function() return 800 end
+            QuestieTracker:UpdateHeight()
+            _G.GetScreenHeight = original
+            assert.are.equal(37, list.ScrollChildFrame:GetHeight()) -- 34 plus the descender allowance
+        end)
+
         it("should draw quests and recipes outside scenarios before WotLK", function()
             now = 1
 

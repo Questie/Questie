@@ -134,7 +134,7 @@ describe("GamepadTracker", function()
         focus = QuestieLoader:ImportModule("QuestFocus")
         focus.IsFocused = function() return false end
         focus.ToggleFocus = spy.new(function() end)
-        local scroll = {GetHeight = function() return 80 end}
+        local scroll = {GetHeight = function() return 80 end, GetVerticalScrollRange = function() return 25 end}
         QuestieLoader:ImportModule("TrackerQuestFrame").questFrame = {ScrollFrame = scroll, IsVisible = function() return visible end}
         ---@type GamepadTrackerView
         local view = QuestieLoader:ImportModule("GamepadTrackerView")
@@ -249,6 +249,35 @@ describe("GamepadTracker", function()
         assert.is_nil(display)
         assert.is_false(input.shown)
         assert.spy(hover.HighlightQuest).was.not_called_with(third.Id, "Gamepad", nil)
+    end)
+
+    it("jumps between the first titles of displayed groups even when the next group is already visible", function()
+        lines = {_Line(nil, "zone"), _Line(first, "quest"), _Line(second, "quest"),
+            _Line(nil, "zone"), _Line(third, "quest")}
+        _Open()
+        _Press("PADDDOWN")
+        _Press("PADRSHOULDER")
+        assert.are.equal(third, display.row.quest)
+        assert.are.same({firstTitle = 3, top = 45, bottom = 75}, display.jumpGroup)
+        assert.are.same({kind = "group", previous = true, next = false}, display.jumps)
+        _Press("PADLSHOULDER")
+        assert.are.equal(first, display.row.quest)
+        assert.are.same({firstTitle = 1, top = 0, bottom = 45}, display.jumpGroup)
+        _Press("PADDDOWN")
+        assert.is_nil(display.jumpGroup)
+        assert.spy(focus.ToggleFocus).was.not_called()
+    end)
+
+    it("offers paging on the first press when the footer makes a flat list scrollable", function()
+        local scroll = QuestieLoader:ImportModule("TrackerQuestFrame").questFrame.ScrollFrame
+        scroll.GetVerticalScrollRange = function() return 0 end
+        local lastHint
+        QuestieLoader:ImportModule("GamepadTrackerView").Show = function(_, model)
+            lastHint = model.jumps
+            scroll.GetVerticalScrollRange = function() return 20 end
+        end
+        _Open()
+        assert.are.same({kind = "page", previous = false, next = true}, lastHint)
     end)
 
     it("pages by the visible height and stops at the ends", function()

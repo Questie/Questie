@@ -567,11 +567,17 @@ describe("QuestieInit", function()
                 local gamepad = QuestieLoader:ImportModule("GamepadTracker")
                 local started = tracker.started
                 tracker.started = false
-                tracker.Initialize = function() tracker.started = true end
+                local previousInput = _G.InputUtil
+                _G.InputUtil = {IsGamepadUIEnabled = function() return true end}
+                local layout = QuestieLoader:ImportModule("GamepadTrackerLayout")
+                layout.Format = function() end
+                tracker.Initialize = spy.new(function() tracker.started = true end)
                 gamepad.Initialize = spy.new(function() end)
                 QuestieLoader:ImportModule("AvailableQuests").CalculateAndDrawAll = function() end
                 _RunStage(1)
+                _G.InputUtil = previousInput
                 Questie.IsForever, tracker.started = previous, started
+                assert.spy(tracker.Initialize).was.called_with(layout.Format)
                 assert.spy(gamepad.Initialize).was.called(1)
             end)
 

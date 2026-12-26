@@ -100,8 +100,45 @@ describe("GamepadTrackerSelection", function()
         assert.are.equal(lines[1], Selection.Current().line)
     end)
 
-    it("counts wrapped objective height when paging and resets the cursor between sessions", function()
-        Selection.Page(1, 45)
+    it("skips empty headings, lands on titles and keeps a child selected at the boundary", function()
+        local function Header()
+            return {mode = "zone", IsShown = function() return true end, GetHeight = function() return 12 end}
+        end
+        local scroll = {GetVerticalScrollRange = function() return 0 end}
+        local completed = {Completed = true}
+        lines = {Header(), _Line(first), _Line(first, objective), Header(), Header(), _Line(second), _Line(second, completed)}
+        Selection.Refresh()
+        Selection.MoveHorizontal(1)
+        assert.is_nil(Selection.Jump(-1, scroll))
+        assert.are.equal(objective, Selection.Current().objective)
+        assert.are.same({kind = "group", previous = false, next = true}, Selection.JumpOptions(scroll))
+
+        -- The completed objective takes 30 units even though the cursor skips it.
+        assert.are.same({firstTitle = 2, top = 74, bottom = 136}, Selection.Jump(1, scroll))
+        assert.are.equal(second, Selection.Current().quest)
+        assert.are.equal(136, Selection.Current().bottom)
+        assert.are.same({kind = "group", previous = true, next = false}, Selection.JumpOptions(scroll))
+        assert.are.same({firstTitle = 1, top = 0, bottom = 62}, Selection.Jump(-1, scroll))
+        assert.are.equal(lines[2], Selection.Current().line)
+        assert.are.equal(62, Selection.Current().bottom)
+
+        -- A redraw collapses the second group. Its header stays in the pool.
+        lines[6], lines[7] = nil, nil
+        Selection.Refresh()
+        assert.is_nil(Selection.JumpOptions(scroll))
+    end)
+
+    it("leaves a short, ungrouped list alone when there is no page to show", function()
+        local scroll = {GetVerticalScrollRange = function() return 0 end}
+        assert.is_nil(Selection.JumpOptions(scroll))
+        Selection.Jump(1, scroll)
+        assert.are.equal(first, Selection.Current().quest)
+    end)
+
+    it("counts wrapped objective height when paging a single group and resets the cursor between sessions", function()
+        local scroll = {GetHeight = function() return 45 end, GetVerticalScrollRange = function() return 25 end}
+        assert.are.same({kind = "page", previous = false, next = true}, Selection.JumpOptions(scroll))
+        Selection.Jump(1, scroll)
         assert.are.equal(50, Selection.Current().top)
         Selection.MoveQuest(-1)
         assert.are.equal(first, Selection.Current().quest)

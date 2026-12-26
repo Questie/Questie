@@ -1922,6 +1922,7 @@ globals = {
     "PitchDownStop",
     "PitchUpStart",
     "PitchUpStop",
+    "PixelUtil",
     "PlaceAction",
     "PlaceAuctionBid",
     "PlayMusic",

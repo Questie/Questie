@@ -87,8 +87,10 @@ local function _CanUse(row)
 end
 
 ---@param message string?
-local function _Draw(message)
+---@param jumpGroup GamepadTrackerGroup?
+local function _Draw(message, jumpGroup)
     local row, index, count, left, right = Selection.Current()
+    local scroll = TrackerQuestFrame.questFrame.ScrollFrame
     local objective = row.objective and row.objective.enrichment
     local itemName, restriction, canUse
     lastQuestId = row.quest.Id
@@ -104,14 +106,25 @@ local function _Draw(message)
         input:Show()
     end
     QuestMapHover.HighlightQuest(row.quest.Id, QuestMapHover.SOURCE_GAMEPAD, objective)
-    View.Show(TrackerQuestFrame.questFrame.ScrollFrame, {
+    local display = {
         row = row, index = index, count = count, showAll = QuestSection.IsShowingAll(),
+        jumps = Selection.JumpOptions(scroll), jumpGroup = jumpGroup,
         restricted = restriction ~= nil,
         primary = QuestFocus.IsFocused(row.quest.Id) and l10n("Unfocus") or l10n("Focus Quest"),
         left = left, right = right, preview = preview, message = message or restriction,
         itemName = itemName, canUse = canUse,
         menu = menu and menu.entries, actionIndex = menu and menu.index,
-    })
+    }
+    View.Show(scroll, display)
+    -- In a single group, opening or closing the footer can change whether
+    -- a second page exists. Keep the hint in sync with the new viewport.
+    if not menu and not row.item and count > 1 and (not display.jumps or display.jumps.kind == "page") then
+        local jumps = Selection.JumpOptions(scroll)
+        if (jumps == nil) ~= (display.jumps == nil) then
+            display.jumps = jumps
+            View.Show(scroll, display)
+        end
+    end
 end
 
 local function _ChangeFilter()
@@ -233,13 +246,14 @@ _OnButton = function(_, button)
         return false
     end
 
+    local jumpGroup
     if button == "PADDUP" or button == "PADDDOWN" then
         Selection.MoveQuest(button == "PADDUP" and -1 or 1)
         repeatButton, repeatAt = button, GetTime() + REPEAT_DELAY
     elseif button == "PADDLEFT" or button == "PADDRIGHT" then
         Selection.MoveHorizontal(button == "PADDLEFT" and -1 or 1)
     elseif button == "PADLSHOULDER" or button == "PADRSHOULDER" then
-        Selection.Page(button == "PADLSHOULDER" and -1 or 1, TrackerQuestFrame.questFrame.ScrollFrame:GetHeight())
+        jumpGroup = Selection.Jump(button == "PADLSHOULDER" and -1 or 1, TrackerQuestFrame.questFrame.ScrollFrame)
     elseif button == "PAD4" then
         menu = Actions.Build(row, nil, QuestSection.IsShowingAll())
     elseif row.item then
@@ -261,7 +275,7 @@ _OnButton = function(_, button)
     if destination ~= row and not Selection.IsCurrent(destination) then
         _Refresh()
     else
-        _Draw()
+        _Draw(nil, jumpGroup)
     end
     return false
 end
