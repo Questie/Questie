@@ -43,21 +43,21 @@ describe("QuestieDBMock", function()
             assert.is_true((LibQuestieDB.RequireContract(tonumber(required))))
         end)
 
-        it("accepts Contract Version 7 and retains older consumer support", function()
-            local ok, message = LibQuestieDB.RequireContract(7)
+        it("accepts Contract Version 8 and retains older consumer support", function()
+            local ok, message = LibQuestieDB.RequireContract(8)
 
             assert.is_true(ok)
             assert.is_nil(message)
-            for contract = 1, 6 do
+            for contract = 1, 7 do
                 assert.is_true((LibQuestieDB.RequireContract(contract)))
             end
-            assert.is_false((LibQuestieDB.RequireContract(8)))
+            assert.is_false((LibQuestieDB.RequireContract(9)))
         end)
 
         it("hands out the library through GetLibQuestieDB like the provider", function()
-            assert.are_equal(LibQuestieDB, GetLibQuestieDB(7, "Questie"))
-            assert.are_same({nil, select(2, LibQuestieDB.RequireContract(8))}, {GetLibQuestieDB(8, "Questie")})
-            assert.has_error(function() GetLibQuestieDB(7) end,
+            assert.are_equal(LibQuestieDB, GetLibQuestieDB(8, "Questie"))
+            assert.are_same({nil, select(2, LibQuestieDB.RequireContract(9))}, {GetLibQuestieDB(9, "Questie")})
+            assert.has_error(function() GetLibQuestieDB(8) end,
                 "GetLibQuestieDB: pass your addon's name, the first value of `...` in your files, as the second argument")
         end)
 

@@ -955,11 +955,13 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreManuallyHidden)
 
     -- Check if this quest has a quest that disables it while in quest log
     local disabledByQuest = QuestieDB.QueryQuestSingle(questId, "disabledByQuest")
-    if disabledByQuest and disabledByQuest ~= 0 then
-        -- Check the disabling quest is active
-        if activeQuests[disabledByQuest] then
-            if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Disabling quest " .. disabledByQuest .. " in the quest log for quest " .. questId) end
-            return false
+    if disabledByQuest then
+        -- Check if any disabling quest is active
+        for _, disablingQuestId in pairs(disabledByQuest) do
+            if activeQuests[disablingQuestId] then
+                if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Disabling quest " .. disablingQuestId .. " in the quest log for quest " .. questId) end
+                return false
+            end
         end
     end
 
@@ -1141,11 +1143,13 @@ function QuestieDB.IsDoableVerbose(questId, returnText, returnBrief, withRequire
 
     -- Check if this quest has a quest that disables it while in quest log
     local disabledByQuest = QuestieDB.QueryQuestSingle(questId, "disabledByQuest")
-    if disabledByQuest and disabledByQuest ~= 0 then
-        -- Check the disabling quest is active
-        if activeQuests[disabledByQuest] then
-            if Decide(l10n("Unavailable")..l10n(": ")..l10n("Disabling quest is active"), "Disabling quest " .. disabledByQuest .. " is in the quest log for quest " .. questId, true, DoableStates.DISABLED_BY) then
-                return Decided()
+    if disabledByQuest then
+        -- Check if any disabling quest is active
+        for _, disablingQuestId in pairs(disabledByQuest) do
+            if activeQuests[disablingQuestId] then
+                if Decide(l10n("Unavailable")..l10n(": ")..l10n("Disabling quest is active"), "Disabling quest " .. disablingQuestId .. " is in the quest log for quest " .. questId, true, DoableStates.DISABLED_BY) then
+                    return Decided()
+                end
             end
         end
     end
@@ -1593,7 +1597,7 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
     ---@field public availableUntilCompleted QuestId
     ---@field public availableStartingWith QuestId
     ---@field public requiredRanks SkillPair[]
-    ---@field public disabledByQuest QuestId
+    ---@field public disabledByQuest QuestId[]?
     local QO = {
         Id = questId
     }
