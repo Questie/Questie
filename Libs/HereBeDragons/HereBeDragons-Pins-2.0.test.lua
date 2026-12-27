@@ -130,6 +130,40 @@ describe("HereBeDragons-Pins world map", function()
             end
         end)
 
+        it("keeps polygon slots relative to each projection through zoom, removal and reacquisition", function()
+            dofile("Modules/Map/Polygon/PolygonNudging.lua")
+            local layout = QuestieLoader:ImportModule("PolygonNudging").New()
+            local function Marker(id)
+                local icon = CreateMapIcon()
+                icon.data, icon.UiMapID, icon.x, icon.y = {ObjectiveIndex = 1}, 1, 25, 75
+                icon.polygonMarker = {frame = icon, entry = {quest = {Id = id}}}
+                return icon.polygonMarker
+            end
+            local first, second = Marker(317), Marker(384)
+            local a, b = first.frame, second.frame
+            layout:Update({first, second}, 1)
+            pins:AddWorldMapIconMap(Questie, a, 1, 0.25, 0.75)
+            pins:AddWorldMapIconMap(Questie, b, 1, 0.25, 0.75)
+            assert.are.equal(a.parent, b.parent)
+            assert.are_near(244.4, a.offsetX, 0.000001)
+            assert.are_near(255.6, b.offsetX, 0.000001)
+            assert.are.equal(-450, a.offsetY)
+
+            map.zoom = 1
+            a.parent:ApplyCurrentScale()
+            assert.are_near(250 - 6.72, a.offsetX * a.scale, 0.000001)
+            assert.are_near(13.44, (b.offsetX - a.offsetX) * a.scale, 0.000001)
+            pins.worldmapProvider:RemoveAllData()
+            pins.worldmapProvider:RefreshAllData()
+            assert.are_near(250 - 6.72, a.offsetX * a.scale, 0.000001)
+            pins:AddWorldMapIconMap(Questie, a, 1, 0.6, 0.4)
+            assert.are_near(600 - 6.72, a.offsetX * a.scale, 0.000001)
+            assert.are_near(-240, a.offsetY * a.scale, 0.000001)
+            layout:Remove(a)
+            assert.are_near(600, a.offsetX * a.scale, 0.000001)
+            assert.are_near(250 + 6.72, b.offsetX * b.scale, 0.000001)
+        end)
+
         describe("registration between refreshes", function()
             local originalHide
 
@@ -243,6 +277,7 @@ describe("HereBeDragons-Pins world map", function()
             end
 
             before_each(function()
+                dofile("test/QuestieDBMock.lua")()
                 oldTimer = _G.C_Timer
                 timers = {}
                 _G.C_Timer = {After = function(_, callback) table.insert(timers, callback) end}
@@ -268,11 +303,11 @@ describe("HereBeDragons-Pins world map", function()
                 assert.are.same({2104, 2104}, {placed.level, offMap.level})
                 pins:RemoveWorldMapIcon(Questie, placed)
                 assert.is_true(api.ClearWorldMapIconBaseFrameLevel())
-                assert.are.same({2104, 2020}, {placed.level, offMap.level})
+                assert.are.same({2104, 2024}, {placed.level, offMap.level})
                 assert.is_false(api.ClearWorldMapIconBaseFrameLevel())
                 api.SetWorldMapIconBaseFrameLevel(2200)
                 assert.is_true(api.SetWorldMapIconBaseFrameLevel(nil))
-                assert.are.equal(2020, offMap.level)
+                assert.are.equal(2024, offMap.level)
             end)
 
             it("can put another addon's icons between townsfolk and quests and reset both together", function()
@@ -285,6 +320,12 @@ describe("HereBeDragons-Pins world map", function()
 
                 assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100, 2050))
                 assert.are.same({2104, 2050}, {quest.level, manual.level})
+                dofile("Modules/Map/IconHighlight.lua")
+                local highlight = QuestieLoader:ImportModule("IconHighlight")
+                highlight.Mark(quest, manual)
+                assert.are.equal(2104, quest.level)
+                highlight.Unmark(quest, manual)
+                assert.are.equal(2104, quest.level)
                 assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100, 2060))
                 assert.are.equal(2060, manual.level)
                 assert.is_true(api.SetWorldMapIconBaseFrameLevel(2100))
@@ -292,7 +333,7 @@ describe("HereBeDragons-Pins world map", function()
 
                 api.SetWorldMapIconBaseFrameLevel(2100, 2050)
                 assert.is_true(api.ClearWorldMapIconBaseFrameLevel())
-                assert.are.same({2020, 2016}, {quest.level, manual.level})
+                assert.are.same({2024, 2016}, {quest.level, manual.level})
             end)
 
             it("resizes only icons revealed after a continent to zone switch", function()
@@ -791,5 +832,17 @@ describe("HereBeDragons-Pins world map", function()
             assert.is_false(IsPlaced(icon))
             assert.is_true(map.activePins[layer])
         end)
+    end)
+
+    it("reports the minimap view icons are placed with, with and without the radius API", function()
+        -- Loaded without C_Minimap.GetViewRadius: the outdoor zoom table, halved to a radius.
+        _G.Minimap.GetZoom = function() return 3 end
+        assert.are.same({(266 + 2/6) / 2, false}, {pins:GetMinimapView()})
+        _G.Minimap.GetZoom = function() return 9 end
+        assert.is_nil((pins:GetMinimapView()))
+
+        _G.C_Minimap = {GetViewRadius = function() return 150 end}
+        dofile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")
+        assert.are.same({150, false}, {pins:GetMinimapView()})
     end)
 end)

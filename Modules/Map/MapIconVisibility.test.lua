@@ -366,10 +366,14 @@ describe("MapIconVisibility", function()
     end)
 
     describe("ToggleMinimap", function()
+        local showAllNotes
+
         before_each(function()
             MapIconVisibility.ShowQuestIcons = spy.new(function() end)
             MapIconVisibility.ShowManualIcons = spy.new(function() end)
             MapIconVisibility.HideManualIcons = spy.new(function() end)
+            showAllNotes = spy.new(function() end)
+            MapIconVisibility.Initialize(showAllNotes)
         end)
 
         it("should hide only the minimap icons", function()
@@ -399,15 +403,27 @@ describe("MapIconVisibility", function()
             assert.is_true(Questie.db.profile.enabled)
             assert.is_true(Questie.db.profile.enableMiniMapIcons)
             assert.is_false(Questie.db.profile.enableMapIcons)
-            assert.spy(MapIconVisibility.ShowQuestIcons).was.called()
+            -- Blob mode draws no quest areas while Questie is off, so they must be drawn, not only shown.
+            assert.spy(showAllNotes).was.called(1)
+        end)
+
+        it("should only refresh the icons while Questie stays on", function()
+            MapIconVisibility.ToggleMinimap()
+
+            assert.spy(showAllNotes).was.not_called()
+            assert.spy(MapIconVisibility.ShowQuestIcons).was.called(1)
         end)
     end)
 
     describe("ToggleWorldMap", function()
+        local showAllNotes
+
         before_each(function()
             MapIconVisibility.ShowQuestIcons = spy.new(function() end)
             MapIconVisibility.ShowManualIcons = spy.new(function() end)
             MapIconVisibility.HideManualIcons = spy.new(function() end)
+            showAllNotes = spy.new(function() end)
+            MapIconVisibility.Initialize(showAllNotes)
         end)
 
         it("should hide only the world map icons", function()
@@ -437,7 +453,15 @@ describe("MapIconVisibility", function()
             assert.is_true(Questie.db.profile.enabled)
             assert.is_true(Questie.db.profile.enableMapIcons)
             assert.is_false(Questie.db.profile.enableMiniMapIcons)
-            assert.spy(MapIconVisibility.ShowQuestIcons).was.called()
+            -- Blob mode draws no quest areas while Questie is off, so they must be drawn, not only shown.
+            assert.spy(showAllNotes).was.called(1)
+        end)
+
+        it("should only refresh the icons while Questie stays on", function()
+            MapIconVisibility.ToggleWorldMap()
+
+            assert.spy(showAllNotes).was.not_called()
+            assert.spy(MapIconVisibility.ShowQuestIcons).was.called(1)
         end)
     end)
 end)

@@ -36,7 +36,7 @@ clear. Overrides last until cleared or the UI reloads. Changing maps alone leave
 |---|---|---|
 | `SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)` | One source and destination pair | Project the source zone into a rectangle with positive width and height. |
 | `SetWorldMapViewport(mapId, minX, minY, maxX, maxY)` | One destination | Include icon centers within these bounds, including the edges. Each minimum must be below its maximum. |
-| `SetWorldMapIconBaseFrameLevel(level, manualLevel)` | All world maps | Use an integer base from 0 to 8992. The optional manual base defaults to `level` and accepts integers from 0 to `level`. Passing `nil` alone restores both to 2016. |
+| `SetWorldMapIconBaseFrameLevel(level, manualLevel)` | All world maps | Use an integer base from 0 to 8992. The optional manual base defaults to `level` and accepts integers from 0 to `level`. Passing `nil` alone restores Questie's default draw order. |
 
 A transform preserves the original coordinates. For example, a rectangle of `0.5, 0, 0.5, 0.5`
 maps a source position of (20%, 60%) to (60%, 30%). Icons registered only by world coordinates

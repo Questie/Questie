@@ -86,7 +86,11 @@ function Fixture.New(hardcore)
     Module("Phasing").IsSpawnVisible = Yes
     Module("HBDPins").RemoveMinimapIcon = Noop
     Module("HBDPins").RemoveWorldMapIcon = Noop
-    Module("QuestieWaypoints").RemoveOwner = Noop
+    Module("IconHighlight").Forget = Noop
+    Module("ObjectiveColors").Get = function() return {1, 1, 1} end
+    Module("QuestiePolygon").IsChosen = function() return false end
+    Module("QuestiePolygon").Reset = Noop
+    Module("QuestiePolygon").RemoveQuest = Noop
 
     -- Simulate one online peer. Text arrives on a later frame, as it does even for a client cache hit.
     Module("QuestiePlayer").GetGroupType = function() return "party" end
