@@ -733,16 +733,15 @@ end
 ---@param zoomPercent? number @Optional zoom percentage (0–1); defaults to 0.
 ---@return boolean
 function pins.SetWorldMapCanvas(canvasFrame, canvasScale, zoomPercent)
-    local changed = customCanvas ~= canvasFrame
+    if layer and customCanvas ~= canvasFrame then
+        layer:SetParent(canvasFrame)
+        layer:ClearAllPoints()
+        layer:SetAllPoints(canvasFrame)
+    end
     customCanvas = canvasFrame
     customCanvasScale = canvasScale
     customZoomPercent = zoomPercent
     if layer then
-        if changed then
-            layer:SetParent(canvasFrame)
-            layer:ClearAllPoints()
-            layer:SetAllPoints(canvasFrame)
-        end
         _LayoutIcons(layer)
     end
     return true

@@ -802,6 +802,7 @@ describe("HereBeDragons-Pins world map", function()
                     width = width or 800,
                     height = height or 400,
                     scale = scale or 2,
+                    IsObjectType = function(_, objectType) return objectType == "Frame" end,
                     GetSize = function(self) return self.width, self.height end,
                     GetScale = function(self) return self.scale end,
                 }
@@ -966,6 +967,46 @@ describe("HereBeDragons-Pins world map", function()
                 assert.spy(scale).was.not_called()
                 assert.spy(move).was.not_called()
                 assert.spy(hide).was.not_called()
+            end)
+
+            it("preserves the previous custom canvas state when layer:SetParent fails", function()
+                local icon = CreateMapIcon()
+                pins:AddWorldMapIconMap(Questie, icon, 1, 0.25, 0.5)
+                local layer = icon.parent
+                local firstCanvas = CreateCustomCanvas(800, 400, 2)
+                local secondCanvas = CreateCustomCanvas(1200, 600, 4)
+
+                assert.is_true(api.SetWorldMapCanvas(firstCanvas, 2, 0.5))
+                assert.are.equal(firstCanvas, layer.parent)
+                assert.near(0.55, icon.scale, 0.001)
+                assert.near(200, icon.offsetX * icon.scale, 0.001)
+
+                local origSetParent = layer.SetParent
+                layer.SetParent = function(self, parent)
+                    if parent == secondCanvas then
+                        error("invalid parent")
+                    end
+                    return origSetParent(self, parent)
+                end
+
+                assert.has_error(function()
+                    api.SetWorldMapCanvas(secondCanvas, 4, 1)
+                end)
+
+                assert.are.equal(firstCanvas, layer.parent)
+                assert.are.equal(firstCanvas, layer.canvas)
+                assert.near(0.55, icon.scale, 0.001)
+                assert.near(200, icon.offsetX * icon.scale, 0.001)
+
+                -- Subsequent layout and SetWorldMapCanvasScale still operate on firstCanvas.
+                firstCanvas.width = 600
+                layer:ApplyCurrentScale()
+                assert.near(0.55, icon.scale, 0.001)
+                assert.near(150, icon.offsetX * icon.scale, 0.001)
+
+                assert.is_true(api.SetWorldMapCanvasScale(nil, 0))
+                assert.near(0.5, icon.scale, 0.001)
+                assert.near(150, icon.offsetX * icon.scale, 0.001)
             end)
         end)
     end)

@@ -93,6 +93,7 @@ describe("World map icons", function()
 
         local function CreateCanvasFrame(overrides)
             local frame = {
+                IsObjectType = function(_, objectType) return objectType == "Frame" end,
                 GetSize = function() return 800, 600 end,
                 GetScale = function() return 1 end,
                 IsForbidden = function() return false end,
@@ -121,13 +122,26 @@ describe("World map icons", function()
                 assert.has_error(function() api.SetWorldMapCanvas(invalid) end)
             end
             assert.has_error(function() api.SetWorldMapCanvas({}) end)
-            assert.has_error(function() api.SetWorldMapCanvas({GetScale = function() return 1 end}) end)
-            assert.has_error(function() api.SetWorldMapCanvas({GetSize = function() return 100, 100 end}) end)
-            assert.has_error(function() api.SetWorldMapCanvas({GetSize = true, GetScale = function() return 1 end}) end)
-            assert.has_error(function() api.SetWorldMapCanvas({GetSize = function() return 100, 100 end, GetScale = 1}) end)
+            assert.has_error(function()
+                api.SetWorldMapCanvas({GetSize = function() return 100, 100 end, GetScale = function() return 1 end})
+            end)
+            assert.has_error(function()
+                api.SetWorldMapCanvas(CreateCanvasFrame({
+                    IsObjectType = function(_, objectType) return objectType == "Texture" end,
+                }))
+            end)
+            assert.has_error(function() api.SetWorldMapCanvas(CreateCanvasFrame({GetSize = false})) end)
+            assert.has_error(function() api.SetWorldMapCanvas(CreateCanvasFrame({GetScale = false})) end)
+            assert.has_error(function() api.SetWorldMapCanvas(CreateCanvasFrame({GetSize = true})) end)
+            assert.has_error(function() api.SetWorldMapCanvas(CreateCanvasFrame({GetScale = 1})) end)
             assert.has_error(function()
                 api.SetWorldMapCanvas(CreateCanvasFrame({IsForbidden = function() return true end}))
             end)
+            local okForbidden, errForbidden = pcall(api.SetWorldMapCanvas, {
+                IsForbidden = function() return true end,
+            })
+            assert.is_false(okForbidden)
+            assert.is_true(tostring(errForbidden):find("must not be forbidden", 1, true) ~= nil)
             assert.has_error(function()
                 api.SetWorldMapCanvas(CreateCanvasFrame({IsProtected = function() return true end}))
             end)

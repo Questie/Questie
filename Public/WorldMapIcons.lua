@@ -117,12 +117,15 @@ end
 ---@return boolean @False before Questie is ready.
 function Questie.API.SetWorldMapCanvas(canvasFrame, canvasScale, zoomPercent)
     if not Questie.API.isReady then return false end
-    if (issecretvalue and issecretvalue(canvasFrame)) or type(canvasFrame) ~= "table"
-        or type(canvasFrame.GetSize) ~= "function" or type(canvasFrame.GetScale) ~= "function" then
-        error("Questie.API.SetWorldMapCanvas: canvasFrame must be a frame with GetSize and GetScale", 2)
+    if (issecretvalue and issecretvalue(canvasFrame)) or type(canvasFrame) ~= "table" then
+        error("Questie.API.SetWorldMapCanvas: canvasFrame must be a Frame with GetSize and GetScale", 2)
     end
     if type(canvasFrame.IsForbidden) == "function" and canvasFrame:IsForbidden() then
         error("Questie.API.SetWorldMapCanvas: canvasFrame must not be forbidden", 2)
+    end
+    if type(canvasFrame.IsObjectType) ~= "function" or not canvasFrame:IsObjectType("Frame")
+        or type(canvasFrame.GetSize) ~= "function" or type(canvasFrame.GetScale) ~= "function" then
+        error("Questie.API.SetWorldMapCanvas: canvasFrame must be a Frame with GetSize and GetScale", 2)
     end
     if type(canvasFrame.IsProtected) == "function" and canvasFrame:IsProtected() then
         error("Questie.API.SetWorldMapCanvas: canvasFrame must not be protected", 2)
