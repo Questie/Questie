@@ -89,7 +89,7 @@ describe("World map icons", function()
     end)
 
     describe("custom world map canvas", function()
-        local savedIsSecretValue
+        local savedIsSecretValue, savedCWidget
 
         local function CreateCanvasFrame(overrides)
             local frame = {
@@ -109,11 +109,14 @@ describe("World map icons", function()
 
         before_each(function()
             savedIsSecretValue = _G.issecretvalue
+            savedCWidget = _G.C_Widget
             _G.issecretvalue = nil
+            _G.C_Widget = nil
         end)
 
         after_each(function()
             _G.issecretvalue = savedIsSecretValue
+            _G.C_Widget = savedCWidget
         end)
 
         it("rejects invalid, secret, forbidden and protected frames in SetWorldMapCanvas", function()
@@ -150,6 +153,19 @@ describe("World map icons", function()
             _G.issecretvalue = function(v) return v == secretFrame end
             assert.has_error(function() api.SetWorldMapCanvas(secretFrame) end)
             assert.spy(setCanvas).was.not_called()
+        end)
+
+        it("rejects stubbed non-widget tables when C_Widget.IsFrameWidget is available", function()
+            local realFrame = CreateCanvasFrame()
+            local stubTable = CreateCanvasFrame()
+            _G.C_Widget = {
+                IsFrameWidget = function(frame) return frame == realFrame end,
+            }
+            assert.has_error(function() api.SetWorldMapCanvas(stubTable) end)
+            assert.spy(setCanvas).was.not_called()
+
+            assert.is_true(api.SetWorldMapCanvas(realFrame, 1.5, 0.25))
+            assert.spy(setCanvas).was.called_with(realFrame, 1.5, 0.25)
         end)
 
         it("validates scale and zoom and forwards valid arguments in SetWorldMapCanvas", function()

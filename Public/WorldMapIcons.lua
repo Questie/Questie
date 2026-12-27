@@ -123,7 +123,8 @@ function Questie.API.SetWorldMapCanvas(canvasFrame, canvasScale, zoomPercent)
     if type(canvasFrame.IsForbidden) == "function" and canvasFrame:IsForbidden() then
         error("Questie.API.SetWorldMapCanvas: canvasFrame must not be forbidden", 2)
     end
-    if type(canvasFrame.IsObjectType) ~= "function" or not canvasFrame:IsObjectType("Frame")
+    if (C_Widget and C_Widget.IsFrameWidget and not C_Widget.IsFrameWidget(canvasFrame))
+        or type(canvasFrame.IsObjectType) ~= "function" or not canvasFrame:IsObjectType("Frame")
         or type(canvasFrame.GetSize) ~= "function" or type(canvasFrame.GetScale) ~= "function" then
         error("Questie.API.SetWorldMapCanvas: canvasFrame must be a Frame with GetSize and GetScale", 2)
     end
