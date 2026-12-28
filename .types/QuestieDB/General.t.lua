@@ -37,6 +37,7 @@
 ---@alias QuestieDBSkillPair {[1]: SkillId, [2]: number}
 ---@alias QuestieDBSkillRankPair {[1]: SkillId, [2]: number}
 ---@alias QuestieDBReputationPair {[1]: FactionId, [2]: number}
+---@alias QuestieDBStartingReputationEntry {[1]: integer, [2]: integer, [3]: integer} Race mask, class mask and starting reputation, in order.
 
 ---@alias QuestieDBCreatureObjective {[1]: NpcId, [2]: string?, [3]: number}
 ---@alias QuestieDBObjectObjective {[1]: ObjectId, [2]: string?, [3]: number}

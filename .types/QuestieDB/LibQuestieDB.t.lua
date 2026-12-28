@@ -24,7 +24,7 @@
 
 ---Where players start with factions they haven't met, from the client's Faction table.
 ---@class QuestieDBStartingReputation
----@field byFaction table<FactionId, integer[][]> Faction ID to `{ raceMask, classMask, reputation }` entries in the client's order; the first whose masks include the player's race and class applies, and a mask of 0 includes everyone. Unlisted factions start at 0. Read-only by contract.
+---@field byFaction table<FactionId, QuestieDBStartingReputationEntry[]> Entries in client order. Use the first entry matching both race and class. A mask of 0 includes everyone. Unlisted factions start at 0. Read-only by contract.
 
 ---Whole-table support data, read-only by contract.
 ---@class QuestieDBSupport

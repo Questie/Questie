@@ -217,7 +217,7 @@ behavior. Its ownership is tracked in
 [QuestieDB #22](https://github.com/Questie/QuestieDB/issues/22): move reusable test support and its
 contract checks to the provider, while Questie retains its consumer tests and setup adapter.
 
-`.types/QuestieDB/` contains the LuaLS declarations from [QuestieDB contract 8 at `362d59b`](https://github.com/Questie/QuestieDB/tree/362d59b6bec9978b4d060f2ca3569614f96c267d/src/types).
+`.types/QuestieDB/` contains the LuaLS declarations from [QuestieDB contract 8 at `d8dd2c9`](https://github.com/Questie/QuestieDB/tree/d8dd2c9cb875c4c96b56d99d2966ac69e323a780/src/types).
 Refresh these files together from the provider's `src/types/*.t.lua` when the consumed schema changes.
 Keep them out of the TOCs. Both projects intentionally share the ID aliases.
 
