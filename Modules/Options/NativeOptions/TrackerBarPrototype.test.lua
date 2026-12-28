@@ -114,6 +114,22 @@ describe("TrackerBarPrototype", function()
         assert.is_false(tuning.rowsLength.shown())
     end)
 
+    it("adjusts header opacity independently of the rows and keeps it when switching to dots", function()
+        local header = tuning.headerOpacity
+        assert.are.equal(0.8, header.get())
+        assert.is_true(header.isPercent)
+        assert.are.same({0.1, 1, 0.05}, {header.min, header.max, header.step})
+
+        header.set(nil, 0.4)
+        assert.are.equal(0.75, tuning.rowsOpacity.get())
+        tuning.rowsOpacity.set(nil, 0.65)
+        Questie.db.profile.trackerDistantQuestStyle = "dots"
+
+        assert.are.equal(0.4, header.get())
+        assert.are.equal(0.4, layout.GetBarAppearance().headerAlpha)
+        assert.spy(tracker.Update).was.called(2)
+    end)
+
     it("keeps a separate gap below the divider for each appearance", function()
         local gap = tuning.firstRowGap
 
@@ -162,6 +178,7 @@ describe("TrackerBarPrototype", function()
         Questie.db.profile.trackerRowsProto.dividerPosition = "below"
         Questie.db.profile.trackerRowsProto.expandedDividerPosition = "below"
         Questie.db.profile.trackerRowsProto.alpha = 0.4
+        Questie.db.profile.trackerRowsProto.headerAlpha = 0.6
         Questie.db.profile.trackerRowsProto.offset = 9
         Questie.db.profile.trackerRowsProto.headerOffset = -4
         Questie.db.profile.trackerRowsProto.style = "pill"
@@ -175,6 +192,7 @@ describe("TrackerBarPrototype", function()
         assert.are.equal("above", tuning.dividerPosition.get())
         assert.are.equal("above", tuning.expandedDividerPosition.get())
         assert.are.equal(0.75, tuning.rowsOpacity.get())
+        assert.are.equal(0.8, tuning.headerOpacity.get())
         assert.are.equal(18, tuning.rowsOffset.get())
         assert.are.equal(-7, tuning.headerOffset.get())
         assert.are.equal(3, layout.GetBarAppearance().dotSpacing)
