@@ -299,6 +299,24 @@ describe("MapIconTooltip objective wording", function()
             assert.are.equal(icon, owner)
         end)
 
+        it("drops a nearby party instruction while its buttons are still queued for removal", function()
+            local extra = {IsPartyObjective = true, Description = "Use the trap", Update = function() end}
+            local nearby = {
+                x = icon.x, y = icon.y, AreaID = icon.AreaID, texture = icon.texture,
+                data = {Id = 1, Type = "object", ObjectiveIndex = 65, ObjectiveData = extra},
+            }
+            pins.EnumerateWorldMapIcons = function() return pairs({[icon] = true, [nearby] = true}) end
+            MapIconTooltip.RefreshQuest(1)
+            assert.matches("Use the trap", ListedText(), 1, true)
+
+            extra.PendingRemoval = true
+            MapIconTooltip.RefreshQuest(1)
+
+            assert.is_nil(ListedText():find("Use the trap", 1, true))
+            assert.matches("Windstone Cluster", ListedText(), 1, true)
+            assert.are.equal(icon, owner)
+        end)
+
         it("should reset the hover highlights of the icon before showing again", function()
             MapIconTooltip.RefreshQuest(1)
 
