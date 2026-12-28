@@ -246,9 +246,9 @@ describe("TrackerBar", function()
                 local margin = layout.GetMargins().quest
                 _DrawSummary(line, {GREEN}, margin, {"|cFF00FF00[33] Reclaimers' Business in Desolace|r"})
 
-                -- At a title margin of 24 the selected layout starts the level at 25 and the divider at -1.
+                -- At a title margin of 24 the selected layout starts the level at 25 and the divider at 0.
                 assert.are.equal(margin + 1, _LastCall(line.bar.words[1].SetPoint)[4])
-                assert.are.equal(margin - 25, _LastCall(line.bar.dividerLeft[1].SetPoint)[4])
+                assert.are.equal(margin - 24, _LastCall(line.bar.dividerLeft[1].SetPoint)[4])
             end
         end)
 
@@ -622,6 +622,47 @@ describe("TrackerBar", function()
     end)
 
     describe("SetHovered", function()
+        it("fades the entire header independently of the rows and dots on a reused line", function()
+            local line = _Line()
+            appearance.headerAlpha, appearance.alpha = 0.4, 0.75
+            _DrawSummary(line, {YELLOW}, 20, {"Quest"})
+            local bar = line.bar
+            for _, row in ipairs(bar.dividerLeft) do
+                assert.are.same({0.4}, _LastCall(row.SetAlpha))
+            end
+            assert.are.same({0.4}, _LastCall(bar.headerShadow.SetAlpha))
+            assert.are.same({0.75}, _LastCall(bar.words[1].SetAlpha))
+
+            appearance.headerAlpha = 0.6
+            _DrawSummary(line, {GREEN}, 20)
+            assert.are.same({0.6}, _LastCall(bar.dividerLeft[1].SetAlpha))
+            assert.are.same({0.6}, _LastCall(bar.headerShadow.SetAlpha))
+            assert.spy(bar.dots[1].SetAlpha).was.not_called()
+        end)
+
+        it("brightens both halves, shadow and minus on hover and restores the chosen opacity on leave", function()
+            local line = _Line()
+            appearance.headerAlpha = 0.35
+            TrackerBar.Draw(line, {kind = "expanded", dividerPosition = "below"}, 20)
+            local bar = line.bar
+            ---@param alpha number
+            local function _CheckHeader(alpha)
+                for i = 1, 4 do
+                    assert.are.same({alpha}, _LastCall(bar.dividerLeft[i].SetAlpha))
+                    assert.are.same({alpha}, _LastCall(bar.dividerRight[i].SetAlpha))
+                end
+                assert.are.same({alpha}, _LastCall(bar.headerShadow.SetAlpha))
+                assert.are.same({alpha}, _LastCall(bar.minus.SetAlpha))
+                assert.are.same({alpha}, _LastCall(bar.minusOutline.SetAlpha))
+            end
+
+            _CheckHeader(0.35)
+            TrackerBar.SetHovered(line, true)
+            _CheckHeader(1)
+            TrackerBar.SetHovered(line, false)
+            _CheckHeader(0.35)
+        end)
+
         it("shows the original quest colors at full opacity on hover and restores the chosen row opacity on leave", function()
             local line = _Line()
             appearance.alpha = 0.45

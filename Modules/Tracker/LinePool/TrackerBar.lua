@@ -32,6 +32,7 @@ local OVERFLOW_HOVER_COLOR = "|cFFFFD100" -- Gold
 ---@field wordShadows Texture[] One shadow per word, indexed like words.
 ---@field marks Texture[] The active pool, either dots or words. Only the first count textures are visible.
 ---@field count number
+---@field headerAlpha number Opacity of the divider, shadow and minus when the mouse is away.
 ---@field rowAlpha number Opacity of compact rows when the mouse is away.
 ---@field text string? Overflow count, including the plus sign. Cleared on every draw.
 ---@field kind "rows"|"dots"|"expanded"|nil Nil after the line is returned to the pool.
@@ -108,6 +109,7 @@ function TrackerBar.Draw(line, options, marginLeft)
     local _, screenHeight = GetPhysicalScreenSize()
     local scale = line:GetEffectiveScale() / (768 / screenHeight)
     local appearance = TrackerLayout.GetBarAppearance()
+    bar.headerAlpha = appearance.headerAlpha
 
     -- Expanded titles start at marginLeft. The +/- button moves inside its slot when quest items are visible.
     local rows = options.kind == "rows" or (options.kind == "expanded" and Questie.db.profile.trackerDistantQuestStyle == "rows")
@@ -170,12 +172,20 @@ function TrackerBar.Hide(line)
     bar.count, bar.text, bar.kind = 0, nil, nil
 end
 
----Only the rows, overflow count and minus change on hover. Dots keep their quest colors.
+---Brighten the header and compact rows on hover. Dots keep their quest colors at full opacity.
 ---@param line TrackerLineFrame
 ---@param isHovered boolean
 function TrackerBar.SetHovered(line, isHovered)
     local bar = line.bar
+    local headerAlpha = isHovered and 1 or bar.headerAlpha
+    if bar.dividerLength then
+        bar.headerShadow:SetAlpha(headerAlpha)
+        for _, row in ipairs(bar.dividerLeft) do row:SetAlpha(headerAlpha) end
+    end
     if bar.kind == "expanded" then
+        for _, row in ipairs(bar.dividerRight) do row:SetAlpha(headerAlpha) end
+        bar.minus:SetAlpha(headerAlpha)
+        bar.minusOutline:SetAlpha(headerAlpha)
         if isHovered then
             bar.minus:SetVertexColor(1, 0.82, 0, 1)
         else

@@ -21,11 +21,12 @@ local BAR_APPEARANCE = {
     firstRowGap = 7.5, -- from the divider to the first visible stroke
     gap = 3,
     offset = 18,
-    headerOffset = -8,
+    headerOffset = -7,
     thickness = 2,
     dividerLength = 0.7, -- fraction of the available title width in the compact rows style
     length = 1, -- fraction of each word's measured width
-    alpha = 1,
+    headerAlpha = 0.8,
+    alpha = 0.75,
 }
 
 -- Playtest only. AceDB uses the permanent layout as the defaults for each profile.

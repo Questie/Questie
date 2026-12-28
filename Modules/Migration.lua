@@ -438,8 +438,17 @@ local migrationFunctions = {
 
         if tuning.expandedDividerPosition == "below" then tuning.expandedDividerPosition = "above" end
         if tuning.offset == 17 then tuning.offset = 18 end
-        if tuning.headerOffset == 17 then tuning.headerOffset = -8 end
-        if tuning.alpha == 0.75 then tuning.alpha = 1 end
+        if tuning.headerOffset == 17 then tuning.headerOffset = -7 end
+    end,
+    [63] = function()
+        -- Only version 62 defaulted to opaque rows. Earlier profiles already used 75% and could have chosen 100%.
+        local profile = Questie.db.profile
+        local tuning = profile.trackerRowsProto
+        if profile.migrationVersion ~= 62 or not tuning then return end
+
+        if tuning.headerOffset == -8 then tuning.headerOffset = -7 end
+        if tuning.headerAlpha == 1 then tuning.headerAlpha = 0.8 end
+        if tuning.alpha == 1 then tuning.alpha = 0.75 end
     end,
 }
 

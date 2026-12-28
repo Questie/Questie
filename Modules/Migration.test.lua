@@ -1,6 +1,7 @@
 dofile("setupTests.lua")
 
 describe("Migration", function()
+    local LATEST_VERSION = 63
     ---@type Migration
     local Migration
     local originalQuestieDB
@@ -62,7 +63,7 @@ describe("Migration", function()
         assert.are_same(expectedScope, Questie.db.global)
         assert.is_nil(Questie.db.profile.disableDatabaseWarnings)
         assert.is_nil(Questie.db.char.townsfolkVersion)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("preserves tracker preferences when upgrading from version 37", function()
@@ -75,7 +76,7 @@ describe("Migration", function()
         assert.is_false(Questie.db.profile.hideTrackerInInstances)
         assert.is_nil(Questie.db.profile.minimizeTrackerInDungeons)
         assert.is_nil(Questie.db.profile.hideTrackerInDungeons)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("clears compiler state without rerunning tracker migration from version 38", function()
@@ -93,7 +94,7 @@ describe("Migration", function()
         assert.is_nil(Questie.db.char.townsfolkVersion)
         assert.is_false(Questie.db.profile.minimizeTrackerInInstances)
         assert.is_true(Questie.db.profile.hideTrackerInInstances)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("clears Titan compiler payloads when the SoD scope is absent", function()
@@ -108,7 +109,7 @@ describe("Migration", function()
 
         assert.are_same({retained = "keep"}, Questie.db.global.titanReforged)
         assert.is_nil(Questie.db.global.sod)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("removes the Townsfolk lookups when upgrading from version 39", function()
@@ -123,7 +124,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.are_same({retained = "keep"}, Questie.db.global)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("retires the wording preference without rerunning completed migrations", function()
@@ -137,7 +138,7 @@ describe("Migration", function()
         assert.is_nil(Questie.db.profile.trimObjectiveText)
         assert.is_true(Questie.db.profile.minimizeTrackerInInstances)
         assert.are_same({retained = "keep"}, Questie.db.global)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("handles Saved Variables without former seasonal compiler scopes", function()
@@ -146,7 +147,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_true(Questie.db.global.retained)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should enable the quest focus buttons when upgrading from version 43", function()
@@ -155,7 +156,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_true(Questie.db.profile.trackerShowQuestFocusButtons)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should not fade the quest focus buttons when upgrading from version 44", function()
@@ -164,7 +165,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_false(Questie.db.profile.trackerFadeQuestFocusButtons)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should show the tracker play buttons when upgrading from version 45", function()
@@ -173,7 +174,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_true(Questie.db.profile.trackerShowPlayButtons)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should not follow Blizzard super tracking when upgrading from version 46", function()
@@ -183,7 +184,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_false(Questie.db.profile.trackerFollowSuperTracking)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should enable the compartment button when upgrading from version 47", function()
@@ -194,7 +195,7 @@ describe("Migration", function()
 
         assert.is_true(Questie.db.profile.minimap.showInCompartment)
         assert.is_false(Questie.db.profile.minimap.hide)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should create the minimap table when it is missing", function()
@@ -204,7 +205,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_true(Questie.db.profile.minimap.showInCompartment)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should remove the Blizzard quest timer setting when upgrading from version 48", function()
@@ -214,7 +215,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_nil(Questie.db.profile.showBlizzardQuestTimer)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should move Shift + Left Click from untracking to sharing quests when upgrading from version 49", function()
@@ -225,7 +226,7 @@ describe("Migration", function()
 
         assert.are_same("disabled", Questie.db.profile.trackerbindUntrack)
         assert.are_same("shiftleft", Questie.db.profile.trackerbindShareQuest)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should keep a custom untrack shortcut when upgrading from version 49", function()
@@ -236,7 +237,7 @@ describe("Migration", function()
 
         assert.are_same("altleft", Questie.db.profile.trackerbindUntrack)
         assert.are_same("shiftleft", Questie.db.profile.trackerbindShareQuest)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should keep a Shift + Left Click quest log shortcut and not share quests with it when upgrading from version 49", function()
@@ -249,7 +250,7 @@ describe("Migration", function()
         assert.are_same("shiftleft", Questie.db.profile.trackerbindOpenQuestLog)
         assert.are_same("altleft", Questie.db.profile.trackerbindUntrack)
         assert.are_same("disabled", Questie.db.profile.trackerbindShareQuest)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should disable the party announcement when upgrading from version 50", function()
@@ -259,7 +260,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.are_same("disabled", Questie.db.profile.questAnnounceChannel)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should not show next in chain on active quests when upgrading from version 51", function()
@@ -268,7 +269,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_false(Questie.db.profile.enableTooltipsNextInChainOnActiveQuests)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should keep a quest log shortcut on the share click, which achievement and recipe lines still run, when upgrading from version 52", function()
@@ -281,7 +282,7 @@ describe("Migration", function()
 
         assert.are_same("left", Questie.db.profile.trackerbindShareQuest)
         assert.are_same("left", Questie.db.profile.trackerbindOpenQuestLog)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should keep an untrack shortcut on the share click, which achievement and recipe lines still run, when upgrading from version 52", function()
@@ -331,7 +332,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_nil(Questie.db.profile.usePfQuestIcons)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     it("should remove the unused profile copy of the Isle of Quel'Danas phase and keep the global phase when upgrading from version 54", function()
@@ -343,7 +344,7 @@ describe("Migration", function()
 
         assert.is_nil(Questie.db.profile.isleOfQuelDanasPhase)
         assert.are_same(7, Questie.db.global.isleOfQuelDanasPhase)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     describe("progress sound default", function()
@@ -383,7 +384,7 @@ describe("Migration", function()
         Migration:Migrate()
 
         assert.is_true(Questie.db.profile.showUntrackedTurnInIcons)
-        assert.are_same(62, Questie.db.profile.migrationVersion)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 
     describe("when upgrading from version 57", function()
@@ -421,7 +422,7 @@ describe("Migration", function()
                 assert.is_true(zoneSort == "none" or QuestieLoader:ImportModule("ZoneSort").Get(zoneSort, false) ~= nil)
                 assert.is_table(QuestieLoader:ImportModule("QuestSort").Get(questSort, false))
                 assert.is_nil(Questie.db.profile.trackerSortObjectives)
-                assert.are_same(62, Questie.db.profile.migrationVersion)
+                assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
             end)
         end
 
@@ -452,7 +453,7 @@ describe("Migration", function()
             assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showNPCIDs)
             assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showObjectIDs)
             assert.are_same({tooltip = true, journey = true}, Questie.db.profile.showItemIDs)
-            assert.are_same(62, Questie.db.profile.migrationVersion)
+            assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
         end)
 
         it("should show spell IDs only in tooltips, where spells are, when they were shown", function()
@@ -484,6 +485,26 @@ describe("Migration", function()
     end)
 
     describe("By Relevance", function()
+        it("updates saved header and row defaults from version 62", function()
+            local profile = Questie.db.profile
+            profile.migrationVersion = 62
+            profile.trackerRowsProto = {headerOffset = -8, headerAlpha = 1, alpha = 1, offset = 14}
+
+            Migration:Migrate()
+
+            assert.are.same({headerOffset = -7, headerAlpha = 0.8, alpha = 0.75, offset = 14}, profile.trackerRowsProto)
+        end)
+
+        it("keeps customized header and row values when updating the defaults", function()
+            local profile = Questie.db.profile
+            profile.migrationVersion = 62
+            profile.trackerRowsProto = {headerOffset = -3, headerAlpha = 0.9, alpha = 0.4}
+
+            Migration:Migrate()
+
+            assert.are.same({headerOffset = -3, headerAlpha = 0.9, alpha = 0.4}, profile.trackerRowsProto)
+        end)
+
         it("updates saved copies of the old bar defaults without disturbing other tuning", function()
             local profile = Questie.db.profile
             profile.migrationVersion = 61
@@ -494,7 +515,7 @@ describe("Migration", function()
             Migration:Migrate()
 
             assert.are.same({
-                expandedDividerPosition = "above", alpha = 1, offset = 18, headerOffset = -8, length = 0.85, barOffset = -12,
+                expandedDividerPosition = "above", alpha = 0.75, offset = 18, headerOffset = -7, length = 0.85, barOffset = -12,
             }, profile.trackerRowsProto)
         end)
 
@@ -540,7 +561,7 @@ describe("Migration", function()
 
             Migration:Migrate()
 
-            assert.are.equal(62, profile.migrationVersion)
+            assert.are.equal(LATEST_VERSION, profile.migrationVersion)
             assert.are.equal("relevance", profile.trackerZoneSort)
             assert.is_false(profile.trackerSummarizeDistantQuests)
             assert.are.equal("dots", profile.trackerDistantQuestStyle)
