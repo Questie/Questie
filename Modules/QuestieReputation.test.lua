@@ -51,7 +51,7 @@ describe("QuestieReputation", function()
         QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
     end)
 
-    describe("Aldor and Scryer discovery", function()
+    describe("Update", function()
         local ALDOR, SCRYERS = 932, 934
         local originalExpansion, originalReputation, originalUnitRace
         local factions
@@ -104,6 +104,34 @@ describe("QuestieReputation", function()
             assert.spy(QuestieQuest.ResetAutoblacklistCategory).was.called_with("rep")
             QuestieReputation:Update(false)
             assert.spy(QuestieQuest.ResetAutoblacklistCategory).was.called(1)
+        end)
+
+        it("reports crossing one point with the Scryers in either direction without rediscovering them", function()
+            factions[1] = {factionID = SCRYERS, name = "The Scryers", description = "", reaction = 4, currentStanding = 0}
+            QuestieReputation:Update(true)
+
+            factions[1].currentStanding = 1
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+
+            factions[1].currentStanding = 250
+            assert.are_same({false, false}, {QuestieReputation:Update(false)})
+
+            factions[1].currentStanding = 0
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+        end)
+
+        it("still refreshes at the Wintersaber thresholds within Friendly and Honored", function()
+            local trainers = {factionID = 589, name = "Wintersaber Trainers", description = "", reaction = 5, currentStanding = 4499}
+            factions[1] = trainers
+            QuestieReputation:Update(true)
+
+            trainers.currentStanding = 4500
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+
+            trainers.reaction, trainers.currentStanding = 6, 12999
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+            trainers.currentStanding = 13000
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
         end)
     end)
 

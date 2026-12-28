@@ -18,15 +18,33 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 local playerReputations = {}
 
-local _ReachedNewStanding, _WinterSaberChanged, _GetRewardMultiplier, _GetBuffMultiplier, _GetActiveDiplomatStacks, _FilterShaTarRewards
+local _GetRewardMultiplier, _GetBuffMultiplier, _GetActiveDiplomatStacks, _FilterShaTarRewards
 
 -- Fast local references
 local ExpandFactionHeader, GetNumFactions, GetFactionInfo = QuestieCompat.ExpandFactionHeader, QuestieCompat.GetNumFactions, QuestieCompat.GetFactionInfo
 local tinsert, floor = table.insert, math.floor
 
---- Updates all factions a player already discovered and checks if any of these
---- reached a new reputation level
----@param isInit boolean? @
+---@return boolean
+local function _NeedsQuestRefresh(factionID, previousValues, standingId, barValue)
+    if not previousValues or previousValues[1] ~= standingId then
+        return true
+    end
+
+    local previous = previousValues[2]
+    local factions = QuestieDB.factionIDs
+    if factionID == factions.THE_ALDOR or factionID == factions.THE_SCRYERS then
+        -- Quests 10326 and 10415 require one point. Both zero and one are Neutral.
+        return (previous >= 1) ~= (barValue >= 1)
+    elseif factionID == factions.WINTERSABER_TRAINERS then
+        return (previous < 4500 and barValue >= 4500) or (previous < 13000 and barValue >= 13000)
+    end
+    return false
+end
+
+---Updates the player's listed factions and clears reputation blocks when quest availability can change.
+---@param isInit boolean?
+---@return boolean factionChanged
+---@return boolean newFaction
 function QuestieReputation:Update(isInit)
     Questie.Debug(Questie.DEBUG_DEVELOP, "QuestieReputation: Update")
     ExpandFactionHeader(0) -- Expand all header
@@ -45,9 +63,7 @@ function QuestieReputation:Update(isInit)
 
             playerReputations[factionID] = {standingId, barValue}
 
-            if (not isInit) and (
-                    _ReachedNewStanding(previousValues, standingId)
-                    or _WinterSaberChanged(factionID, previousValues, barValue)) then
+            if not isInit and _NeedsQuestRefresh(factionID, previousValues, standingId, barValue) then
                 Questie.Debug(Questie.DEBUG_DEVELOP, "QuestieReputation: Update - faction \"" .. name .. "\" (" .. factionID .. ") changed")
                 factionChanged = true
             end
@@ -82,19 +98,6 @@ function QuestieReputation:Update(isInit)
     end
 
     return factionChanged, newFaction
-end
-
----@return boolean
-_ReachedNewStanding = function(previousValues, standingId)
-    return (not previousValues) -- New faction
-        or (previousValues[1] ~= standingId) -- Standing changed
-end
-
----@return boolean
-_WinterSaberChanged = function(factionID, previousValues, barValue)
-    return factionID == QuestieDB.factionIDs.WINTERSABER_TRAINERS
-        and previousValues and ((previousValues[2] < 4500 and barValue >= 4500)
-            or (previousValues[2] < 13000 and barValue >= 13000))
 end
 
 ---Journey uses membership in this table to tell which factions the player has met.
