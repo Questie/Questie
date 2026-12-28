@@ -296,7 +296,7 @@ That was judged good enough, since few players use a rotating minimap. If it eve
 Waypoints are on for every player, while polygon quest areas (blob mode) are opt-in. They are two drawing features that never import each other; `test/MapFeatureImports.test.lua` keeps it that way.
 - **Hover and frame levels:** set by `WorldMapLayers`' `LAYER_ORDER`. Lines draw at 2015, above the levels objective areas stack in and below Questie's icons (2016+); see [Map frame levels](map-frame-levels.md). Hover follows the same order: paths win the cursor over the areas beneath them.
 - **Icons:** both follow Questie's icons through `QuestieFrame`'s icon events.
-- **Ownership:** blob markers own their objective's patrols: the cluster the NPC spawns in, else the zone's marker. Zones only patrols reach get a route marker showing the patrolling NPC. Hovering an area lights up only it and its marker icon. Hovering a route on the world map hovers its marker, which shows and highlights its objective's areas; on the minimap a route's hover only highlights.
+- **Ownership:** blob markers own their objective's patrols: the cluster the NPC spawns in, else the zone's marker. Zones only patrols reach get a route marker showing the patrolling NPC. Hovering an area highlights its outline and leaves its marker and paths unchanged. Hovering a route on the world map hovers its marker, which shows and highlights its objective's areas; on the minimap a route's hover only highlights.
 - **Minimap:** both are layers of `MinimapCanvas`, whose `LAYER_ORDER` stacks paths above the areas' levels; hover follows that order: paths win the cursor over the areas beneath them.
 
 ## Verified in game

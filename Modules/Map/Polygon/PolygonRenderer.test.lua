@@ -581,17 +581,18 @@ describe("PolygonRenderer", function()
             assert.is_true(renderer.ownedFrames[view])
             assert.are.same({}, renderer.highlightedFrames)
             assert.are.equal(0, #renderer.freeFrames)
-            renderer:UpdateHover() -- The cursor is still inside the outline, but the view is not visible.
+            renderer:Hover(10, 10) -- The cursor is still inside the outline, but the view is not visible.
             assert.are.same({}, renderer.highlightedFrames)
             renderer:SetVisibleFrames({view}, 8, 8)
             assert.is_true(view:IsShown())
+            renderer:Hover(10, 10)
             assert.is_true(renderer.highlightedFrames[view])
             assert.are.equal(offsets, view.fills[1].offsets)
             assert.are.equal(2, #frames) -- View plus one shared driver.
         end)
 
         it("changes a marker highlight without touching fills or anchors", function()
-            local renderer = _NewHoverRenderer()
+            local renderer = PolygonRenderer.New(canvas)
             local view = renderer:Create(triangle, 100, 100)
             renderer:SetVisibleFrames({view}, 8, 8)
             local vertices = spy.on(view.fills[1], "SetVertexOffset")
@@ -615,7 +616,7 @@ describe("PolygonRenderer", function()
         end)
 
         it("redraws every border piece for a highlight as configuring the view highlighted draws it", function()
-            local renderer = _NewHoverRenderer()
+            local renderer = PolygonRenderer.New(canvas)
             -- Wider than tall, so a redraw cannot swap the frame's width and height unnoticed. At 100x50
             -- the triangle's corners are 90, 27 and 63 degrees: one sharp corner, so 6 pieces.
             local view = renderer:Create(triangle, 100, 50)
@@ -639,7 +640,7 @@ describe("PolygonRenderer", function()
         end)
 
         it("updates color, faded opacity, and frame level without repeating border geometry", function()
-            local renderer = _NewHoverRenderer()
+            local renderer = PolygonRenderer.New(canvas)
             triangle.highlighted = true
             local view = renderer:Create(triangle, 100, 100)
             renderer:SetVisibleFrames({view}, 8, 8)
@@ -655,6 +656,56 @@ describe("PolygonRenderer", function()
             assert.are.equal(12, view.level)
         end)
 
+        it("hands an overlap to its marker without keeping the other area or the area tooltip", function()
+            local hits, icon = {}, {}
+            local renderer = PolygonRenderer.New(canvas, {
+                onHover = function(shapes) hits = shapes end,
+                isHighlighted = function(shape, focus) return shape == triangle and focus == icon end,
+            })
+            local other = {points = triangle.points, color = {1, 0, 0}}
+            local first, second = renderer:Create(triangle, 100, 100), renderer:Create(other, 100, 100)
+            renderer:SetVisibleFrames({first, second}, 8, 9)
+            renderer:Hover(10, 10)
+            assert.are.equal(2, #hits)
+            local redraw = spy.on(first.borders[1], "SetVertexOffset")
+
+            assert.is_false(renderer:Hover(nil, nil, icon))
+            assert.are.same({}, hits)
+            assert.are.near(2.25, _Thickness(first.borders[1]), 1e-9)
+            assert.are.near(1.5, _Thickness(second.borders[1]), 1e-9)
+            assert.spy(redraw).was.not_called()
+
+            -- The cursor left the marker before its preview was drawn.
+            renderer:Hover(nil, nil)
+            assert.are.near(1.5, _Thickness(first.borders[1]), 1e-9)
+        end)
+
+        it("keeps only the cluster under the cursor when a marker preview ends before the cursor check", function()
+            local heard = spy.new(function() end)
+            local renderer = PolygonRenderer.New(canvas, {onHover = heard})
+            local other = {points = {{x = 50, y = 50}, {x = 80, y = 50}, {x = 50, y = 80}}, color = {1, 0, 0}}
+            triangle.highlighted, other.highlighted = true, true
+            local first, second = renderer:Create(triangle, 100, 100), renderer:Create(other, 100, 100)
+            renderer:SetVisibleFrames({first, second}, 8, 9)
+            renderer:Hover(nil, nil)
+            assert.are.near(2.25, _Thickness(first.borders[1]), 1e-9)
+            assert.are.near(2.25, _Thickness(second.borders[1]), 1e-9)
+            local redraw = spy.on(first.borders[1], "SetVertexOffset")
+            heard:clear()
+
+            triangle.highlighted, other.highlighted = false, false
+            renderer:Style(first, triangle)
+            renderer:Style(second, other)
+            renderer:SetVisibleFrames({first, second}, 8, 9)
+            assert.spy(heard).was.not_called()
+
+            assert.is_true(renderer:Hover(10, 10))
+            assert.spy(heard).was.called(1)
+            assert.spy(redraw).was.not_called()
+            assert.are.near(2.25, _Thickness(first.borders[1]), 1e-9)
+            assert.are.near(1.5, _Thickness(second.borders[1]), 1e-9)
+        end)
+
         it("keeps direct hover highlighted after the marker highlight is withdrawn", function()
             local renderer = _NewHoverRenderer()
             triangle.highlighted = true
@@ -665,6 +716,7 @@ describe("PolygonRenderer", function()
             triangle.highlighted = false
             renderer:Style(view, triangle)
             renderer:SetVisibleFrames({view}, 8, 8)
+            renderer:Hover(10, 10)
             assert.is_true(renderer.hoveredFrames[view])
             assert.is_true(renderer.highlightedFrames[view])
             assert.spy(redraws).was.not_called()
@@ -758,7 +810,7 @@ describe("PolygonRenderer", function()
         end)
 
         it("can clear ownership after a native style call keeps failing", function()
-            local renderer = _NewHoverRenderer()
+            local renderer = PolygonRenderer.New(canvas)
             triangle.highlighted = true
             local view = renderer:Create(triangle, 100, 100)
             renderer:SetVisibleFrames({view}, 8, 8)
@@ -802,7 +854,7 @@ describe("PolygonRenderer", function()
             assert.are.equal(2, #renderer.freeFrames)
             assert.are.equal(4, #renderer.freeFills)
             assert.are.equal(18, #renderer.freeBorders)
-            renderer:UpdateHover()
+            renderer:Hover(10, 10)
             assert.are.same({}, renderer.hoveredFrames)
 
             failed.ClearAllPoints = function(self) self.anchor = nil end
@@ -830,7 +882,7 @@ describe("PolygonRenderer", function()
             assert.are.equal(0, #renderer.freeFrames)
             assert.are.same({}, renderer.activeFrames)
             assert.are.same({}, renderer.highlightedFrames)
-            renderer:UpdateHover()
+            renderer:Hover(10, 10)
             assert.are.same({}, renderer.hoveredFrames)
 
             view.ClearAllPoints = function(self) self.anchor = nil end
@@ -841,7 +893,7 @@ describe("PolygonRenderer", function()
         end)
 
         it("cleans partial geometry growth on a highlighted view without redrawing unfinished borders", function()
-            local renderer = _NewHoverRenderer()
+            local renderer = PolygonRenderer.New(canvas)
             local square = {points = {{x = 0, y = 0}, {x = 40, y = 0}, {x = 40, y = 40}, {x = 0, y = 40}}, color = {1, 0, 0},
                 highlighted = true}
             local view = renderer:Create(square, 100, 100)
@@ -996,8 +1048,10 @@ describe("PolygonRenderer", function()
             assert.are_same({[frames[1]] = true}, renderer.hoveredFrames)
 
             _Draw(renderer, {{points = {{x = 0, y = 0}, {x = 40, y = 0}, {x = 0, y = 40}}, color = {0, 1, 0}}}, 100, 100, 8)
-            assert.are_same({[frames[1]] = true}, renderer.hoveredFrames) -- Immediate recheck, without any cursor motion.
+            renderer:Hover(10, 10) -- The map rechecks after drawing, even when the cursor hasn't moved.
+            assert.are_same({[frames[1]] = true}, renderer.hoveredFrames)
             _Draw(renderer, {{points = {{x = 60, y = 60}, {x = 90, y = 60}, {x = 60, y = 90}}, color = {0, 0, 1}}}, 100, 100, 8)
+            renderer:Hover(10, 10)
             assert.are_same({}, renderer.hoveredFrames)
             assert.are_equal(2, #frames) -- One reused bounding frame and the shared driver.
         end)
@@ -1025,6 +1079,7 @@ describe("PolygonRenderer", function()
                     color = {0.2, 0.4, 0.6}, highlighted = true, borderAlpha = 0.1875},
                 {points = {{x = 0, y = 0}, {x = 40, y = 0}, {x = 0, y = 40}}, color = {0.6, 0.4, 0.2}},
             }, 100, 100, 8)
+            renderer:Hover(nil, nil)
             local redraws = spy.on(frames[1].borders[1], "SetVertexOffset")
             renderer:Hover(10, 10)
             assert.are_same({[frames[1]] = true, [frames[2]] = true}, renderer.highlightedFrames)
@@ -1090,6 +1145,8 @@ describe("PolygonRenderer", function()
             driver.scripts.OnShow(driver)
             assert.is_true(driver:IsShown())
             assert.is_true(driver:IsVisible())
+            assert.are.same({}, renderer.hoveredFrames)
+            renderer:Hover(10, 10)
             assert.are_same({[frames[1]] = true}, renderer.hoveredFrames)
         end)
 
@@ -1157,7 +1214,7 @@ describe("PolygonRenderer", function()
             assert.are_same({}, renderer.hoveredFrames)
 
             renderer:Clear()
-            renderer:UpdateHover()
+            renderer:Hover(10, 10)
             assert.are_same({}, renderer.hoveredFrames)
             assert.is_nil(frames[1].polygonOutline)
         end)

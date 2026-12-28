@@ -112,6 +112,20 @@ describe("WorldMapLayers", function()
         assert.are.equal(800, areas.calls[3].x)
     end)
 
+    it("checks a redrawn layer once even when a path still covers it", function()
+        local areas, paths = Layer(true), Layer(true)
+        WorldMapLayers.AddLayer("areas", areas)
+        WorldMapLayers.AddLayer("paths", paths)
+        Poll()
+        assert.are.same({}, areas.calls)
+
+        WorldMapLayers.Invalidate("areas")
+        Poll()
+        cursor = {0.6, 0.25}
+        Poll()
+        assert.are.same({false}, areas.calls)
+    end)
+
     it("offers it again only when the cursor moved, the zoom changed, or a layer drew anew", function()
         local paths = Layer(true)
         WorldMapLayers.AddLayer("paths", paths)
@@ -128,6 +142,26 @@ describe("WorldMapLayers", function()
         Poll()
         Poll()
         assert.are.equal(3, #paths.calls)
+    end)
+
+    it("reports the covering icon before its OnEnter, but never reports mouse focus in the gamepad UI", function()
+        local areas = {Hover = spy.new(function() return false end)}
+        WorldMapLayers.AddLayer("areas", areas)
+        Poll()
+
+        focus, cursor = {}, {0.6, 0.25}
+        Poll()
+        assert.spy(areas.Hover).was.called_with(nil, focus)
+
+        -- Another frame can take the mouse before the icon has sent any events.
+        focus, cursor = {}, {0.7, 0.25}
+        Poll()
+        assert.are.equal(focus, areas.Hover.calls[3].refs[2])
+
+        gamepadUI = true
+        WorldMapLayers.Invalidate("areas")
+        Poll()
+        assert.spy(areas.Hover).was.called_with(nil, nil)
     end)
 
     it("hovers nothing drawn while anything covers the map, off the canvas, or in the gamepad UI", function()

@@ -481,6 +481,7 @@ describe("PolygonRenderCache with PolygonRenderer", function()
         local hoverUpdate = renderer.hoverDriver.scripts.OnUpdate
         shape.highlighted = true
         assert.is_true(cache:Present(10, {shape}, 1000, 500, 8, 14))
+        renderer:Hover(nil, nil)
         assert.are.near(2.25, Thickness(border), 1e-9)
         assert.are_equal(tint, fill.color)
         assert.are_equal(hoverUpdate, renderer.hoverDriver.scripts.OnUpdate)

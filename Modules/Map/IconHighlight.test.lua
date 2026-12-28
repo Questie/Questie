@@ -221,17 +221,17 @@ describe("IconHighlight", function()
             local data = {Id = 123, Type = "monster"}
             local icon, sibling = MapIcon(data, 0.6), MapIcon({Id = 123, Type = "item"}, 1)
             icon.miniMapIcon = true
-            local area = {}
+            local preview = {}
 
-            -- A quest area's hover grows its marker alone, drawn in front of the icons around it.
-            IconHighlight.Mark(icon, area)
+            -- A tracker preview grows the minimap icon without starting a spotlight.
+            IconHighlight.Mark(icon, preview)
             assert.are.same({1.35, 1.5}, Fitted(icon))
             assert.is_true(icon.drawnInFront)
             assert.are.equal(0.6, icon.texture.a)
             assert.are.same({}, Fitted(sibling))
-            -- The cursor reaches the marker, and then the area's hover ends.
+            -- The cursor reaches the icon before the preview ends.
             IconHighlight.StartHover(icon)
-            IconHighlight.Unmark(icon, area)
+            IconHighlight.Unmark(icon, preview)
             assert.are.same({1.35, 1.5}, Fitted(icon))
             IconHighlight.EndHover(icon, data)
             assert.are.same({}, Fitted(icon))
@@ -243,14 +243,14 @@ describe("IconHighlight", function()
 
         it("lets a mark held for an icon's old data go once the pool hands it out again", function()
             local icon = MapIcon({Id = 123, Type = "monster"}, 1)
-            local area, other = {}, {}
-            IconHighlight.Mark(icon, area)
+            local preview, other = {}, {}
+            IconHighlight.Mark(icon, preview)
 
             icon.data = {Id = 7, Type = "item"}
             IconHighlight.Mark(icon, other)
             IconHighlight.Unmark(icon, other)
             assert.are.same({}, Fitted(icon))
-            IconHighlight.Unmark(icon, area)
+            IconHighlight.Unmark(icon, preview)
             assert.are.same({}, Fitted(icon))
         end)
     end)
@@ -260,8 +260,8 @@ describe("IconHighlight", function()
             local icon, marker = MapIcon({Id = 123, Type = "monster"}, 1), MapIcon({Id = 456, Type = "item"}, 1)
             pins = {icon, marker}
             IconHighlight.StartHover(icon)
-            local area = {}
-            IconHighlight.Mark(marker, area)
+            local preview = {}
+            IconHighlight.Mark(marker, preview)
 
             IconHighlight.Forget(icon)
             IconHighlight.Forget(marker)

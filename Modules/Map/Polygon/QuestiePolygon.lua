@@ -55,14 +55,10 @@ local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 local QuestieFramePool = QuestieLoader:ImportModule("QuestieFramePool")
 ---@type QuestieFrame
 local QuestieFrame = QuestieLoader:ImportModule("QuestieFrame")
----@type IconHighlight
-local IconHighlight = QuestieLoader:ImportModule("IconHighlight")
 ---@type MapPreview
 local MapPreview = QuestieLoader:ImportModule("MapPreview")
 ---@type WorldMapLayers
 local WorldMapLayers = QuestieLoader:ImportModule("WorldMapLayers")
----@type QuestieCompat
-local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type MapIconTooltip
 local MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
 ---@type ActiveQuests
@@ -271,6 +267,42 @@ function QuestiePolygon.ScheduleNudging()
     end)
 end
 
+-- Read previews when the cursor is checked. They can start or end between drawing and that check.
+-- Focus can also reach the icon before OnEnter. Compare only against icons this marker owns.
+---@param icon IconFrame?
+---@param focus? ScriptRegion
+---@return boolean
+local function _HasIconFocus(icon, focus)
+    -- QuestieFrame.OnEnter ignores fully faded icons.
+    return icon ~= nil and icon == focus and icon.texture.a ~= 0
+end
+
+---@param shape PolygonCachedShape
+---@param focus? ScriptRegion
+---@return boolean
+local function _MapHighlight(shape, focus)
+    local entry = shape.owner
+    if entry.hovered or entry.previewed then return true end
+    return focus ~= nil and _HasIconFocus(_MarkerIcon(shape.key), focus)
+end
+
+---@param shape PolygonMinimapShape
+---@param focus? ScriptRegion
+---@return boolean
+local function _MinimapHighlight(shape, focus)
+    ---@type PolygonMarker
+    local marker = shape.key
+    local entry = marker.entry
+    if entry.minimapHovered or entry.previewed then return true end
+    -- A cluster of objects can have several minimap icons.
+    if focus then
+        for _, icon in ipairs(marker.minimapIcons) do
+            if _HasIconFocus(icon.frame, focus) then return true end
+        end
+    end
+    return false
+end
+
 ---Selects eligible outlines and appearance; PolygonRenderCache owns native view reuse.
 ---Saved or automatic visibility cannot override the owning marker's hiding policy.
 function QuestiePolygon.Refresh()
@@ -348,7 +380,6 @@ function QuestiePolygon.Refresh()
                                     points = points,
                                     color = {color[1], color[2], color[3], 0.25 * alpha},
                                     borderAlpha = 0.75 * alpha,
-                                    highlighted = entry.hovered ~= nil or entry.previewed == true,
                                 }
                             end
                         end
@@ -393,8 +424,7 @@ local function _CollectMinimapAreas()
                     if cluster and cluster.outline and frame.data and frame.polygonMarker == marker and alpha > 0
                         and icon and icon.data and icon.polygonMinimapMarker == marker
                         and not icon.hidden and not icon:ShouldBeHidden() then
-                        areas[#areas + 1] = {key = marker, cluster = cluster, color = color, alpha = alpha,
-                            highlighted = entry.minimapHovered ~= nil or entry.previewed == true}
+                        areas[#areas + 1] = {key = marker, cluster = cluster, color = color, alpha = alpha}
                     end
                 end
             end
@@ -477,32 +507,6 @@ function QuestiePolygon.AreaIconsAt(icon)
     return icons
 end
 
--- Area hover
--- Hovering an area lights up that area, which the renderer's hover highlights, and the marker icon
--- attached to it, on either map: overlapping areas light up each of theirs. The rest of its quest
--- stays as it is; hovering the marker itself lights up its quest's icons and all of its objective's
--- areas. Only areas the objective shows hover: areas drawn just as a preview, while their marker, the
--- quest log or the tracker is hovered, go with the preview.
-
--- Each map's area hover marks its markers' icons with a mark of its own.
----@type table<PolygonHoverSurface, table>
-local AREA_MARKS = {map = {}, minimap = {}}
----@type table<PolygonHoverSurface, table<IconFrame, true>> The icons each map's area hover marks.
-local areaMarked = {map = {}, minimap = {}}
-
----@param surface PolygonHoverSurface
----@param frames IconFrame[] The hovered shown areas' marker icons on that map.
-local function _UpdateAreaMarks(surface, frames)
-    local holder, marked, now = AREA_MARKS[surface], areaMarked[surface], {}
-    for _, frame in ipairs(frames) do now[frame] = true end
-    for frame in pairs(marked) do
-        if not now[frame] then IconHighlight.Unmark(frame, holder) end
-    end
-    -- Every check marks again, which puts back a mark a redraw of the marker undid meanwhile.
-    for frame in pairs(now) do IconHighlight.Mark(frame, holder) end
-    areaMarked[surface] = now
-end
-
 ---Hears every icon hover starting: the icon opens its own tooltip, so the area tooltips step aside
 ---at once, such as the minimap's beside a minimap icon's. World map areas fade with their markers,
 ---which the hover's spotlight dims for other quests, so they are drawn again.
@@ -515,7 +519,7 @@ local function _OnHoverStart(frame)
 end
 
 -- Area tooltip
--- Each map's area tooltip lists the hovered areas' markers and the icons around the cursor.
+-- The renderer highlights the areas under the cursor. Their markers supply tooltip data only.
 
 ---Whether two listings hold the same icons, each still showing the same data.
 ---@param before table<IconFrame, IconData>
@@ -582,20 +586,15 @@ end
 ---@param y number?
 local function _HoverMapAreas(shapes, x, y)
     local owner = WorldMapFrame.ScrollContainer
-    local frames, listed = {}, {}
-    -- The renderer also rechecks the last offered cursor after drawing anew, before the stack looks
-    -- again, so ask again for the bare map. The gamepad UI shows map icon tooltips on a private
-    -- tooltip: using GameTooltip from hover checks would taint it.
-    if x and QuestieCompat.GetMouseFocus() == owner and not QuestieCompat.IsGamepadUIEnabled() then
+    local frames = {}
+    if x then
         for _, shape in ipairs(shapes) do
             local frame = _MarkerIcon(shape.key)
-            if frame and _IsAreaShown(shape.owner) and not listed[frame] then
-                listed[frame] = true
+            if frame and _IsAreaShown(shape.owner) then
                 frames[#frames + 1] = frame
             end
         end
     end
-    _UpdateAreaMarks("map", frames)
     _UpdateAreaTooltip("map", owner, GameTooltip, frames, function()
         -- Around the cursor on the first hovered marker's own map, as around a hovered icon.
         local marker = frames[1]
@@ -615,18 +614,15 @@ end
 ---@param worldX number? The cursor in world yards.
 ---@param worldY number?
 local function _HoverMinimapAreas(markers, worldX, worldY)
-    local frames, listed = {}, {}
-    -- As on the world map, a recheck of the kept cursor asks again for the bare minimap.
-    if worldX and QuestieCompat.GetMouseFocus() == Minimap and not QuestieCompat.IsGamepadUIEnabled() then
+    local frames = {}
+    if worldX then
         for _, marker in ipairs(markers) do
             local frame = _MinimapMarkerIcon(marker)
-            if frame and _IsAreaShown(marker.entry) and not listed[frame] then
-                listed[frame] = true
+            if frame and _IsAreaShown(marker.entry) then
                 frames[#frames + 1] = frame
             end
         end
     end
-    _UpdateAreaMarks("minimap", frames)
     _UpdateAreaTooltip("minimap", minimapLayer.owner, MapIconTooltip.MinimapTooltip(), frames, function()
         -- Around the cursor on the first hovered marker's own map, as around a hovered minimap icon.
         local marker = frames[1]
@@ -878,13 +874,6 @@ end
 ---ignores icons that are not polygon markers.
 local function _FollowIcons()
     QuestieFrame.Subscribe("Unload", function(frame)
-        -- The pool may hand the frame out again at once: an area hover's mark of it ends now.
-        for surface, marked in pairs(areaMarked) do
-            if marked[frame] then
-                marked[frame] = nil
-                IconHighlight.Unmark(frame, AREA_MARKS[surface])
-            end
-        end
         QuestiePolygon.MarkerRemoved(frame)
         QuestiePolygon.MinimapMarkerRemoved(frame)
     end)
@@ -1413,17 +1402,14 @@ function QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
     -- Lazily retain one provider, render cache/renderer, layout, and size-change hook across resets.
     if not provider then
         provider = CreateFromMixins(MapCanvasDataProviderMixin, Provider)
-        areaRenderer = PolygonRenderer.New(WorldMapFrame:GetCanvas(), {onHover = _HoverMapAreas})
-        local renderer = areaRenderer
-        -- Areas draw beneath patrol paths and Questie's icons, and hover only where nothing above covers the map.
+        areaRenderer = PolygonRenderer.New(WorldMapFrame:GetCanvas(), {onHover = _HoverMapAreas, isHighlighted = _MapHighlight})
         WorldMapLayers.AddLayer("areas", {
-            Hover = function(cursor)
-                -- Outlines are in canvas percent.
-                if not cursor then return renderer:Hover(nil, nil) end
-                return renderer:Hover(cursor.x / cursor.width * 100, cursor.y / cursor.height * 100)
+            Hover = function(cursor, focus)
+                if cursor then return areaRenderer:Hover(cursor.x / cursor.width * 100, cursor.y / cursor.height * 100) end
+                return areaRenderer:Hover(nil, nil, focus)
             end,
         })
-        renderCache = PolygonRenderCache.New(renderer)
+        renderCache = PolygonRenderCache.New(areaRenderer)
         nudging = PolygonNudging.New()
         -- Icon scale settings and profile switches rescale the icons. Nudging reads their new widths on
         -- the next frame, once however often a slider fires; this single retained hook is inert while detached.
@@ -1432,7 +1418,7 @@ function QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
         _FollowIcons()
         MapPreview.Subscribe(_OnMapPreview)
         -- The minimap is optional: its failure must not stop world-map drawing.
-        local created, layer = pcall(PolygonMinimap.New, _CollectMinimapAreas, _HoverMinimapAreas)
+        local created, layer = pcall(PolygonMinimap.New, _CollectMinimapAreas, _HoverMinimapAreas, _MinimapHighlight)
         if created then
             minimapLayer = layer
         else

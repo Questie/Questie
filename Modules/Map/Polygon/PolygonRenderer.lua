@@ -44,14 +44,13 @@ PolygonRenderer.debugRandomColors = false
 ---@field masks PolygonMasks
 ---@field hoveredFrames table<Frame, boolean> Visible polygons whose outlines contain the cursor.
 ---@field highlightedFrames table<Frame, boolean> Union of geometric hover and caller-requested marker highlights.
----@field hoverDriver Frame? One shared frame, retained across visible-set changes: hiding the canvas ends hover and highlights, showing it restores them.
----@field cursorX number? The cursor WorldMapLayers last offered, in canvas percent; nil while it offers none.
----@field cursorY number?
+---@field hoverDriver Frame? Shared across views. Hiding the canvas ends its hover and highlights.
 
 ---Polygon frames never take mouse input, so they cannot block map clicks or dragging and
 ---need no protected input setup. Hover is computed from the offered cursor and the outlines instead.
 ---@class PolygonHoverInput
 ---@field onHover fun(shapes: PolygonShape[], x: number?, y: number?)? Hears every hover check, with the hovered shapes as last styled and the cursor checked; x and y are nil once the hover ended.
+---@field isHighlighted? fun(shape: PolygonShape, focus: ScriptRegion?): boolean Live preview or icon focus, independent of geometric hover.
 
 local Renderer = {}
 Renderer.__index = Renderer
@@ -65,7 +64,7 @@ end
 ---Creates a renderer with no registration or map-global side effects. The canvas owns
 ---clipping and zoom/pan; configuration uses its full logical extent, not the viewport size.
 ---@param canvas Frame
----@param hoverInput PolygonHoverInput? Omit for marker highlighting only, without cursor hover.
+---@param hoverInput PolygonHoverInput? With a cursor, call Hover after every draw. Without one, marker highlights apply on publication.
 ---@param masks PolygonMasks? Omit for canvases that clip.
 ---@return PolygonCanvasRenderer
 function PolygonRenderer.New(canvas, hoverInput, masks)
@@ -186,17 +185,6 @@ local function _RestyleBorders(frame, selected)
     end
 end
 
----Listeners hear every check, so they can follow cursor moves within the same areas.
-local function _NotifyHover(self)
-    local onHover = self.hoverInput and self.hoverInput.onHover
-    if not onHover then return end
-    local shapes = {}
-    for _, frame in ipairs(self.activeFrames) do
-        if self.hoveredFrames[frame] and frame.polygonShape then shapes[#shapes + 1] = frame.polygonShape end
-    end
-    onHover(shapes, self.cursorX, self.cursorY)
-end
-
 ---Ends geometric hover, telling listeners only if something was hovered.
 local function _ResetHover(self)
     local hadHover = next(self.hoveredFrames) ~= nil
@@ -242,25 +230,29 @@ local function _Contains(frame, x, y)
         and _ContainsPoint(frame.polygonOutline, x, y)
 end
 
----Reconciles the kept cursor's hits and marker requests for the published visible set. Hover
----selects every visible outline containing the cursor, overlaps included. Only changed effective
----highlights restyle borders.
-function Renderer:UpdateHover()
+---Only geometric hits claim the cursor and own an area tooltip. Combine all highlight sources
+---before touching borders so a handoff between an area and its icon never restyles the same border.
+---@param x number? Outline coordinates, or nil when the cursor is blocked or off the canvas.
+---@param y number?
+---@param focus? ScriptRegion Icon focus can precede its OnEnter event.
+---@return boolean hovered Whether any outline contains the cursor.
+function Renderer:Hover(x, y, focus)
     local hovered, selected = {}, {}
-    local x, y = self.cursorX, self.cursorY
-    if self.hoverInput and x then
-        for _, frame in ipairs(self.activeFrames) do
-            if _Contains(frame, x, y) then hovered[frame], selected[frame] = true, true end
-        end
-    end
-    -- Marker association remains independent of geometric hover.
-    -- Leaving a polygon cannot erase the outline highlight requested by its hovered marker.
+    local onHover = self.hoverInput and self.hoverInput.onHover
+    local isHighlighted = self.hoverInput and self.hoverInput.isHighlighted
+    local hits = onHover and {}
     for _, frame in ipairs(self.activeFrames) do
-        if frame.polygonHighlighted and frame:IsShown() then selected[frame] = true end
+        if x and _Contains(frame, x, y) then
+            hovered[frame], selected[frame] = true, true
+            if hits then hits[#hits + 1] = frame.polygonShape end
+        elseif frame.polygonHighlighted or (isHighlighted and isHighlighted(frame.polygonShape, focus)) then
+            if frame:IsShown() then selected[frame] = true end
+        end
     end
     self.hoveredFrames = hovered
     _SetHighlightedFrames(self, selected)
-    _NotifyHover(self)
+    if onHover then onHover(hits, x, y) end
+    return next(hovered) ~= nil
 end
 
 ---The shapes of the visible outlines containing a point, overlaps included, as last styled. Changes
@@ -276,26 +268,19 @@ function Renderer:ShapesAt(x, y)
     return shapes
 end
 
----Hovers the outlines under the cursor WorldMapLayers offers, or ends the hover for nil. The
----renderer keeps the cursor, so outlines drawn anew under a still cursor hover at once.
----@param x number? Canvas percent.
----@param y number?
----@return boolean hovered Whether any outline contains the cursor.
-function Renderer:Hover(x, y)
-    self.cursorX, self.cursorY = x, y
-    self:UpdateHover()
-    return next(self.hoveredFrames) ~= nil
-end
-
 -- Visible polygons with a hover input, and marker highlights, need the driver's hide/show
 -- lifecycle: a hidden canvas shows neither.
 local function _SyncHoverDriver(self)
-    local canHover = self.hoverInput ~= nil and #self.activeFrames > 0
-    local hasMarkerHighlight = false
-    for _, frame in ipairs(self.activeFrames) do
-        hasMarkerHighlight = hasMarkerHighlight or frame.polygonHighlighted
+    local needed = self.hoverInput and self.activeFrames[1]
+    if not self.hoverInput then
+        for _, frame in ipairs(self.activeFrames) do
+            if frame.polygonHighlighted then
+                needed = true
+                break
+            end
+        end
     end
-    if not canHover and not hasMarkerHighlight then
+    if not needed then
         if self.hoverDriver then self.hoverDriver:Hide() end
         _ResetHover(self)
         _SetHighlightedFrames(self, {})
@@ -311,11 +296,14 @@ local function _SyncHoverDriver(self)
             _SetHighlightedFrames(self, {})
         end)
         driver:SetScript("OnShow", function()
-            _SyncHoverDriver(self)
-            self:UpdateHover()
+            if not self.hoverInput then self:Hover(nil, nil) end
         end)
     end
-    if not self.hoverDriver:IsShown() then self.hoverDriver:Show() end
+    if not self.hoverDriver:IsShown() then
+        self.hoverDriver:Show()
+    elseif not self.hoverInput then
+        self:Hover(nil, nil)
+    end
 end
 
 -- Geometry configuration and primitive reuse
@@ -440,8 +428,8 @@ local function _Tint(textures, color, alpha)
 end
 
 ---Updates appearance without geometry setup, comparing scalar values rather than
----the caller's color-table identity. Finish each batch with SetVisibleFrames to
----combine staged marker-highlight requests with cursor hover.
+---the caller's color-table identity. SetVisibleFrames publishes these styles.
+---When using cursor input, Hover then applies the combined border selection.
 ---@param frame Frame Owned view returned by Create.
 ---@param shape PolygonShape
 function Renderer:Style(frame, shape)
@@ -586,11 +574,8 @@ function Renderer:SetVisibleFrames(frames, firstLevel, lastLevel)
         if not frame:IsShown() then frame:Show() end
     end
     self.visibleFrames, self.activeFrames = visible, activeFrames
-    local wasShown = self.hoverDriver and self.hoverDriver:IsShown()
+    -- Cursor owners finish the draw with Hover once they know what is under the mouse.
     _SyncHoverDriver(self)
-    -- OnShow already evaluates a newly started driver. An unchanged active driver still
-    -- needs one immediate check of the kept cursor after geometry/highlight changes.
-    if wasShown or not self.hoverDriver or not self.hoverDriver:IsShown() then self:UpdateHover() end
 end
 
 ---Releases one view; hidden retained views follow the same cleanup as visible ones.

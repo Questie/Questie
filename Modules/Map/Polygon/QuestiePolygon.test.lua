@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+local stub = require("luassert.stub")
 
 describe("QuestiePolygon world-map adapter", function()
     local Polygon, Geometry, QuestieMap, ActiveQuests, FramePool, renderer, renderCache, map, quest, objective, frames, timers, savedGlobals, HBD, drawnShapes
@@ -57,7 +58,7 @@ describe("QuestiePolygon world-map adapter", function()
     before_each(function()
         savedGlobals = {WorldMapFrame = _G.WorldMapFrame, C_Timer = _G.C_Timer,
             CreateFromMixins = _G.CreateFromMixins, MapCanvasDataProviderMixin = _G.MapCanvasDataProviderMixin,
-            GetMouseFoci = _G.GetMouseFoci, GetCursorPosition = _G.GetCursorPosition, CreateFrame = _G.CreateFrame,
+            CreateFrame = _G.CreateFrame,
             UIParent = _G.UIParent, hooksecurefunc = _G.hooksecurefunc, GetTimePreciseSec = _G.GetTimePreciseSec,
             GetTime = _G.GetTime}
         frameNumber = 0
@@ -65,8 +66,6 @@ describe("QuestiePolygon world-map adapter", function()
         _G.CreateFrame = spy.new(function() error("Nudging must not allocate an update driver") end)
         _G.UIParent = {GetEffectiveScale = function() return 1 end}
         dofile("Modules/Map/Polygon/PolygonNudging.lua")
-        _G.GetCursorPosition = nil
-        _G.GetMouseFoci = nil
         HBD = QuestieLoader:ImportModule("HBD")
         HBD.mapData = {[10] = {mapType = Enum.UIMapType.Zone}, [20] = {mapType = Enum.UIMapType.Zone}}
         HBD.GetWorldCoordinatesFromZone = function(_, x, y, uiMapId) return x * 1000, y * 1000, uiMapId end
@@ -110,7 +109,10 @@ describe("QuestiePolygon world-map adapter", function()
             Hide = spy.new(function() end), Clear = spy.new(function() end), Release = spy.new(function() end),
         }
         QuestieLoader:ImportModule("PolygonRenderCache").New = spy.new(function() return renderCache end)
-        QuestieLoader:ImportModule("PolygonRenderer").New = spy.new(function() return renderer end)
+        QuestieLoader:ImportModule("PolygonRenderer").New = spy.new(function(_, input)
+            renderer.isHighlighted = input.isHighlighted
+            return renderer
+        end)
         WorldMapLayers = QuestieLoader:ImportModule("WorldMapLayers")
         layers = {}
         WorldMapLayers.AddLayer = function(name, layer) layers[name] = layer end
@@ -129,15 +131,9 @@ describe("QuestiePolygon world-map adapter", function()
         end
         -- Shown map icon tooltips redraw after a click changes what they say.
         QuestieLoader:ImportModule("MapIconTooltip").Redraw = spy.new(function() end)
-        -- An icon's hover effects start and end through its listeners, Polygon's own included.
-        QuestieFrame.ApplyHoverHighlights = spy.new(function(icon) iconListeners.HoverStart(icon) end)
-        QuestieFrame.ResetHoverHighlights = spy.new(function(icon, data) iconListeners.HoverEnd(icon, data or icon.data) end)
-        local IconHighlight = QuestieLoader:ImportModule("IconHighlight")
-        IconHighlight.Mark = spy.new(function() end)
-        IconHighlight.Unmark = spy.new(function() end)
         minimapLayer = {Invalidate = spy.new(function() end), Clear = spy.new(function() end), owner = {}}
-        QuestieLoader:ImportModule("PolygonMinimap").New = spy.new(function(collect, onHover)
-            minimapLayer.collect, minimapLayer.hover = collect, onHover
+        QuestieLoader:ImportModule("PolygonMinimap").New = spy.new(function(collect, onHover, isHighlighted)
+            minimapLayer.collect, minimapLayer.hover, minimapLayer.isHighlighted = collect, onHover, isHighlighted
             return minimapLayer
         end)
         dofile("Modules/Map/Polygon/PolygonGeometry.lua") -- Collection uses the real shared work budget.
@@ -177,6 +173,7 @@ describe("QuestiePolygon world-map adapter", function()
                     self.r, self.g, self.b, self.a = r, g, b, a
                 end}, ShouldBeHidden = function(self) return self.policyHidden end,
                 UpdateTexture = function(self) self.texture.a = 1 end,
+                GlowUpdate = function() end,
                 IsVisible = function(self) return map.shown and not self.notShown and self.parent and self.parent.shown end,
                 GetAlpha = function() return 1 end,
                 GetRect = function(self) return self.x * 10, self.y * 5, 16, 16 end,
@@ -217,8 +214,6 @@ describe("QuestiePolygon world-map adapter", function()
         _G.C_Timer = savedGlobals.C_Timer
         _G.CreateFromMixins = savedGlobals.CreateFromMixins
         _G.MapCanvasDataProviderMixin = savedGlobals.MapCanvasDataProviderMixin
-        _G.GetMouseFoci = savedGlobals.GetMouseFoci
-        _G.GetCursorPosition = savedGlobals.GetCursorPosition
         _G.CreateFrame = savedGlobals.CreateFrame
         _G.UIParent = savedGlobals.UIParent
         _G.hooksecurefunc = savedGlobals.hooksecurefunc
@@ -251,11 +246,77 @@ describe("QuestiePolygon world-map adapter", function()
         assert.is_true(layers.areas.Hover({mapId = 10, x = 250, y = 375, width = 1000, height = 500, scale = 1}))
         assert.spy(renderer.Hover).was.called_with(renderer, 25, 75)
         assert.is_false(layers.areas.Hover(nil))
-        assert.spy(renderer.Hover).was.called_with(renderer, nil, nil)
+        assert.spy(renderer.Hover).was.called_with(renderer, nil, nil, nil)
 
         -- Areas drawn anew may lie differently under a still cursor: the stack offers it again.
         Polygon.Refresh()
         assert.spy(WorldMapLayers.Invalidate).was.called_with("areas")
+    end)
+
+    it("keeps the same border lit between area and marker in either draw order", function()
+        -- Use the real renderer and cache to catch a border reset even if the next draw puts it back.
+        local function Noop() end
+        local view
+        _G.CreateFrame = function(...)
+            local frame = savedGlobals.CreateFrame(...)
+            frame.IsShown = frame.IsVisible
+            frame.CreateTexture = function()
+                view = frame
+                return {SetParent = Noop, SetSnapToPixelGrid = Noop, SetTexelSnappingBias = Noop, SetTexture = Noop,
+                    SetAllPoints = Noop, SetVertexOffset = Noop, SetTexCoord = Noop, SetVertexColor = Noop,
+                    Show = Noop, Hide = Noop, ClearAllPoints = Noop}
+            end
+            return frame
+        end
+        dofile("Modules/Map/MapGeometry.lua")
+        dofile("Modules/Map/Polygon/PolygonStacking.lua")
+        dofile("Modules/Map/Polygon/PolygonRenderer.lua")
+        dofile("Modules/Map/Polygon/PolygonRenderCache.lua")
+        stub(QuestieLoader:ImportModule("MapIconTooltip"), "Release", Noop)
+        Questie.db.profile.polygonAreaTooltips = false
+        Questie.db.profile.showPolygonsOnAccept = true
+        Update()
+        FlushRefresh()
+
+        local inside = {x = 120, y = 60, width = 1000, height = 500}
+        assert.is_true(layers.areas.Hover(inside))
+        assert.are.equal(2.25, view.polygonBorder.thickness)
+        local redraw = spy.on(view.borders[1], "SetVertexOffset")
+        iconListeners.HoverStart(frames[1])
+        assert.is_false(layers.areas.Hover(nil, frames[1]))
+        assert.are.equal(2.25, view.polygonBorder.thickness)
+        FlushRefresh()
+        assert.spy(redraw).was.not_called()
+
+        -- The marker redraw runs before the map offers the cursor again.
+        iconListeners.HoverEnd(frames[1], frames[1].data)
+        FlushRefresh()
+        assert.are.equal(2.25, view.polygonBorder.thickness)
+        assert.is_true(layers.areas.Hover(inside))
+        assert.spy(redraw).was.not_called()
+
+        -- The opposite order in both directions.
+        iconListeners.HoverStart(frames[1])
+        FlushRefresh()
+        assert.is_false(layers.areas.Hover(nil, frames[1]))
+        iconListeners.HoverEnd(frames[1], frames[1].data)
+        assert.is_true(layers.areas.Hover(inside))
+        FlushRefresh()
+        assert.spy(redraw).was.not_called()
+
+        -- The map can see the icon under the mouse before its OnEnter fires.
+        assert.is_false(layers.areas.Hover(nil, frames[1]))
+        assert.are.equal(2.25, view.polygonBorder.thickness)
+        iconListeners.HoverStart(frames[1])
+        FlushRefresh()
+        layers.areas.Hover(nil, frames[1])
+        assert.spy(redraw).was.not_called()
+
+        -- Moving away from both must clear the border even before the next redraw.
+        iconListeners.HoverEnd(frames[1], frames[1].data)
+        assert.is_false(layers.areas.Hover({x = 900, y = 400, width = 1000, height = 500}))
+        assert.are.equal(1.5, view.polygonBorder.thickness)
+        FlushRefresh()
     end)
 
     it("draws its world map areas again as any icon's hover starts or ends, since they fade with their markers", function()
@@ -322,9 +383,11 @@ describe("QuestiePolygon world-map adapter", function()
     end)
 
     describe("area tooltips", function()
-        local tooltip, savedTooltip, MapIconTooltip, saved, focus, input, cursor, nearby
+        local tooltip, savedTooltip, MapIconTooltip, saved, input, cursor, nearby
 
         before_each(function()
+            dofile("Modules/Map/IconHighlight.lua")
+            QuestieMap.SetIconDrawOrder = function() end
             savedTooltip = _G.GameTooltip
             tooltip = {}
             function tooltip:IsOwned(frame) return self.owner == frame end
@@ -332,9 +395,7 @@ describe("QuestiePolygon world-map adapter", function()
             _G.GameTooltip = tooltip
             MapIconTooltip = QuestieLoader:ImportModule("MapIconTooltip")
             saved = {show = MapIconTooltip.ShowForIcons, release = MapIconTooltip.Release, error = Questie.Error,
-                inputUtil = _G.InputUtil, near = MapIconTooltip.IconsNear, minimapTooltip = MapIconTooltip.MinimapTooltip,
-                minimap = _G.Minimap}
-            _G.Minimap = {}
+                near = MapIconTooltip.IconsNear, minimapTooltip = MapIconTooltip.MinimapTooltip}
             -- The minimap's own tooltip, held like GameTooltip.
             local minimapTooltip = {}
             function minimapTooltip:IsOwned(frame) return self.owner == frame end
@@ -346,8 +407,6 @@ describe("QuestiePolygon world-map adapter", function()
             nearby = {}
             MapIconTooltip.IconsNear = spy.new(function() return nearby end)
             map.ScrollContainer = {}
-            focus = map.ScrollContainer
-            _G.GetMouseFoci = function() return {focus} end
             Questie.db.profile.polygonAreaTooltips = true
             -- Areas show from quest accept, as by default: only shown areas hover.
             Questie.db.profile.showPolygonsOnAccept = true
@@ -361,8 +420,8 @@ describe("QuestiePolygon world-map adapter", function()
         after_each(function()
             _G.GameTooltip = savedTooltip
             MapIconTooltip.ShowForIcons, MapIconTooltip.Release, MapIconTooltip.IconsNear = saved.show, saved.release, saved.near
-            MapIconTooltip.MinimapTooltip, _G.Minimap = saved.minimapTooltip, saved.minimap
-            Questie.Error, _G.InputUtil = saved.error, saved.inputUtil
+            MapIconTooltip.MinimapTooltip = saved.minimapTooltip
+            Questie.Error = saved.error
         end)
 
         ---@param frame table A marker icon.
@@ -370,7 +429,7 @@ describe("QuestiePolygon world-map adapter", function()
             return {owner = frame.polygonMarker.entry, key = frame.polygonMarker}
         end
 
-        it("shows one map icon tooltip for the hovered areas' markers and the icons around the cursor", function()
+        it("lists overlapping areas and nearby icons without growing either marker", function()
             local second = {Index = 2, Type = "item", Description = "Fang", Needed = 2, Collected = 1, Color = {0, 1, 0},
                 spawnList = objective.spawnList}
             quest.Objectives[2] = second
@@ -388,6 +447,11 @@ describe("QuestiePolygon world-map adapter", function()
             assert.are.equal(map.ScrollContainer, call.refs[1])
             assert.are.same({frames[2], frames[1], icon}, call.refs[2])
             assert.are.equal(tooltip, call.refs[3])
+            for _, frame in ipairs(frames) do
+                assert.is_nil(frame.pictureScale)
+                assert.is_nil(frame.glowScale)
+                assert.is_nil(frame.polygonMarker.entry.hovered)
+            end
         end)
 
         it("steps aside for other tooltips and returns once the cursor is back on the bare map", function()
@@ -412,13 +476,11 @@ describe("QuestiePolygon world-map adapter", function()
             assert.spy(MapIconTooltip.ShowForIcons).was.called(4)
             input.onHover(shapes, false)
 
-            -- Drawing anew rechecks the last offered cursor: an icon that took the mouse since keeps its tooltip.
-            local icon = {}
-            tooltip.owner, focus = icon, icon
-            input.onHover(shapes, false)
+            -- An icon took the mouse. The map ends the area hover before offering the cursor again.
+            tooltip.owner = {}
+            input.onHover({})
             assert.spy(MapIconTooltip.Release).was.called(1)
             assert.spy(MapIconTooltip.ShowForIcons).was.called(5)
-            focus = map.ScrollContainer
             input.onHover(shapes, false)
             assert.spy(MapIconTooltip.ShowForIcons).was.called(6)
 
@@ -439,11 +501,8 @@ describe("QuestiePolygon world-map adapter", function()
             assert.spy(HBD.TranslateZoneCoordinates).was.called_with(HBD, 0.5, 0.25, 20, 10, true)
         end)
 
-        it("shows nothing while the setting is off or the gamepad UI is on", function()
+        it("shows nothing while the setting is off", function()
             Questie.db.profile.polygonAreaTooltips = false
-            input.onHover({Shape(frames[1])}, true)
-            Questie.db.profile.polygonAreaTooltips = true
-            _G.InputUtil = {IsGamepadUIEnabled = function() return true end}
             input.onHover({Shape(frames[1])}, true)
             assert.spy(MapIconTooltip.ShowForIcons).was.not_called()
         end)
@@ -456,129 +515,38 @@ describe("QuestiePolygon world-map adapter", function()
             assert.spy(MapIconTooltip.Release).was.called(1)
         end)
 
-        describe("hovering an area lights up the marker icon attached to it", function()
-            local QuestieFrame, IconHighlight
+        it("lists the minimap area and nearby icons without growing the minimap marker", function()
+            local marker = frames[1].polygonMarker
+            local icon, other = marker.minimapIcons[1].frame, {data = {}}
+            nearby = {icon, other}
+            minimapLayer.hover({marker, marker}, 500, 250)
 
-            before_each(function()
-                QuestieFrame = QuestieLoader:ImportModule("QuestieFrame")
-                IconHighlight = QuestieLoader:ImportModule("IconHighlight")
-            end)
+            assert.is_nil(icon.pictureScale)
+            assert.is_nil(icon.glowScale)
+            assert.is_nil(marker.entry.minimapHovered)
+            -- The cursor's spot on the marker's own zone, as percent of its map.
+            assert.spy(MapIconTooltip.IconsNear).was.called_with(true, 1, 50, 25)
+            local call = MapIconTooltip.ShowForIcons.calls[1]
+            assert.are.equal(minimapLayer.owner, call.refs[1])
+            assert.are.same({icon, other}, call.refs[2])
+            assert.are.equal(MapIconTooltip.MinimapTooltip(), call.refs[3])
 
-            ---@return table<table, table> The holder of each icon a mark spy saw.
-            local function Marks(markSpy)
-                local marks = {}
-                for _, call in ipairs(markSpy.calls) do marks[call.refs[1]] = call.refs[2] end
-                return marks
-            end
+            minimapLayer.hover({})
+            assert.spy(MapIconTooltip.Release).was.called_with(minimapLayer.owner, MapIconTooltip.MinimapTooltip())
+        end)
 
-            it("and nothing else of its quest, each of overlapping areas lighting up its own", function()
-                local second = {Index = 2, Type = "item", Description = "Fang", Needed = 2, Collected = 1, Color = {0, 1, 0},
-                    spawnList = objective.spawnList}
-                quest.Objectives[2] = second
-                local thread = coroutine.create(function() Polygon.UpdateObjective(quest, second, 2) end)
-                assert.is_true(coroutine.resume(thread))
-                local first, other = frames[1], frames[2]
+        it("leaves areas drawn only as a preview alone", function()
+            Polygon.SetObjectiveAreaShown(42, 1, false)
+            input.onHover({Shape(frames[1])}, true)
+            minimapLayer.hover({frames[1].polygonMarker}, 500, 250)
+            assert.spy(MapIconTooltip.ShowForIcons).was.not_called()
+        end)
 
-                input.onHover({Shape(other), Shape(first), Shape(first)}, true)
-                local marked = Marks(IconHighlight.Mark)
-                assert.spy(IconHighlight.Mark).was.called(2)
-                assert.is_table(marked[first])
-                assert.are.equal(marked[first], marked[other])
-                -- Neither marker is hovered: its quest's icons, areas and routes stay as they are.
-                assert.spy(QuestieFrame.ApplyHoverHighlights).was.not_called()
-                assert.is_nil(first.polygonMarker.entry.hovered)
-
-                input.onHover({Shape(first)}, true)
-                assert.spy(IconHighlight.Unmark).was.called(1)
-                assert.are.equal(other, IconHighlight.Unmark.calls[1].refs[1])
-                -- Each check marks the still hovered marker again, putting back a mark a redraw undid.
-                assert.spy(IconHighlight.Mark).was.called(3)
-                assert.are.equal(first, IconHighlight.Mark.calls[3].refs[1])
-                input.onHover({}, true)
-                assert.spy(IconHighlight.Unmark).was.called(2)
-                assert.are.equal(first, IconHighlight.Unmark.calls[2].refs[1])
-            end)
-
-            it("on the minimap too, by its minimap icon, listing the icons around the cursor on the minimap's tooltip", function()
-                local marker = frames[1].polygonMarker
-                local icon, other = marker.minimapIcons[1].frame, {data = {}}
-                nearby = {icon, other}
-                focus = _G.Minimap
-                minimapLayer.hover({marker, marker}, 500, 250)
-
-                assert.spy(IconHighlight.Mark).was.called(1)
-                assert.are.equal(icon, IconHighlight.Mark.calls[1].refs[1])
-                assert.is_nil(marker.entry.minimapHovered)
-                -- The cursor's spot on the marker's own zone, as percent of its map.
-                assert.spy(MapIconTooltip.IconsNear).was.called_with(true, 1, 50, 25)
-                local call = MapIconTooltip.ShowForIcons.calls[1]
-                assert.are.equal(minimapLayer.owner, call.refs[1])
-                assert.are.same({icon, other}, call.refs[2])
-                assert.are.equal(MapIconTooltip.MinimapTooltip(), call.refs[3])
-
-                -- Over other UI, or off the areas, it ends.
-                focus = {}
-                minimapLayer.hover({marker}, 500, 250)
-                assert.are.equal(icon, IconHighlight.Unmark.calls[1].refs[1])
-                assert.are.equal(minimapLayer.owner, MapIconTooltip.Release.calls[#MapIconTooltip.Release.calls].refs[1])
-            end)
-
-            it("marks as each map's own, so one map's hover ending keeps the other's", function()
-                local marker = frames[1].polygonMarker
-                input.onHover({Shape(frames[1])}, true)
-                focus = _G.Minimap
-                minimapLayer.hover({marker}, 500, 250)
-                input.onHover({}, true)
-
-                local mapMark, minimapMark = IconHighlight.Mark.calls[1].refs[2], IconHighlight.Mark.calls[2].refs[2]
-                assert.are_not.equal(mapMark, minimapMark)
-                assert.spy(IconHighlight.Unmark).was.called(1)
-                assert.are.same({frames[1], mapMark}, {IconHighlight.Unmark.calls[1].refs[1], IconHighlight.Unmark.calls[1].refs[2]})
-            end)
-
-            it("stops marking a marker Questie unloads under the cursor, on either map", function()
-                local marker = frames[1].polygonMarker
-                local icon = marker.minimapIcons[1].frame
-                focus = _G.Minimap
-                minimapLayer.hover({marker}, 500, 250)
-                iconListeners.Unload(icon)
-                assert.spy(IconHighlight.Unmark).was.called(1)
-                assert.are.equal(icon, IconHighlight.Unmark.calls[1].refs[1])
-
-                focus = map.ScrollContainer
-                input.onHover({Shape(frames[1])}, true)
-                iconListeners.Unload(frames[1])
-                assert.spy(IconHighlight.Unmark).was.called(2)
-                assert.are.equal(frames[1], IconHighlight.Unmark.calls[2].refs[1])
-                input.onHover({}, true)
-                assert.spy(IconHighlight.Unmark).was.called(2)
-            end)
-
-            it("leaves areas drawn only as a preview alone", function()
-                Polygon.SetObjectiveAreaShown(42, 1, false)
-                input.onHover({Shape(frames[1])}, true)
-                focus = _G.Minimap
-                minimapLayer.hover({frames[1].polygonMarker}, 500, 250)
-                assert.spy(IconHighlight.Mark).was.not_called()
-                assert.spy(MapIconTooltip.ShowForIcons).was.not_called()
-            end)
-
-            it("releases the area tooltips as any icon's hover opens its own", function()
-                focus = _G.Minimap
-                minimapLayer.hover({frames[1].polygonMarker}, 500, 250)
-                MapIconTooltip.Release:clear()
-                iconListeners.HoverStart({data = {}})
-                assert.spy(MapIconTooltip.Release).was.called_with(minimapLayer.owner, MapIconTooltip.MinimapTooltip())
-            end)
-
-            it("starts nowhere but over the bare map, outside the gamepad UI", function()
-                focus = {}
-                input.onHover({Shape(frames[1])}, true)
-                focus = map.ScrollContainer
-                _G.InputUtil = {IsGamepadUIEnabled = function() return true end}
-                input.onHover({Shape(frames[1])}, true)
-                assert.spy(IconHighlight.Mark).was.not_called()
-            end)
+        it("releases the area tooltips as any icon's hover opens its own", function()
+            minimapLayer.hover({frames[1].polygonMarker}, 500, 250)
+            MapIconTooltip.Release:clear()
+            iconListeners.HoverStart({data = {}})
+            assert.spy(MapIconTooltip.Release).was.called_with(minimapLayer.owner, MapIconTooltip.MinimapTooltip())
         end)
 
         it("lists the areas alone when looking around the cursor fails, reporting it once", function()
@@ -716,6 +684,14 @@ describe("QuestiePolygon world-map adapter", function()
         assert.are.equal(frames[1].data, minimapFrames[1].data)
         assert.are.equal(frames[2].data, minimapFrames[2].data)
         assert.are_not.equal(frames[2].data, minimapFrames[3].data)
+
+        -- Either crate can take the mouse from the same area before OnEnter fires.
+        local crates = {key = frames[2].polygonMarker}
+        assert.is_true(minimapLayer.isHighlighted(crates, minimapFrames[2]))
+        assert.is_true(minimapLayer.isHighlighted(crates, minimapFrames[3]))
+        assert.is_false(minimapLayer.isHighlighted(crates, minimapFrames[1]))
+        minimapFrames[3].texture.a = 0
+        assert.is_false(minimapLayer.isHighlighted(crates, minimapFrames[3]))
 
         -- Progress-only updates refresh their metadata without drawing again.
         objective.spawnList[456].Icon = 3
@@ -1068,7 +1044,7 @@ describe("QuestiePolygon world-map adapter", function()
             previewListener(42, 1, true)
             FlushRefresh()
             assert.are.equal(1, #drawnShapes)
-            assert.is_true(drawnShapes[1].highlighted)
+            assert.is_true(renderer.isHighlighted(drawnShapes[1]))
             previewListener(42, 1, false)
             FlushRefresh()
             assert.are.same({}, drawnShapes)
@@ -1084,7 +1060,7 @@ describe("QuestiePolygon world-map adapter", function()
             Polygon.SetObjectiveAreaShown(42, 1, true)
             FlushRefresh()
             assert.are.equal(1, #drawnShapes)
-            assert.is_true(drawnShapes[1].highlighted)
+            assert.is_true(renderer.isHighlighted(drawnShapes[1]))
 
             -- After a hide click, the next hover previews again.
             Polygon.SetObjectiveAreaShown(42, 1, false)
@@ -1620,7 +1596,7 @@ describe("QuestiePolygon world-map adapter", function()
         local shapes = renderCache.Present.calls[#renderCache.Present.calls].vals[3]
         assert.are.equal(1, #shapes)
         assert.are.same({0.2, 0.5, 1, 0.25}, shapes[1].color)
-        assert.is_true(shapes[1].highlighted)
+        assert.is_true(renderer.isHighlighted(shapes[1]))
         -- Under the still-hovered marker: show, hide without a preview, then show highlighted again.
         Polygon.ToggleMarker(frames[1])
         Polygon.ToggleMarker(frames[1])
@@ -1628,11 +1604,11 @@ describe("QuestiePolygon world-map adapter", function()
         assert.are.same({}, renderCache.Present.calls[#renderCache.Present.calls].vals[3])
         Polygon.ToggleMarker(frames[1])
         FlushRefresh()
-        assert.is_true(renderCache.Present.calls[#renderCache.Present.calls].vals[3][1].highlighted)
+        assert.is_true(renderer.isHighlighted(drawnShapes[1]))
         Polygon.LeaveMarker(frames[1])
         FlushRefresh()
         assert.are.equal(1, #renderCache.Present.calls[#renderCache.Present.calls].vals[3])
-        assert.is_false(renderCache.Present.calls[#renderCache.Present.calls].vals[3][1].highlighted)
+        assert.is_false(renderer.isHighlighted(drawnShapes[1]))
         frames[1].hidden = true
         Polygon.MarkerChanged(frames[1])
         FlushRefresh()
@@ -1648,16 +1624,18 @@ describe("QuestiePolygon world-map adapter", function()
         Polygon.LeaveMarker(frames[1])
         -- Quest log and tracker previews reach the minimap, highlighted.
         previewListener(42, 1, true)
-        assert.are.same({{key = marker, cluster = marker.cluster, color = objective.Color, alpha = 1, highlighted = true}},
-            minimapLayer.collect())
+        local areas = minimapLayer.collect()
+        assert.are.same({{key = marker, cluster = marker.cluster, color = objective.Color, alpha = 1}}, areas)
+        assert.is_true(minimapLayer.isHighlighted(areas[1]))
         previewListener(42, 1, false)
         assert.are.same({}, minimapLayer.collect())
 
         minimapLayer.Invalidate:clear()
         Polygon.SetObjectiveAreaShown(42, 1, true)
         assert.spy(minimapLayer.Invalidate).was.called()
-        assert.are.same({{key = marker, cluster = marker.cluster, color = objective.Color, alpha = 1, highlighted = false}},
-            minimapLayer.collect())
+        areas = minimapLayer.collect()
+        assert.are.same({{key = marker, cluster = marker.cluster, color = objective.Color, alpha = 1}}, areas)
+        assert.is_false(minimapLayer.isHighlighted(areas[1]))
         -- The marker's fade, such as tracker focus, applies as on the world map.
         frames[1].faded, Questie.db.profile.iconFadeLevel = true, 0.4
         assert.are.equal(0.4, minimapLayer.collect()[1].alpha)
@@ -1699,7 +1677,9 @@ describe("QuestiePolygon world-map adapter", function()
         local icon = first.minimapIcons[1].frame
         local function Highlights()
             local highlighted = {}
-            for _, area in ipairs(minimapLayer.collect()) do highlighted[#highlighted + 1] = {area.key, area.highlighted} end
+            for _, area in ipairs(minimapLayer.collect()) do
+                highlighted[#highlighted + 1] = {area.key, minimapLayer.isHighlighted(area)}
+            end
             return highlighted
         end
 
@@ -1760,24 +1740,24 @@ describe("QuestiePolygon world-map adapter", function()
         local shapes = renderCache.Present.calls[#renderCache.Present.calls].vals[3]
         assert.are.equal(2, #shapes)
         assert.are.same(firstOutline, shapes[1].points)
-        assert.is_true(shapes[1].highlighted)
+        assert.is_true(renderer.isHighlighted(shapes[1]))
         assert.are.same(secondOutline, shapes[2].points)
-        assert.is_true(shapes[2].highlighted)
+        assert.is_true(renderer.isHighlighted(shapes[2]))
         Polygon.LeaveMarker(frames[1])
 
         Polygon.EnterMarker(frames[2])
         FlushRefresh()
         shapes = renderCache.Present.calls[#renderCache.Present.calls].vals[3]
-        assert.is_true(shapes[1].highlighted)
-        assert.is_true(shapes[2].highlighted)
+        assert.is_true(renderer.isHighlighted(shapes[1]))
+        assert.is_true(renderer.isHighlighted(shapes[2]))
 
         Polygon.ToggleMarker(frames[2])
         Polygon.LeaveMarker(frames[2])
         FlushRefresh()
         shapes = renderCache.Present.calls[#renderCache.Present.calls].vals[3]
         assert.are.equal(2, #shapes)
-        assert.is_false(shapes[1].highlighted)
-        assert.is_false(shapes[2].highlighted)
+        assert.is_false(renderer.isHighlighted(shapes[1]))
+        assert.is_false(renderer.isHighlighted(shapes[2]))
         -- Each cluster's map marker and minimap icon, drawn once.
         assert.spy(QuestieMap.DrawWorldIcon).was.called(4)
     end)
@@ -1800,7 +1780,7 @@ describe("QuestiePolygon world-map adapter", function()
         Polygon.ToggleMarker(frames[1])
         Polygon.EnterMarker(frames[1])
         FlushRefresh()
-        assert.is_true(renderCache.Present.calls[#renderCache.Present.calls].vals[3][1].highlighted)
+        assert.is_true(renderer.isHighlighted(drawnShapes[1]))
         map.mapId = 20
         frames[1].parent.shown = false -- HBD did not acquire this marker on the other map.
         map.provider:OnMapChanged()
@@ -1812,7 +1792,7 @@ describe("QuestiePolygon world-map adapter", function()
         map.provider:OnMapChanged()
         FlushRefresh()
         assert.are.equal(1, #renderCache.Present.calls[#renderCache.Present.calls].vals[3])
-        assert.is_false(renderCache.Present.calls[#renderCache.Present.calls].vals[3][1].highlighted)
+        assert.is_false(renderer.isHighlighted(drawnShapes[1]))
         assert.spy(Geometry.Build).was.called(1)
     end)
 
@@ -1830,7 +1810,7 @@ describe("QuestiePolygon world-map adapter", function()
             map.provider:RefreshAllData()
             assert.spy(renderCache.Present).was.called(presentCount + 1)
             assert.spy(renderCache.Present).was.called_with(renderCache, 10, drawnShapes, 1000, 500, 10, 16)
-            assert.is_true(drawnShapes[1].highlighted)
+            assert.is_true(renderer.isHighlighted(drawnShapes[1]))
             map.provider:OnShow()
             map.mapId = 20
             map.provider:OnMapChanged()
@@ -1849,7 +1829,7 @@ describe("QuestiePolygon world-map adapter", function()
             assert.spy(renderCache.Present).was.called(presentCount + 2)
             assert.spy(renderCache.Present).was.called_with(renderCache, 20, drawnShapes, 800, 400, 10, 16)
             assert.are.equal(1, #drawnShapes)
-            assert.is_false(drawnShapes[1].highlighted)
+            assert.is_false(renderer.isHighlighted(drawnShapes[1]))
             assert.spy(HBD.TranslateZoneCoordinates).was.called_with(HBD, 0.1, 0.1, 10, 20, true)
             assert.are.equal(0, #timers)
             assert.spy(Geometry.Build).was.called(1)
@@ -1926,7 +1906,7 @@ describe("QuestiePolygon world-map adapter", function()
             Polygon.Refresh()
 
             local shape = renderCache.Present.calls[#renderCache.Present.calls].vals[3][1]
-            assert.is_true(shape.highlighted)
+            assert.is_true(renderer.isHighlighted(shape))
             assert.are_near(-5, shape.points[1].x, 0.000001)
             assert.are_near(40, shape.points[1].y, 0.000001)
             assert.are_near(15, shape.points[2].x, 0.000001)

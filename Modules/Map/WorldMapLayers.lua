@@ -22,10 +22,10 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@field scale number The canvas's zoom. A reach measured on screen, in map UI units, is that many canvas units divided by scale.
 
 ---One kind of drawing on the world map. The stack only orders the layers and hovers them. It offers
----the cursor only while nothing covers the map and the gamepad UI is off; a layer that hovers again
----between offers, such as after drawing anew under the cursor last offered, checks those rules itself.
+---the cursor only while nothing covers the map and the gamepad UI is off. After Invalidate the layer
+---always gets a fresh result, including nil if something else has the cursor.
 ---@class WorldMapLayer
----@field Hover fun(cursor: WorldMapCursor?): boolean Hovers what lies under the cursor and returns whether anything does; the layers beneath then get nil. nil ends the layer's hover.
+---@field Hover fun(cursor: WorldMapCursor?, focus: ScriptRegion?): boolean Return true to claim the cursor. A covering frame supplies focus in place of coordinates.
 
 -- Below Questie's icons, which draw from 2016 up, or in a block of their own below Blizzard's quest pins
 -- (QuestieMap.utils.SetDrawOrder).
@@ -53,7 +53,7 @@ local LAYER_ORDER = {
 ---@class WorldMapLayerState
 ---@field name WorldMapLayerName
 ---@field layer WorldMapLayer
----@field offered boolean It had the cursor at the last offer, so it gets nil once when it stops having it.
+---@field needsHover boolean A layer that drew or had the cursor gets one result even if the cursor is now blocked.
 ---@field failed boolean Its Hover threw; it is skipped until its next Invalidate.
 ---@field reported boolean Its first failure was reported; later ones stay quiet, as it may fail on every redraw.
 
@@ -62,7 +62,7 @@ local states = {}
 ---@type Frame?
 local poller
 -- The normalized cursor and the zoom at the last offer; nil off the canvas.
-local lastX, lastY, lastScale
+local lastX, lastY, lastScale, lastFocus
 -- A layer drew anew, or the map opened: offer the cursor again even though it is still.
 local dirty = true
 
@@ -78,12 +78,13 @@ end
 ---@param x number Normalized.
 ---@param y number
 ---@param scale number
----@return WorldMapCursor?
+---@return WorldMapCursor?, ScriptRegion?
 local function _Cursor(x, y, scale)
     -- The gamepad cursor is not the mouse's, and GameTooltip from per-frame code taints the gamepad UI.
     if QuestieCompat.IsGamepadUIEnabled() then return nil end
     -- Paths and areas take no mouse input: only the bare map lets them hover.
-    if QuestieCompat.GetMouseFocus() ~= WorldMapFrame.ScrollContainer then return nil end
+    local focus = QuestieCompat.GetMouseFocus()
+    if focus ~= WorldMapFrame.ScrollContainer then return nil, focus end
     local canvas = WorldMapFrame:GetCanvas()
     local width, height = canvas:GetWidth(), canvas:GetHeight()
     if not (width > 0 and height > 0) then return nil end
@@ -94,32 +95,36 @@ end
 
 ---@param state WorldMapLayerState
 ---@param cursor WorldMapCursor?
+---@param focus? ScriptRegion
 ---@return boolean claimed
-local function _Hover(state, cursor)
-    local ok, hovered = pcall(state.layer.Hover, cursor)
+local function _Hover(state, cursor, focus)
+    local ok, hovered = pcall(state.layer.Hover, cursor, focus)
     if ok then return hovered == true end
     if not state.reported then
         state.reported = true
         Questie.Error("World map " .. state.name .. " hover failed:", hovered)
     end
-    state.failed, state.offered = true, false
+    state.failed, state.needsHover = true, false
     pcall(state.layer.Hover, nil)
     return false
 end
 
----Offers the cursor top down until a layer claims it; each layer beneath that had it gets nil once.
+---Offer the cursor top down. A blocked layer gets nil once after drawing or losing the cursor.
 ---@param cursor WorldMapCursor?
-local function _Offer(cursor)
+---@param focus? ScriptRegion
+local function _Offer(cursor, focus)
+    local focusChanged = focus ~= lastFocus
+    lastFocus = focus
     local claimed = false
     for i = #LAYER_ORDER, 1, -1 do
         local state = states[LAYER_ORDER[i].name]
         if state and not state.failed then
             if cursor and not claimed then
-                state.offered = true
+                state.needsHover = true
                 claimed = _Hover(state, cursor)
-            elseif state.offered then
-                state.offered = false
-                _Hover(state, nil)
+            elseif state.needsHover or focusChanged then
+                state.needsHover = false
+                _Hover(state, nil, focus)
             end
         end
     end
@@ -142,7 +147,7 @@ local function _Poll()
     end
     if not dirty and x == lastX and y == lastY and scale == lastScale then return end
     dirty, lastX, lastY, lastScale = false, x, y, scale
-    _Offer(x and _Cursor(x, y, scale) or nil)
+    if x then _Offer(_Cursor(x, y, scale)) else _Offer(nil) end
 end
 
 ---Ends every hover and forgets the cursor, so the next poll offers it afresh.
@@ -182,7 +187,7 @@ end
 ---@param layer WorldMapLayer
 function WorldMapLayers.AddLayer(name, layer)
     _Row(name)
-    states[name] = {name = name, layer = layer, offered = false, failed = false, reported = false}
+    states[name] = {name = name, layer = layer, needsHover = false, failed = false, reported = false}
     dirty = true
     if not poller then _CreatePoller() end
 end
@@ -193,7 +198,7 @@ end
 function WorldMapLayers.Invalidate(name)
     _Row(name)
     local state = states[name]
-    if state then state.failed = false end
+    if state then state.failed, state.needsHover = false, true end
     dirty = true
 end
 

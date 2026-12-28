@@ -16,7 +16,9 @@ local HBD = QuestieLoader:ImportModule("HBD")
 ---@field cluster PolygonCluster Source geometry; the outline is in cluster.uiMapId percentages.
 ---@field color number[] Area RGB.
 ---@field alpha number Marker fade in (0, 1], scaling fill and border opacity.
----@field highlighted boolean? Previewed from the quest log or tracker; drawn with a highlighted border.
+
+---@class PolygonMinimapShape : PolygonShape
+---@field key table Same identity as the collected area.
 
 ---@class PolygonWorldOutline
 ---@field points table[] {x, y} in HereBeDragons world yards.
@@ -28,7 +30,6 @@ local HBD = QuestieLoader:ImportModule("HBD")
 ---@field projection MinimapProjection Projection the frame was configured with.
 ---@field color number[] Area color the frame was styled with.
 ---@field alpha number Fade the frame was styled with.
----@field highlighted boolean? Highlight the frame was styled with.
 
 ---What the areas layer offers QuestiePolygon.
 ---@class PolygonMinimapLayer
@@ -75,9 +76,10 @@ end
 
 ---Adds the areas layer to the minimap's canvas. Drawing starts on the first Invalidate.
 ---@param collect fun(): PolygonMinimapArea[] Areas that should show, wherever they are.
----@param onHover fun(keys: table[], x: number?, y: number?) Hears every hover check: the keys of the drawn areas under the cursor, overlaps included, and the cursor in world yards; nil once the hover ended.
+---@param onHover fun(keys: table[], x: number?, y: number?) Hears the area keys beneath the cursor and the cursor in world yards.
+---@param isHighlighted? fun(shape: PolygonMinimapShape, focus: ScriptRegion?): boolean Live preview or minimap icon focus.
 ---@return PolygonMinimapLayer
-function PolygonMinimap.New(collect, onHover)
+function PolygonMinimap.New(collect, onHover, isHighlighted)
     ---@type table<table, PolygonMinimapView> By area key, including areas out of reach.
     local views = {}
     ---@type PolygonMinimapArea[]
@@ -113,13 +115,13 @@ function PolygonMinimap.New(collect, onHover)
     ---@return Frame
     local function _View(area, world, projection, pattern)
         local view = views[area.key]
-        local color, alpha, highlighted = area.color, area.alpha, area.highlighted == true
+        local color, alpha = area.color, area.alpha
         if view and view.cluster == area.cluster and view.projection == projection and view.color == color
-            and view.alpha == alpha and view.highlighted == highlighted then
+            and view.alpha == alpha then
             return view.frame
         end
         local shape = {key = area.key, color = {color[1], color[2], color[3], FILL_ALPHA * alpha},
-            borderAlpha = BORDER_ALPHA * alpha, highlighted = highlighted}
+            borderAlpha = BORDER_ALPHA * alpha}
         if view and view.cluster == area.cluster and view.projection == projection then
             renderer:Style(view.frame, shape)
         else
@@ -137,8 +139,7 @@ function PolygonMinimap.New(collect, onHover)
                 views[area.key] = view
             end
         end
-        view.cluster, view.projection, view.color, view.alpha, view.highlighted = area.cluster, projection, color, alpha,
-            highlighted
+        view.cluster, view.projection, view.color, view.alpha = area.cluster, projection, color, alpha
         return view.frame
     end
 
@@ -182,13 +183,13 @@ function PolygonMinimap.New(collect, onHover)
     }
 
     ---Hovers the areas under the cursor, which the renderer highlights. The cursor is in projected units.
-    layer.Hover = function(x, y)
-        return renderer:Hover(x, y)
+    layer.Hover = function(x, y, focus)
+        return renderer:Hover(x, y, focus)
     end
 
     local masks
     container, masks = MinimapCanvas.AddLayer("areas", layer)
-    renderer = PolygonRenderer.New(container, {onHover = function(shapes, x, y)
+    local function _OnHover(shapes, x, y)
         local keys = {}
         for i, shape in ipairs(shapes) do keys[i] = shape.key end
         if x and drawnProjection then
@@ -196,7 +197,9 @@ function PolygonMinimap.New(collect, onHover)
         else
             onHover(keys)
         end
-    end}, {fills = masks.fills, borders = masks.lines, patterns = masks.patterns})
+    end
+    renderer = PolygonRenderer.New(container, {onHover = _OnHover, isHighlighted = isHighlighted},
+        {fills = masks.fills, borders = masks.lines, patterns = masks.patterns})
     return {
         Invalidate = function() MinimapCanvas.Invalidate("areas") end,
         Clear = layer.Clear,

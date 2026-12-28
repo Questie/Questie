@@ -247,15 +247,35 @@ describe("ObjectivePreview", function()
         assert.truthy(tooltip.lines[4]:find("0/8 Tough Wolf Meat$"))
     end)
 
-    it("lists every area under the cursor and grows their markers, without a spotlight", function()
+    it("lists overlapping areas without growing or dimming their markers", function()
         local view = _Create("blobs", "Human", "Alliance")
 
         _Hover(view, 35, 35) -- Inside both areas, off every marker.
 
         assert.are_same({"[2] Koboldlager säubern", "[2] Wolves Across the Border"}, {tooltip.lines[1], tooltip.lines[3]})
         local kobold, wolves = _Textures("slay.blp")[1], _Textures("loot.blp")
-        assert.are_same({true, true, false}, {kobold.width > 16, wolves[1].width > 16, wolves[2].width > 16})
+        assert.are_same({16, 16, 16}, {kobold.width, wolves[1].width, wolves[2].width})
         assert.are_same({1, 1}, _Alphas("loot.blp"))
+    end)
+
+    it("keeps the outline lit when the cursor moves from the area to its marker and back", function()
+        local view = _Create("blobs", "Human", "Alliance")
+        _Hover(view, 35, 35)
+        local kobolds
+        for _, frame in ipairs(frames) do
+            if frame.polygonOutline == KOBOLDS.clusters[1].outline then kobolds = frame end
+        end
+        assert.are.equal(2.25, kobolds.polygonBorder.thickness)
+        local redraw = spy.on(kobolds.borders[1], "SetVertexOffset")
+
+        _Hover(view, 30, 30)
+
+        assert.spy(redraw).was.not_called()
+        assert.is_true(_Textures("slay.blp")[1].width > 16)
+
+        _Hover(view, 35, 35)
+        assert.spy(redraw).was.not_called()
+        assert.are.equal(16, _Textures("slay.blp")[1].width)
     end)
 
     it("puts a hovered marker's quest in the spotlight until the cursor moves on", function()
@@ -268,10 +288,12 @@ describe("ObjectivePreview", function()
         assert.are_same({0.5, 0.5}, _Alphas("loot.blp"))
         assert.is_true(kobold.width > 16, "the hovered marker grows")
 
-        _Hover(view, 95, 50) -- Bare map.
-
+        _Hover(view, 35, 35) -- Off the marker, still inside both areas.
         assert.are_same({1, 1}, _Alphas("loot.blp"))
         assert.are_equal(16, kobold.width)
+        assert.is_true(tooltip.shown)
+
+        _Hover(view, 95, 50) -- Bare map.
         assert.is_false(tooltip.shown)
     end)
 
