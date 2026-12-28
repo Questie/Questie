@@ -77,6 +77,41 @@ describe("Party updates across frames", function()
         end
     end)
 
+    it("moves both pins when a fallback target changes from a monster to an object with the same ID", function()
+        local quest = fixture:AddQuest(11, 1, 2)
+        quest.ObjectiveData[2] = nil -- Only the peer knows what this row targets.
+        Module("QuestieDB").GetNPC = function() return {name = "Wolf"} end
+        Module("QuestieDB").QueryObjectSingle = function() return "Trap" end
+
+        ---@param x number
+        local function spawnAt(x)
+            ---@param id number
+            return function(id)
+                return {[id] = {Id = id, Icon = 6, Name = "Target", Spawns = {[12] = {{x, 20}}}, GetIconScale = function() return 1 end}}
+            end
+        end
+        fixture.quests.private.objectiveSpawnListCallTable = {monster = spawnAt(10), object = spawnAt(50)}
+        local rows = fixture.logs[11].Peer
+        fixture.party:ScheduleUpdate(11)
+        fixture.clock:Drain()
+        rows[1].finished = true
+        fixture.party:ScheduleUpdate(11)
+        fixture.clock:Drain()
+        fixture:ExpectPairs(11, 1)
+        for _, frame in pairs(fixture.map:GetFramesForQuest(11)) do
+            assert.are.equal(10, frame.x)
+        end
+
+        rows[2].type = "o"
+        fixture.party:ScheduleUpdate(11)
+        fixture.clock:Drain()
+        fixture:ExpectPairs(11, 1)
+        for _, frame in pairs(fixture.map:GetFramesForQuest(11)) do
+            assert.are.equal("object", frame.data.Type)
+            assert.are.equal(50, frame.x)
+        end
+    end)
+
     it("keeps a partial draw when a competing quest claims the slots before retry", function()
         local clock, map, party = fixture.clock, fixture.map, fixture.party
         fixture:AddQuest(11, 5)

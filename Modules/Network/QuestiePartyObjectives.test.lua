@@ -518,9 +518,26 @@ describe("QuestiePartyObjectives", function()
             QuestiePartyObjectives:ScheduleUpdate(QUEST_ID)
             runPendingThreads()
 
-            -- The redraw must receive the cached list rather than rebuilding it. Spawn data is
-            -- static per questId + objectiveIndex, so this is the module's main redraw saving.
+            -- The database still describes the same target, so the redraw can reuse its spawns.
             assert.same({false, true}, spawnListPrefilled)
+        end)
+
+        it("keeps database and fallback spawns separate when the same row changes source", function()
+            givenPartyQuest(1)
+            local quest = QuestieDB.GetQuest(QUEST_ID)
+            local databaseRow = quest.ObjectiveData[1]
+            QuestieDB.GetQuest = function() return quest end
+            QuestieDB.QueryObjectSingle = function() return "Trap" end
+            local row = QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1]
+
+            quest.ObjectiveData[1], row.type = nil, "o"
+            runUpdate(QUEST_ID)
+            quest.ObjectiveData[1], row.type = databaseRow, "m"
+            runUpdate(QUEST_ID)
+            quest.ObjectiveData[1], row.type = nil, "o"
+            runUpdate(QUEST_ID)
+
+            assert.same({false, false, false}, spawnListPrefilled)
         end)
 
         it("should draw a row an extra objective describes with that row's spawns, also without an id", function()

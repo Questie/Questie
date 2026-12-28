@@ -79,8 +79,8 @@ local typeCharToFull = {
 
 ---@type table<QuestId, PartyQuestDraw>
 local drawnByQuest = {}
--- spawnListCache[questId][objectiveIndex] = spawnList. Spawn data is static (DB + the
--- objective's icon, both constant per questId+objectiveIndex), so it is built once and reused.
+-- Only database rows have a stable target per quest and index. Different peers can report
+-- different targets for a missing row, so fallback draws must neither read nor fill this cache.
 ---@type table<QuestId, table<ObjectiveIndex, table<number|string, SpawnListBase>>>
 local spawnListCache = {}
 -- The party limit covers all quests, separately from the per-objective limit. Each draw contributes iconCount + reserved.
@@ -463,7 +463,7 @@ local function _DrawQuest(questId, plan, reserved)
                 end
             end
 
-            -- Only standard objectives build a spawn list worth caching (see spawnListCache).
+            -- Publish a newly built spawn list only after accepting the draw.
             if cacheSpawnListAt and objective.spawnList and next(objective.spawnList) then
                 if not spawnListCache[questId] then
                     spawnListCache[questId] = {}
@@ -521,11 +521,16 @@ local function _DrawQuest(questId, plan, reserved)
             end
 
             -- A row described by an extra objective brings its spawns and may have no Id, see QuestieDB.GetQuest
-            local rowSpawnList = objData and objData.spawnList
+            local spawnList = objData and objData.spawnList
             -- A triggerEnd event has neither an Id nor a spawn list, only coordinates
             local rowCoordinates = objData and objData.Coordinates
-            if objType and (objId or rowSpawnList or rowCoordinates) then
-                local cachedSpawnList = rowSpawnList or (spawnListCache[questId] and spawnListCache[questId][objectiveIndex])
+            if objType and (objId or spawnList or rowCoordinates) then
+                local cacheSpawnListAt
+                if objData and not spawnList then
+                    spawnList = spawnListCache[questId] and spawnListCache[questId][objectiveIndex]
+                    if not spawnList then cacheSpawnListAt = objectiveIndex end
+                end
+
                 -- Fetch the API text for this objective, if available.
                 local apiObjective = apiObjectives and apiObjectives[objectiveIndex]
                 local apiText
@@ -547,8 +552,8 @@ local function _DrawQuest(questId, plan, reserved)
                     Icon = objData and objData.Icon,
                     Coordinates = rowCoordinates,
                     Completed = false,
-                    -- Pre-fill from cache so PopulateObjective skips rebuilding the spawn list.
-                    spawnList = cachedSpawnList or {},
+                    -- PopulateObjective builds the list when neither the database nor the cache supplied one.
+                    spawnList = spawnList or {},
                     AlreadySpawned = {},
                     Update = NOP_FUNCTION,
                     -- Marks this as a party member's objective (one the local player does not need), so the map
@@ -560,8 +565,7 @@ local function _DrawQuest(questId, plan, reserved)
                     registeredItemTooltips = true,
                 }
 
-                -- Only ask for caching when this objective had no cached or described spawn list to start with.
-                _ScheduleObjectiveDraw(objective, not cachedSpawnList and objectiveIndex or nil)
+                _ScheduleObjectiveDraw(objective, cacheSpawnListAt)
             end
         end
         _FinishTask()
