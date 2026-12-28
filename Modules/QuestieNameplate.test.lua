@@ -33,6 +33,7 @@ describe("QuestieNameplate removal", function()
             frame.SetFrameLevel = function() end
             frame.EnableMouse = function() end
             frame.SetParent = function(self, parent) self.parent = parent end
+            frame.ClearAllPoints = spy.new(function() end)
             frame.CreateTexture = spy.new(function()
                 return {
                     ClearAllPoints = function() end,
@@ -116,5 +117,81 @@ describe("QuestieNameplate removal", function()
         assert.are.equal(1, #frames)
         assert.are.equal(originalIcon, frames[1].Icon)
         assert.spy(frames[1].CreateTexture).was.called(1)
+        assert.spy(frames[1].ClearAllPoints).was.called(2)
+    end)
+
+    it("clears stale token entries on HideCurrentFrames so old removals cannot hide a moved icon", function()
+        QuestieNameplate:NameplateCreated("nameplate1")
+        QuestieNameplate:HideCurrentFrames()
+        assert.is_false(frames[1]:IsVisible())
+
+        guids.nameplate1 = nil
+        guids.nameplate2 = firstGuid
+        QuestieNameplate:NameplateCreated("nameplate2")
+        assert.is_true(frames[1]:IsVisible())
+        assert.are.equal("nameplate2", frames[1].parent)
+
+        QuestieNameplate:NameplateDestroyed("nameplate1")
+        assert.is_true(frames[1]:IsVisible())
+    end)
+
+    it("clears stale token entries on UpdateNameplate removal so old removals cannot hide a moved icon", function()
+        QuestieNameplate:NameplateCreated("nameplate1")
+
+        QuestieNameplate.GetIcon = spy.new(function() return nil end)
+        QuestieNameplate:UpdateNameplate()
+        assert.is_false(frames[1]:IsVisible())
+
+        QuestieNameplate.GetIcon = spy.new(function() return "quest-icon" end)
+        guids.nameplate1 = nil
+        guids.nameplate2 = firstGuid
+        QuestieNameplate:NameplateCreated("nameplate2")
+        assert.is_true(frames[1]:IsVisible())
+        assert.are.equal("nameplate2", frames[1].parent)
+
+        QuestieNameplate:NameplateDestroyed("nameplate1")
+        assert.is_true(frames[1]:IsVisible())
+    end)
+
+    it("rebinds the icon frame when a tracked GUID moves to a new token before old removal", function()
+        QuestieNameplate:NameplateCreated("nameplate1")
+        assert.are.equal("nameplate1", frames[1].parent)
+
+        guids.nameplate2 = firstGuid
+        QuestieNameplate:NameplateCreated("nameplate2")
+
+        assert.are.equal(1, #frames)
+        assert.are.equal("nameplate2", frames[1].parent)
+        assert.is_true(frames[1]:IsVisible())
+
+        QuestieNameplate:NameplateDestroyed("nameplate1")
+        assert.is_true(frames[1]:IsVisible())
+
+        QuestieNameplate:NameplateDestroyed("nameplate2")
+        assert.is_false(frames[1]:IsVisible())
+    end)
+
+    it("clears the previous occupant when a tracked token is reassigned to a non-objective creature or player", function()
+        QuestieNameplate:NameplateCreated("nameplate1")
+        assert.is_true(frames[1]:IsVisible())
+
+        QuestieNameplate.GetIcon = spy.new(function(guid)
+            return guid == firstGuid and "quest-icon" or nil
+        end)
+        guids.nameplate1 = secondGuid
+        QuestieNameplate:NameplateCreated("nameplate1")
+
+        assert.is_false(frames[1]:IsVisible())
+        QuestieNameplate:UpdateNameplate()
+        assert.spy(QuestieNameplate.GetIcon).was.called(1)
+        assert.spy(QuestieNameplate.GetIcon).was.called_with(secondGuid)
+
+        guids.nameplate1 = firstGuid
+        QuestieNameplate:NameplateCreated("nameplate1")
+        assert.is_true(frames[1]:IsVisible())
+
+        guids.nameplate1 = "Player-0-00000001"
+        QuestieNameplate:NameplateCreated("nameplate1")
+        assert.is_false(frames[1]:IsVisible())
     end)
 end)
