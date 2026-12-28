@@ -361,6 +361,16 @@ describe("Tooltip", function()
                 assert.spy(GameTooltip.Show).was.called(1)
             end)
 
+            it("passes the continent through Classic polling for ambiguous objects", function()
+                QuestiePlayer.GetCurrentZoneId = function() return 440, 1414 end
+                LibQuestieDB.Object.IdsByName = function() return {1001, 1002} end
+                QuestieTooltips.GetTooltip = spy.new(function() end)
+
+                gameScripts.OnUpdate(GameTooltip)
+
+                assert.spy(QuestieTooltips.GetTooltip).was.called_with("o_1001", 440, 1414)
+            end)
+
             it("does not inspect or change the native tooltip while augmentation is disabled", function()
                 Questie.db.profile.enableTooltips = false
 
@@ -411,9 +421,18 @@ describe("Tooltip", function()
                 -- None of the legacy getters or FontStrings exist on this frame.
                 callbacks[4](GameTooltip, primaryData)
 
-                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Battered Chest", 440)
+                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Battered Chest", 440, nil)
                 assert.spy(GameTooltip.Show).was.not_called()
                 assert.is_nil(gameScripts.OnUpdate)
+            end)
+
+            it("passes both the named area and the continent to object resolution", function()
+                QuestiePlayer.GetCurrentZoneId = function() return 2317, 1414 end
+                primaryData.lines[1].leftText = "Console"
+
+                callbacks[4](GameTooltip, primaryData)
+
+                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Console", 2317, 1414)
             end)
 
             it("adds once per clear, including a rebuild that reuses the same payload and instance ID", function()
@@ -437,7 +456,7 @@ describe("Tooltip", function()
                 callbacks[4](GameTooltip, primaryData)
 
                 assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called(2)
-                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Wanted Poster", 440)
+                assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Wanted Poster", 440, nil)
             end)
 
             it("ignores scanning frames, ItemRefTooltip and appended Object blocks", function()
@@ -670,7 +689,7 @@ describe("Tooltip", function()
             postCalls[4](GameTooltip, primaryData)
 
             assert.spy(GameTooltip.AddLine).was.not_called()
-            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440)
+            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440, nil)
         end)
 
         it("uses normal Questie replacement for readable NPC data even in combat", function()
@@ -706,7 +725,7 @@ describe("Tooltip", function()
             assert.is_true(preCalls[17](GameTooltip, {leftText = "Quest", id = 42}))
             postCalls[4](GameTooltip, primaryData)
             assert.spy(GameTooltip.AddLine).was.not_called()
-            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440)
+            assert.spy(QuestieTooltips.private.AddObjectDataToTooltip).was.called_with("Object name", 440, nil)
 
             clearTooltip()
             markObjectCaptionSecret()

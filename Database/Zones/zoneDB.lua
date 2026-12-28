@@ -159,6 +159,14 @@ function ZoneDB:GetUiMapIdByAreaId(areaId)
     return uiMapId
 end
 
+---Only explicit map assignments identify the coordinate system of a spawn.
+---Matching a map by its localized name can return an area drawn on a different map.
+---@param uiMapId UiMapId
+---@return AreaId? @Nil for an unmapped map, 0 for a suppressed map
+function ZoneDB.GetMappedAreaId(uiMapId)
+    return uiMapIdToAreaId[uiMapId]
+end
+
 ---@param uiMapId UiMapId
 ---@return AreaId
 function ZoneDB:GetAreaIdByUiMapId(uiMapId)
