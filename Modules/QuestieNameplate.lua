@@ -234,6 +234,10 @@ function _QuestieNameplate.GetFrame(guid)
     if (not frame) then
         frame = CreateFrame("Frame")
         npFramesCount = npFramesCount + 1
+
+        frame.Icon = frame:CreateTexture(nil, "ARTWORK")
+        frame.Icon:ClearAllPoints()
+        frame.Icon:SetAllPoints(frame)
     end
 
     local iconScale = Questie.db.profile.nameplateScale
@@ -245,10 +249,6 @@ function _QuestieNameplate.GetFrame(guid)
     frame:EnableMouse(false)
     frame:SetParent(parent)
     frame:SetPoint("LEFT", Questie.db.profile.nameplateX, Questie.db.profile.nameplateY)
-
-    frame.Icon = frame:CreateTexture(nil, "ARTWORK")
-    frame.Icon:ClearAllPoints()
-    frame.Icon:SetAllPoints(frame)
 
     npFrames[guid] = frame
 

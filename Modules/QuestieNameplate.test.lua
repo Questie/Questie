@@ -33,13 +33,13 @@ describe("QuestieNameplate removal", function()
             frame.SetFrameLevel = function() end
             frame.EnableMouse = function() end
             frame.SetParent = function(self, parent) self.parent = parent end
-            frame.CreateTexture = function()
+            frame.CreateTexture = spy.new(function()
                 return {
                     ClearAllPoints = function() end,
                     SetAllPoints = function() end,
                     SetTexture = spy.new(function() end),
                 }
-            end
+            end)
             frames[#frames + 1] = frame
             return frame
         end
@@ -103,5 +103,18 @@ describe("QuestieNameplate removal", function()
         assert.are.equal("nameplate1", frames[1].parent)
         QuestieNameplate:NameplateDestroyed("nameplate1")
         assert.is_false(frames[1]:IsVisible())
+    end)
+
+    it("should reuse the existing icon texture when recycling a pooled frame", function()
+        QuestieNameplate:NameplateCreated("nameplate1")
+        local originalIcon = frames[1].Icon
+        QuestieNameplate:NameplateDestroyed("nameplate1")
+
+        guids.nameplate1 = secondGuid
+        QuestieNameplate:NameplateCreated("nameplate1")
+
+        assert.are.equal(1, #frames)
+        assert.are.equal(originalIcon, frames[1].Icon)
+        assert.spy(frames[1].CreateTexture).was.called(1)
     end)
 end)
