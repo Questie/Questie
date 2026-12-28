@@ -150,11 +150,11 @@ describe("HereBeDragons-Pins world map", function()
                 }
             end)
 
-            it("shows the Hive'Regal crystal on the bottom edge of Silithus", function()
+            it("shows the Hive'Regal crystal just inside the bottom edge of Silithus", function()
                 local icon = PlaceAt(3, 0.52, 1.0181)
 
                 assert.is_true(IsPlaced(icon))
-                assert.are.same({520, -600}, {icon.offsetX, icon.offsetY})
+                assert.are.same({520, -591}, {icon.offsetX, icon.offsetY})
             end)
 
             it("keeps clipping spawns further out", function()
@@ -168,8 +168,10 @@ describe("HereBeDragons-Pins world map", function()
 
             it("does not move spawns inside the zone", function()
                 local icon = PlaceAt(3, 0.25, 0.5)
-
                 assert.are.same({250, -300}, {icon.offsetX, icon.offsetY})
+
+                icon = PlaceAt(3, 0.25, 1)
+                assert.are.same({250, -600}, {icon.offsetX, icon.offsetY})
             end)
 
             it("respects a viewport set by a map addon", function()
