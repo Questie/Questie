@@ -11,7 +11,7 @@ Questie blobs is the opt-in objective style that marks each objective's spawns a
 | You do | World map | Minimap |
 |---|---|---|
 | Hover a marker | The marker grows. Its quest is in the spotlight, as for any Questie objective icon: the quest's objective icons show fully opaque with their glow ring grown, and other quests' objective icons dim. Quest givers, turn-ins and townsfolk keep their look. All of its objective's areas show, every one highlighted, and other quests' areas dim with their markers. Its patrol paths highlight. | The minimap icon grows. All of its objective's areas show on the minimap, every one highlighted. Its patrol paths highlight. Nothing dims. |
-| Hover an area | Only that area lights up, and the marker icon attached to it grows. Overlapping areas each grow their own marker. Nothing dims. | The same, with the marker's minimap icon. |
+| Hover an area | Every area under the cursor lights up. Markers stay the same size until hovered directly. Nothing dims. | The same. |
 | Click a marker | Shows or hides its objective's areas. | The same, with a plain left-click on its minimap icon. With chat open, the click inserts the quest link instead. |
 | Hover a tracker objective | Its icons grow and its quest is in the spotlight. Its patrol paths highlight, and its areas show, every one highlighted, on both maps. This works in both icon modes; only blob mode has areas. | Its icons grow, and its areas and paths show, as on the world map. Nothing dims. |
 | Hover a tracker quest title | The same for every objective of the quest, and its turn-in icon grows once it is complete. | The same, on the minimap. |
@@ -99,6 +99,10 @@ Six looks were mocked up in game and compared side by side (`hover-compare-*.png
 | Migration | Blob's 55 is now 60, after master's 55 to 59. | `e00574448` |
 | `Icons/loot.png` | Master's fully opaque one. Both sides had fixed the same see-through edge. | `e00574448` |
 
+### Area hover (2026-12-21)
+
+The world map, minimap and tutorial preview now highlight the outlines under the cursor without enlarging their markers. Moving onto the icon itself grows it. Moving back onto the area restores the icon's usual size and keeps the area tooltip available.
+
 ## Technical choices made while building
 
 These weren't asked of David. They are recorded here for review.
@@ -106,7 +110,7 @@ These weren't asked of David. They are recorded here for review.
 - **One minimap tooltip.** The minimap has one private tooltip (`MapIconTooltip.MinimapTooltip`) shared by path and area hovers, each with its own owner frame. Forever's minimap takes over `GameTooltip` every frame, so it can't be used there.
 - **Highlighting** (`Modules/Map/IconHighlight.lua`, core, since 2026-10-18; it replaced the tint):
   - One quest is in the spotlight at a time, once for all of its overlapping hovers. Hovering quest 317's title in the tracker took 45 ms with one tint per marker; one shared spotlight takes about 2.4 ms in blob mode.
-  - An icon can be grown by several marks at once, such as an area's and then its own hover's. The last to end shrinks it back.
+  - A preview and a direct hover can both keep an icon enlarged. The icon returns to its usual size when the last mark ends.
   - Growing re-anchors the icon's picture, not its frame, so where the cursor finds the icon never changes and a grown icon never steals a hover.
   - The spotlight puts an icon's opacity back only if nothing changed it meanwhile, such as the tracker's focus fade or a redraw.
   - An unloading icon is let go at once, so the pool never hands out a grown icon.

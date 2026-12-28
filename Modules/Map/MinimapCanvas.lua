@@ -80,7 +80,7 @@ local FOREVER_MASK_ATLAS = "ui-hud-minimap-frame-generic-mask"
 ---@field Collect fun(): boolean After an Invalidate: gathers what should show, wherever it lies, and releases drawings of what no longer should. True while anything should show. Draws nothing.
 ---@field Draw fun(projection: MinimapProjection?) Shows what lies within projection.reach of its origin and hides the rest. nil hides everything until the next call with a projection.
 ---@field Clear fun() Releases every drawing and ends any hover.
----@field Hover? fun(x: number?, y: number?): boolean Hovers what lies under the cursor and returns whether anything does: the layer claims the cursor, and the layers beneath get nil. x and y are projected units relative to the projection origin. nil ends the layer's hover; it comes once, when the layer stops getting the cursor. A layer without Hover never claims.
+---@field Hover? fun(x: number?, y: number?, focus: ScriptRegion?): boolean Return true to claim the cursor in projected units. A covering frame supplies focus in place of coordinates.
 
 ---The masks a layer adds to its textures, one list to each. All start with the minimap's shape.
 ---@class MinimapMasks
@@ -95,7 +95,7 @@ local FOREVER_MASK_ATLAS = "ui-hud-minimap-frame-generic-mask"
 ---@field dirty boolean Invalidated: Collect runs on the next update.
 ---@field active boolean Its last Collect found something to show.
 ---@field drawn boolean It drew with the current projection since it last collected.
----@field offered boolean It had the cursor at the last offer, so it gets nil once when it stops having it.
+---@field needsHover boolean A layer that drew or had the cursor gets one result even if the cursor is now blocked.
 ---@field reported boolean Its first failure was reported; later ones stay quiet.
 
 -- Projection
@@ -239,7 +239,7 @@ local playerX, playerY
 -- The containers' offset from the minimap's center at the last placement, y down.
 local offsetX, offsetY = 0, 0
 -- Cursor at the last offer, in projected units; nil off the bare minimap.
-local cursorX, cursorY
+local cursorX, cursorY, lastFocus
 -- A layer drew or stopped since the last offer: what lies under a still cursor may have changed.
 local offerStale = false
 local canvasReported = false
@@ -260,28 +260,30 @@ local function _Call(state, method, ...)
     local cleared, clearErr = pcall(state.layer.Clear)
     if not cleared then Questie.Error("Minimap " .. state.name .. " cleanup failed:", clearErr) end
     -- Last: clearing may invalidate the layer, as ending a hover changes a highlight.
-    state.dirty, state.active, state.drawn, state.offered = false, false, false, false
+    state.dirty, state.active, state.drawn, state.needsHover = false, false, false, false
     offerStale = true
     return false
 end
 
----Offers the cursor top down: the first layer that claims it keeps it, and each layer beneath that
----last had it gets nil once. A layer that is off, or has no Hover, takes no part.
+---Offer the cursor top down. A blocked layer gets nil once after drawing or losing the cursor.
 ---@param x number?
 ---@param y number?
-local function _Offer(x, y)
+---@param focus? ScriptRegion
+local function _Offer(x, y, focus)
+    local focusChanged = focus ~= lastFocus
+    lastFocus = focus
     local claimed = false
     for i = #LAYER_ORDER, 1, -1 do
         local state = states[LAYER_ORDER[i]]
         if state and state.active and state.layer.Hover then
             if x and not claimed then
-                state.offered = true
+                state.needsHover = true
                 local ok, hovered = _Call(state, "Hover", x, y)
                 -- A failing layer was cleared, which ended its hover: the layers beneath get the cursor.
                 claimed = ok and hovered == true
-            elseif state.offered then
-                state.offered = false
-                _Call(state, "Hover", nil, nil)
+            elseif state.needsHover or focusChanged then
+                state.needsHover = false
+                _Call(state, "Hover", nil, nil, focus)
             end
         end
     end
@@ -291,8 +293,8 @@ end
 ---@param state MinimapLayerState
 local function _Stop(state)
     state.active, state.drawn = false, false
-    if state.offered then
-        state.offered = false
+    if state.needsHover then
+        state.needsHover = false
         if not _Call(state, "Hover", nil, nil) then return end
     end
     _Call(state, "Draw", nil)
@@ -305,12 +307,14 @@ end
 
 ---Cursor in projected units, x right and y down from the projection's origin; nil in the gamepad UI,
 ---off the bare minimap, outside its shape, or while restricted.
----@return number?, number?
+---@return number?, number?, ScriptRegion?
 local function _ReadCursor()
     -- The gamepad cursor is not the mouse's, and the mouse cursor is hidden while it points.
     if QuestieCompat.IsGamepadUIEnabled() then return nil, nil end
     local over = minimap:IsMouseOver()
-    if _IsSecret(over) or not over or QuestieCompat.GetMouseFocus() ~= minimap then return nil, nil end
+    if _IsSecret(over) or not over then return nil, nil end
+    local focus = QuestieCompat.GetMouseFocus()
+    if focus ~= minimap then return nil, nil, focus end
     local x, y = GetCursorPosition()
     local centerX, centerY = minimap:GetCenter()
     local scale = minimap:GetEffectiveScale()
@@ -481,6 +485,7 @@ local function _Update()
         local state = states[name]
         if state and state.active and not state.drawn then
             state.drawn = true
+            state.needsHover = state.layer.Hover ~= nil
             _Call(state, "Draw", projection)
             offerStale = true
         end
@@ -501,10 +506,10 @@ local function _Update()
     -- The cursor moves against the drawings when it moves itself, when the player walks or turns, and
     -- when a layer draws again or stops.
     if hovering then
-        local cx, cy = _ReadCursor()
-        if cx ~= cursorX or cy ~= cursorY or offerStale then
+        local cx, cy, focus = _ReadCursor()
+        if cx ~= cursorX or cy ~= cursorY or focus ~= lastFocus or offerStale then
             cursorX, cursorY, offerStale = cx, cy, false
-            _Offer(cx, cy)
+            _Offer(cx, cy, focus)
         end
     end
 end
@@ -518,7 +523,7 @@ local function _OnUpdate()
     end
     for _, state in pairs(states) do
         pcall(state.layer.Clear)
-        state.dirty, state.active, state.drawn, state.offered = false, false, false, false
+        state.dirty, state.active, state.drawn, state.needsHover = false, false, false, false
     end
     projection, playerX, playerY, cursorX, cursorY = nil, nil, nil, nil, nil
     -- Last: clearing may invalidate a layer, which shows the canvas again.
@@ -529,6 +534,10 @@ end
 -- drawings stay: the hidden minimap hides them.
 local function _OnHide()
     _Offer(nil)
+    -- The drawing is retained. Restore its previews on the first update after showing again.
+    for _, state in pairs(states) do
+        state.needsHover = state.active and state.layer.Hover ~= nil
+    end
     cursorX, cursorY, offerStale = nil, nil, true
 end
 
@@ -628,7 +637,7 @@ function MinimapCanvas.AddLayer(name, layer)
     container:SetFrameLevel(root:GetFrameLevel() + (index - 1) * MinimapCanvas.LAYER_LEVELS)
     container:SetPoint("TOPLEFT", minimap, "CENTER", offsetX, -offsetY)
     states[name] = {name = name, layer = layer, container = container, dirty = false, active = false, drawn = false,
-        offered = false, reported = false}
+        needsHover = false, reported = false}
     return container, {lines = {shapeMask, lineHole}, fills = {shapeMask, fillHole}, patterns = {shapeMask, patternMask}}
 end
 

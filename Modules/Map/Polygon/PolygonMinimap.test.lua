@@ -83,8 +83,8 @@ describe("PolygonMinimap", function()
     end
 
     ---Starts the areas layer on the canvas with the areas collect returns, as QuestiePolygon does.
-    local function Start(collect, onHover)
-        local layer = PolygonMinimap.New(collect, onHover or function() end)
+    local function Start(collect, onHover, isHighlighted)
+        local layer = PolygonMinimap.New(collect, onHover or function() end, isHighlighted)
         layer.Invalidate()
         return layer
     end
@@ -275,22 +275,68 @@ describe("PolygonMinimap", function()
         assert.are.equal("plain", frame.fills[1].masks[2].texture)
     end)
 
+    it("keeps the same border lit moving from an area to its marker and back", function()
+        local area, icon, previewing = Area(), {}, false
+        local layer = Start(function() return {area} end, nil, function(shape, currentFocus)
+            return shape.key == area.key and (previewing or currentFocus == icon)
+        end)
+        Tick()
+        CursorAt(World(10, 43, 41))
+        Tick()
+        local border = renderer.activeFrames[1].borders[1]
+        assert.are_near(2.25, Thickness(border), 1e-9)
+        local redraw = spy.on(border, "SetVertexOffset")
+
+        -- Focus can reach the icon before its preview is collected.
+        focus = icon
+        Tick()
+        assert.are.same({}, renderer.hoveredFrames)
+        assert.spy(redraw).was.not_called()
+
+        previewing = true
+        layer.Invalidate()
+        Tick()
+
+        assert.spy(redraw).was.not_called()
+        assert.are.same({}, renderer.hoveredFrames)
+        assert.are_near(2.25, Thickness(border), 1e-9)
+
+        previewing = false
+        layer.Invalidate()
+        CursorAt(World(10, 43, 41))
+        Tick()
+        assert.is_true(renderer.hoveredFrames[renderer.activeFrames[1]])
+        assert.spy(redraw).was.not_called()
+        assert.are_near(2.25, Thickness(border), 1e-9)
+
+        -- A different control can replace the focused marker before it fires OnEnter.
+        focus = icon
+        Tick()
+        focus = {}
+        Tick()
+        assert.are_near(1.5, Thickness(border), 1e-9)
+
+        cursor = nil
+        Tick()
+        assert.are_near(1.5, Thickness(border), 1e-9)
+    end)
+
     it("highlights a previewed area's border and restores it, keeping the outline in place", function()
         local area = Area()
-        local areas = {area}
-        local layer = Start(function() return areas end)
+        local previewing = false
+        local layer = Start(function() return {area} end, nil, function() return previewing end)
         Tick()
         local frame = renderer.activeFrames[1]
         assert.are_near(1.5, Thickness(frame.borders[1]), 1e-9)
 
-        areas = {{key = area.key, cluster = area.cluster, color = area.color, alpha = 1, highlighted = true}}
+        previewing = true
         layer.Invalidate()
         Tick()
         assert.are.equal(frame, renderer.activeFrames[1])
         assert.are_near(2.25, Thickness(frame.borders[1]), 1e-9)
         AssertOutlineOnIcons(frame, cluster.outline)
 
-        areas[1].highlighted = false
+        previewing = false
         layer.Invalidate()
         Tick()
         assert.are_near(1.5, Thickness(frame.borders[1]), 1e-9)

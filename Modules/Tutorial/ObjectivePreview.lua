@@ -16,10 +16,9 @@ local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 --  - Questie icons: an icon on each spawn Questie draws there, which keeps them the objective filter distance
 --    apart. Hovering one grows it, puts its quest in the spotlight, the other quest's icons dimming, and shows
 --    the map icon tooltip for the icons under the cursor.
---  - Questie blobs: areas with a marker each, plus point markers for stray spawns. Hovering an area lights it
---    up, grows its marker and shows the tooltip for it; where areas overlap, for each of them. Hovering a
---    marker grows it, lights up its objective's areas and puts its quest in the spotlight, the other quest's
---    markers and areas dimming; its tooltip also lists the areas beneath it.
+--  - Questie blobs: areas with a marker each, plus point markers for stray spawns. Hovering areas highlights
+--    their outlines and lists them in the tooltip. Hovering a marker grows it, lights up its objective's
+--    areas and dims the other quest's markers and areas. Its tooltip also lists the areas beneath it.
 -- The map is a shipped image and the objectives are generated data, in startAreas. Nothing inside takes the
 -- mouse, so the preview stays one button for the popup to click.
 
@@ -142,19 +141,18 @@ end
 -- Hover
 -- Like the world map, an icon under the cursor hovers before the areas beneath it.
 
----Draws every marker and area for what is hovered: the hovered marker, if any, and the markers of the
----hovered areas.
+---Only the marker under the cursor grows. The renderer handles area hover independently.
 ---@param state ObjectivePreviewState
 ---@param hoveredMarker ObjectivePreviewMarker?
----@param areaMarkers table<ObjectivePreviewMarker, true>
-local function _Style(state, hoveredMarker, areaMarkers)
+---@param x? number
+---@param y? number
+local function _Style(state, hoveredMarker, x, y)
     local spotlight = hoveredMarker and hoveredMarker.objective
     for _, marker in ipairs(state.markers) do
         local objective, color = marker.objective, marker.objective.color
         local alpha = (spotlight and objective ~= spotlight) and DIM_ALPHA or 1
-        local grown = marker == hoveredMarker or areaMarkers[marker] == true
-        local lit = grown or objective == spotlight
-        local pictureSize = ICON_SIZE * (grown and GROWTH or 1)
+        local lit = objective == spotlight
+        local pictureSize = ICON_SIZE * (marker == hoveredMarker and GROWTH or 1)
         local glowSize = ICON_SIZE * GLOW_SIZE * (lit and GLOW_GROWTH or 1)
         marker.picture:SetSize(pictureSize, pictureSize)
         marker.picture:SetVertexColor(1, 1, 1, alpha)
@@ -165,14 +163,15 @@ local function _Style(state, hoveredMarker, areaMarkers)
                 points = marker.outline, marker = marker,
                 color = {color[1], color[2], color[3], FILL_ALPHA * alpha},
                 borderAlpha = BORDER_ALPHA * alpha,
-                highlighted = objective == spotlight,
+                highlighted = lit,
             })
         end
     end
-    -- Publishing again combines the highlights just styled with the cursor's.
     if state.renderer then
         local level = state.canvas:GetFrameLevel()
         state.renderer:SetVisibleFrames(state.areas, level + 1, level + AREA_LEVELS)
+        if hoveredMarker then x, y = nil, nil end
+        state.renderer:Hover(x, y)
     end
 end
 
@@ -234,21 +233,16 @@ local function _Update(state)
     if not x and state.hoverKey == "" then return end
     local listed = x and _MarkersAt(state, x, y) or {}
     local marker = listed[1]
-    local overAreas = x ~= nil and marker == nil
-
-    local areaMarkers = {}
     local key = marker and ("marker" .. marker.index) or ""
     if state.renderer then
-        state.renderer:Hover(overAreas and x or nil, overAreas and y or nil)
         for _, shape in ipairs(x and state.renderer:ShapesAt(x, y) or {}) do
             listed[#listed + 1] = shape.marker
-            if overAreas then areaMarkers[shape.marker] = true end
             key = key .. ":" .. shape.marker.index
         end
     end
     if key == state.hoverKey then return end
     state.hoverKey = key
-    _Style(state, marker, areaMarkers)
+    _Style(state, marker, x, y)
     _ShowTooltip(state, listed)
 end
 
@@ -285,14 +279,13 @@ function ObjectivePreview.Create(parent, style)
             end
         end
     end
-    _Style(state, nil, {})
+    _Style(state, nil)
 
     local driver = CreateFrame("Frame", nil, view)
     driver:SetScript("OnUpdate", function() _Update(state) end)
     driver:SetScript("OnHide", function()
         state.hoverKey = nil
-        if state.renderer then state.renderer:Hover(nil, nil) end
-        _Style(state, nil, {})
+        _Style(state, nil)
         _ShowTooltip(state, {})
     end)
     return view

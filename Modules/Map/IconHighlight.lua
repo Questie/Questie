@@ -14,7 +14,7 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 --  - On the world map, its quest is in the spotlight while any hover of its objective icons lasts:
 --    the quest's objective icons show fully opaque with their glow ring grown, and other quests' dim.
 --    Quest givers, turn-ins and notes are a layer of their own, which the spotlight leaves as it is.
---  - A mark grows one icon on its own, such as the marker of a hovered quest area.
+--  - A mark grows one icon on its own, as a tracker preview does for each minimap icon.
 -- Only a glow ring the player shows grows; with glows off, the dimming and the size tell it.
 -- IconHighlight only decides; QuestieFrame sizes the icon's picture, overlay and ring to match,
 -- also as the icon is resized.
@@ -24,8 +24,7 @@ local GLOW_GROWTH = 1.5 -- A lit or grown icon's glow ring, relative to its usua
 local GROWTH = 1.35 -- A grown icon's picture, relative to the icon.
 
 -- Marks
--- An icon can be grown for more than one reason at once, such as a quest area's hover and then its
--- own. The last mark to end shrinks it back.
+-- A preview and a direct hover can hold the same icon. The last mark to end shrinks it back.
 
 ---@class IconMark
 ---@field data IconData What the icon showed when first marked.
@@ -138,8 +137,7 @@ local function _Spotlight(icon)
     end
 end
 
----Grows one icon, keeping its opacity, for as long as `holder` holds it, such as a quest area's hover
----growing the marker attached to it. Other marks of the icon may hold it too.
+---Grows one icon, keeping its opacity, for as long as `holder` holds it. Other marks may hold it too.
 ---@param icon IconFrame
 ---@param holder table Identifies this mark; Unmark with it ends the mark.
 function IconHighlight.Mark(icon, holder)

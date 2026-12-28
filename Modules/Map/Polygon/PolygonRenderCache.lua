@@ -108,7 +108,7 @@ function Cache:Present(mapId, shapes, width, height, firstLevel, lastLevel)
             end
             visibleFrames[#visibleFrames + 1] = view.frame
         end
-        -- One publication also reconciles direct-hover and marker highlights for the batch.
+        -- The map checks the cursor against this complete set after the other layers draw.
         renderer:SetVisibleFrames(visibleFrames, firstLevel, lastLevel)
     end)
     if not ok then
