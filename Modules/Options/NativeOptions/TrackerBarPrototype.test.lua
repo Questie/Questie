@@ -78,6 +78,42 @@ describe("TrackerBarPrototype", function()
         assert.spy(tracker.Update).was.called(3)
     end)
 
+    it("keeps the compact header, quest rows and horizontal dots independently positioned", function()
+        assert.is_true(tuning.headerOffset.shown())
+        assert.is_false(tuning.barOffset.shown())
+        assert.are.equal(-8, tuning.headerOffset.get())
+
+        tuning.headerOffset.set(nil, 6)
+        assert.are.equal(18, tuning.rowsOffset.get())
+        tuning.rowsOffset.set(nil, 12)
+        assert.are.equal(6, tuning.headerOffset.get())
+
+        Questie.db.profile.trackerDistantQuestStyle = "dots"
+        assert.is_false(tuning.headerOffset.shown())
+        assert.is_true(tuning.barOffset.shown())
+        assert.are.equal(-27, tuning.barOffset.get())
+        tuning.barOffset.set(nil, -12)
+        Questie.db.profile.trackerDistantQuestStyle = "rows"
+        assert.are.equal(6, tuning.headerOffset.get())
+        assert.are.equal(12, tuning.rowsOffset.get())
+        assert.spy(tracker.Update).was.called(3)
+    end)
+
+    it("adjusts the divider and row lengths separately for compact rows", function()
+        assert.is_true(tuning.dividerLength.shown())
+        assert.are.equal(0.7, tuning.dividerLength.get())
+        assert.are.equal(1, tuning.rowsLength.get())
+        tuning.dividerLength.set(nil, 0.6)
+        assert.are.equal(1, tuning.rowsLength.get())
+        tuning.rowsLength.set(nil, 0.9)
+        assert.are.equal(0.6, tuning.dividerLength.get())
+        assert.spy(tracker.Update).was.called(2)
+
+        Questie.db.profile.trackerDistantQuestStyle = "dots"
+        assert.is_false(tuning.dividerLength.shown())
+        assert.is_false(tuning.rowsLength.shown())
+    end)
+
     it("keeps a separate gap below the divider for each appearance", function()
         local gap = tuning.firstRowGap
 
@@ -124,6 +160,10 @@ describe("TrackerBarPrototype", function()
         Questie.db.profile.trackerDistantQuestStyle = "dots"
         Questie.db.profile.trackerRowsProto.dotSpacing = 8
         Questie.db.profile.trackerRowsProto.dividerPosition = "below"
+        Questie.db.profile.trackerRowsProto.expandedDividerPosition = "below"
+        Questie.db.profile.trackerRowsProto.alpha = 0.4
+        Questie.db.profile.trackerRowsProto.offset = 9
+        Questie.db.profile.trackerRowsProto.headerOffset = -4
         Questie.db.profile.trackerRowsProto.style = "pill"
         engine.RefreshStates = spy.new(function() end)
 
@@ -133,6 +173,10 @@ describe("TrackerBarPrototype", function()
         assert.is_nil(Questie.db.profile.trackerRowsProto.style)
         assert.are.equal(3, tuning.dotSpacing.get())
         assert.are.equal("above", tuning.dividerPosition.get())
+        assert.are.equal("above", tuning.expandedDividerPosition.get())
+        assert.are.equal(1, tuning.rowsOpacity.get())
+        assert.are.equal(18, tuning.rowsOffset.get())
+        assert.are.equal(-8, tuning.headerOffset.get())
         assert.are.equal(3, layout.GetBarAppearance().dotSpacing)
         assert.spy(engine.RefreshStates).was.called(1)
         assert.spy(tracker.Update).was.called(1)
