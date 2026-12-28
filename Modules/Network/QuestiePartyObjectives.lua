@@ -62,6 +62,8 @@ local typeCharToFull = {
 ---@field drawSpecials boolean @Whether the party draws extras without a reported row.
 ---@field enabled boolean @Drawing while objectives are disabled produces no buttons.
 
+---Each party objective table belongs to one draw. PendingRemoval stays set because old buttons can
+---still reference this table while a reopened objective is already drawing with a fresh one.
 ---@class PartyMapObjective : QuestObjective
 ---@field PartyIndex ObjectiveIndex? @The reported row that owns these pins. Nil for unlinked extras.
 ---@field PendingRemoval boolean? @The objective has left the draw but its buttons may still be on the map.
