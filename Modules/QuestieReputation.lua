@@ -54,43 +54,6 @@ function QuestieReputation:Update(isInit)
         end
     end
 
-    -- Handle Scyers/Aldor standing when they are not in reputation tab yet for TBC or later
-    if isInit and Expansions.Current >= Expansions.Tbc then
-        local _, _, raceId = UnitRace("player")
-        local scryers = QuestieDB.factionIDs.THE_SCRYERS
-        local aldor = QuestieDB.factionIDs.THE_ALDOR
-        if raceId == 10 then -- Blood Elf
-            -- Sometimes you can have one faction discovered, but not the other
-            -- so we check for these individually
-            if not playerReputations[aldor] then
-                playerReputations[aldor] = {2, -3500} -- standingID 2, -3500 reputation (Hostile)
-                newFaction = true
-            end
-            if not playerReputations[scryers] then
-                playerReputations[scryers] = {5, 3500} -- standingID 5, 3500 reputation (Friendly)
-                newFaction = true
-            end
-        elseif raceId == 11 then -- Draenei
-            if not playerReputations[aldor] then
-                playerReputations[aldor] = {5, 3500} -- standingID 5, 3500 reputation (Friendly)
-                newFaction = true
-            end
-            if not playerReputations[scryers] then
-                playerReputations[scryers] = {2, -3500} -- standingID 2, -3500 reputation (Hostile)
-                newFaction = true
-            end
-        else -- every other race
-            if not playerReputations[aldor] then
-                playerReputations[aldor] = {4, 0} -- standingID 4, 0 reputation (Neutral)
-                newFaction = true
-            end
-            if not playerReputations[scryers] then
-                playerReputations[scryers] = {4, 0} -- standingID 4, 0 reputation (Neutral)
-                newFaction = true
-            end
-        end
-    end
-
     -- Handle hidden faction Nomi for MoP
     if Expansions.Current >= Expansions.MoP then
         local nomiFactionId = QuestieDB.factionIDs.NOMI
@@ -134,8 +97,7 @@ _WinterSaberChanged = function(factionID, previousValues, barValue)
             or (previousValues[2] < 13000 and barValue >= 13000))
 end
 
--- This function is just for debugging purpose
--- There is no need to access the playerReputations table somewhere else
+---Journey uses membership in this table to tell which factions the player has met.
 function QuestieReputation:GetPlayerReputations()
     return playerReputations
 end
@@ -148,6 +110,7 @@ local function _CurrentReputation(factionID)
     if tracked then
         return tracked[2]
     end
+    -- Caching the starting value would hide first discovery when the rank stays the same.
     return LibQuestieDB.GetStartingReputation(factionID)
 end
 

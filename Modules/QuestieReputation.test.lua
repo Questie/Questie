@@ -51,6 +51,62 @@ describe("QuestieReputation", function()
         QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
     end)
 
+    describe("Aldor and Scryer discovery", function()
+        local ALDOR, SCRYERS = 932, 934
+        local originalExpansion, originalReputation, originalUnitRace
+        local factions
+        ---@type JourneyFactions
+        local JourneyFactions
+
+        before_each(function()
+            originalExpansion, originalReputation, originalUnitRace = Expansions.Current, _G.C_Reputation, _G.UnitRace
+            Expansions.Current = Expansions.Cata
+            factions = {}
+            _G.C_Reputation = {
+                GetNumFactions = function() return #factions end,
+                GetFactionDataByIndex = function(index) return factions[index] end,
+            }
+            dofile("Modules/Journey/Data/JourneyFactions.lua")
+            JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+        end)
+
+        after_each(function()
+            Expansions.Current, _G.C_Reputation, _G.UnitRace = originalExpansion, originalReputation, originalUnitRace
+        end)
+
+        it("uses a tracked zero for the Aldor and the starting value for the undiscovered Scryers", function()
+            _G.UnitRace = function() return "Blood Elf", "BloodElf", 10 end
+            mock.startingReputation[ALDOR] = -3500
+            mock.startingReputation[SCRYERS] = 3500
+            factions[1] = {factionID = ALDOR, name = "The Aldor", description = "", reaction = 4, currentStanding = 0}
+
+            QuestieReputation:Update(true)
+
+            assert.is_true(QuestieReputation.HasReputation({ALDOR, 0}, {ALDOR, 1}))
+            assert.is_true(QuestieReputation.HasReputation({SCRYERS, 3500}, {SCRYERS, 3501}))
+            assert.is_true(JourneyFactions.IsMet(ALDOR))
+            assert.is_false(JourneyFactions.IsMet(SCRYERS))
+        end)
+
+        it("refreshes blocked quests on first discovery even when the standing stays Neutral", function()
+            _G.UnitRace = function() return "Human", "Human", 1 end
+            -- In Cata, More Marks of Kil'jaeden (10326) requires one point with the Aldor.
+            local minimum = {ALDOR, 1}
+            QuestieReputation:Update(true)
+            assert.is_false(QuestieReputation.HasReputation(minimum, nil))
+
+            factions[1] = {factionID = ALDOR, name = "The Aldor", description = "", reaction = 4, currentStanding = 250}
+            local _, discovered = QuestieReputation:Update(false)
+
+            assert.is_true(discovered)
+            assert.is_true(QuestieReputation.HasReputation(minimum, nil))
+            assert.is_true(JourneyFactions.IsMet(ALDOR))
+            assert.spy(QuestieQuest.ResetAutoblacklistCategory).was.called_with("rep")
+            QuestieReputation:Update(false)
+            assert.spy(QuestieQuest.ResetAutoblacklistCategory).was.called(1)
+        end)
+    end)
+
     describe("HasFactionAndReputationLevel", function()
         it("should detect if the player has reached the min required reputation value", function()
             QuestieReputation:Update()
