@@ -1108,6 +1108,17 @@ describe("Forever race encoding across provider and consumer", function()
         end
     end)
 
+    it("uses the provided library for untracked reputation on a Skyborne Alliance character", function()
+        _G.LibQuestieDB = nil
+        dofile("Modules/QuestieReputation.lua")
+        local reputation = QuestieLoader:ImportModule("QuestieReputation")
+        local STORMWIND = 72
+
+        -- Skyborne Alliance starts at 3100. Minimum reputation is inclusive and maximum is exclusive.
+        assert.is_true(reputation.HasReputation({STORMWIND, 3100}, {STORMWIND, 3101}))
+        assert.is_false(reputation.HasReputation(nil, {STORMWIND, 3100}))
+    end)
+
     it("uses the same Alliance encoding for player identity, converted quests and faction display", function()
         local allianceMask = QuestieDB.QueryQuestSingle(7162, "requiredRaces")
         local hordeMask = QuestieDB.QueryQuestSingle(2, "requiredRaces")

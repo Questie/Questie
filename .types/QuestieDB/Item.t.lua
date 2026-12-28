@@ -1,5 +1,7 @@
 ---@meta _
 
+---Item entity reads: `LibQuestieDB.Item` from `GetLibQuestieDB`. The global `ItemDB` is a
+---shorthand for `/dump` in chat; it skips the consumer's contract, so addon code doesn't use it.
 ---@class ItemDB
 ---@field name fun(id: ItemId): string? Item name.
 ---@field npcDrops fun(id: ItemId): NpcId[]? NPCs that drop this item.
