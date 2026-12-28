@@ -64,6 +64,7 @@ local typeCharToFull = {
 
 ---@class PartyMapObjective : QuestObjective
 ---@field PartyIndex ObjectiveIndex? @The reported row that owns these pins. Nil for unlinked extras.
+---@field PendingRemoval boolean? @The objective has left the draw but its buttons may still be on the map.
 
 ---One attempt to draw a quest. The entry itself identifies the attempt across yields.
 ---Clearing or replacing it invalidates callbacks that still hold the previous entry, even for the same quest ID.
@@ -249,9 +250,11 @@ _UnloadPendingIcons = function()
 end
 
 -- Remove previously accepted icons in batches so a large roster change cannot stall one frame.
----@param objective QuestObjective
+---@param objective PartyMapObjective
 ---@return integer @Map slots released. The paired minimap buttons cost no slots.
 local function _UnloadObjectiveLater(objective)
+    -- A retained neighbor's tooltip refreshes before the first unload batch runs.
+    objective.PendingRemoval = true
     local count = 0
     for _, spawn in pairs(objective.AlreadySpawned) do
         for _, mapIcon in pairs(spawn.mapRefs) do

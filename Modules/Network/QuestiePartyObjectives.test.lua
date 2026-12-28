@@ -982,10 +982,18 @@ describe("QuestiePartyObjectives", function()
                 local id = icon.data.Id
                 removed[id] = (removed[id] or 0) + 1
             end
+            ---@type table<number, boolean>
+            local pendingAtRefresh = {}
+            MapIconTooltip.RefreshQuest = function()
+                for _, objective in ipairs(drawnObjectives) do
+                    if objective.PendingRemoval then pendingAtRefresh[objective.Id] = true end
+                end
+            end
 
             QuestieComms.remoteQuestLogs[QUEST_ID].Partymember[1].finished = true
             runUpdate(QUEST_ID)
 
+            assert.are.same({[100] = true, [200] = true}, pendingAtRefresh)
             assert.are.same({[100] = 2, [200] = 2}, removed)
             assert.are.equal(6, #drawnObjectives)
 
