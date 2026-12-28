@@ -424,6 +424,23 @@ local migrationFunctions = {
             _MigrateRelevance(profile)
         end
     end,
+    [61] = function()
+        -- The divider now has its own length. Bring stored copies of the old row default up to full title width.
+        local tuning = Questie.db.profile.trackerRowsProto
+        if tuning and tuning.length == 0.7 then
+            tuning.length = 1
+        end
+    end,
+    [62] = function()
+        -- Reset tuning copied all defaults into the profile. Update each former default independently.
+        local tuning = Questie.db.profile.trackerRowsProto
+        if not tuning then return end
+
+        if tuning.expandedDividerPosition == "below" then tuning.expandedDividerPosition = "above" end
+        if tuning.offset == 17 then tuning.offset = 18 end
+        if tuning.headerOffset == 17 then tuning.headerOffset = -8 end
+        if tuning.alpha == 0.75 then tuning.alpha = 1 end
+    end,
 }
 
 function Migration:Migrate()

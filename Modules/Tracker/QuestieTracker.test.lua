@@ -739,6 +739,10 @@ describe("QuestieTracker", function()
                     end
                     QuestieLoader:ImportModule("LineBuilder").AddBar(options)
 
+                    -- The button includes the right margin. The divider uses only the available title area.
+                    assert.are.equal(200, line:GetWidth())
+                    local titleMargin = QuestieLoader:ImportModule("TrackerLayout").GetMargins().quest
+                    assert.is_near(0.7 * (170 - titleMargin), line.bar.dividerLeft[1]:GetWidth(), 1e-6)
                     -- 10 units above the rows, 10 rows of 10, 4 padding, plus a 10-unit label only for overflow.
                     assert.are.equal(case.height, line:GetHeight())
                     QuestieTracker:UpdateHeight()

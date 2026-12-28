@@ -86,6 +86,7 @@ describe("LineBuilder", function()
             TrackerBar = QuestieLoader:ImportModule("TrackerBar")
             -- What the bar draws is 25 units wide
             TrackerBar.Draw = spy.new(function() return 25, 16 end)
+            TrackerBar.SetWidth = spy.new(function() end)
         end)
 
         it("should return nil when the line pool is exhausted", function()
@@ -132,7 +133,19 @@ describe("LineBuilder", function()
             assert.are.equal(19, line.SetHeight.calls[#line.SetHeight.calls].vals[2])
         end)
 
-        it("should leave room for some line on both sides of what the bar shows", function()
+        it("keeps the whole line clickable even when the compact divider only fills part of it", function()
+            TrackerBar.Draw = function() return 100, 16 end
+            local line = LineBuilder.AddBar({
+                key = "Duskwood", questColors = QUEST_COLORS, questNames = {"A", "B"}, kind = "rows", dividerPosition = "above",
+            })
+
+            -- The row reserves the same space as the expanded title, even when the frame is already wider.
+            assert.are.same({120}, trackedWidths)
+            assert.are.same({150}, updatedWidths)
+            assert.spy(TrackerBar.SetWidth).was.called_with(match.is_ref(line), 370)
+        end)
+
+        it("leaves room for the divider on both sides of centered dots", function()
             LineBuilder.AddBar({key = "Duskwood", questColors = QUEST_COLORS, kind = "dots", dividerPosition = "above"})
 
             -- Quest margin 20, what the bar shows 25 wide, 30 on each side

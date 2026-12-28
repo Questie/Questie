@@ -13,17 +13,19 @@ TrackerLayout.MARGIN_RIGHT = 30
 ---@class TrackerBarAppearance
 local BAR_APPEARANCE = {
     dividerPosition = "above",
-    expandedDividerPosition = "below",
-    barOffset = -27, -- moves the divider, minus and horizontal dots together
+    expandedDividerPosition = "above",
+    barOffset = -27, -- moves the horizontal dots, their divider and minus together
     dotSpacing = 3,
     dotRowGap = 0, -- extra space above the dots and their count
     maxRows = 10,
     firstRowGap = 7.5, -- from the divider to the first visible stroke
     gap = 3,
-    offset = 17, -- measured from the +/- column
+    offset = 18,
+    headerOffset = -8,
     thickness = 2,
-    length = 0.7, -- fraction of each word's measured width
-    alpha = 0.75,
+    dividerLength = 0.7, -- fraction of the available title width in the compact rows style
+    length = 1, -- fraction of each word's measured width
+    alpha = 1,
 }
 
 -- Playtest only. AceDB uses the permanent layout as the defaults for each profile.

@@ -123,7 +123,7 @@ end
 
 ---@alias BarLineOptions TrackerBarRows|TrackerBarDots|TrackerBarExpanded
 
--- The bar reaches at least this far on both sides of what it shows.
+-- Leave room on either side of the centered dots or minus. Compact rows already reserve the full title width.
 local BAR_MIN_SIDE_WIDTH = 30
 
 ---Adds the clickable summary or expanded divider of a distant quest group.
@@ -149,9 +149,12 @@ function LineBuilder.AddBar(options)
     line.Recipe = nil
 
     local contentWidth, height = TrackerBar.Draw(line, options, margins.quest)
-    local minimumWidth = margins.quest + contentWidth + 2 * BAR_MIN_SIDE_WIDTH
+    local minimumWidth = margins.quest + contentWidth
+    if options.kind ~= "rows" then
+        minimumWidth = minimumWidth + 2 * BAR_MIN_SIDE_WIDTH
+    end
     TrackerLayout.UpdateWidth(minimumWidth + margins.right)
-    line:SetWidth(TrackerLayout.GetBaseFrameWidth() - margins.right)
+    TrackerBar.SetWidth(line, TrackerLayout.GetBaseFrameWidth() - margins.right)
     line:SetHeight(height)
     TrackerLayout.TrackLineWidth(minimumWidth)
 

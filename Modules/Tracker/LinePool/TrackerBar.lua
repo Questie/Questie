@@ -10,6 +10,8 @@ local DOT_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\tracker\\bar-dot.png"
 local LINE_ROWS, DIVIDER_CENTER, TITLE_GAP, HEADER_MARGIN = 4, 3, 7, 2
 local MINUS_WIDTH, MINUS_GAP = 8, 4
 local DOT_SIZE, MAX_DOTS, NUMBER_GAP = 7, 8, 4
+-- Both horizontal sliders align with the title at 17. Changing a default must not move this reference.
+local TITLE_ALIGNED_OFFSET = 17
 local OVERFLOW_NORMAL_COLOR = "|cFFD9D9D9" -- Light grey
 local OVERFLOW_HOVER_COLOR = "|cFFFFD100" -- Gold
 
@@ -17,6 +19,10 @@ local OVERFLOW_HOVER_COLOR = "|cFFFFD100" -- Gold
 ---@class TrackerBarParts
 ---@field dividerLeft Texture[] The whole divider when closed, its left half when open.
 ---@field dividerRight Texture[] Only drawn when open.
+---@field dividerLength number? Fraction of the title area. Nil while the divider is hidden.
+---@field titleMargin number Left edge of the title area in UI units.
+---@field clickPadding number Extra button width for a header or strokes shifted into the right margin.
+---@field minusSpace number? Width reserved for the minus and both gaps when open.
 ---@field headerShadow Texture
 ---@field minus Texture?
 ---@field minusOutline Texture?
@@ -60,12 +66,31 @@ local function _UnsnappedTexture(line, layer)
     return texture
 end
 
+---Size the button and extend the divider from its fixed left edge. The tracker can widen after
+---this group is drawn, so the final layout calls this again without remeasuring any words.
+---@param line TrackerLineFrame
+---@param width number Available line width in UI units, including the title margin.
+function TrackerBar.SetWidth(line, width)
+    local bar = line.bar
+    line:SetWidth(width + bar.clickPadding)
+    if not bar.dividerLength then return end
+
+    local span = (width - bar.titleMargin) * bar.dividerLength
+    if bar.minusSpace then
+        local side = math.max(1, (span - bar.minusSpace) / 2)
+        bar.dividerLeft[1]:SetWidth(side)
+        bar.dividerRight[1]:SetWidth(side)
+    else
+        bar.dividerLeft[1]:SetWidth(math.max(1, span))
+    end
+end
+
 ---Draw the expanded divider, compact rows or horizontal dots on a pooled line.
----All sizes are in UI units. The caller adds the title margin and the space at each end of the divider.
+---Call SetWidth with the resulting line width after adding the title margin and padding.
 ---@param line TrackerLineFrame
 ---@param options BarLineOptions
 ---@param marginLeft number Where quest titles start.
----@return number contentWidth
+---@return number contentWidth Width to reserve for the titles, dots or minus before adding margins.
 ---@return number height Full clickable height, including divider and padding.
 function TrackerBar.Draw(line, options, marginLeft)
     if not line.bar then
@@ -83,18 +108,37 @@ function TrackerBar.Draw(line, options, marginLeft)
     local _, screenHeight = GetPhysicalScreenSize()
     local scale = line:GetEffectiveScale() / (768 / screenHeight)
     local appearance = TrackerLayout.GetBarAppearance()
-    local top, bottom, minusWidth = _DrawDivider(line, options.dividerPosition, marginLeft, appearance.barOffset, scale)
+
+    -- Expanded titles start at marginLeft. The +/- button moves inside its slot when quest items are visible.
+    local rows = options.kind == "rows" or (options.kind == "expanded" and Questie.db.profile.trackerDistantQuestStyle == "rows")
+    local headerLeft, rowLeft
+    if rows then
+        local origin = marginLeft - TITLE_ALIGNED_OFFSET
+        headerLeft = origin + appearance.headerOffset
+        rowLeft = origin + appearance.offset
+    else
+        headerLeft = marginLeft + appearance.barOffset
+    end
+    bar.clickPadding = rows and TrackerLayout.MARGIN_RIGHT or 0
+    bar.titleMargin = marginLeft
+
+    local top, bottom = 0, 0
+    if options.dividerPosition ~= "none" then
+        bar.dividerLength = rows and appearance.dividerLength or 1
+        top, bottom = _DrawDivider(line, options.dividerPosition, headerLeft, scale)
+    end
+
     local width, height
     if options.kind == "expanded" then
         line.label:SetText("")
-        width = minusWidth
+        width = bar.minusSpace
         if options.dividerPosition == "above" then
             height = top + _Snap(TITLE_GAP, scale)
         else
             height = line.label:GetHeight() + HEADER_MARGIN + Questie.db.profile.trackerQuestPadding
         end
     elseif options.kind == "rows" then
-        width, height = _DrawRows(line, options, appearance, scale, top, bottom)
+        width, height = _DrawRows(line, options, appearance, scale, top, bottom, rowLeft)
     elseif options.kind == "dots" then
         width, height = _DrawDots(line, options, appearance, scale, top, bottom, marginLeft)
     else
@@ -109,6 +153,7 @@ end
 function TrackerBar.Hide(line)
     local bar = line.bar
     if not bar then return end
+    bar.dividerLength, bar.minusSpace = nil, nil
     for _, row in ipairs(bar.dividerLeft) do row:Hide() end
     bar.headerShadow:Hide()
     if bar.kind == "expanded" then
@@ -187,14 +232,13 @@ local function _NextMark(line, color)
     return mark
 end
 
--- Both divider halves follow the minus when the tracker changes width.
+-- Equal halves keep the minus centered as the divider grows from the left.
 ---@param line TrackerLineFrame
 ---@param scale number
----@param anchor string
----@param x number
----@param y number
+---@param gap number
+---@param dividerHeight number
 ---@return number width
-local function _DrawMinus(line, scale, anchor, x, y)
+local function _DrawMinus(line, scale, gap, dividerHeight)
     local bar = line.bar
     if not bar.minus then
         bar.minus = _Stroke(line, "ARTWORK", 1)
@@ -204,7 +248,7 @@ local function _DrawMinus(line, scale, anchor, x, y)
     end
     local width, thickness = _Snap(MINUS_WIDTH, scale), _Snap(2, scale)
     bar.minus:ClearAllPoints()
-    bar.minus:SetPoint("CENTER", line, anchor, x, y)
+    bar.minus:SetPoint("LEFT", bar.dividerLeft[1], "TOPRIGHT", gap, -dividerHeight / 2)
     bar.minus:SetSize(width, thickness)
     bar.minusOutline:SetSize(width + 2 / scale, thickness + 2 / scale)
     bar.minusOutline:Show()
@@ -242,15 +286,12 @@ local function _PrepareDividerRows(line, rows, rowHeight, below, uLeft, uRight)
 end
 
 ---@param line TrackerLineFrame
----@param position "above"|"below"|"none"
----@param margin number Left edge of quest titles in UI units.
----@param offset number Horizontal shift of the whole divider.
+---@param position "above"|"below"
+---@param x number Left edge relative to the clickable line, in UI units.
 ---@param scale number
 ---@return number topInset Space before the summary or first expanded quest.
 ---@return number bottomInset Space to reserve after the summary.
----@return number? minusWidth Only for expanded groups.
-_DrawDivider = function(line, position, margin, offset, scale)
-    if position == "none" then return 0, 0 end
+_DrawDivider = function(line, position, x, scale)
     local bar = line.bar
     local left, shadow = bar.dividerLeft, bar.headerShadow
     local rowHeight = _Snap(1, scale)
@@ -258,29 +299,25 @@ _DrawDivider = function(line, position, margin, offset, scale)
     local below = position == "below"
     local expanded = bar.kind == "expanded"
 
-    -- Anchor both ends at the same height. A corner and a side stretched four pixels to five on Forever at scale 1.2.
-    local center, leftAnchor, rightAnchor, y
+    local anchor, y
     if not below then
-        center, leftAnchor, rightAnchor, y = "TOP", "TOPLEFT", "TOPRIGHT", -_Snap(DIVIDER_CENTER, scale)
+        anchor, y = "TOPLEFT", -_Snap(DIVIDER_CENTER, scale)
     elseif expanded then
-        center, leftAnchor, rightAnchor, y = "CENTER", "LEFT", "RIGHT", 0
+        anchor, y = "LEFT", 0
     else
-        leftAnchor, rightAnchor, y = "BOTTOMLEFT", "BOTTOMRIGHT", Questie.db.profile.trackerQuestPadding + height / 2
+        anchor, y = "BOTTOMLEFT", Questie.db.profile.trackerQuestPadding + height / 2
     end
 
     -- A closed group uses the whole image. Opening it makes a gap around the minus.
     local right = expanded and bar.dividerRight or left
-    local minusWidth
     _PrepareDividerRows(line, left, rowHeight, below, 0, expanded and 0.5 or 1)
-    left[1]:SetPoint("TOPLEFT", line, leftAnchor, margin + offset, y + height / 2)
+    left[1]:SetPoint("TOPLEFT", line, anchor, x, y + height / 2)
     if expanded then
         local gap = _Snap(MINUS_GAP, scale)
-        minusWidth = _DrawMinus(line, scale, center, margin / 2 + offset, y) + 2 * gap
+        bar.minusSpace = _DrawMinus(line, scale, gap, height) + 2 * gap
         _PrepareDividerRows(line, right, rowHeight, below, 0.5, 1)
-        left[1]:SetPoint("TOPRIGHT", bar.minus, "LEFT", -gap, height / 2)
         right[1]:SetPoint("TOPLEFT", bar.minus, "RIGHT", gap, height / 2)
     end
-    right[1]:SetPoint("TOPRIGHT", line, rightAnchor, offset, y + height / 2)
 
     -- The shadow always fades towards the quests.
     local near, far = below and "BOTTOM" or "TOP", below and "TOP" or "BOTTOM"
@@ -291,8 +328,8 @@ _DrawDivider = function(line, position, margin, offset, scale)
     shadow:SetTexCoord(0, 1, below and 1 or 0, below and 0 or 1)
     shadow:SetHeight(_Snap(line.label:GetHeight() + 2 * HEADER_MARGIN - height, scale))
     shadow:Show()
-    if below then return 0, height, minusWidth end
-    return height / 2 - y, 0, minusWidth
+    if below then return 0, height end
+    return height / 2 - y, 0
 end
 
 -- Both summaries measure the count before positioning it next to the dots or below the last row.
@@ -315,9 +352,10 @@ end
 ---@param scale number
 ---@param top number Reserved for the divider above, in UI units.
 ---@param bottom number Reserved for the divider below, in UI units.
+---@param left number Left edge of the strokes and overflow count.
 ---@return number width
 ---@return number height
-_DrawRows = function(line, options, settings, scale, top, bottom)
+_DrawRows = function(line, options, settings, scale, top, bottom, left)
     local bar = line.bar
     bar.marks, bar.rowAlpha = bar.words, settings.alpha
     if not bar.measure then
@@ -332,25 +370,34 @@ _DrawRows = function(line, options, settings, scale, top, bottom)
         return bar.measure:GetUnboundedStringWidth()
     end
 
-    -- Measure an interior space because trailing spaces are ignored. Leave two pixels between words at minimum.
-    local space = (_Width("x x") - _Width("xx")) * settings.length
-    local wordGap = math.max(_Snap(space, scale), 2 / scale)
+    -- Measure an interior space because trailing spaces are ignored.
+    local space = _Width("x x") - _Width("xx")
     local thickness, rowHeight = _Snap(settings.thickness, scale), _Snap(DOT_SIZE, scale)
     local rowGap = _Gap(settings.gap, scale)
     local stride = rowHeight + rowGap
     local inset = (rowHeight - thickness) / 2
-    -- The horizontal offset is measured from the +/- column, even when quest item buttons widen it.
-    local left = TrackerLayout.GetMargins().expandQuestRight - (fontSize + rowHeight) / 2 + settings.offset
     -- The gap starts at the divider and ends at the visible stroke, regardless of its thickness.
     local first = top > 0 and top + _Gap(settings.firstRowGap, scale) - inset or HEADER_MARGIN
     local pixel = 1 / scale
-    local widest = 0
+    local widestTitle = 0
     for i, title in ipairs(options.questNames) do
         local y = first + (i - 1) * stride + inset
         local plain = title:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-        local x = 0
-        for word in plain:gmatch("%S+") do
-            local width = _Snap(_Width(word) * settings.length, scale)
+        -- Size the tracker from the expanded title so changing stroke length leaves the divider in place.
+        local titleWidth = _Width(plain)
+        widestTitle = math.max(widestTitle, titleWidth)
+
+        -- Subtract the remaining text to locate the next word. Snap both edges relative to the title,
+        -- since rounding each word and space separately lets the strokes drift across a long row.
+        local start, minimumX = 0, 0
+        for spaces, nextWord in plain:gmatch("%S+(%s*)()") do
+            local nextStart, finish = titleWidth, titleWidth
+            if nextWord <= #plain then
+                nextStart = titleWidth - _Width(plain:sub(nextWord))
+                finish = nextStart - #spaces * space
+            end
+            local x = math.max(start, minimumX)
+            local width = math.max(pixel, _Snap(finish * settings.length, scale) - start)
             local mark = _NextMark(line, options.questColors[i])
             mark:SetPoint("TOPLEFT", line, "TOPLEFT", left + x, -y)
             mark:SetSize(width, thickness)
@@ -359,9 +406,10 @@ _DrawRows = function(line, options, settings, scale, top, bottom)
             shadow:SetPoint("TOPLEFT", mark, "TOPLEFT", pixel, -pixel)
             shadow:SetSize(width, thickness)
             shadow:Show()
-            x = x + width + wordGap
+            -- Keep very short strokes distinct without taking space from the following word.
+            minimumX = x + width + 2 * pixel
+            start = _Snap(nextStart * settings.length, scale)
         end
-        widest = math.max(widest, x - wordGap)
     end
 
     local textWidth = _Overflow(line, #options.questColors - #options.questNames)
@@ -373,7 +421,7 @@ _DrawRows = function(line, options, settings, scale, top, bottom)
         -- The last row may already leave room for the bottom divider.
         height = height + math.max(0, bottom - rowGap - inset)
     end
-    return math.max(widest, textWidth), height + Questie.db.profile.trackerQuestPadding
+    return math.max(widestTitle, textWidth), height + Questie.db.profile.trackerQuestPadding
 end
 
 ---@param line TrackerLineFrame

@@ -110,7 +110,12 @@ describe("QuestSection", function()
         TrackerData.GetObjectiveText = function(objective) return objective.Description end
         TrackerData.GetQuestColor = function(quest) return "color of " .. quest.Id end
 
-        QuestieLoader:ImportModule("TrackerBar").Draw = function(_, options)
+        ---@type TrackerBar
+        local bar = QuestieLoader:ImportModule("TrackerBar")
+        bar.SetWidth = function() end
+        ---@param _ TrackerLineFrame
+        ---@param options BarLineOptions
+        bar.Draw = function(_, options)
             if options.kind == "rows" or options.kind == "dots" then
                 texts[#texts + 1] = "bar: " .. table.concat(options.questColors, ", ")
             else

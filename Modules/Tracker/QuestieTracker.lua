@@ -16,6 +16,8 @@ local TrackerHeaderFrame = QuestieLoader:ImportModule("TrackerHeaderFrame")
 local TrackerQuestFrame = QuestieLoader:ImportModule("TrackerQuestFrame")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
 ---@type RelevanceSort
 local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type TrackerLayout
@@ -1141,9 +1143,9 @@ function QuestieTracker:UpdateFormatting()
 
             TrackerLayout.TrackLineWidth(line.label:GetUnboundedStringWidth() + questMarginLeft)
         end)
-        -- The bar of a group reaches as far as the quest titles, with its dots in the middle.
+        -- Every summary gets the final tracker width, including groups drawn before the widest quest.
         TrackerLinePool.ForEachBarLine(function(line)
-            line:SetWidth(trackerBaseFrame:GetWidth() - trackerMarginRight)
+            TrackerBar.SetWidth(line, trackerBaseFrame:GetWidth() - trackerMarginRight)
         end)
         QuestieTracker:UpdateHeight()
         TrackerQuestFrame:Update()

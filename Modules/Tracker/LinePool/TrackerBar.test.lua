@@ -17,7 +17,7 @@ describe("TrackerBar", function()
     local function _Texture()
         local texture = {}
         for _, name in ipairs({"SetTexture", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetHeight", "SetSize", "ClearAllPoints", "SetPoint",
-            "SetVertexColor", "SetColorTexture", "SetAlpha", "SetTexCoord", "Show", "Hide"}) do
+            "SetWidth", "SetVertexColor", "SetColorTexture", "SetAlpha", "SetTexCoord", "Show", "Hide"}) do
             texture[name] = spy.new(function() end)
         end
         ---@param self table
@@ -46,6 +46,7 @@ describe("TrackerBar", function()
                 end,
             },
             GetEffectiveScale = function() return 1 end,
+            SetWidth = spy.new(function() end),
         }
         line.CreateTexture = function(_, _, layer)
             local texture = _Texture()
@@ -100,7 +101,6 @@ describe("TrackerBar", function()
         layout.GetBarAppearance = function() return appearance end
         Questie.db.profile.trackerFontSizeQuest = 10
         Questie.db.profile.trackerQuestPadding = 2
-        layout.GetMargins = function() return {expandQuestRight = 18} end
 
         dofile("Modules/Tracker/LinePool/TrackerBar.lua")
         TrackerBar = QuestieLoader:ImportModule("TrackerBar")
@@ -115,10 +115,12 @@ describe("TrackerBar", function()
     ---@param margin number
     ---@param names? string[]
     local function _DrawSummary(line, colors, margin, names)
-        return TrackerBar.Draw(line, {
+        local width, height = TrackerBar.Draw(line, {
             kind = names and "rows" or "dots", dividerPosition = appearance.dividerPosition,
             questColors = colors, questNames = names,
         }, margin)
+        TrackerBar.SetWidth(line, 220)
+        return width, height
     end
 
     it("keeps each word's black shadow one screen pixel down and right when the scale changes", function()
@@ -229,38 +231,131 @@ describe("TrackerBar", function()
 
             local header = line.bar.dividerLeft[1]
             assert.spy(header.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOPLEFT", 8, -1)
-            assert.spy(header.SetPoint).was.called_with(match._, "TOPRIGHT", match.is_ref(line), "TOPRIGHT", -12, -1)
+            assert.are.same({200}, _LastCall(header.SetWidth))
             -- The 91-unit strip is centered at 10 - 12. The count follows 77 units of dots and a gap of 4.
             assert.are.equal(-47.5, _LastCall(line.bar.dots[1].SetPoint)[4])
             assert.are.equal(33.5, _LastCall(line.label.SetPoint)[4])
         end)
 
+        it("keeps the default row and header positions relative to the title when the quest item column changes", function()
+            local layout = QuestieLoader:ImportModule("TrackerLayout")
+            local line = _Line()
+            line.GetEffectiveScale = function() return 0.6 end
+            for _, hasItems in ipairs({true, false}) do
+                layout.SetItemColumnShown(hasItems)
+                local margin = layout.GetMargins().quest
+                _DrawSummary(line, {GREEN}, margin, {"|cFF00FF00[33] Reclaimers' Business in Desolace|r"})
+
+                -- At a title margin of 24 the selected layout starts the level at 25 and the divider at -1.
+                assert.are.equal(margin + 1, _LastCall(line.bar.words[1].SetPoint)[4])
+                assert.are.equal(margin - 25, _LastCall(line.bar.dividerLeft[1].SetPoint)[4])
+            end
+        end)
+
+        it("does not include the font's end padding in every stroke", function()
+            local line = _Line()
+            appearance.offset = 17
+            -- The font reserves one extra unit at the end of each measured string.
+            ---@param self table
+            line.label.GetUnboundedStringWidth = function(self) return 5 * #self.text + 1 end
+            _DrawSummary(line, {GREEN}, 24, {"[33] Desolace"})
+
+            local level, name = line.bar.words[1], line.bar.words[2]
+            assert.are.equal(20, _LastCall(level.SetSize)[1])
+            assert.are.equal(49, _LastCall(name.SetPoint)[4])
+            assert.are.equal(41, _LastCall(name.SetSize)[1])
+        end)
+
+        it("rounds each word boundary relative to the title so earlier rounding cannot move later words", function()
+            local line = _Line()
+            line.GetEffectiveScale = function() return 0.625 end
+            _DrawSummary(line, {GREEN}, 24, {"|cFF00FF00[33] Reclaimers' Business in Desolace|r"})
+
+            -- At 6.25 pixels per character the word 'in' starts at character 26, or 162.5 pixels.
+            local expected = {{0, 25}, {31, 100}, {106, 156}, {163, 175}, {181, 231}}
+            local first = _LastCall(line.bar.words[1].SetPoint)[4]
+            assert.are.equal(#expected, line.bar.count)
+            for i, bounds in ipairs(expected) do
+                local mark = line.bar.words[i]
+                local x = _LastCall(mark.SetPoint)[4] - first
+                assert.is_near(bounds[1], x * 1.25, 1e-6)
+                assert.is_near(bounds[2], (x + _LastCall(mark.SetSize)[1]) * 1.25, 1e-6)
+            end
+        end)
+
+        it("sizes the divider and the compact strokes independently on the same clickable line", function()
+            local line = _Line()
+            local titles = {"Short", "|cFFFFFF00Two words|r"}
+            local function _MeasureRow()
+                local width = _DrawSummary(line, {YELLOW, GREEN}, 20, titles)
+                local first, last = line.bar.words[2], line.bar.words[3]
+                local span = _LastCall(last.SetPoint)[4] + _LastCall(last.SetSize)[1] - _LastCall(first.SetPoint)[4]
+                return {width, span, _LastCall(line.bar.dividerLeft[1].SetWidth)[1]}
+            end
+
+            -- Nine characters at five units each. The divider has 200 units available after the title margin.
+            assert.are.same({45, 45, 140}, _MeasureRow())
+            appearance.length = 0.7
+            assert.are.same({45, 31.5, 140}, _MeasureRow())
+            appearance.dividerLength = 0.5
+            assert.are.same({45, 31.5, 100}, _MeasureRow())
+            assert.spy(line.SetWidth).was.called_with(match._, 250)
+        end)
+
+        it("keeps the expanded minus centered when a later quest widens the tracker", function()
+            local line = _Line()
+            local originalStyle = Questie.db.profile.trackerDistantQuestStyle
+            Questie.db.profile.trackerDistantQuestStyle = "rows"
+            appearance.headerOffset = 6
+            TrackerBar.Draw(line, {kind = "expanded", dividerPosition = "above"}, 20)
+            Questie.db.profile.trackerDistantQuestStyle = originalStyle
+            TrackerBar.SetWidth(line, 220)
+            local left, right = line.bar.dividerLeft[1], line.bar.dividerRight[1]
+            -- The minus and its two gaps take 16 of the 140 units.
+            assert.are.same({62}, _LastCall(left.SetWidth))
+            assert.are.same({62}, _LastCall(right.SetWidth))
+            TrackerBar.SetWidth(line, 320)
+            assert.are.same({97}, _LastCall(left.SetWidth))
+            assert.are.same({97}, _LastCall(right.SetWidth))
+            -- Setting 6 shifts the header 11 units left of the title at 20.
+            assert.spy(left.SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOPLEFT", 9, -1)
+            assert.spy(line.bar.minus.SetPoint).was.called_with(match._, "LEFT", match.is_ref(left), "TOPRIGHT", 4, -2)
+
+            appearance.dividerPosition = "none"
+            _DrawSummary(line, {YELLOW}, 20, {"Short"})
+            assert.spy(left.SetWidth).was.called(2)
+            assert.spy(right.SetWidth).was.called(2)
+        end)
+
         it("keeps word bars aligned with the titles when moving the divider and reuses the line for dots", function()
             local line = _Line()
             local settings = appearance
+            settings.offset, settings.headerOffset = 17, 17
             local titles = {"|cFFFFFF00Two words|r", "Four"}
-            local width, height = _DrawSummary(line, {YELLOW, GREEN}, 24, titles)
-            -- Two words at 70% of 5 units per character, separated by a scaled space.
-            assert.are.equal(31.5, width)
+            local _, height = _DrawSummary(line, {YELLOW, GREEN}, 24, titles)
             assert.are.equal(32, height)
             assert.are.equal(0, #line.bar.dots)
             local words = line.bar.words
             assert.are.equal(3, #words)
-            assert.are.equal(26.5, _LastCall(words[1].SetPoint)[4])
-            assert.are.equal(40.5, _LastCall(words[2].SetPoint)[4])
+            assert.are.equal(24, _LastCall(words[1].SetPoint)[4])
+            assert.spy(line.bar.dividerLeft[1].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "TOPLEFT", 24, -1)
+            assert.are.equal(44, _LastCall(words[2].SetPoint)[4])
             assert.are.equal(10, _LastCall(words[1].SetPoint)[5] - _LastCall(words[3].SetPoint)[5])
             assert.are.same({0.25, 0.75, 0.25, 1}, _LastCall(words[3].SetVertexColor))
             assert.are.same({appearance.alpha}, _LastCall(words[3].SetAlpha))
 
-            settings.barOffset = -15
+            settings.headerOffset = 6
+            settings.dividerLength = 0.4
             settings.dividerPosition = "below"
             _DrawSummary(line, {YELLOW}, 24, {"Two"})
-            assert.are.equal(26.5, _LastCall(words[1].SetPoint)[4])
+            assert.are.equal(24, _LastCall(words[1].SetPoint)[4])
             assert.is_false(words[2].isShown)
-            assert.spy(line.bar.dividerLeft[1].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "BOTTOMLEFT", 9, 6)
+            assert.spy(line.bar.dividerLeft[1].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), "BOTTOMLEFT", 13, 6)
 
+            settings.barOffset = -15
             _DrawSummary(line, {YELLOW}, 24)
             assert.is_false(words[1].isShown)
+            assert.are.same({196}, _LastCall(line.bar.dividerLeft[1].SetWidth))
             assert.are.equal(-6.5, _LastCall(line.bar.dots[1].SetPoint)[4])
         end)
 
@@ -332,7 +427,7 @@ describe("TrackerBar", function()
             local flipped = {0.875, 0.625, 0.375, 0.125}
             _CheckRows(line.bar.dividerLeft, 0, 0.5, flipped)
             _CheckRows(line.bar.dividerRight, 0.5, 1, flipped)
-            assert.is_near(-5, _LastCall(line.bar.dividerLeft[1].SetPoint)[4] * scale, 1e-6)
+            assert.is_near(5, _LastCall(line.bar.minus.SetPoint)[4] * scale, 1e-6)
             assert.is_near(13, _LastCall(line.bar.headerShadow.SetHeight)[1] * scale, 1e-6)
         end)
 
@@ -343,11 +438,10 @@ describe("TrackerBar", function()
             line.GetEffectiveScale = function() return 0.64 end
             local scale = 1.2
             local function _CheckDivider()
-                local points = line.bar.dividerLeft[1].SetPoint.calls
-                local point = points[#points - 1].vals
-                assert.are.equal("TOPLEFT", point[2])
-                assert.are.equal("TOPLEFT", point[4])
-                assert.is_near(-2, point[6] * scale, 1e-6)
+                local point = _LastCall(line.bar.dividerLeft[1].SetPoint)
+                assert.are.equal("TOPLEFT", point[1])
+                assert.are.equal("TOPLEFT", point[3])
+                assert.is_near(-2, point[5] * scale, 1e-6)
                 for _, row in ipairs(line.bar.dividerLeft) do
                     assert.is_near(1, _LastCall(row.SetHeight)[1] * scale, 1e-6)
                 end
@@ -363,7 +457,8 @@ describe("TrackerBar", function()
             assert.is_near(-8, _LastCall(line.bar.dots[1].SetPoint)[5] * scale, 1e-6)
             local _, height = TrackerBar.Draw(line, {kind = "expanded", dividerPosition = "above"}, 24)
             _CheckDivider()
-            assert.is_near(-4, _LastCall(line.bar.minus.SetPoint)[5] * scale, 1e-6)
+            local dividerTop = _LastCall(line.bar.dividerLeft[1].SetPoint)[5]
+            assert.is_near(-4, (dividerTop + _LastCall(line.bar.minus.SetPoint)[5]) * scale, 1e-6)
             assert.is_near(14, height * scale, 1e-6)
         end)
 
@@ -496,16 +591,19 @@ describe("TrackerBar", function()
                 local line = _Line()
                 appearance.barOffset = -27
                 local _, height = TrackerBar.Draw(line, {kind = "expanded", dividerPosition = position}, 24)
+                TrackerBar.SetWidth(line, 240)
                 -- The top control includes the gap to the title. The bottom one keeps the normal 10 + 2 + 2 height.
                 assert.are.equal(position == "above" and 12 or 14, height)
 
-                -- The divider extends from 24 - 27 on the left to -27 on the right, with its midpoint at -15.
+                -- The 216-unit divider starts at 24 - 27 and has two 100-unit halves around the 16-unit gap.
                 local bar = line.bar
-                local anchor = position == "above" and "TOP" or "CENTER"
-                local y = position == "above" and -3 or 0
-                assert.spy(bar.minus.SetPoint).was.called_with(match._, "CENTER", match.is_ref(line), anchor, -15, y)
-                assert.spy(bar.dividerLeft[1].SetPoint).was.called_with(match._, "TOPRIGHT", match.is_ref(bar.minus), "LEFT", -4, 2)
+                local anchor = position == "above" and "TOPLEFT" or "LEFT"
+                local y = position == "above" and -1 or 2
+                assert.spy(bar.dividerLeft[1].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(line), anchor, -3, y)
+                assert.spy(bar.minus.SetPoint).was.called_with(match._, "LEFT", match.is_ref(bar.dividerLeft[1]), "TOPRIGHT", 4, -2)
                 assert.spy(bar.dividerRight[1].SetPoint).was.called_with(match._, "TOPLEFT", match.is_ref(bar.minus), "RIGHT", 4, 2)
+                assert.are.same({100}, _LastCall(bar.dividerLeft[1].SetWidth))
+                assert.are.same({100}, _LastCall(bar.dividerRight[1].SetWidth))
                 assert.is_true(bar.dividerLeft[1].isShown)
                 assert.is_true(bar.dividerRight[1].isShown)
                 assert.is_true(bar.minus.isShown)
