@@ -2,8 +2,8 @@
 ---@class TrackerBarPrototype
 local TrackerBarPrototype = QuestieLoader:CreateModule("TrackerBarPrototype")
 
----@type TrackerLayout
-local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
+---@type BarAppearance
+local BarAppearance = QuestieLoader:ImportModule("BarAppearance")
 ---@type RelevanceSort
 local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type QuestieTracker
@@ -25,7 +25,7 @@ local function _Reset()
     -- Replace the table so obsolete controls from earlier playtests disappear too.
     ---@type table<string, number|string>
     local tuning = {}
-    for key, value in pairs(TrackerLayout.BAR_APPEARANCE) do
+    for key, value in pairs(BarAppearance.DEFAULTS) do
         tuning[key] = value
     end
     Questie.db.profile.trackerRowsProto = tuning
@@ -42,7 +42,7 @@ local function _ShowDots()
 end
 
 local function _ShowDividerGap()
-    return TrackerLayout.GetBarAppearance().dividerPosition == "above"
+    return BarAppearance.Get().dividerPosition == "above"
 end
 
 -- One slider remembers two gaps. The dots are already centered vertically on their overflow count.
@@ -66,7 +66,7 @@ local function _Slider(order, key, title, min, max, step, shown, isPercent)
     return {
         type = "slider", order = order, title = title, width = "half",
         min = min, max = max, step = step, isPercent = isPercent, shown = shown,
-        get = function() return TrackerLayout.GetBarAppearance()[_Key()] end,
+        get = function() return BarAppearance.Get()[_Key()] end,
         ---@param _ Slider
         ---@param value number
         set = function(_, value) _Set(_Key(), value) end,
@@ -87,7 +87,7 @@ function TrackerBarPrototype.GetOptions()
                 type = "dropdown", order = 1, title = "Collapsed divider", width = "half",
                 options = function() return {above = "Above", below = "Below", none = l10n("None")} end,
                 sortOrder = {"above", "below", "none"},
-                get = function() return TrackerLayout.GetBarAppearance().dividerPosition end,
+                get = function() return BarAppearance.Get().dividerPosition end,
                 ---@param position string
                 set = function(position) _Set("dividerPosition", position) end,
             },
@@ -96,13 +96,14 @@ function TrackerBarPrototype.GetOptions()
                 type = "dropdown", order = 2, title = "Expanded divider", width = "half",
                 options = function() return {above = "Above", below = "Below"} end,
                 sortOrder = {"above", "below"},
-                get = function() return TrackerLayout.GetBarAppearance().expandedDividerPosition end,
+                get = function() return BarAppearance.Get().expandedDividerPosition end,
                 ---@param position string
                 set = function(position) _Set("expandedDividerPosition", position) end,
             },
             barOffset = _Slider(3, "barOffset", "Divider horizontal offset", -30, 20, 1, _ShowDots),
             dotSpacing = _Slider(4, "dotSpacing", "Dot spacing", 0, 12, 1, _ShowDots),
             firstRowGap = _Slider(5, _GapKey, "Gap below divider", 0, 16, 0.5, _ShowDividerGap),
+            maxDots = _Slider(5.5, "maxDots", "Maximum dots", 1, 8, 1, _ShowDots),
             rowsGap = _Slider(6, "gap", "Row spacing", 0, 8, 1, _ShowRows),
             rowsOffset = _Slider(7, "offset", "Row horizontal offset", -20, 20, 1, _ShowRows),
             headerOffset = _Slider(8, "headerOffset", "Header horizontal offset", -20, 60, 1, _ShowRows),

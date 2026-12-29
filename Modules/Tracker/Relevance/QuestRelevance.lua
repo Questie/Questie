@@ -197,6 +197,7 @@ end
 ---used: it says where the quest was picked up, not where the work is.
 ---@param quest TrackerQuest
 ---@return QuestPlace[] places Empty if the remaining work cannot be located reliably.
+---@return "objectives"|"turnIn"|"fallback"|nil source For "fallback", only the final place comes from the quest log header.
 function QuestRelevance.GetPlaces(quest)
     local complete = quest:IsComplete()
     -- While objectives load, the quest looks like one without objectives and would point at its finisher.
@@ -207,26 +208,23 @@ function QuestRelevance.GetPlaces(quest)
 
     ---@type QuestPlace[]
     local places = {}
-    local isPlaced
     if complete == 1 or quest.isComplete or #quest.Objectives == 0 then
         _AddFinisherPlace(places, quest)
-        isPlaced = #places > 0
+        if #places > 0 then return places, "turnIn" end
     else
         local allLocated = _AddUnfinishedObjectivePlaces(places, quest)
-        isPlaced = allLocated and #places > 0
+        if allLocated and #places > 0 then return places, "objectives" end
     end
 
     -- Positive header IDs are zones, negative ones are categories like a class or a profession. With a part of the
     -- work unplaced and no header zone, the known zones alone would call the quest far while that part is nearby.
-    if not isPlaced then
-        ---@type table<AreaId, true>
-        local headerZone = {}
-        if not _AddZone(headerZone, quest.zoneOrSort) then
-            return {}
-        end
-        _AddPlace(places, headerZone)
+    ---@type table<AreaId, true>
+    local headerZone = {}
+    if not _AddZone(headerZone, quest.zoneOrSort) then
+        return {}
     end
-    return places
+    _AddPlace(places, headerZone)
+    return places, "fallback"
 end
 
 ---How near a quest's work is, and how much it pulls its group up.

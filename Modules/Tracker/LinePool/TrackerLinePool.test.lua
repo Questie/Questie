@@ -1,4 +1,6 @@
 dofile("setupTests.lua")
+local match = require("luassert.match")
+local stub = require("luassert.stub")
 
 describe("TrackerLinePool", function()
     local TrackerLinePool
@@ -364,7 +366,11 @@ describe("TrackerLinePool", function()
             originalTrackerLineNew, originalItemButtonNew, originalQuestLog = TrackerLine.New, TrackerItemButton.New, _G.C_QuestLog
             originalTrackerEnabled = Questie.db.profile.trackerEnabled
             TrackerLine.New = function()
-                local line = {label = {}, HookScript = function() end}
+                local line = {
+                    label = {}, HookScript = function() end, Hide = function() end,
+                    expandZone = {}, expandQuest = {}, playButton = {Hide = function() end},
+                    criteriaMark = {SetCriteria = function() end, Hide = function() end},
+                }
                 lines[#lines + 1] = line
                 return line
             end
@@ -387,25 +393,33 @@ describe("TrackerLinePool", function()
             Questie.db.profile.trackerEnabled = originalTrackerEnabled
         end)
 
-        it("should hide what a former bar drew when the pool is reset for a new layout", function()
+        it("releases a summary when hiding unused lines without a new layout", function()
+            ---@type TrackerBar
             local bar = QuestieLoader:ImportModule("TrackerBar")
-            local originalHide = bar.Hide
-            local hidden = {}
-            bar.Hide = function(line) hidden[line] = true end
+            local hide = stub(bar, "Hide", function() end)
+            lines[1].mode, lines[1].barGroupName = "bar", "Duskwood"
 
-            TrackerLinePool.ResetLinesForChange()
+            TrackerLinePool.HideUnusedLines()
 
-            assert.is_true(hidden[lines[2]])
-            bar.Hide = originalHide
+            assert.spy(hide).was.called_with(match.is_ref(lines[1]))
+            assert.is_nil(lines[1].barGroupName)
+            hide:revert()
         end)
 
-        it("should call back for the bar lines only", function()
-            lines[1].mode, lines[2].mode, lines[3].mode = "bar", "quest", "bar"
-            local seen = {}
+        it("releases only the active bars before their lines are reused", function()
+            ---@type TrackerBar
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local hide = stub(bar, "Hide", function() end)
+            lines[1].mode, lines[2].mode = "quest", "bar"
+            lines[2].barGroupName = "Duskwood"
 
-            TrackerLinePool.ForEachBarLine(function(line) seen[line] = true end)
+            TrackerLinePool.ResetLinesForChange()
+            TrackerLinePool.ResetLinesForChange()
 
-            assert.are.same({[lines[1]] = true, [lines[3]] = true}, seen)
+            assert.spy(hide).was.called(1)
+            assert.spy(hide).was.called_with(match.is_ref(lines[2]))
+            assert.is_nil(lines[2].barGroupName)
+            hide:revert()
         end)
     end)
 

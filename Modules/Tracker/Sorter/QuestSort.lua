@@ -92,69 +92,79 @@ local function _AddAcceptOrder(questDetails)
     end
 end
 
--- The order "By Proximity (Steady)" keeps between two sorts: a rank per quest, and where and on which map it sorted.
+-- By Proximity (Steady) keeps a unique rank for each quest until the next full sort.
+-- A temporarily hidden quest keeps its slot but has no current distance to compare.
 ---@type table<QuestId, number>
 local steadyRanks = {}
 local steadyX, steadyY, steadyInstance, steadyMap
 
----Sorts by proximity when the player has moved far enough or changed map since the last time, and otherwise
----keeps the ranks. A quest that is new since then goes in before the first ranked quest that is farther away,
----without moving the others.
+---Insert before the first visible quest that would follow this one in a fresh proximity sort.
+---@param questId QuestId
+---@param questDetails table<QuestId, QuestSortDetails> Only quests currently shown.
+local function _InsertSteadyQuest(questId, questDetails)
+    local details = questDetails[questId]
+    local firstFarther, lastRank = nil, 0
+    for otherId, rank in pairs(steadyRanks) do
+        lastRank = math.max(lastRank, rank)
+        local other = questDetails[otherId]
+        if other and (not firstFarther or rank < firstFarther) and _CompareByProximity(details, other) then
+            firstFarther = rank
+        end
+    end
+    if not firstFarther then
+        steadyRanks[questId] = lastRank + 1
+        return
+    end
+
+    -- Sharing a rank would let changing distances reorder two quests inserted into the same gap.
+    for otherId, rank in pairs(steadyRanks) do
+        if rank >= firstFarther then
+            steadyRanks[otherId] = rank + 1
+        end
+    end
+    steadyRanks[questId] = firstFarther
+end
+
 ---@param questDetails table<QuestId, QuestSortDetails>
 local function _PrepareSteadyRanks(questDetails)
     local x, y, instance = HBD:GetPlayerWorldPosition()
     local map = C_Map.GetBestMapForUnit("player")
     local moved = (not steadyX) or (not x) or instance ~= steadyInstance or map ~= steadyMap
         or (x - steadyX) ^ 2 + (y - steadyY) ^ 2 >= STEADY_RESORT_YARDS ^ 2
-    -- A flight passes quests the player cannot stop for, and the tracker is read on the way, so the order holds
-    -- until landing, when the player has moved far enough anyway. Without an order yet, as after a reload during
-    -- a flight, it sorts once.
-    local holdsOrder = UnitOnTaxi("player") and next(steadyRanks) ~= nil
 
-    if moved and (not holdsOrder) then
-        local questIds = {}
+    -- A flight can cross several maps. Keep the order until landing, but allow an initial sort after a reload.
+    local holdDuringFlight = UnitOnTaxi("player") and next(steadyRanks) ~= nil
+    if not moved or holdDuringFlight then
         for questId in pairs(questDetails) do
-            questIds[#questIds + 1] = questId
+            if not steadyRanks[questId] then
+                _InsertSteadyQuest(questId, questDetails)
+            end
         end
-        table.sort(questIds, function(a, b)
-            return _CompareByProximity(questDetails[a], questDetails[b])
-        end)
-        steadyRanks = {}
-        for rank, questId in ipairs(questIds) do
-            steadyRanks[questId] = rank
-        end
-        steadyX, steadyY, steadyInstance, steadyMap = x, y, instance, map
         return
     end
 
-    local lastRank = 0
-    for _, rank in pairs(steadyRanks) do
-        lastRank = math.max(lastRank, rank)
+    ---@type QuestId[]
+    local questIds = {}
+    for questId in pairs(questDetails) do
+        questIds[#questIds + 1] = questId
     end
-    for questId, details in pairs(questDetails) do
-        if not steadyRanks[questId] then
-            local rank = lastRank + 1
-            for otherId, otherRank in pairs(steadyRanks) do
-                local other = questDetails[otherId]
-                if other and otherRank % 1 == 0 and _CompareByProximity(details, other) then
-                    rank = math.min(rank, otherRank - 0.5)
-                end
-            end
-            steadyRanks[questId] = rank
-        end
+    ---@param a QuestId
+    ---@param b QuestId
+    table.sort(questIds, function(a, b)
+        return _CompareByProximity(questDetails[a], questDetails[b])
+    end)
+    steadyRanks = {}
+    for rank, questId in ipairs(questIds) do
+        steadyRanks[questId] = rank
     end
+    steadyX, steadyY, steadyInstance, steadyMap = x, y, instance, map
 end
 
----By the kept ranks; quests that share one by proximity.
 ---@param a QuestSortDetails
 ---@param b QuestSortDetails
 ---@return boolean
 local function _CompareBySteadyRank(a, b)
-    local rankA, rankB = steadyRanks[a.quest.Id], steadyRanks[b.quest.Id]
-    if rankA and rankB and rankA ~= rankB then
-        return rankA < rankB
-    end
-    return _CompareByProximity(a, b)
+    return steadyRanks[a.quest.Id] < steadyRanks[b.quest.Id]
 end
 
 ---A sort in both directions. Every field besides `forward` and `reversed` is set once for the sort and reaches both

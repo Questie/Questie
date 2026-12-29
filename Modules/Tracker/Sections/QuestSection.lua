@@ -9,6 +9,8 @@ local LineBuilder = QuestieLoader:ImportModule("LineBuilder")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 ---@type TrackerCollapse
 local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
+---@type DistantQuestSummary
+local DistantQuestSummary = QuestieLoader:ImportModule("DistantQuestSummary")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type TrackerQuestTimers
@@ -174,8 +176,8 @@ function QuestSection.HasVisibleQuestItems(groups, questDetails)
                     return true
                 end
             end
-            if TrackerCollapse.IsBarOpen(group.name) then
-                for _, questId in ipairs(group.questIdsBehindBar) do
+            if group.summary and group.summary.expanded then
+                for _, questId in ipairs(group.summary.questIds) do
                     if _ShowsQuestItems(questId, questDetails) then
                         return true
                     end
@@ -217,7 +219,6 @@ local function _DrawQuest(quest, zoneName)
     local questId = quest.Id
     local complete = quest:IsComplete()
 
-    TrackerQuestTimers:UpdateAndGetRemainingTime(quest, nil, true)
     local timedQuest = quest.trackTimedQuest
 
     -- Set Completion Text
@@ -372,13 +373,24 @@ local function _DrawQuest(quest, zoneName)
     return true
 end
 
----Draws the group's nearby quests first, then its distant quests or their collapsed summary.
+---Use the same color and title as an expanded quest, without saving any collapse choices.
+---@param quest TrackerQuest
+---@param includeTitle boolean
+---@return TrackerBarColor color
+---@return string? title
+local function _QuestMark(quest, includeTitle)
+    local color = TrackerData.GetQuestColor(quest)
+    if includeTitle then
+        return color, _QuestTitle(quest, _IsMinimizable(quest, quest:IsComplete()))
+    end
+    return color
+end
+
+---The sort supplies an optional summary after the ordinary quest list.
 ---@param group QuestGroup
 ---@param questDetails table<QuestId, QuestSortDetails>
 ---@return boolean drawn False when the line or item button pool ran out, so nothing more fits.
 local function _DrawGroup(group, questDetails)
-    local questIds, questIdsBehindBar = group.questIds, group.questIdsBehindBar
-
     if not LineBuilder.AddHeader({key = group.name, text = group.name}) then
         return false
     end
@@ -386,49 +398,16 @@ local function _DrawGroup(group, questDetails)
         return true
     end
 
-    for _, questId in ipairs(questIds) do
+    for _, questId in ipairs(group.questIds) do
         if not _DrawQuest(questDetails[questId].quest, group.name) then
             return false
         end
     end
 
-    if #questIdsBehindBar == 0 then
-        return true
+    if group.summary then
+        return DistantQuestSummary.Draw(group, questDetails, _DrawQuest, _QuestMark, LineBuilder.AddBar)
     end
-    local appearance = TrackerLayout.GetBarAppearance()
-    if TrackerCollapse.IsBarOpen(group.name) then
-        local position = appearance.expandedDividerPosition
-        local divider = {kind = "expanded", key = group.name, dividerPosition = position}
-        if position == "above" and not LineBuilder.AddBar(divider) then
-            return false
-        end
-        for _, questId in ipairs(questIdsBehindBar) do
-            if not _DrawQuest(questDetails[questId].quest, group.name) then
-                return false
-            end
-        end
-        if position == "below" and not LineBuilder.AddBar(divider) then
-            return false
-        end
-        return true
-    end
-
-    -- Only visible rows need formatted titles. The colors also give the bar the total for its overflow count.
-    local questColors = {}
-    local kind = Questie.db.profile.trackerDistantQuestStyle
-    local questNames = kind == "rows" and {} or nil
-    for i, questId in ipairs(questIdsBehindBar) do
-        local quest = questDetails[questId].quest
-        questColors[i] = TrackerData.GetQuestColor(quest)
-        if questNames and i <= appearance.maxRows then
-            local isMinimizable = _IsMinimizable(quest, quest:IsComplete())
-            questNames[i] = _QuestTitle(quest, isMinimizable)
-        end
-    end
-    return LineBuilder.AddBar({
-        kind = kind, key = group.name, dividerPosition = appearance.dividerPosition,
-        questColors = questColors, questNames = questNames,
-    }) ~= nil
+    return true
 end
 
 ---Draws the groups as they are. TrackerUtils.GetShownQuestGroups decides which quests are shown, in the same update

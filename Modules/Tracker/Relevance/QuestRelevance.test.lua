@@ -456,7 +456,9 @@ describe("QuestRelevance", function()
             npcZoneIds[1], npcZoneIds[2] = ARATHI, WETLANDS
             local quest = _Quest({complete = 1, Finisher = {NPC = {1, 2}}}, {{Type = "monster", Id = 404}})
 
-            assert.are.same({{WETLANDS, ARATHI}}, QuestRelevance.GetPlaces(quest))
+            local places, source = QuestRelevance.GetPlaces(quest)
+            assert.are.same({{WETLANDS, ARATHI}}, places)
+            assert.are.equal("turnIn", source)
         end)
 
         it("places an item from more than three zones in all of them, next to the other objectives", function()
@@ -486,7 +488,18 @@ describe("QuestRelevance", function()
             npcZoneIds[1] = ARATHI
             local quest = _Quest({zoneOrSort = DUSKWOOD}, {{Type = "monster", Id = 1}, {Type = "monster", Id = 404}})
 
-            assert.are.same({{ARATHI}, {DUSKWOOD}}, QuestRelevance.GetPlaces(quest))
+            local places, source = QuestRelevance.GetPlaces(quest)
+            assert.are.same({{ARATHI}, {DUSKWOOD}}, places)
+            assert.are.equal("fallback", source)
+        end)
+
+        it("distinguishes a quest without objectives from a missing turn-in in the same zone", function()
+            local quest = _Quest({zoneOrSort = ARATHI, Finisher = {NPC = {1}}}, {})
+            local _, source = QuestRelevance.GetPlaces(quest)
+            assert.are.equal("fallback", source)
+            npcZoneIds[1] = ARATHI
+            _, source = QuestRelevance.GetPlaces(quest)
+            assert.are.equal("turnIn", source)
         end)
     end)
 

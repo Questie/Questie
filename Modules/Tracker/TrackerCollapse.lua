@@ -1,15 +1,10 @@
--- Owns which tracker groups show only their header, which quests show only their title, and which groups show the
--- quests behind their bar. Everything that draws or toggles one of these states asks here, so a single rule decides it.
+-- Saved quest, achievement and header collapse choices persist on the character.
 -- Achievements are saved by their achievement ID in the same table as quests, and the achievement and recipe
 -- groups by their header next to the zones.
 -- Code that only clears a saved state still writes the saved tables itself: accepting, removing or retracking a
 -- quest, tracking an achievement, resetting the tracker and two tracker options.
 ---@class TrackerCollapse
 local TrackerCollapse = QuestieLoader:CreateModule("TrackerCollapse")
-
--- Bar clicks last only until the next zone. Ordinary quest and header clicks stay saved on the character.
----@type table<string, true>
-local openBars = {}
 
 ---A quest is collapsed when the player collapsed it, until they expand it again.
 ---@param questId QuestId
@@ -79,22 +74,4 @@ end
 function TrackerCollapse.ToggleGroup(groupName)
     local collapse = not TrackerCollapse.IsGroupCollapsed(groupName)
     Questie.db.char.collapsedZones[groupName] = collapse or nil
-end
-
----Whether the player has opened this group's distant quests in the current zone.
----@param groupName string
----@return boolean
-function TrackerCollapse.IsBarOpen(groupName)
-    return openBars[groupName] == true
-end
-
----Show or hide the distant quests without changing any individual quest's saved state.
----@param groupName string
-function TrackerCollapse.ToggleBar(groupName)
-    openBars[groupName] = not openBars[groupName] or nil
-end
-
----Forget all bar clicks when the player enters a different zone.
-function TrackerCollapse.CloseAllBars()
-    openBars = {}
 end

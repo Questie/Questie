@@ -52,8 +52,8 @@ local TrackerRecipes = QuestieLoader:ImportModule("TrackerRecipes")
 local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
 ---@type TrackerQuestLogButton
 local TrackerQuestLogButton = QuestieLoader:ImportModule("TrackerQuestLogButton")
----@type TrackerCollapse
-local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
+---@type DistantQuestSummary
+local DistantQuestSummary = QuestieLoader:ImportModule("DistantQuestSummary")
 
 local LSM30 = LibStub("LibSharedMedia-3.0")
 
@@ -72,6 +72,8 @@ local lineMarginLeft = 10
 function TrackerLine.New(index, parent, previousLine, OnEnter, OnLeave, OnQuestAdded, OnScenarioCriteriaAdded)
     local timeElapsed = 0
     ---@class TrackerLineFrame : Button
+    ---@field bar TrackerBarParts? Retained for reuse even when the line returns to a text mode.
+    ---@field barGroupName string? Only set for a currently displayed summary.
     local line = CreateFrame("Button", "linePool" .. index, parent)
     line:SetWidth(1)
     line:SetHeight(1)
@@ -357,6 +359,6 @@ _OnClickBar = function(self, button)
         QuestieMenuBuilder.Close()
     end
 
-    TrackerCollapse.ToggleBar(self.barGroupName)
+    DistantQuestSummary.Toggle(self.barGroupName)
     QuestieTracker.QueueUpdate()
 end

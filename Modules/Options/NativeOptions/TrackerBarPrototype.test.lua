@@ -1,15 +1,17 @@
 dofile("setupTests.lua")
 
 describe("TrackerBarPrototype", function()
-    local engine, tracker, layout, panel, tuning
+    local engine, tracker, panel, tuning
+    ---@type BarAppearance
+    local BarAppearance
 
     before_each(function()
         dofile("Localization/l10n.lua")
-        dofile("Modules/Tracker/TrackerLayout.lua")
         dofile("Modules/Options/QuestieOptionsDefaults.lua")
         dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
+        dofile("Modules/Tracker/Relevance/Summary/BarAppearance.lua")
         dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
-        layout = QuestieLoader:ImportModule("TrackerLayout")
+        BarAppearance = QuestieLoader:ImportModule("BarAppearance")
         engine = QuestieLoader:ImportModule("QuestieOptionsEngine")
         tracker = QuestieLoader:ImportModule("QuestieTracker")
         tracker.Update = spy.new(function() end)
@@ -33,7 +35,7 @@ describe("TrackerBarPrototype", function()
 
         Questie.db.profile.debugEnabled = false
         assert.is_false(panel.shown())
-        assert.are.equal(3, layout.GetBarAppearance().maxRows)
+        assert.are.equal(3, BarAppearance.Get().maxRows)
 
         Questie.db.profile.debugEnabled = true
         assert.is_true(panel.shown())
@@ -52,10 +54,10 @@ describe("TrackerBarPrototype", function()
         assert.is_true(panel.shown())
         assert.are.equal(2, tuning.firstRowGap.get())
         tuning.firstRowGap.set(nil, 6)
-        assert.are.equal(6, layout.GetBarAppearance().dotRowGap)
+        assert.are.equal(6, BarAppearance.Get().dotRowGap)
         Questie.db.profile = first
         assert.are.equal(7.5, tuning.firstRowGap.get())
-        assert.are.equal(0, layout.GetBarAppearance().dotRowGap)
+        assert.are.equal(0, BarAppearance.Get().dotRowGap)
     end)
 
     it("switches between compact rows and dots without losing the prototype adjustments", function()
@@ -76,6 +78,18 @@ describe("TrackerBarPrototype", function()
         Questie.db.profile.trackerDistantQuestStyle = "rows"
         assert.are.equal(5, tuning.rowsGap.get())
         assert.spy(tracker.Update).was.called(3)
+    end)
+
+    it("lets a dot layout change the limit without changing the compact row limit", function()
+        local limit = tuning.maxDots
+        assert.is_false(limit.shown())
+        Questie.db.profile.trackerDistantQuestStyle = "dots"
+        assert.is_true(limit.shown())
+        assert.are.same({1, 8, 1}, {limit.min, limit.max, limit.step})
+        limit.set(nil, 2)
+        assert.are.equal(2, BarAppearance.Get().maxDots)
+        assert.are.equal(10, tuning.rowsMaxRows.get())
+        assert.spy(tracker.Update).was.called(1)
     end)
 
     it("keeps the compact header, quest rows and horizontal dots independently positioned", function()
@@ -126,7 +140,7 @@ describe("TrackerBarPrototype", function()
         Questie.db.profile.trackerDistantQuestStyle = "dots"
 
         assert.are.equal(0.4, header.get())
-        assert.are.equal(0.4, layout.GetBarAppearance().headerAlpha)
+        assert.are.equal(0.4, BarAppearance.Get().headerAlpha)
         assert.spy(tracker.Update).was.called(2)
     end)
 
@@ -175,6 +189,7 @@ describe("TrackerBarPrototype", function()
     it("resets the prototype controls while keeping the selected appearance", function()
         Questie.db.profile.trackerDistantQuestStyle = "dots"
         Questie.db.profile.trackerRowsProto.dotSpacing = 8
+        Questie.db.profile.trackerRowsProto.maxDots = 7
         Questie.db.profile.trackerRowsProto.dividerPosition = "below"
         Questie.db.profile.trackerRowsProto.expandedDividerPosition = "below"
         Questie.db.profile.trackerRowsProto.alpha = 0.4
@@ -188,6 +203,7 @@ describe("TrackerBarPrototype", function()
 
         assert.are.equal("dots", Questie.db.profile.trackerDistantQuestStyle)
         assert.is_nil(Questie.db.profile.trackerRowsProto.style)
+        assert.are.equal(5, tuning.maxDots.get())
         assert.are.equal(3, tuning.dotSpacing.get())
         assert.are.equal("above", tuning.dividerPosition.get())
         assert.are.equal("above", tuning.expandedDividerPosition.get())
@@ -195,10 +211,10 @@ describe("TrackerBarPrototype", function()
         assert.are.equal(0.8, tuning.headerOpacity.get())
         assert.are.equal(18, tuning.rowsOffset.get())
         assert.are.equal(-7, tuning.headerOffset.get())
-        assert.are.equal(3, layout.GetBarAppearance().dotSpacing)
+        assert.are.equal(3, BarAppearance.Get().dotSpacing)
         assert.spy(engine.RefreshStates).was.called(1)
         assert.spy(tracker.Update).was.called(1)
         tuning.dotSpacing.set(nil, 6)
-        assert.are.equal(3, layout.BAR_APPEARANCE.dotSpacing)
+        assert.are.equal(3, BarAppearance.DEFAULTS.dotSpacing)
     end)
 end)

@@ -1051,6 +1051,7 @@ describe("QuestieOptionsEngine", function()
             QuestieOptionsEngine.tabs = {}
             dofile("Modules/Expansions.lua")
             dofile("Modules/Tracker/TrackerLayout.lua")
+            dofile("Modules/Tracker/Relevance/Summary/BarAppearance.lua")
             dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
             dofile("Modules/Options/QuestieOptionsDefaults.lua")
             local defaults = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load()

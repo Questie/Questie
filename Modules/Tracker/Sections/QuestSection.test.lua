@@ -1,5 +1,8 @@
 dofile("setupTests.lua")
 dofile("Modules/Tracker/TrackerCollapse.lua")
+dofile("Modules/Tracker/Relevance/Summary/DistantQuestSummary.lua")
+---@type DistantQuestSummary
+local DistantQuestSummary = QuestieLoader:ImportModule("DistantQuestSummary")
 local match = require("luassert.match")
 
 describe("QuestSection", function()
@@ -51,10 +54,14 @@ describe("QuestSection", function()
         for _, entry in ipairs(quests) do
             local group = groups[#groups]
             if (not group) or group.name ~= entry.zoneName then
-                group = {name = entry.zoneName, questIds = {}, questIdsBehindBar = {}}
+                group = {name = entry.zoneName, questIds = {}}
                 groups[#groups + 1] = group
             end
-            local questIds = entry.isBehindBar and group.questIdsBehindBar or group.questIds
+            local questIds = group.questIds
+            if entry.isBehindBar then
+                group.summary = group.summary or DistantQuestSummary.Create(group.name)
+                questIds = group.summary.questIds
+            end
             questIds[#questIds + 1] = entry.quest.Id
             questDetails[entry.quest.Id] = {quest = entry.quest, zoneName = entry.zoneName}
         end
@@ -66,7 +73,7 @@ describe("QuestSection", function()
         drawnLines = {}
         availableLines = 100
         -- Bars opened by an earlier test must not carry over
-        QuestieLoader:ImportModule("TrackerCollapse").CloseAllBars()
+        DistantQuestSummary.CloseAll()
 
         Questie.db.char.collapsedZones = {}
         Questie.db.char.collapsedQuests = {}
@@ -89,7 +96,7 @@ describe("QuestSection", function()
         Questie.Colorize = function(_, text) return text end
 
         TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
-        TrackerLayout.GetBarAppearance = function() return appearance end
+        QuestieLoader:ImportModule("BarAppearance").Get = function() return appearance end
         TrackerLayout.GetMargins = function() return {left = 14, right = 30, quest = 20, objective = 30, itemButtonSize = 24, buttonSize = 15, playButtonRight = 13, playButtonSize = 17} end
         TrackerLayout.UpdateWidth = function() end
         TrackerLayout.GetBaseFrame = function() return {} end
@@ -237,6 +244,7 @@ describe("QuestSection", function()
 
         assert.are_same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1", "14 Minutes", "Escort: 0/1"}, texts)
         assert.is_true(drawnLines[3].label.activeTimer)
+        assert.spy(TrackerQuestTimers.UpdateAndGetRemainingTime).was.called(1)
         assert.spy(TrackerQuestTimers.UpdateAndGetRemainingTime).was.called_with(match._, quest, drawnLines[3], false)
     end)
 
@@ -497,9 +505,9 @@ describe("QuestSection", function()
             QuestSection.Draw(_Groups(quests))
             assert.spy(TrackerData.GetColoredQuestName).was.called_with(quests[1].quest, true, false, true)
             assert.spy(bar.Draw).was.called_with(match._, {
-                key = "Duskwood", kind = "rows", dividerPosition = "above",
+                key = "Duskwood", kind = "rows", questIds = {2, 3}, dividerPosition = "above",
                 questColors = {"color of 2", "color of 3"}, questNames = {"Quest 2"},
-            }, 20)
+            }, TrackerLayout.GetMargins())
 
             Questie.db.profile.trackerShowQuestLevel = false
             QuestSection.Draw(_Groups(quests))
@@ -512,8 +520,8 @@ describe("QuestSection", function()
             Questie.db.profile.trackerDistantQuestStyle = "dots"
             QuestSection.Draw(_Groups(quests))
             assert.spy(bar.Draw).was.called_with(match._, {
-                key = "Duskwood", kind = "dots", dividerPosition = "above", questColors = {"color of 2", "color of 3"},
-            }, 20)
+                key = "Duskwood", kind = "dots", questIds = {2, 3}, dividerPosition = "above", questColors = {"color of 2", "color of 3"},
+            }, TrackerLayout.GetMargins())
             assert.spy(TrackerData.GetColoredQuestName).was.called(3)
         end)
 
@@ -552,7 +560,7 @@ describe("QuestSection", function()
 
         it("puts the expanded divider before the first distant quest when positioned above", function()
             appearance.expandedDividerPosition = "above"
-            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Duskwood")
+            DistantQuestSummary.Toggle("Duskwood")
             QuestSection.Draw(_Groups({
                 {quest = _Quest(1, 0), zoneName = "Duskwood"},
                 {quest = _Quest(2, 0, objectives), zoneName = "Duskwood", isBehindBar = true},
@@ -565,7 +573,7 @@ describe("QuestSection", function()
         end)
 
         it("keeps the expanded controls in their own zone when the next zone is collapsed", function()
-            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Thousand Needles")
+            DistantQuestSummary.Toggle("Thousand Needles")
 
             QuestSection.Draw(_Groups({
                 {quest = _Quest(1, 0), zoneName = "Thousand Needles"},
@@ -628,8 +636,25 @@ describe("QuestSection", function()
             })))
         end)
 
+        it("uses the same expansion decision for the item column and the displayed quests", function()
+            local quests = {{quest = _Quest(1, 0), zoneName = "Elwynn Forest", isBehindBar = true}}
+            local groups, details = _Groups(quests)
+            DistantQuestSummary.Toggle("Elwynn Forest")
+
+            -- The queued click takes effect on the next layout.
+            assert.is_false(QuestSection.HasVisibleQuestItems(groups, details))
+            QuestSection.Draw(groups, details)
+            assert.are.same({"|cFFC0C0C0Elwynn Forest|r", "bar: color of 1"}, texts)
+
+            texts = {}
+            groups, details = _Groups(quests)
+            assert.is_true(QuestSection.HasVisibleQuestItems(groups, details))
+            QuestSection.Draw(groups, details)
+            assert.are.same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1", "expanded below"}, texts)
+        end)
+
         it("should return true when the quest with a quest item is behind an open bar", function()
-            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Elwynn Forest")
+            DistantQuestSummary.Toggle("Elwynn Forest")
 
             assert.is_true(QuestSection.HasVisibleQuestItems(_Groups({
                 {quest = _Quest(1, 0), zoneName = "Elwynn Forest", isBehindBar = true},
@@ -637,7 +662,7 @@ describe("QuestSection", function()
         end)
 
         it("should return false when the quest with a quest item is behind an open bar in a collapsed zone", function()
-            QuestieLoader:ImportModule("TrackerCollapse").ToggleBar("Elwynn Forest")
+            DistantQuestSummary.Toggle("Elwynn Forest")
             Questie.db.char.collapsedZones["Elwynn Forest"] = true
 
             assert.is_false(QuestSection.HasVisibleQuestItems(_Groups({

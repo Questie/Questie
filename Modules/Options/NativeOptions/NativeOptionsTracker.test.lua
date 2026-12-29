@@ -41,6 +41,7 @@ describe("native tracker options", function()
         trackerUtils.IsSpokenLoaded = trackerUtils.IsSpokenLoaded or function() end
         isVoiceOverLoadedStub = stub(trackerUtils, "IsVoiceOverLoaded", function() return false end)
         isSpokenLoadedStub = stub(trackerUtils, "IsSpokenLoaded", function() return false end)
+        dofile("Modules/Tracker/Relevance/Summary/BarAppearance.lua")
         dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")

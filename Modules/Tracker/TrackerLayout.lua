@@ -8,43 +8,7 @@ local SharedMedia = LibStub("LibSharedMedia-3.0")
 TrackerLayout.MARGIN_LEFT = 14
 TrackerLayout.MARGIN_RIGHT = 30
 
--- Both the section that selects titles and the line that draws them use these limits and dimensions.
--- Distances are in UI units. The renderer snaps them to screen pixels at the line's effective scale.
----@class TrackerBarAppearance
-local BAR_APPEARANCE = {
-    dividerPosition = "above",
-    expandedDividerPosition = "above",
-    barOffset = -27, -- moves the horizontal dots, their divider and minus together
-    dotSpacing = 3,
-    dotRowGap = 0, -- extra space above the dots and their count
-    maxRows = 10,
-    firstRowGap = 7.5, -- from the divider to the first visible stroke
-    gap = 3,
-    offset = 18,
-    headerOffset = -7,
-    thickness = 2,
-    dividerLength = 0.7, -- fraction of the available title width in the compact rows style
-    length = 1, -- fraction of each word's measured width
-    headerAlpha = 0.8,
-    alpha = 0.75,
-}
-
--- Playtest only. AceDB uses the permanent layout as the defaults for each profile.
-TrackerLayout.BAR_APPEARANCE = BAR_APPEARANCE
-
----Shared by all distant quest groups. Read the current profile on each layout so a profile swap takes effect immediately.
----@return TrackerBarAppearance
-function TrackerLayout.GetBarAppearance()
-    local appearance = Questie.db.profile.trackerRowsProto
-    if not appearance then return BAR_APPEARANCE end
-    -- Older prototypes could hide the collapse button. Keep other overrides and leave the saved profile untouched.
-    if appearance.expandedDividerPosition == "none" then
-        return setmetatable({expandedDividerPosition = BAR_APPEARANCE.expandedDividerPosition}, {__index = appearance})
-    end
-    return appearance
-end
-
----The expanded title and the strokes that represent its words use the same font.
+---Font used to draw and measure quest titles in the current profile.
 ---@return string path, number size, string outline
 function TrackerLayout.GetQuestTitleFont()
     local profile = Questie.db.profile

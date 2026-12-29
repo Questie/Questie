@@ -11,6 +11,8 @@ local QuestRelevance = QuestieLoader:ImportModule("QuestRelevance")
 local ZoneAdjacency = QuestieLoader:ImportModule("ZoneAdjacency")
 ---@type TrackerCollapse
 local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
+---@type DistantQuestSummary
+local DistantQuestSummary = QuestieLoader:ImportModule("DistantQuestSummary")
 ---@type ZoneDB
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 ---@type HBD
@@ -54,13 +56,16 @@ end
 ---@param queueUpdate fun() Request a layout after travel or when the continent's borders finish loading.
 ---@param scrollToTop fun() Reset scrolling before a travel event requests a new relevance sort.
 function RelevanceSort.Initialize(queueUpdate, scrollToTop)
-    onBordersReady = queueUpdate
+    -- The player can switch sorts while the continent builds over several frames.
+    onBordersReady = function()
+        if RelevanceSort.IsActive() then queueUpdate() end
+    end
 
     local function _EnterZone()
         for _, state in pairs(questStates) do
             state.isAcceptedInZone = nil
         end
-        TrackerCollapse.CloseAllBars()
+        DistantQuestSummary.CloseAll()
     end
 
     local function _OnHistoryChanged()
@@ -267,11 +272,15 @@ end
 ---Move distant quests to the end of their group. Compact the front list in place, keeping the original order.
 ---@param group QuestGroup
 local function _SeparateDistantQuests(group)
-    local front, distant = group.questIds, group.questIdsBehindBar
+    local front = group.questIds
     local count = 0
     for _, questId in ipairs(front) do
         local state = questStates[questId]
         if state.tier == "far" and not state.isKeptInView then
+            if not group.summary then
+                group.summary = DistantQuestSummary.Create(group.name)
+            end
+            local distant = group.summary.questIds
             distant[#distant + 1] = questId
         else
             count = count + 1
@@ -285,7 +294,7 @@ end
 
 ---Observe the quest log and order the groups and their quests in place. Rank whole groups before splitting them
 ---so toggling summaries or opening a bar cannot move a header.
----@param groups QuestGroup[] Each group starts with all shown quests in questIds and an empty questIdsBehindBar.
+---@param groups QuestGroup[] Each group starts with all shown quests in questIds.
 ---@param questDetails table<QuestId, QuestSortDetails> Includes hidden quests for acceptance and progress tracking.
 ---@param questSort QuestSortDefinition? Already prepared for the shown quests.
 function RelevanceSort.Arrange(groups, questDetails, questSort)
@@ -326,8 +335,8 @@ function RelevanceSort.Arrange(groups, questDetails, questSort)
         if compare then
             table.sort(group.questIds, compare)
         end
-        if compareDistant and #group.questIdsBehindBar > 1 then
-            table.sort(group.questIdsBehindBar, compareDistant)
+        if group.summary and compareDistant and #group.summary.questIds > 1 then
+            table.sort(group.summary.questIds, compareDistant)
         end
     end
 end

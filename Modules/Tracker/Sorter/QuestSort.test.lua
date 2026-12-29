@@ -136,12 +136,15 @@ describe("QuestSort", function()
         end)
     end)
     describe("proximitySteady", function()
+        ---@type HBD
         local HBD
         local originalGetPlayerWorldPosition, originalCMap, originalUnitOnTaxi
         local playerX, playerY, playerMap, isOnTaxi
+        ---@type table<QuestId, QuestSortDetails>
         local details
 
-        ---The order the steady sort gives the quests now: prepare, then sort.
+        ---@param reversed boolean
+        ---@return QuestId[] ids Visible order after this tracker update.
         local function _Steady(reversed)
             local sort = QuestSort.Get("proximitySteady", reversed)
             sort.prepare(details)
@@ -157,6 +160,7 @@ describe("QuestSort", function()
             return questIds
         end
 
+        ---@param distances table<QuestId, number> Distance in yards for each quest to add or update.
         local function _At(distances)
             for questId, distance in pairs(distances) do
                 details[questId] = details[questId] or _Details(questId, 10, {isOnPlayerContinent = true})
@@ -251,6 +255,51 @@ describe("QuestSort", function()
             _At({[4] = 150})
 
             assert.are.same({2, 4, 3, 1}, _Steady(false))
+        end)
+
+        it("keeps consecutive insertions before the same quest in order until the next sort", function()
+            _At({[1] = 300})
+            _Steady(false)
+            _At({[2] = 100})
+            _Steady(false)
+            _At({[3] = 150})
+            assert.are.same({2, 3, 1}, _Steady(false))
+
+            playerX = 50
+            _At({[1] = 250, [2] = 150, [3] = 100})
+            assert.are.same({2, 3, 1}, _Steady(false))
+            assert.are.same({1, 3, 2}, _Steady(true))
+
+            playerX = 200
+            _At({[1] = 100, [2] = 300, [3] = 50})
+            assert.are.same({3, 1, 2}, _Steady(false))
+        end)
+
+        it("holds the order of multiple quests inserted in the same gap during a flight", function()
+            _At({[1] = 50, [4] = 350})
+            _Steady(false)
+            _At({[2] = 200, [3] = 100})
+            assert.are.same({1, 3, 2, 4}, _Steady(false))
+
+            isOnTaxi = true
+            playerX = 500
+            _At({[1] = 450, [2] = 300, [3] = 400, [4] = 150})
+            assert.are.same({1, 3, 2, 4}, _Steady(false))
+        end)
+
+        it("keeps a hidden quest's place as new quests arrive before and after it", function()
+            _At({[1] = 100, [2] = 200})
+            assert.are.same({1, 2}, _Steady(false))
+
+            details[2] = nil
+            _At({[3] = 50, [4] = 300})
+            assert.are.same({3, 1, 4}, _Steady(false))
+
+            -- The returning quest is now closest. Only a full sort should move it ahead of quest 1.
+            _At({[2] = 25})
+            assert.are.same({3, 1, 2, 4}, _Steady(false))
+            playerX = 200
+            assert.are.same({2, 3, 1, 4}, _Steady(false))
         end)
 
         it("lists the kept order backwards when reversed", function()

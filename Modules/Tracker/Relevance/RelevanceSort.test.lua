@@ -3,6 +3,8 @@ dofile("setupTests.lua")
 describe("RelevanceSort", function()
     ---@type TrackerCollapse
     local TrackerCollapse
+    ---@type DistantQuestSummary
+    local DistantQuestSummary
     local QuestRelevance, ZoneAdjacency, QuestiePlayer, ZoneDB, ZoneHistory, Sorter
     local HBD, DistanceUtils
     local queueUpdate, scrollToTop
@@ -47,6 +49,8 @@ describe("RelevanceSort", function()
     end
 
     local function _Reload()
+        dofile("Modules/Tracker/Relevance/Summary/DistantQuestSummary.lua")
+        DistantQuestSummary = QuestieLoader:ImportModule("DistantQuestSummary")
         dofile("Modules/Tracker/Relevance/ZoneHistory.lua")
         dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
         ---@type RelevanceSort
@@ -201,6 +205,14 @@ describe("RelevanceSort", function()
             assert.are.equal(WESTFALL, evaluatedZoneId)
         end)
 
+        it("ignores a pending border callback after switching to another sort", function()
+            _Sort()
+            local onBuilt = ZoneAdjacency.BuildPlayerContinent.calls[1].vals[1]
+            Questie.db.profile.trackerZoneSort = "alphabetical"
+            onBuilt()
+            assert.spy(queueUpdate).was.not_called()
+        end)
+
         it("redraws when the borders are ready without resetting the scroll position", function()
             _Sort()
 
@@ -294,8 +306,8 @@ describe("RelevanceSort", function()
             scores[1], scores[3], hereScores[1], hereScores[3] = 1, 1, 1, 1
 
             assert.are.same({
-                {name = "Westfall", questIds = {1}, questIdsBehindBar = {}},
-                {name = "Duskwood", questIds = {3}, questIdsBehindBar = {4}},
+                {name = "Westfall", questIds = {1}},
+                {name = "Duskwood", questIds = {3}, summary = {questIds = {4}, expanded = false}},
             }, _Sort())
         end)
 
@@ -480,13 +492,13 @@ describe("RelevanceSort", function()
             _AddQuest(4, "Duskwood", "far")
             _AddQuest(5, "Duskwood", "current")
 
-            assert.are.same({{name = "Duskwood", questIds = {4, 5}, questIdsBehindBar = {}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {4, 5}}}, _Sort())
             assert.is_false(TrackerCollapse.IsQuestCollapsed(4))
             assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
 
             TrackerCollapse.ToggleQuest(4, "Duskwood")
 
-            assert.are.same({{name = "Duskwood", questIds = {5, 4}, questIdsBehindBar = {}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {5, 4}}}, _Sort())
             assert.are.same({[4] = true}, Questie.db.char.collapsedQuests)
         end)
     end)
@@ -503,7 +515,7 @@ describe("RelevanceSort", function()
             _AddQuest(4, "Duskwood", "recent")
             _AddQuest(5, "Duskwood", "far")
 
-            assert.are.same({{name = "Duskwood", questIds = {1, 2, 3, 4}, questIdsBehindBar = {5}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {1, 2, 3, 4}, summary = {questIds = {5}, expanded = false}}}, _Sort())
             assert.is_false(TrackerCollapse.IsQuestCollapsed(5))
             assert.is_false(TrackerCollapse.IsGroupCollapsed("Duskwood"))
         end)
@@ -513,7 +525,7 @@ describe("RelevanceSort", function()
             _AddQuest(6, "Duskwood", "far")
             _AddQuest(7, "Duskwood", "neighbour").isShown = false
 
-            assert.are.same({{name = "Duskwood", questIds = {5, 6}, questIdsBehindBar = {}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {5, 6}}}, _Sort())
         end)
 
         it("keeps the other distant quests visible when one makes unexpected progress", function()
@@ -523,14 +535,14 @@ describe("RelevanceSort", function()
 
             questDetails[5].quest.Objectives[1].Collected = 1
 
-            assert.are.same({{name = "Duskwood", questIds = {5, 6}, questIdsBehindBar = {}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {5, 6}}}, _Sort())
         end)
 
         it("keeps the bar in the player's own zone even when all its quests are distant", function()
             _AddQuest(1, "Elwynn Forest", "far")
             _AddQuest(2, "Elwynn Forest", "far")
 
-            assert.are.same({{name = "Elwynn Forest", questIds = {}, questIdsBehindBar = {1, 2}}}, _Sort())
+            assert.are.same({{name = "Elwynn Forest", questIds = {}, summary = {questIds = {1, 2}, expanded = false}}}, _Sort())
         end)
 
         it("omits a hidden quest from the bar and an entirely hidden group from the tracker", function()
@@ -538,7 +550,7 @@ describe("RelevanceSort", function()
             _AddQuest(2, "Westfall", "far").isShown = false
             _AddQuest(5, "Duskwood", "far").isShown = false
 
-            assert.are.same({{name = "Westfall", questIds = {1}, questIdsBehindBar = {}}}, _Sort())
+            assert.are.same({{name = "Westfall", questIds = {1}}}, _Sort())
         end)
 
         it("still separates distant quests when the saved quest sort is unknown", function()
@@ -547,7 +559,7 @@ describe("RelevanceSort", function()
             _AddQuest(1, "Westfall", "neighbour")
             _AddQuest(2, "Westfall", "far")
 
-            assert.are.same({{name = "Westfall", questIds = {1}, questIdsBehindBar = {2}}}, _Sort())
+            assert.are.same({{name = "Westfall", questIds = {1}, summary = {questIds = {2}, expanded = false}}}, _Sort())
         end)
 
         it("keeps far quests in front of the bar while they are timed, focused, just accepted or progressed", function()
@@ -562,7 +574,7 @@ describe("RelevanceSort", function()
             _AddQuest(6, "Duskwood", "far")
             questDetails[7].quest.Objectives[1].Collected = 1
 
-            assert.are.same({{name = "Duskwood", questIds = {4, 5, 6, 7, 9}, questIdsBehindBar = {8}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {4, 5, 6, 7, 9}, summary = {questIds = {8}, expanded = false}}}, _Sort())
         end)
 
         it("keeps a newly accepted distant quest visible until the player changes zones", function()
@@ -571,16 +583,16 @@ describe("RelevanceSort", function()
             _Sort()
 
             _AddQuest(5, "Duskwood", "far")
-            assert.are.same({{name = "Duskwood", questIds = {5, 9}, questIdsBehindBar = {4}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {5, 9}, summary = {questIds = {4}, expanded = false}}}, _Sort())
 
             _EnterZone(WESTFALL)
-            assert.are.same({{name = "Duskwood", questIds = {9}, questIdsBehindBar = {4, 5}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {9}, summary = {questIds = {4, 5}, expanded = false}}}, _Sort())
         end)
 
         it("keeps a distant quest visible after unexpected progress until its tier changes", function()
             _AddQuest(9, "Duskwood", "neighbour")
             _AddQuest(4, "Duskwood", "far")
-            assert.are.same({4}, _Sort()[1].questIdsBehindBar)
+            assert.are.same({4}, _Sort()[1].summary.questIds)
 
             questDetails[4].quest.Objectives[1].Collected = 1
             _Sort()
@@ -589,25 +601,25 @@ describe("RelevanceSort", function()
             tiers[4] = "neighbour"
             _Sort()
             tiers[4] = "far"
-            assert.are.same({4}, _Sort()[1].questIdsBehindBar)
+            assert.are.same({4}, _Sort()[1].summary.questIds)
         end)
 
         it("retains a bar click across summary toggles and a trip within the zone", function()
             _AddQuest(4, "Duskwood", "neighbour")
             _AddQuest(5, "Duskwood", "far")
             _Sort()
-            TrackerCollapse.ToggleBar("Duskwood")
+            DistantQuestSummary.Toggle("Duskwood")
 
             Questie.db.profile.trackerSummarizeDistantQuests = false
-            assert.are.same({{name = "Duskwood", questIds = {4, 5}, questIdsBehindBar = {}}}, _Sort())
+            assert.are.same({{name = "Duskwood", questIds = {4, 5}}}, _Sort())
             isOnTaxi = true
             ZoneHistory.UpdatePlayerZone()
             isOnTaxi = false
             ZoneHistory.UpdatePlayerZone()
             Questie.db.profile.trackerSummarizeDistantQuests = true
 
-            assert.are.same({5}, _Sort()[1].questIdsBehindBar)
-            assert.is_true(TrackerCollapse.IsBarOpen("Duskwood"))
+            assert.are.same({5}, _Sort()[1].summary.questIds)
+            assert.is_true(_Sort()[1].summary.expanded)
         end)
 
         it("keeps a bar the player opened until they enter another zone", function()
@@ -615,14 +627,14 @@ describe("RelevanceSort", function()
             _AddQuest(5, "Duskwood", "far")
             _Sort()
 
-            TrackerCollapse.ToggleBar("Duskwood")
+            DistantQuestSummary.Toggle("Duskwood")
             _Sort()
             -- The zone is also checked after every stun and on resurrection
             _EnterZone(ELWYNN)
-            assert.is_true(TrackerCollapse.IsBarOpen("Duskwood"))
+            assert.is_true(_Sort()[1].summary.expanded)
 
             _EnterZone(WESTFALL)
-            assert.is_false(TrackerCollapse.IsBarOpen("Duskwood"))
+            assert.is_false(_Sort()[1].summary.expanded)
         end)
     end)
 
@@ -640,7 +652,7 @@ describe("RelevanceSort", function()
             local group = _Sort()[1]
 
             assert.are.same({2, 1}, group.questIds)
-            assert.are.same({3, 4, 5}, group.questIdsBehindBar)
+            assert.are.same({3, 4, 5}, group.summary.questIds)
         end)
 
         it("applies the selected sort direction behind the bar when requested", function()
@@ -649,7 +661,7 @@ describe("RelevanceSort", function()
             local group = _Sort()[1]
 
             assert.are.same({2, 1}, group.questIds)
-            assert.are.same({5, 4, 3}, group.questIdsBehindBar)
+            assert.are.same({5, 4, 3}, group.summary.questIds)
         end)
 
         it("puts manually collapsed quests last on both sides without changing the saved choices", function()
@@ -658,7 +670,7 @@ describe("RelevanceSort", function()
             local group = _Sort()[1]
 
             assert.are.same({1, 2}, group.questIds)
-            assert.are.same({4, 5, 3}, group.questIdsBehindBar)
+            assert.are.same({4, 5, 3}, group.summary.questIds)
             assert.are.same({[2] = true, [3] = true}, Questie.db.char.collapsedQuests)
         end)
     end)

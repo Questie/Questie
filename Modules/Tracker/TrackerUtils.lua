@@ -465,22 +465,6 @@ local function _AddProximityDetails(questDetails)
     end
 end
 
----Sets `isShown` on every quest by the rule QuestSection draws with.
----@param questDetails table<QuestId, QuestSortDetails>
-local function _AddShownState(questDetails)
-    local shownZoneId = QuestSection.GetShownZoneId()
-    for questId, details in pairs(questDetails) do
-        local quest = details.quest
-        local complete = quest:IsComplete()
-        -- A running timer keeps a complete quest shown and keeps a complete or failed quest from collapsing, which
-        -- QuestSection.HasVisibleQuestItems reads before the tracker draws. A quest in progress depends on neither.
-        if complete ~= 0 or quest.isComplete then
-            TrackerQuestTimers:UpdateAndGetRemainingTime(quest)
-        end
-        details.isShown = QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
-    end
-end
-
 -- Instances have no distances to follow, and a collapsed tracker shows no quests. Expanding or leaving sorts again.
 local function _CanFollowPlayer()
     return Questie.db.char.isTrackerExpanded and (not IsInInstance())
@@ -524,38 +508,45 @@ local function _StartMovementTicker()
     end)
 end
 
----@return QuestGroup[] groups The quests the tracker shows, in the order chosen in the tracker options.
----@return table<QuestId, QuestSortDetails> questDetails Every tracker quest: display records, completion fractions and grouping labels.
+---Each objective contributes equally, even when their required counts differ.
+---@param quest TrackerQuest
+---@param complete number Completion state returned by the tracker quest.
+---@return number fraction Progress from 0 to 1. An unfinished quest with no loaded objectives starts at 0.
+local function _CompletionFraction(quest, complete)
+    if complete == 1 or quest.isComplete then return 1 end
+    if #quest.Objectives == 0 then return 0 end
+
+    local progress = 0
+    for _, objective in ipairs(quest.Objectives) do
+        if objective.Completed then
+            progress = progress + 1
+        elseif objective.Needed and objective.Needed > 0 and objective.Collected then
+            progress = progress + math.min(1, math.max(0, objective.Collected / objective.Needed))
+        end
+    end
+    return progress / #quest.Objectives
+end
+
+---@return QuestGroup[] groups Visible groups in tracker order, including the quests behind each summary.
+---@return table<QuestId, QuestSortDetails> questDetails All tracker quests, including those filtered out of the groups.
 function TrackerUtils.GetShownQuestGroups()
     ---@type table<QuestId, QuestSortDetails>
     local questDetails = {}
-
-    -- Update quest objectives
-    for questId, quest in pairs(TrackerData.GetQuests()) do
+    local shownZoneId = QuestSection.GetShownZoneId()
+    local quests = TrackerData.GetQuests()
+    -- A timer can keep an otherwise hidden quest visible. A closed summary has no quest line to update it.
+    TrackerQuestTimers.RefreshForLayout(quests)
+    for questId, quest in pairs(quests) do
         if quest then
-            local percent = 0
-            if quest:IsComplete() == 1 or quest.isComplete then
-                percent = 1
-            elseif #quest.Objectives > 0 then
-                for _, objective in ipairs(quest.Objectives) do
-                    if objective.Completed then
-                        percent = percent + 1
-                    elseif objective.Needed and objective.Needed > 0 and objective.Collected then
-                        percent = percent + math.min(1, math.max(0, objective.Collected / objective.Needed))
-                    end
-                end
-                percent = percent / #quest.Objectives
-            end
-
+            local complete = quest:IsComplete()
             questDetails[questId] = {
                 quest = quest,
                 zoneName = TrackerUtils.GetQuestGroupName(quest),
-                questCompletePercent = percent,
+                questCompletePercent = _CompletionFraction(quest, complete),
+                isShown = QuestSection.IsQuestShown(questId, quest, complete, shownZoneId),
             }
         end
     end
-
-    _AddShownState(questDetails)
 
     -- Add what the chosen sorts need beyond the quest itself
     local questSort, zoneSort = Sorter.GetSorts()

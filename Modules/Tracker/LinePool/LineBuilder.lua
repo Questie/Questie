@@ -103,29 +103,6 @@ function LineBuilder.AddHeader(options)
     return line, collapsed
 end
 
----@class TrackerBarRows
----@field kind "rows"
----@field key string Group name in TrackerCollapse.
----@field dividerPosition "above"|"below"|"none"
----@field questColors TrackerBarColor[] All distant quests in order, including overflow.
----@field questNames string[] Formatted titles for just the visible rows.
-
----@class TrackerBarDots
----@field kind "dots"
----@field key string Group name in TrackerCollapse.
----@field dividerPosition "above"|"below"|"none"
----@field questColors TrackerBarColor[] All distant quests in order, including overflow.
-
----@class TrackerBarExpanded
----@field kind "expanded"
----@field key string Group name in TrackerCollapse.
----@field dividerPosition "above"|"below" The divider holds the collapse button.
-
----@alias BarLineOptions TrackerBarRows|TrackerBarDots|TrackerBarExpanded
-
--- Leave room on either side of the centered dots or minus. Compact rows already reserve the full title width.
-local BAR_MIN_SIDE_WIDTH = 30
-
 ---Adds the clickable summary or expanded divider of a distant quest group.
 ---@param options BarLineOptions
 ---@return TrackerLineFrame|nil
@@ -148,11 +125,7 @@ function LineBuilder.AddBar(options)
     line.Objective = nil
     line.Recipe = nil
 
-    local contentWidth, height = TrackerBar.Draw(line, options, margins.quest)
-    local minimumWidth = margins.quest + contentWidth
-    if options.kind ~= "rows" then
-        minimumWidth = minimumWidth + 2 * BAR_MIN_SIDE_WIDTH
-    end
+    local minimumWidth, height = TrackerBar.Draw(line, options, margins)
     TrackerLayout.UpdateWidth(minimumWidth + margins.right)
     TrackerBar.SetWidth(line, TrackerLayout.GetBaseFrameWidth() - margins.right)
     line:SetHeight(height)

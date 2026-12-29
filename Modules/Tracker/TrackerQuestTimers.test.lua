@@ -114,6 +114,40 @@ describe("TrackerQuestTimers", function()
         end)
     end)
 
+    describe("RefreshForLayout", function()
+        it("matches the current log, including a zero-second timer, and forgets expired timers", function()
+            local quests = {[1] = {Id = 1}, [2] = {Id = 2, trackTimedQuest = true}}
+            local timers = {{questID = 1, questTimer = 0}, {questID = 3, questTimer = 90}}
+            C_QuestLog.GetQuestTimers = function() return timers end
+
+            TrackerQuestTimers.RefreshForLayout(quests)
+            assert.is_true(quests[1].trackTimedQuest)
+            assert.is_false(quests[2].trackTimedQuest)
+
+            timers = {}
+            TrackerQuestTimers.RefreshForLayout(quests)
+            assert.is_false(quests[1].trackTimedQuest)
+        end)
+
+        it("still checks quests individually and restores the log selection for timers without IDs", function()
+            local quests = {[1] = {Id = 1}, [2] = {Id = 2}}
+            ---@param id QuestId
+            _G.GetQuestLogIndexByID = function(id) return id end
+            _G.GetQuestTimers = function() return 30 end
+            _G.GetQuestLogSelection = function() return 9 end
+            _G.SelectQuestLogEntry = spy.new(function() end)
+            ---@param index number
+            _G.GetQuestLogTimeLeft = function(index) if index == 1 then return 30 end end
+            _G.SecondsToTime = tostring
+
+            TrackerQuestTimers.RefreshForLayout(quests)
+
+            assert.is_true(quests[1].trackTimedQuest)
+            assert.is_false(quests[2].trackTimedQuest)
+            assert.spy(_G.SelectQuestLogEntry).was.called_with(9)
+        end)
+    end)
+
     describe("UpdateTimerFrame", function()
         local frame
 

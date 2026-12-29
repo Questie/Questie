@@ -74,6 +74,16 @@ function TrackerLinePool.Initialize(questFrame)
     TrackerQuestLogButton.Initialize()
 end
 
+-- A resize or a collapsed tracker can release a line without a full pool reset.
+---@param line TrackerLineFrame
+local function _ClearLineMode(line)
+    if line.mode == "bar" then
+        TrackerBar.Hide(line)
+        line.barGroupName = nil
+    end
+    line.mode = nil
+end
+
 function TrackerLinePool.ResetLinesForChange()
     if TrackerBaseFrame.isSizing == true or TrackerBaseFrame.isMoving == true then
         Questie.Debug(Questie.DEBUG_SPAM, "[TrackerLinePool:ResetLinesForChange]")
@@ -90,7 +100,7 @@ function TrackerLinePool.ResetLinesForChange()
     linesByQuest = {} -- Reset to keep correct questId <-> line mapping
 
     for _, line in pairs(linePool) do
-        line.mode = nil
+        _ClearLineMode(line)
         line.Recipe = nil
         line.trackTimedQuest = nil
         line.label.activeTimer = nil
@@ -115,8 +125,6 @@ function TrackerLinePool.ResetLinesForChange()
         if line.questFocus then
             line.questFocus:Hide()
         end
-        -- A line that was the bar of a group keeps what the bar drew, which only bars show.
-        TrackerBar.Hide(line)
     end
 
     lineIndex = 0
@@ -149,15 +157,6 @@ end
 function TrackerLinePool.UpdateObjectiveLines(callback)
     for _, line in pairs(linePool) do
         if line.mode == "objective" then
-            callback(line)
-        end
-    end
-end
-
----@param callback function
-function TrackerLinePool.ForEachBarLine(callback)
-    for _, line in pairs(linePool) do
-        if line.mode == "bar" then
             callback(line)
         end
     end
@@ -263,7 +262,7 @@ function TrackerLinePool.HideUnusedLines()
         local line = linePool[i]
         if line then -- Safe Guard to really concurrent triggers
             line:Hide()
-            line.mode = nil
+            _ClearLineMode(line)
             line.ZoneId = nil
             line.Quest = nil
             line.Recipe = nil

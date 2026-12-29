@@ -46,7 +46,6 @@ describe("TrackerUtils", function()
         Questie.db.char = {
             collapsedQuests = {},
             collapsedZones = {},
-            trackerLazyZones = {},
         }
         CreateFrame.resetMockedFrames()
         local compat = QuestieLoader:ImportModule("QuestieCompat")
@@ -1572,15 +1571,13 @@ describe("TrackerUtils", function()
     end)
 
     describe("GetShownQuestGroups", function()
-        ---The quests in the order the tracker draws them: group after group, the ones behind a bar last in their group.
+        ---@return QuestId[] ids Ordinary quest lines in display order.
+        ---@return table<QuestId, QuestSortDetails> details Includes quests that the tracker filtered out.
         local function _QuestIdsInTrackerOrder()
             local groups, questDetails = TrackerUtils.GetShownQuestGroups()
             local questIds = {}
             for _, group in ipairs(groups) do
                 for _, questId in ipairs(group.questIds) do
-                    questIds[#questIds + 1] = questId
-                end
-                for _, questId in ipairs(group.questIdsBehindBar) do
                     questIds[#questIds + 1] = questId
                 end
             end
@@ -1595,7 +1592,7 @@ describe("TrackerUtils", function()
             Questie.db.char.AutoUntrackedQuests = {}
             dofile("Modules/Tracker/Sections/QuestSection.lua")
             -- Without a running quest timer; the zone proximity tests load the real timers
-            QuestieLoader:ImportModule("TrackerQuestTimers").UpdateAndGetRemainingTime = function() end
+            QuestieLoader:ImportModule("TrackerQuestTimers").RefreshForLayout = function() end
 
             dofile("Modules/Tracker/QuestAcceptOrder.lua")
 
@@ -1635,7 +1632,7 @@ describe("TrackerUtils", function()
 
             local groups, details = TrackerUtils.GetShownQuestGroups()
 
-            assert.are.same({{name = "Elwynn Forest", questIds = {1}, questIdsBehindBar = {}}}, groups)
+            assert.are.same({{name = "Elwynn Forest", questIds = {1}}}, groups)
             assert.is_false(details[2].isShown)
             assert.is_false(details[3].isShown)
         end)
@@ -1655,6 +1652,19 @@ describe("TrackerUtils", function()
             assert.are.equal(0, details[1].questCompletePercent)
             assert.are.equal(0, details[2].questCompletePercent)
             assert.are.equal(1, details[3].questCompletePercent)
+        end)
+
+        it("weighs a finished objective and a partially collected one equally", function()
+            trackerQuests = {
+                [1] = {Id = 1, level = 2, zoneName = "Northshire Abbey", IsComplete = function() return 0 end, Objectives = {
+                    {Collected = 1, Needed = 1, Completed = true},
+                    {Collected = 5, Needed = 10},
+                }},
+            }
+
+            local _, details = TrackerUtils.GetShownQuestGroups()
+
+            assert.are.equal(0.75, details[1].questCompletePercent)
         end)
 
         it("orders zones by name and their quests by level", function()
@@ -1862,6 +1872,19 @@ describe("TrackerUtils", function()
                 assert.are.same({5, 2, 4, 3, 1}, sortedIds)
             end)
 
+            it("reads one timer list for the layout, including quests hidden by the current filters", function()
+                Questie.db.char.AutoUntrackedQuests[3] = true
+                local getTimers = spy.new(function() return {{questID = 3, questTimer = 15}} end)
+                _G.C_QuestLog.GetQuestTimers = getTimers
+
+                local _, details = TrackerUtils.GetShownQuestGroups()
+
+                assert.spy(getTimers).was.called(1)
+                assert.is_false(details[3].isShown)
+                assert.is_true(trackerQuests[3].trackTimedQuest)
+                assert.is_false(trackerQuests[2].trackTimedQuest)
+            end)
+
             it("clears an expired timer before leaving a hidden completed quest out", function()
                 Questie.db.profile.trackerShowCompleteQuests = false
                 trackerQuests[5] = _NewQuest(5, "Alpha", 1, 1)
@@ -1937,330 +1960,6 @@ describe("TrackerUtils", function()
             local sortedIds = _QuestIdsInTrackerOrder()
 
             assert.are.same({2, 4, 3, 1}, sortedIds)
-        end)
-
-        describe("By Relevance", function()
-            local QuestRelevance, QuestiePlayer, ZoneAdjacency, ZoneDB
-            local originalRate, originalGetCurrentZoneId, originalBuildPlayerContinent, originalGetParentZoneId, originalIsDungeonZone
-            local originalUnitOnTaxi, originalUnitIsDeadOrGhost, originalQuestLog, originalSecondsToTime
-            local HBD, originalGetPlayerWorldPosition
-            local tiers
-
-            local function _LoadRelevance()
-                dofile("Modules/Tracker/Relevance/ZoneHistory.lua")
-                dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
-                QuestieLoader:ImportModule("RelevanceSort").Initialize(function() end, function() end)
-            end
-
-            local function _NewQuest(id, zoneName, level, tier)
-                tiers[id] = tier
-                return {Id = id, level = level, zoneName = zoneName, zoneOrSort = 1, Objectives = {}, IsComplete = function() return 0 end}
-            end
-
-            before_each(function()
-                QuestRelevance = QuestieLoader:ImportModule("QuestRelevance")
-                QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
-                ZoneAdjacency = QuestieLoader:ImportModule("ZoneAdjacency")
-                originalRate, originalGetCurrentZoneId = QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId
-                originalBuildPlayerContinent = ZoneAdjacency.BuildPlayerContinent
-                ZoneDB = QuestieLoader:ImportModule("ZoneDB")
-                originalGetParentZoneId, originalIsDungeonZone = ZoneDB.GetParentZoneId, ZoneDB.IsDungeonZone
-                ZoneDB.GetParentZoneId = function() return nil end
-                ZoneDB.IsDungeonZone = function() return false end
-                -- The player's position is unknown, so far groups keep the order of their names.
-                HBD = QuestieLoader:ImportModule("HBD")
-                originalGetPlayerWorldPosition = HBD.GetPlayerWorldPosition
-                HBD.GetPlayerWorldPosition = function() return nil end
-                originalUnitOnTaxi, originalUnitIsDeadOrGhost = _G.UnitOnTaxi, _G.UnitIsDeadOrGhost
-                originalQuestLog, originalSecondsToTime = _G.C_QuestLog, _G.SecondsToTime
-                _G.C_QuestLog = {GetQuestTimers = function() return {} end}
-                _G.SecondsToTime = function(seconds) return tostring(seconds) end
-                dofile("Modules/Tracker/TrackerQuestTimers.lua")
-
-                tiers = {}
-                -- Work here counts in full and as specific work here, work next door by half: enough for the order
-                QuestRelevance.Rate = function(quest)
-                    local tier = tiers[quest.Id]
-                    local score = ({current = 1, neighbour = 0.5})[tier] or 0
-                    return tier, score, tier == "current" and score or 0, 0
-                end
-                QuestiePlayer.GetCurrentZoneId = function() return ZoneIDs.ELWYNN_FOREST end
-                ZoneAdjacency.BuildPlayerContinent = function() end
-                _G.UnitOnTaxi = function() return false end
-                _G.UnitIsDeadOrGhost = function() return false end
-                Questie.db.profile.trackerZoneSort = "relevance"
-                Questie.db.profile.trackerSummarizeDistantQuests = false
-                -- Module state of an earlier test must not carry over
-                _LoadRelevance()
-            end)
-
-            after_each(function()
-                QuestRelevance.Rate, QuestiePlayer.GetCurrentZoneId = originalRate, originalGetCurrentZoneId
-                ZoneAdjacency.BuildPlayerContinent = originalBuildPlayerContinent
-                ZoneDB.GetParentZoneId, ZoneDB.IsDungeonZone = originalGetParentZoneId, originalIsDungeonZone
-                HBD.GetPlayerWorldPosition = originalGetPlayerWorldPosition
-                _G.UnitOnTaxi, _G.UnitIsDeadOrGhost = originalUnitOnTaxi, originalUnitIsDeadOrGhost
-                _G.C_QuestLog, _G.SecondsToTime = originalQuestLog, originalSecondsToTime
-            end)
-
-            it("lists the player's zone first, far zones last, and open quests before the ones the player collapsed by level", function()
-                trackerQuests = {
-                    -- Its name sorts before Durotar's, so only being far puts it last
-                    [1] = _NewQuest(1, "Ashenvale", 80, "far"),
-                    [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
-                    [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
-                    [4] = _NewQuest(4, "Elwynn Forest", 7, "current"),
-                    [5] = _NewQuest(5, "Durotar", 3, "neighbour"),
-                    [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
-                }
-                Questie.db.char.collapsedQuests[3] = true
-                -- Timed, the far quest is kept in view like the one next door, so only the work nearby puts Durotar first
-                trackerQuests[1].trackTimedQuest = true
-
-                local sortedIds = _QuestIdsInTrackerOrder()
-
-                assert.are.same({6, 4, 2, 3, 5, 1}, sortedIds)
-                assert.are.same({[3] = true}, Questie.db.char.collapsedQuests)
-            end)
-
-            it("lists the far quests behind the bar of their group when summaries are enabled", function()
-                Questie.db.profile.trackerSummarizeDistantQuests = true
-                trackerQuests = {
-                    [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
-                    [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
-                    [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
-                }
-
-                local groups = TrackerUtils.GetShownQuestGroups()
-
-                assert.are.same({{name = "Elwynn Forest", questIds = {2}, questIdsBehindBar = {6, 3}}}, groups)
-            end)
-
-            it("keeps a far quest behind the bar after it was untracked and tracked again, not taking it for a new one", function()
-                Questie.db.profile.trackerSummarizeDistantQuests = true
-                trackerQuests = {
-                    [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
-                    [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
-                }
-                TrackerUtils.GetShownQuestGroups()
-                Questie.db.char.AutoUntrackedQuests[3] = true
-                TrackerUtils.GetShownQuestGroups()
-                Questie.db.char.AutoUntrackedQuests[3] = nil
-
-                local groups = TrackerUtils.GetShownQuestGroups()
-
-                assert.are.same({{name = "Elwynn Forest", questIds = {2}, questIdsBehindBar = {3}}}, groups)
-            end)
-
-            describe("with a quest sort other than by level", function()
-                before_each(function()
-                    Questie.db.profile.trackerSummarizeDistantQuests = true
-                    Questie.db.profile.trackerQuestSort = "latest"
-                    trackerQuests = {
-                        [2] = _NewQuest(2, "Elwynn Forest", 7, "current"),
-                        [4] = _NewQuest(4, "Elwynn Forest", 9, "current"),
-                        [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
-                        [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
-                        [7] = _NewQuest(7, "Elwynn Forest", 3, "far"),
-                    }
-                    -- Accepted in the order 6, 3, 2, 7, 4. On both sides of the bar, by latest gives another order than by
-                    -- level: in front 4, 2 against 2, 4, and behind it 7, 3, 6 against 6, 7, 3.
-                    Questie.db.char.journey = {}
-                    for _, questId in ipairs({6, 3, 2, 7, 4}) do
-                        table.insert(Questie.db.char.journey, {Event = "Quest", SubType = "Accept", Quest = questId})
-                    end
-                end)
-
-                it("sorts the whole group together with summaries off and restores the split when enabled again", function()
-                    local profile = Questie.db.profile
-                    profile.trackerDistantQuestOrder = "level"
-                    local split = TrackerUtils.GetShownQuestGroups()
-
-                    profile.trackerSummarizeDistantQuests = false
-                    local full = TrackerUtils.GetShownQuestGroups()
-                    assert.are.same({4, 7, 2, 3, 6}, full[1].questIds)
-                    assert.are.same({}, full[1].questIdsBehindBar)
-
-                    profile.trackerSummarizeDistantQuests = true
-                    local restored = TrackerUtils.GetShownQuestGroups()
-                    assert.are.same(split, restored)
-                end)
-
-                it("orders the quests in front of the bar by the quest sort and the ones behind it by level", function()
-                    local groups = TrackerUtils.GetShownQuestGroups()
-
-                    assert.are.same({{name = "Elwynn Forest", questIds = {4, 2}, questIdsBehindBar = {6, 7, 3}}}, groups)
-                end)
-
-                it("orders the quests behind the bar by the quest sort too when the player chose so", function()
-                    Questie.db.profile.trackerDistantQuestOrder = "questSort"
-
-                    local groups = TrackerUtils.GetShownQuestGroups()
-
-                    assert.are.same({{name = "Elwynn Forest", questIds = {4, 2}, questIdsBehindBar = {7, 3, 6}}}, groups)
-                end)
-            end)
-
-            -- Rules every combination of the tracker's sort settings keeps, whatever order it gives. Each sort is tested
-            -- for its order on its own; this catches a combination that breaks, also one with a sort added later.
-            describe("every combination of sorts", function()
-                local DistanceUtils, originalDistanceQuery, originalMapLookup, originalIsInInstance
-
-                -- Ties in level and distance, quests without a location or an accept in the journey, and two hidden ones
-                local QUESTS = {
-                    {id = 1, group = "Elwynn Forest", level = 10, tier = "current", accepted = 3, distance = 40, progress = 2},
-                    {id = 2, group = "Elwynn Forest", level = 10, tier = "far", distance = 900},
-                    {id = 3, group = "Elwynn Forest", level = 5, tier = "far", accepted = 1, progress = 1},
-                    {id = 4, group = "Westfall", level = 12, tier = "neighbour", accepted = 4, distance = 120},
-                    {id = 5, group = "Westfall", level = 12, tier = "far", accepted = 2, distance = 120, progress = 3},
-                    {id = 6, group = "Duskwood", level = 25, tier = "far", distance = 2000},
-                    {id = 7, group = "Warrior", level = 10, tier = "noLocation", accepted = 5},
-                    {id = 8, group = "Elwynn Forest", level = 8, tier = "current", accepted = 6, distance = 15, isUntracked = true},
-                    {id = 9, group = "Duskwood", level = 20, tier = "far", accepted = 7, distance = 1500, isComplete = true},
-                }
-                -- Not tracked, and complete while the options hide complete quests
-                local HIDDEN = {[8] = true, [9] = true}
-
-                before_each(function()
-                    DistanceUtils = QuestieLoader:ImportModule("DistanceUtils")
-                    originalDistanceQuery, originalMapLookup = DistanceUtils.GetNearestSpawnForQuest, ZoneDB.GetUiMapIdByAreaId
-                    originalIsInInstance = _G.IsInInstance
-                    DistanceUtils.GetNearestSpawnForQuest = function(quest)
-                        if quest.distance then
-                            return {50, 50}, 1, "Target", quest.distance
-                        end
-                        return nil, nil, nil, 999999999
-                    end
-                    ZoneDB.GetUiMapIdByAreaId = function(_, zoneId) return zoneId end
-                    -- No movement ticker
-                    _G.IsInInstance = function() return true end
-                    _G.C_Map.GetBestMapForUnit = function() return 1 end
-                    _G.C_Map.GetMapInfo = function() return {name = "Eastern Kingdoms", mapType = 2} end
-
-                    Questie.db.profile.trackerShowCompleteQuests = false
-                    Questie.db.char.journey = {}
-                    trackerQuests = {}
-                    for _, entry in ipairs(QUESTS) do
-                        local quest = _NewQuest(entry.id, entry.group, entry.level, entry.tier)
-                        quest.distance = entry.distance
-                        quest.isComplete = entry.isComplete
-                        quest.IsComplete = function() return entry.isComplete and 1 or 0 end
-                        if entry.progress then
-                            quest.Objectives = {{Collected = entry.progress, Needed = 4}}
-                        end
-                        trackerQuests[entry.id] = quest
-                        Questie.db.char.AutoUntrackedQuests[entry.id] = entry.isUntracked
-                        if entry.accepted then
-                            Questie.db.char.journey[entry.accepted] = {Event = "Quest", SubType = "Accept", Quest = entry.id}
-                        end
-                    end
-                    -- The journey holds other entries between the accepts
-                    for position = 1, 7 do
-                        Questie.db.char.journey[position] = Questie.db.char.journey[position] or {Event = "Level", NewLevel = 10}
-                    end
-                end)
-
-                after_each(function()
-                    DistanceUtils.GetNearestSpawnForQuest, ZoneDB.GetUiMapIdByAreaId = originalDistanceQuery, originalMapLookup
-                    _G.IsInInstance = originalIsInInstance
-                end)
-
-                -- Keep both summary choices in the matrix even though they now share one zone sort.
-                ---@param check fun(groups: QuestGroup[], combination: string)
-                local function _ForEveryCombination(check)
-                    local zoneSorts = QuestieLoader:ImportModule("ZoneSort").GetNames()
-                    zoneSorts[#zoneSorts + 1] = "none"
-                    local questSorts = QuestieLoader:ImportModule("QuestSort").GetNames()
-                    local profile = Questie.db.profile
-
-                    local function _CheckOrder()
-                        -- Steady ranks, recent zones and the cached accept order would carry over.
-                        dofile("Modules/Tracker/Sorter/QuestSort.lua")
-                        _LoadRelevance()
-                        dofile("Modules/Tracker/QuestAcceptOrder.lua")
-                        local combination = string.format("%s%s, %s%s, distant quests: %s", profile.trackerZoneSort,
-                            profile.trackerZoneSortReversed and " reversed" or "", profile.trackerQuestSort,
-                            profile.trackerQuestSortReversed and " reversed" or "",
-                            profile.trackerSummarizeDistantQuests and profile.trackerDistantQuestOrder or "no summary")
-                        local ok, groups = pcall(TrackerUtils.GetShownQuestGroups)
-                        assert.is_true(ok, combination .. ": " .. tostring(groups))
-                        check(groups, combination)
-                    end
-
-                    for _, zoneSort in ipairs(zoneSorts) do
-                        for _, questSort in ipairs(questSorts) do
-                            profile.trackerZoneSort, profile.trackerQuestSort = zoneSort, questSort
-                            for _, zoneReversed in ipairs({false, true}) do
-                                for _, questReversed in ipairs({false, true}) do
-                                    profile.trackerZoneSortReversed, profile.trackerQuestSortReversed = zoneReversed, questReversed
-                                    for _, order in ipairs({"level", "questSort"}) do
-                                        profile.trackerDistantQuestOrder = order
-                                        profile.trackerSummarizeDistantQuests = true
-                                        _CheckOrder()
-                                        if zoneSort == "relevance" then
-                                            profile.trackerSummarizeDistantQuests = false
-                                            _CheckOrder()
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-
-                it("lists every shown quest exactly once and no hidden quest", function()
-                    ---@param groups QuestGroup[]
-                    ---@param combination string
-                    _ForEveryCombination(function(groups, combination)
-                        local listed = {}
-                        for _, group in ipairs(groups) do
-                            for _, questIds in ipairs({group.questIds, group.questIdsBehindBar}) do
-                                for _, questId in ipairs(questIds) do
-                                    assert.is_nil(listed[questId], combination .. ": quest " .. questId .. " listed twice")
-                                    listed[questId] = true
-                                end
-                            end
-                        end
-                        for _, entry in ipairs(QUESTS) do
-                            assert.are.equal(not HIDDEN[entry.id], listed[entry.id] == true, combination .. ": quest " .. entry.id)
-                        end
-                    end)
-                end)
-
-                it("puts only quests with nothing left to do near the player behind a bar, and only when summaries are enabled", function()
-                    local behindBarCount = 0
-                    ---@param groups QuestGroup[]
-                    ---@param combination string
-                    _ForEveryCombination(function(groups, combination)
-                        for _, group in ipairs(groups) do
-                            for _, questId in ipairs(group.questIdsBehindBar) do
-                                assert.are.equal("relevance", Questie.db.profile.trackerZoneSort, combination)
-                                assert.is_true(Questie.db.profile.trackerSummarizeDistantQuests, combination)
-                                assert.are.equal("far", tiers[questId], combination .. ": quest " .. questId)
-                                behindBarCount = behindBarCount + 1
-                            end
-                        end
-                    end)
-
-                    -- At least one combination used a bar, so the rule was really checked
-                    assert.is_true(behindBarCount > 0)
-                end)
-            end)
-
-            it("keeps every quest open and in level order when summaries are off", function()
-                Questie.db.profile.trackerZoneSort = "relevance"
-                Questie.db.profile.trackerSummarizeDistantQuests = false
-                trackerQuests = {
-                    [2] = _NewQuest(2, "Elwynn Forest", 9, "current"),
-                    [3] = _NewQuest(3, "Elwynn Forest", 5, "far"),
-                    [6] = _NewQuest(6, "Elwynn Forest", 1, "far"),
-                }
-
-                local sortedIds = _QuestIdsInTrackerOrder()
-
-                assert.are.same({6, 3, 2}, sortedIds)
-                assert.is_nil(Questie.db.char.collapsedQuests[3])
-            end)
         end)
 
         describe("quest proximity", function()
@@ -2428,8 +2127,8 @@ describe("TrackerUtils", function()
                 originalUpdate = QuestieTracker.Update
                 originalPlayerMapPosition = QuestieCoords.GetPlayerMapPosition
                 originalQueue = QuestieCombatQueue.Queue
-                originalTimerUpdate = TrackerQuestTimers.UpdateAndGetRemainingTime
-                TrackerQuestTimers.UpdateAndGetRemainingTime = function() end
+                originalTimerUpdate = TrackerQuestTimers.RefreshForLayout
+                TrackerQuestTimers.RefreshForLayout = function() end
 
                 tickers = {}
                 _G.C_Timer = {
@@ -2469,7 +2168,7 @@ describe("TrackerUtils", function()
                 QuestieTracker.Update = originalUpdate
                 QuestieCoords.GetPlayerMapPosition = originalPlayerMapPosition
                 QuestieCombatQueue.Queue = originalQueue
-                TrackerQuestTimers.UpdateAndGetRemainingTime = originalTimerUpdate
+                TrackerQuestTimers.RefreshForLayout = originalTimerUpdate
             end)
 
             local positionSorts = {

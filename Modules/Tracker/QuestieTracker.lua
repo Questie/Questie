@@ -275,6 +275,7 @@ function QuestieTracker.Initialize()
 
     -- Initialize tracker functions
     TrackerLinePool.Initialize(trackerQuestFrame)
+    TrackerBar.Initialize(trackerQuestFrame, QuestieTracker.QueueUpdate)
     if TrackerUtils:IsSpokenLoaded() then
         SpokenPlayButton.Initialize(function() QuestieTracker:Update() end)
     end
@@ -1143,12 +1144,11 @@ function QuestieTracker:UpdateFormatting()
 
             TrackerLayout.TrackLineWidth(line.label:GetUnboundedStringWidth() + questMarginLeft)
         end)
-        -- Every summary gets the final tracker width, including groups drawn before the widest quest.
-        TrackerLinePool.ForEachBarLine(function(line)
-            TrackerBar.SetWidth(line, trackerBaseFrame:GetWidth() - trackerMarginRight)
-        end)
         QuestieTracker:UpdateHeight()
         TrackerQuestFrame:Update()
+
+        -- A bottom-anchored tracker moves when its height changes. Finish summaries once both dimensions are final.
+        TrackerBar.UpdateLayout(trackerBaseFrame:GetWidth() - trackerMarginRight, trackerQuestFrame.ScrollFrame)
     end
 
     TrackerBaseFrame:Update()

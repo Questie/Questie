@@ -12,7 +12,7 @@ local ZoneSort = QuestieLoader:ImportModule("ZoneSort")
 ---@class QuestGroup
 ---@field name string Header text, which is also the name TrackerCollapse knows the group by.
 ---@field questIds QuestId[]
----@field questIdsBehindBar QuestId[] Listed after a bar that counts them, and shown only while the player opens it.
+---@field summary QuestGroupSummary? Only present when the chosen sort separates quests from the main list.
 
 ---What the sorts know about one quest in the log.
 ---@class QuestSortDetails
@@ -40,7 +40,7 @@ end
 ---@param questSort QuestSortDefinition? Nil leaves the quests of each group in no particular order.
 ---@param zoneSort ZoneSortDefinition? Nil leaves the groups in no particular order. TrackerUtils then lists all quests under
 ---one group, so there is nothing to order.
----@return QuestGroup[] groups In tracker order, each with its quests in tracker order before and behind its bar.
+---@return QuestGroup[] groups In tracker order, with each group already arranged for drawing.
 function Sorter.Sort(questDetails, questSort, zoneSort)
     ---@type table<QuestId, QuestSortDetails>
     local shown = {}
@@ -58,7 +58,7 @@ function Sorter.Sort(questDetails, questSort, zoneSort)
     for questId, details in pairs(shown) do
         local group = groupsByName[details.zoneName]
         if not group then
-            group = {name = details.zoneName, questIds = {}, questIdsBehindBar = {}}
+            group = {name = details.zoneName, questIds = {}}
             groupsByName[details.zoneName] = group
             groups[#groups + 1] = group
         end

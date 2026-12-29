@@ -17,32 +17,6 @@ describe("TrackerCollapse", function()
         Questie.db.char = originalChar
     end)
 
-    describe("bars", function()
-        it("closes every bar without expanding saved quests or headers", function()
-            TrackerCollapse.ToggleQuest(1, "Duskwood")
-            TrackerCollapse.ToggleGroup("Elwynn")
-            TrackerCollapse.ToggleBar("Duskwood")
-            TrackerCollapse.ToggleBar("Westfall")
-
-            TrackerCollapse.CloseAllBars()
-
-            assert.is_false(TrackerCollapse.IsBarOpen("Duskwood"))
-            assert.is_false(TrackerCollapse.IsBarOpen("Westfall"))
-            assert.is_true(TrackerCollapse.IsQuestCollapsed(1))
-            assert.is_true(TrackerCollapse.IsGroupCollapsed("Elwynn"))
-        end)
-
-        it("open on a click and close on the next, each group on its own, without saving anything", function()
-            TrackerCollapse.ToggleBar("Duskwood")
-            TrackerCollapse.ToggleBar("Westfall")
-            TrackerCollapse.ToggleBar("Westfall")
-
-            assert.is_true(TrackerCollapse.IsBarOpen("Duskwood"))
-            assert.is_false(TrackerCollapse.IsBarOpen("Westfall"))
-            assert.are.same({collapsedQuests = {}, collapsedZones = {}, minAllQuestsInZone = {}}, Questie.db.char)
-        end)
-    end)
-
     describe("quests", function()
         it("are expanded unless they were collapsed", function()
             Questie.db.char.collapsedQuests[2] = true

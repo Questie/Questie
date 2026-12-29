@@ -397,17 +397,17 @@ describe("TrackerLine untrack click", function()
     end)
 
     describe("bar click", function()
-        local collapse, originalToggleBar, originalQueueUpdate
+        local summary, originalToggle, originalQueueUpdate
 
         before_each(function()
-            collapse = QuestieLoader:ImportModule("TrackerCollapse")
-            originalToggleBar, originalQueueUpdate = collapse.ToggleBar, tracker.QueueUpdate
-            collapse.ToggleBar = spy.new(function() end)
+            summary = QuestieLoader:ImportModule("DistantQuestSummary")
+            originalToggle, originalQueueUpdate = summary.Toggle, tracker.QueueUpdate
+            summary.Toggle = spy.new(function() end)
             tracker.QueueUpdate = spy.new(function() end)
         end)
 
         after_each(function()
-            collapse.ToggleBar, tracker.QueueUpdate = originalToggleBar, originalQueueUpdate
+            summary.Toggle, tracker.QueueUpdate = originalToggle, originalQueueUpdate
         end)
 
         local function _BarLine(groupName)
@@ -423,7 +423,7 @@ describe("TrackerLine untrack click", function()
 
             line.scripts.OnClick(line, "LeftButton")
 
-            assert.spy(collapse.ToggleBar).was.called_with("Duskwood")
+            assert.spy(summary.Toggle).was.called_with("Duskwood")
             assert.spy(tracker.QueueUpdate).was.called_with()
         end)
 
@@ -432,7 +432,7 @@ describe("TrackerLine untrack click", function()
 
             line.scripts.OnClick(line, "RightButton")
 
-            assert.spy(collapse.ToggleBar).was.not_called()
+            assert.spy(summary.Toggle).was.not_called()
         end)
 
         it("should do nothing on a former bar line that became a header, which keeps the click handler", function()
@@ -441,7 +441,7 @@ describe("TrackerLine untrack click", function()
 
             line.scripts.OnClick(line, "LeftButton")
 
-            assert.spy(collapse.ToggleBar).was.not_called()
+            assert.spy(summary.Toggle).was.not_called()
         end)
     end)
 

@@ -575,9 +575,12 @@ describe("QuestieTracker", function()
         local startupUpdate, baseFrame, originalPetBattles
         local timeMock, combatMock, countMock, instanceMock, infoMock, screenMock
         local header, pool, revision, RecipeSection, ScenarioSection, AchievementSection, QuestSection, drawnSections
-        local scrollChild, scrollFrame
+        local questFrame, scrollChild, scrollFrame, physicalSize
 
         before_each(function()
+            physicalSize = _G.GetPhysicalScreenSize
+            Questie.db.profile.trackerQuestPadding = 4
+            _G.GetPhysicalScreenSize = function() return 2732, 1536 end
             now, inCombat = 0, false
             timeMock = stub(_G, "GetTime", function() return now end)
             combatMock = stub(_G, "InCombatLockdown", function() return inCombat end)
@@ -622,10 +625,16 @@ describe("QuestieTracker", function()
             header.Update = function() assert.spy(TrackerData.Refresh).was.called(1) end
             local frame = QuestieLoader:ImportModule("TrackerQuestFrame")
             frame.Initialize = function()
-                local questFrame = CreateFrame("Frame")
+                questFrame = CreateFrame("Frame")
+                questFrame.RegisterEvent = spy.new(function() end)
                 scrollChild = CreateFrame("Frame")
                 questFrame.ScrollChildFrame = scrollChild
                 scrollFrame = {SetVerticalScroll = spy.new(function() end)}
+                ---@param script string
+                ---@param callback function
+                function scrollFrame:HookScript(script, callback)
+                    self[script] = callback
+                end
                 questFrame.ScrollFrame = scrollFrame
                 return questFrame
             end
@@ -656,6 +665,8 @@ describe("QuestieTracker", function()
 
             dofile("Localization/l10n.lua")
             dofile("Modules/Tracker/TrackerLayout.lua")
+            dofile("Modules/Tracker/Relevance/Summary/BarAppearance.lua")
+            dofile("Modules/Tracker/Relevance/Summary/TrackerBar.lua")
             QuestieLoader:ImportModule("TrackerLayout").SetItemColumnShown = spy.new(function() end)
             dofile("Modules/Tracker/QuestieTracker.lua")
             QuestieTracker.started = false
@@ -673,6 +684,7 @@ describe("QuestieTracker", function()
             instanceMock:revert()
             infoMock:revert()
             screenMock:revert()
+            _G.GetPhysicalScreenSize = physicalSize
             Questie.db.profile.listAchievementsFirst = nil
             expansion.Current = originalExpansion
             _G.C_Timer, _G.DurabilityFrame = originalTimer, originalDurability
@@ -688,17 +700,65 @@ describe("QuestieTracker", function()
             assert.spy(scrollFrame.SetVerticalScroll).was.called_with(scrollFrame, 0)
         end)
 
+        ---@param kind "rows"|"dots"
+        ---@param total number
+        ---@return TrackerLineFrame
+        local function _AddSummary(kind, total)
+            dofile("Modules/Tracker/LinePool/LineBuilder.lua")
+            QuestieLoader:ImportModule("TrackerLayout").UpdateWidth = function() end
+            local function _Region()
+                local region = CreateFrame("Frame")
+                ---@param text string
+                function region:SetText(text) self.text = text end
+                function region:GetStringHeight() return self.text == "" and 0 or 10 end
+                function region:GetUnboundedStringWidth() return #self.text * 5 end
+                function region:GetFont() return "font", 10, "" end
+                region:SetHeight(10)
+                return setmetatable(region, {__index = function() return function() end end})
+            end
+            local line = CreateFrame("Button")
+            pool.GetNextLine = function() return line end
+            line.label = _Region()
+            line.CreateTexture, line.CreateFontString = _Region, _Region
+            line.GetEffectiveScale = function() return 1 end
+            ---@param self table
+            ---@param mode string
+            line.SetMode = function(self, mode) self.mode = mode end
+            line.SetOnClick = function() end
+            line.expandZone, line.expandQuest, line.criteriaMark, line.playButton = _Region(), _Region(), _Region(), _Region()
+            local options = {kind = kind, key = "Duskwood", dividerPosition = "above", questIds = {}, questColors = {}, questNames = {}}
+            for i = 1, total do
+                options.questIds[i] = i
+                options.questColors[i] = {r = 1, g = 1, b = 0}
+                if i <= 10 then options.questNames[i] = "Quest " .. i end
+            end
+            return QuestieLoader:ImportModule("LineBuilder").AddBar(options)
+        end
+
+        it("realigns the visible dots on scroll until the line is returned to the pool", function()
+            ---@type TrackerBar
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local line = _AddSummary("dots", 3)
+            local alignDots = stub(bar, "AlignDots", function() end)
+            scrollFrame:OnVerticalScroll(0.25)
+            bar.Hide(line)
+            scrollFrame:OnVerticalScroll(0.75)
+
+            assert.spy(alignDots).was.called(1)
+            assert.spy(alignDots).was.called_with(match.is_ref(line), match.is_ref(scrollFrame))
+            assert.spy(QuestSection.Draw).was.not_called()
+            alignDots:revert()
+        end)
+
         describe("last line sizing", function()
-            local screenHeight, physicalSize, line
+            local screenHeight, line
 
             before_each(function()
-                screenHeight, physicalSize = _G.GetScreenHeight, _G.GetPhysicalScreenSize
+                screenHeight = _G.GetScreenHeight
                 _G.GetScreenHeight = function() return 1000 end
-                _G.GetPhysicalScreenSize = function() return 2732, 1536 end
                 Questie.db.profile.trackerHeightRatio = 0.5
                 Questie.db.profile.TrackerHeight = 0
                 Questie.db.profile.trackerHeaderEnabled = true
-                Questie.db.profile.trackerQuestPadding = 4
                 local first = CreateFrame("Frame")
                 first:SetHeight(20)
                 line = CreateFrame("Button")
@@ -709,41 +769,18 @@ describe("QuestieTracker", function()
             end)
 
             after_each(function()
-                _G.GetScreenHeight, _G.GetPhysicalScreenSize = screenHeight, physicalSize
+                _G.GetScreenHeight = screenHeight
             end)
 
-            for _, case in ipairs({{total = 10, height = 114}, {total = 12, height = 124}}) do
+            for _, case in ipairs({{total = 10, height = 117.5}, {total = 12, height = 127.5}}) do
                 it("preserves the full last bar and scroll extent with " .. case.total .. " distant quests", function()
-                    dofile("Modules/Tracker/LinePool/TrackerBar.lua")
-                    dofile("Modules/Tracker/LinePool/LineBuilder.lua")
-                    QuestieLoader:ImportModule("TrackerLayout").UpdateWidth = function() end
-                    local function _Region()
-                        local region = CreateFrame("Frame")
-                        function region:SetText(text) self.text = text end
-                        function region:GetStringHeight() return self.text == "" and 0 or 10 end
-                        function region:GetUnboundedStringWidth() return #self.text * 5 end
-                        function region:GetFont() return "font", 10, "" end
-                        region:SetHeight(10)
-                        return setmetatable(region, {__index = function() return function() end end})
-                    end
-                    line.label = _Region()
-                    line.CreateTexture, line.CreateFontString = _Region, _Region
-                    line.GetEffectiveScale = function() return 1 end
-                    line.SetMode = function(self, mode) self.mode = mode end
-                    line.SetOnClick = function() end
-                    line.expandZone, line.expandQuest, line.criteriaMark, line.playButton = _Region(), _Region(), _Region(), _Region()
-                    local options = {kind = "rows", key = "Duskwood", dividerPosition = "above", questColors = {}, questNames = {}}
-                    for i = 1, case.total do
-                        options.questColors[i] = {r = 1, g = 1, b = 0}
-                        if i <= 10 then options.questNames[i] = "Quest " .. i end
-                    end
-                    QuestieLoader:ImportModule("LineBuilder").AddBar(options)
+                    line = _AddSummary("rows", case.total)
 
                     -- The button includes the right margin. The divider uses only the available title area.
                     assert.are.equal(200, line:GetWidth())
                     local titleMargin = QuestieLoader:ImportModule("TrackerLayout").GetMargins().quest
-                    assert.is_near(0.7 * (170 - titleMargin), line.bar.dividerLeft[1]:GetWidth(), 1e-6)
-                    -- 10 units above the rows, 10 rows of 10, 4 padding, plus a 10-unit label only for overflow.
+                    assert.is_near(0.7 * (170 - titleMargin), line.bar.dividerInset + line.bar.divider[1]:GetWidth(), 1e-6)
+                    -- 13.5 units above the rows, 10 rows of 10, 4 padding, plus a 10-unit label only for overflow.
                     assert.are.equal(case.height, line:GetHeight())
                     QuestieTracker:UpdateHeight()
                     assert.are.equal(case.height, line:GetHeight())
@@ -779,7 +816,7 @@ describe("QuestieTracker", function()
                 passedArguments = {...}
                 return true
             end
-            local questGroups, questDetails = {{name = "Elwynn Forest", questIds = {1}, questIdsBehindBar = {}}}, {[1] = {}}
+            local questGroups, questDetails = {{name = "Elwynn Forest", questIds = {1}}}, {[1] = {}}
             TrackerUtils.GetShownQuestGroups = function() return questGroups, questDetails end
             now = 1
 
@@ -891,6 +928,29 @@ describe("QuestieTracker", function()
                 assert.spy(TrackerData.Refresh).was.called(2)
                 assert.are.equal(1, layouts)
             end)
+
+            for _, event in ipairs({"UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED"}) do
+                it("leaves an ordinary tracker alone on " .. event, function()
+                    local queued = _CaptureCombatQueue()
+                    questFrame.scripts.OnEvent(questFrame, event)
+                    assert.are.equal(0, #queued)
+                end)
+
+                it("remeasures visible summaries on " .. event .. " after combat", function()
+                    _AddSummary("rows", 3)
+                    assert.spy(questFrame.RegisterEvent).was.called_with(match.is_ref(questFrame), event)
+                    local queued = _CaptureCombatQueue()
+                    now, inCombat = 2, true
+                    QuestieTracker.QueueUpdate(true)
+                    questFrame.scripts.OnEvent(questFrame, event)
+                    assert.are.equal(1, #queued)
+                    assert.are.equal(1, layouts)
+
+                    inCombat = false
+                    queued[1]()
+                    assert.are.equal(2, layouts)
+                end)
+            end
 
             local function _QueuePetBattleHide()
                 expansion.Current = expansion.MoP

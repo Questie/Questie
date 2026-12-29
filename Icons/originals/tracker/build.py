@@ -1,5 +1,4 @@
-"""Builds the tracker bar's textures, which the addon loads, from the originals here: Icons/tracker/bar-line.png and
-Icons/tracker/bar-shadow.png from header-original.png, and Icons/tracker/bar-dot.png from dot-original.png.
+"""Build the tracker divider and shadow from header-original.png and generate a round, tintable dot.
 Usage: uv run --no-project --with pillow --with numpy python Icons/originals/tracker/build.py"""
 from pathlib import Path
 
@@ -20,6 +19,20 @@ def resample(premultiplied, width, height):
     return Image.fromarray((np.dstack([np.clip(color, 0, 1), alpha]) * 255).round().astype(np.uint8), "RGBA")
 
 
+def tracker_dot() -> Image.Image:
+    """Draw a symmetric white disc with a black rim about one pixel wide at the usual 8-pixel display size."""
+    # Sample texel centers around the midpoint between the two middle texels on each axis.
+    radius, rim = 8, 2
+    size = radius * 2
+    y, x = np.indices((size, size)) - (size - 1) / 2
+    distance = np.hypot(x, y)
+    # Each edge fades over one texel, centered on its radius.
+    white = np.clip(radius - rim + 0.5 - distance, 0, 1)
+    alpha = np.clip(radius + 0.5 - distance, 0, 1)
+    rgba = np.stack((white, white, white, alpha), axis=-1)
+    return Image.fromarray((rgba * 255).round().astype(np.uint8))
+
+
 def main():
     header = np.asarray(Image.open(HERE / "header-original.png").convert("RGBA")).astype(float) / 255
     premultiplied = np.dstack([header[..., :3] * header[..., 3:], header[..., 3:]])
@@ -29,9 +42,11 @@ def main():
     # One row for each pair, so the line is drawn as one gold row of pixels: black, dark brown, gold, dark edge
     line = np.stack([flipped[1:3].mean(axis=0), flipped[3:5].mean(axis=0), flipped[5:7].mean(axis=0), flipped[7]])
     TEXTURES.mkdir(exist_ok=True)
-    # The dot is white with a black ring already, so the addon can color it as it is
-    dot = Image.open(HERE / "dot-original.png").convert("RGBA")
-    for name, image in (("bar-line.png", resample(line, 256, 4)), ("bar-shadow.png", resample(flipped[8:], 256, 32)), ("bar-dot.png", dot)):
+    for name, image in (
+        ("bar-line.png", resample(line, 256, 4)),
+        ("bar-shadow.png", resample(flipped[8:], 256, 32)),
+        ("bar-dot.png", tracker_dot()),
+    ):
         image.save(TEXTURES / name)
         print(TEXTURES / name)
 

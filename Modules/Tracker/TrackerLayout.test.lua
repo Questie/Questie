@@ -64,33 +64,6 @@ describe("TrackerLayout", function()
         assert.are.same({"font/Morpheus", 14, "OUTLINE"}, {TrackerLayout.GetQuestTitleFont()})
     end)
 
-    it("defaults to a 70% divider at 80% opacity and full-length rows at 75% opacity", function()
-        local appearance = TrackerLayout.GetBarAppearance()
-        assert.are.equal(-7, appearance.headerOffset)
-        assert.are.equal(18, appearance.offset)
-        assert.are.equal(0.7, appearance.dividerLength)
-        assert.are.equal(0.8, appearance.headerAlpha)
-        assert.are.equal(1, appearance.length)
-        assert.are.equal(0.75, appearance.alpha)
-    end)
-
-    it("keeps the divider above the quests when opening the summary", function()
-        local appearance = TrackerLayout.GetBarAppearance()
-        assert.are.equal("above", appearance.dividerPosition)
-        assert.are.equal("above", appearance.expandedDividerPosition)
-        assert.are.equal(10, appearance.maxRows)
-    end)
-
-    it("uses the current profile and keeps the collapse control available for older prototypes", function()
-        Questie.db.profile.trackerRowsProto = {expandedDividerPosition = "none", barOffset = -12}
-        assert.are.equal("above", TrackerLayout.GetBarAppearance().expandedDividerPosition)
-        assert.are.equal(-12, TrackerLayout.GetBarAppearance().barOffset)
-        assert.are.equal("none", Questie.db.profile.trackerRowsProto.expandedDividerPosition)
-
-        Questie.db.profile.trackerRowsProto = {expandedDividerPosition = "below"}
-        assert.are.equal("below", TrackerLayout.GetBarAppearance().expandedDividerPosition)
-    end)
-
     describe("GetMargins", function()
         local function _Margins(values)
             local margins = {left = 14, right = 30, buttonSize = 15, playButtonSize = 17, itemButtonSize = 24}

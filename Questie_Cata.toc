@@ -311,6 +311,10 @@ Modules\Tracker\Relevance\ZoneBorders\cataZoneBorders.lua
 Modules\Tracker\Relevance\ZoneAdjacency.lua
 Modules\Tracker\Relevance\QuestRelevance.lua
 Modules\Tracker\Relevance\ZoneHistory.lua
+Modules\Tracker\Relevance\Summary\BarAppearance.lua
+Modules\Tracker\Relevance\Summary\DistantQuestSummary.lua
+Modules\Tracker\Relevance\Summary\DistantQuestTooltip.lua
+Modules\Tracker\Relevance\Summary\TrackerBar.lua
 Modules\Tracker\Relevance\RelevanceSort.lua
 Modules\Tracker\TrackerUtils.lua
 Modules\Tracker\TrackerShortcuts.lua
@@ -331,7 +335,6 @@ Modules\Tracker\LinePool\VoiceOverPlayButton.lua
 Modules\Tracker\LinePool\SpokenPlayButton.lua
 Modules\Tracker\LinePool\TrackerLine.lua
 Modules\Tracker\LinePool\TrackerLinePool.lua
-Modules\Tracker\LinePool\TrackerBar.lua
 Modules\Tracker\LinePool\LineBuilder.lua
 
 # Tutorial

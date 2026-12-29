@@ -1,29 +1,26 @@
 # Tracker bar textures
 
-`TrackerBar` uses the textures in `Icons/tracker/` for the divider and horizontal dots. The textures come from
-Blizzard's party dot and the header background exclusive to Forever. Bundling them gives every client the same bar.
+`TrackerBar` uses the textures in `Icons/tracker/` for the divider and horizontal dots.
+`build.py` builds the divider and shadow from Forever's `UI-QuestTracker-Secondary-Objective-Header` in
+`header-original.png`. It generates a symmetric dot that the tracker tints with the quest title color.
+`dot-original.png` keeps Blizzard's 19 × 18 party dot (`WhiteCircle-RaidBlips`) for reference.
 Compact rows draw a solid stroke for each word of the quest title.
-
-- `bar-line.png` and `bar-shadow.png`: the bar's header background, from `UI-QuestTracker-Secondary-Objective-Header`.
-- `bar-dot.png`: the dot, from the party dot `WhiteCircle-RaidBlips`. Blizzard's maps tint it in a party member's class
-  color; the bar tints it in the color of the quest's title.
-
-Here next to them:
-
-- `header-original.png` and `dot-original.png`: Blizzard's textures, cut out of the game's files by `extract.py`.
-- `extract.py`: cuts a texture out of its file extracted from the game.
-- `build.py`: builds the three textures in `Icons/tracker/` from the originals.
 
 ## The textures
 
 - `bar-line.png`, 256 × 4: the header background's line, oriented for a divider above the quests. The addon flips the line
   and shadow vertically when the divider is below them.
 - `bar-shadow.png`, 256 × 32: the shadow below the line, squeezed into the rest of the bar.
-- `bar-dot.png`, 19 × 18: a white dot with a black ring, as it is in the game.
+- `bar-dot.png`, 16 × 16, has a white center and a black rim. Its two axes have the same midpoint.
 
 The divider samples the center of each of the four image rows separately. Each strip is a whole number of screen
 pixels tall and starts where the previous one ends. Snapping the entire image in the scroll frame could drop or
-duplicate the gold row at fractional offsets. The dots still use pixel snapping with a texel snapping bias of 1.
+duplicate the gold row at fractional offsets.
+
+The scroll frame rounds each edge to a screen pixel. Its contents can stretch by slightly different amounts
+horizontally and vertically. `TrackerBar.AlignDots` uses the rounded edges to keep the dot positions, diameters
+and gaps on whole pixels after layout and scrolling. Leave texture snapping off so the client samples both
+sides of each dot equally.
 
 ## Getting the originals again
 
