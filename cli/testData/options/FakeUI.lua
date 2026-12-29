@@ -169,7 +169,8 @@ function FakeUI.Install()
         table.insert(ui.frames, frame)
 
         for _, childName in ipairs(TEMPLATE_CHILDREN[template] or {}) do
-            frame[childName] = NewFrame("Frame", nil, frame)
+            local isCloseButton = template == "PortraitFrameTemplate" and childName == "CloseButton"
+            frame[childName] = NewFrame(isCloseButton and "Button" or "Frame", nil, frame)
         end
         for methodName, method in pairs(TEMPLATE_METHODS[template] or {}) do
             frame[methodName] = method
