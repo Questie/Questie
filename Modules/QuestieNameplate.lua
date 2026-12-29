@@ -34,19 +34,20 @@ function QuestieNameplate:NameplateCreated(token)
         return
     end
 
-    -- to avoid memory issues
-    if npFramesCount >= 300 then
-        return
-    end
-
     local previousGUID = activeTokens[token]
     local unitGUID = UnitGUID(token)
-    local unitName, _ = UnitName(token)
 
     if previousGUID and previousGUID ~= unitGUID then
         _ReleaseGUID(previousGUID)
         previousGUID = nil
     end
+
+    -- to avoid memory issues
+    if npFramesCount >= 300 then
+        return
+    end
+
+    local unitName, _ = UnitName(token)
 
     if (not unitGUID) or (not unitName) then
         if previousGUID then
