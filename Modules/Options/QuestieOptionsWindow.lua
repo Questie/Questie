@@ -75,6 +75,10 @@ function QuestieOptionsWindow.Create(settings)
     window:EnableMouse(true)
 
     local closeButton = window.CloseButton
+
+    -- Close the window directly, avoiding HideUIPanel()
+    closeButton:SetScript("OnClick", function() window:Hide() end)
+    
     local textures = {
         closeButton:GetNormalTexture(), closeButton:GetPushedTexture(), closeButton:GetHighlightTexture(), closeButton:GetDisabledTexture(),
         window.PortraitFrame, window.TopRightCorner, window.TopLeftCorner, window.TopBorder, window.TopTileStreaks,
