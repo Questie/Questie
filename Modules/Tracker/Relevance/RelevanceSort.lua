@@ -26,13 +26,14 @@ local QuestSort = QuestieLoader:ImportModule("QuestSort")
 ---@class RelevanceQuestState
 ---@field tier QuestTier
 ---@field progress number Total collected plus one per completed objective, including objectives without a counter.
----@field isAcceptedInZone boolean? First seen after the initial sort. Cleared on entering another zone.
 ---@field hasProgressed boolean? Unexpected progress on a distant quest. Cleared when its tier changes.
 ---@field isKeptInView boolean A distant quest that stays in front of the bar and raises its group's priority.
----@field isCollapsed boolean The player's saved choice, used only for ordering quests within a group.
+---@field isCollapsed boolean How the title will be drawn, used only for ordering quests within a group.
 
--- The first layout observes the existing log. Only later additions count as accepted in this zone.
-local hasEvaluated = false
+-- Quest observations can span several visits. Acceptances only count until the next zone change.
+---@type table<QuestId, true>
+local acceptedHere = {}
+local hasSortedInZone = false
 ---@type table<QuestId, RelevanceQuestState>
 local questStates = {}
 ---@type AreaId?
@@ -62,9 +63,8 @@ function RelevanceSort.Initialize(queueUpdate, scrollToTop)
     end
 
     local function _EnterZone()
-        for _, state in pairs(questStates) do
-            state.isAcceptedInZone = nil
-        end
+        acceptedHere = {}
+        hasSortedInZone = false
         DistantQuestSummary.CloseAll()
     end
 
@@ -76,6 +76,12 @@ function RelevanceSort.Initialize(queueUpdate, scrollToTop)
     end
 
     ZoneHistory.Initialize(_EnterZone, _OnHistoryChanged)
+end
+
+---Record the acceptance even while another sort is selected. Journey can receive it later, once objectives load.
+---@param questId QuestId
+function RelevanceSort.OnQuestAccepted(questId)
+    acceptedHere[questId] = true
 end
 
 ---@param quest TrackerQuest
@@ -97,7 +103,9 @@ local function _ObserveQuest(quest, tier)
     local progress = _GetProgress(quest)
     local state = questStates[questId]
     if not state then
-        state = {isAcceptedInZone = hasEvaluated or nil}
+        -- Some quests join the log without QUEST_ACCEPTED. Only infer an acceptance if we saw the log in this zone.
+        if hasSortedInZone then acceptedHere[questId] = true end
+        state = {}
         questStates[questId] = state
     elseif state.tier ~= tier then
         state.hasProgressed = nil
@@ -107,9 +115,9 @@ local function _ObserveQuest(quest, tier)
     end
     state.tier = tier
     state.progress = progress
-    state.isCollapsed = TrackerCollapse.IsQuestCollapsed(questId)
+    state.isCollapsed = TrackerCollapse.IsQuestCollapsed(questId) or TrackerCollapse.ShouldAutoCollapse(quest)
     state.isKeptInView = tier == "far" and (quest.trackTimedQuest or Questie.db.char.TrackerFocus == questId
-        or state.isAcceptedInZone or state.hasProgressed) == true
+        or acceptedHere[questId] or state.hasProgressed) == true
     return state
 end
 
@@ -169,7 +177,7 @@ local function _RateGroups(groups, questDetails, zoneId, recentZoneIds)
             questStates[questId] = nil
         end
     end
-    hasEvaluated = true
+    hasSortedInZone = true
     return ranks
 end
 
@@ -252,7 +260,7 @@ local function _OrderGroups(groups, ranks)
     end)
 end
 
----Put manually collapsed quests last on each side of the bar, keeping the chosen sort within each set.
+---Put collapsed quests last on each side of the bar, keeping the chosen sort within each set.
 ---@param sort QuestSortDefinition?
 ---@param questDetails table<QuestId, QuestSortDetails>
 ---@return (fun(questIdA: QuestId, questIdB: QuestId): boolean)? compare Nil when the saved sort is unknown.

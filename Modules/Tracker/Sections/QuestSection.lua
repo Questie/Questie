@@ -143,25 +143,15 @@ function QuestSection.IsQuestShown(questId, quest, complete, shownZoneId)
         and ((not shownZoneId) or _IsQuestInZone(quest, complete, shownZoneId)) and true or false
 end
 
----@param quest TrackerQuest
----@param complete number
----@return boolean
-local function _IsMinimizable(quest, complete)
-    return complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
-end
-
 ---@param questId QuestId
 ---@param questDetails table<QuestId, QuestSortDetails>
 ---@return boolean
 local function _ShowsQuestItems(questId, questDetails)
-    if TrackerCollapse.IsQuestCollapsed(questId) then
+    local quest = questDetails[questId].quest
+    if TrackerCollapse.IsQuestCollapsed(questId) or TrackerCollapse.ShouldAutoCollapse(quest) then
         return false
     end
-
-    local quest = questDetails[questId].quest
-    local complete = quest:IsComplete()
-    local autoCollapsed = Questie.db.profile.collapseCompletedQuests and _IsMinimizable(quest, complete) and (not quest.trackTimedQuest)
-    return (not autoCollapsed) and #TrackerUtils.GetQuestItemIds(quest, complete) > 0
+    return #TrackerUtils.GetQuestItemIds(quest, quest:IsComplete()) > 0
 end
 
 ---Collapsed quests, quests in collapsed groups and quests behind a closed bar hide their quest item buttons.
@@ -242,8 +232,8 @@ local function _DrawQuest(quest, zoneName)
     end
 
     -- Timed quests keep their timer visible even when the title shows their state.
-    local isMinimizable = _IsMinimizable(quest, complete)
-    if Questie.db.profile.collapseCompletedQuests and isMinimizable and (not timedQuest) then
+    local isMinimizable = TrackerCollapse.IsMinimizable(quest)
+    if TrackerCollapse.ShouldAutoCollapse(quest) then
         TrackerCollapse.CollapseQuest(quest.Id)
     end
 
@@ -381,7 +371,7 @@ end
 local function _QuestMark(quest, includeTitle)
     local color = TrackerData.GetQuestColor(quest)
     if includeTitle then
-        return color, _QuestTitle(quest, _IsMinimizable(quest, quest:IsComplete()))
+        return color, _QuestTitle(quest, TrackerCollapse.IsMinimizable(quest))
     end
     return color
 end

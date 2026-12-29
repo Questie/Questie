@@ -248,6 +248,22 @@ describe("QuestSection", function()
         assert.spy(TrackerQuestTimers.UpdateAndGetRemainingTime).was.called_with(match._, quest, drawnLines[3], false)
     end)
 
+    it("keeps a completed timed quest expanded until its timer ends", function()
+        Questie.db.profile.collapseCompletedQuests = true
+        local quest = _Quest(1, 1)
+        quest.trackTimedQuest = true
+        TrackerQuestTimers.GetRemainingTimeByQuestId = function() return "1 Minute", 60 end
+
+        QuestSection.Draw(_Groups({{quest = quest, zoneName = "Elwynn Forest"}}))
+
+        assert.are.same({"|cFFC0C0C0Elwynn Forest|r", "Quest 1", "1 Minute"}, texts)
+        assert.is_nil(Questie.db.char.collapsedQuests[1])
+
+        quest.trackTimedQuest = false
+        QuestSection.Draw(_Groups({{quest = quest, zoneName = "Elwynn Forest"}}))
+        assert.is_true(Questie.db.char.collapsedQuests[1])
+    end)
+
     it("should draw an inactive timer when the time is up", function()
         local quest = _Quest(1, 0)
         quest.trackTimedQuest = true

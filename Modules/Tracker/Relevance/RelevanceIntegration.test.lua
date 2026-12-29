@@ -17,6 +17,8 @@ local TrackerData = QuestieLoader:ImportModule("TrackerData")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestRelevance
 local QuestRelevance = QuestieLoader:ImportModule("QuestRelevance")
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type QuestiePlayer
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type ZoneAdjacency
@@ -42,7 +44,7 @@ describe("By Relevance in the tracker", function()
         dofile("Modules/Tracker/Relevance/ZoneHistory.lua")
         dofile("Modules/Tracker/Relevance/Summary/DistantQuestSummary.lua")
         dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
-        QuestieLoader:ImportModule("RelevanceSort").Initialize(function() end, function() end)
+        RelevanceSort.Initialize(function() end, function() end)
     end
 
     ---@param id QuestId
@@ -129,6 +131,52 @@ describe("By Relevance in the tracker", function()
         assert.are.same({5}, groups[2].questIds)
         assert.are.same({1}, groups[3].questIds)
         assert.are.same({[3] = true}, Questie.db.char.collapsedQuests)
+    end)
+
+    it("orders auto-minimized quests last from the first layout without saving a collapse during sorting", function()
+        Questie.db.profile.collapseCompletedQuests = true
+        Questie.db.profile.trackerSummarizeDistantQuests = true
+        trackerQuests = {
+            [1] = _NewQuest(1, "Elwynn Forest", 4, "current"),
+            [2] = _NewQuest(2, "Elwynn Forest", 7, "current"),
+            [3] = _NewQuest(3, "Elwynn Forest", 2, "far"),
+            [4] = _NewQuest(4, "Elwynn Forest", 9, "far"),
+        }
+        trackerQuests[1].IsComplete = function() return 1 end
+        trackerQuests[3].IsComplete = function() return -1 end
+
+        local first = TrackerUtils.GetShownQuestGroups()
+        assert.are.same({2, 1}, first[1].questIds)
+        assert.are.same({4, 3}, first[1].summary.questIds)
+        assert.are.same({}, Questie.db.char.collapsedQuests)
+
+        -- Drawing the visible title saves its collapse. The closed summary only measures its quests.
+        Questie.db.char.collapsedQuests[1] = true
+        local second = TrackerUtils.GetShownQuestGroups()
+        assert.are.same(first, second)
+        assert.is_nil(Questie.db.char.collapsedQuests[3])
+    end)
+
+    it("distinguishes quests accepted on either side of a border while another sort is active", function()
+        Questie.db.profile.trackerSummarizeDistantQuests = true
+        trackerQuests[1] = _NewQuest(1, "Duskwood", 4, "current")
+        TrackerUtils.GetShownQuestGroups()
+
+        Questie.db.profile.trackerZoneSort = "alphabetical"
+        trackerQuests[2] = _NewQuest(2, "Duskwood", 5, "far")
+        RelevanceSort.OnQuestAccepted(2)
+        TrackerUtils.GetShownQuestGroups()
+        QuestiePlayer.GetCurrentZoneId = function() return 40 end -- Westfall
+        QuestieLoader:ImportModule("ZoneHistory").UpdatePlayerZone()
+
+        trackerQuests[3] = _NewQuest(3, "Duskwood", 6, "far")
+        RelevanceSort.OnQuestAccepted(3)
+        TrackerUtils.GetShownQuestGroups()
+        Questie.db.profile.trackerZoneSort = "relevance"
+
+        local groups = TrackerUtils.GetShownQuestGroups()
+        assert.are.same({1, 3}, groups[1].questIds)
+        assert.are.same({2}, groups[1].summary.questIds)
     end)
 
     it("shows a timed distant quest on the first layout after login", function()

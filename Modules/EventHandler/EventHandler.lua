@@ -42,6 +42,8 @@ local TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type ZoneHistory
 local ZoneHistory = QuestieLoader:ImportModule("ZoneHistory")
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type QuestieReputation
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type QuestieNameplate
@@ -198,6 +200,7 @@ function EventHandler:RegisterLateEvents()
             questLogIndex = QuestieCompat.GetQuestLogIndexByID(questId)
         end
         TrackerSuperTrack.OnQuestAccepted(questId)
+        RelevanceSort.OnQuestAccepted(questId)
         QuestEventHandler.QuestAccepted(questLogIndex, questId)
     end)
     Questie:RegisterEvent("QUEST_DETAIL", function() -- When the quest is presented!

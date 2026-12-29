@@ -5,6 +5,9 @@ describe("EventHandler event dispatch", function()
     local savedGlobals
     local savedQuestieFields
     local originalQuestAccepted
+    ---@type RelevanceSort
+    local RelevanceSort
+    local originalRelevanceAccept
     local originalExpansion
     local callbacks
     local bucketEvents
@@ -63,6 +66,9 @@ describe("EventHandler event dispatch", function()
         QuestieTracker.QueueUpdate = spy.new(function() end)
         originalQuestAccepted = QuestEventHandler.QuestAccepted
         QuestEventHandler.QuestAccepted = spy.new(function() end)
+        RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
+        originalRelevanceAccept = RelevanceSort.OnQuestAccepted
+        RelevanceSort.OnQuestAccepted = spy.new(function() end)
         Expansions = QuestieLoader:ImportModule("Expansions")
         originalExpansion = Expansions.Current
         Expansions.Current = Expansions.Era
@@ -105,6 +111,7 @@ describe("EventHandler event dispatch", function()
         Questie.ScheduleTimer = savedQuestieFields.ScheduleTimer
         QuestieTracker.QueueUpdate = originalQueueUpdate
         QuestEventHandler.QuestAccepted = originalQuestAccepted
+        RelevanceSort.OnQuestAccepted = originalRelevanceAccept
         Expansions.Current = originalExpansion
         QuestieProfessions.Update = savedSkillCallbacks.Update
         AvailableQuests.CalculateAndDrawAll = savedSkillCallbacks.CalculateAndDrawAll
@@ -117,6 +124,7 @@ describe("EventHandler event dispatch", function()
         callbacks.QUEST_ACCEPTED("QUEST_ACCEPTED", 7, 783)
 
         assert.spy(QuestEventHandler.QuestAccepted).was.called_with(7, 783)
+        assert.spy(RelevanceSort.OnQuestAccepted).was.called_with(783)
         assert.spy(GetQuestLogIndexByID).was.not_called()
     end)
 
@@ -127,6 +135,7 @@ describe("EventHandler event dispatch", function()
 
         assert.spy(GetQuestLogIndexByID).was.called_with(783)
         assert.spy(QuestEventHandler.QuestAccepted).was.called_with(2, 783)
+        assert.spy(RelevanceSort.OnQuestAccepted).was.called_with(783)
     end)
 
     it("forwards CRITERIA_UPDATE to QuestEventHandler, which marks criteria-tree progress", function()

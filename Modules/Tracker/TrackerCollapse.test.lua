@@ -18,6 +18,29 @@ describe("TrackerCollapse", function()
     end)
 
     describe("quests", function()
+        it("predicts automatic collapse without persisting it and keeps live timers visible", function()
+            local profile = Questie.db.profile
+            local before = profile.collapseCompletedQuests
+            local quest = {Id = 7, Objectives = {}, IsComplete = function() return 1 end}
+            profile.collapseCompletedQuests = false
+            assert.is_false(TrackerCollapse.ShouldAutoCollapse(quest))
+
+            profile.collapseCompletedQuests = true
+            assert.is_true(TrackerCollapse.ShouldAutoCollapse(quest))
+            quest.trackTimedQuest = true
+            assert.is_true(TrackerCollapse.IsMinimizable(quest))
+            assert.is_false(TrackerCollapse.ShouldAutoCollapse(quest))
+            assert.is_false(TrackerCollapse.IsQuestCollapsed(quest.Id))
+            profile.collapseCompletedQuests = before
+        end)
+
+        it("only minimizes a quest flagged complete with neutral log status when it has no objectives", function()
+            local quest = {Id = 7, isComplete = true, Objectives = {{}}, IsComplete = function() return 0 end}
+            assert.is_false(TrackerCollapse.IsMinimizable(quest))
+            quest.Objectives = {}
+            assert.is_true(TrackerCollapse.IsMinimizable(quest))
+        end)
+
         it("are expanded unless they were collapsed", function()
             Questie.db.char.collapsedQuests[2] = true
             -- Earlier versions saved false for a quest expanded from the tracker menu.

@@ -589,6 +589,34 @@ describe("RelevanceSort", function()
             assert.are.same({{name = "Duskwood", questIds = {9}, summary = {questIds = {4, 5}, expanded = false}}}, _Sort())
         end)
 
+        it("does not treat a quest picked up before a zone change under another sort as newly accepted here", function()
+            _AddQuest(9, "Duskwood", "neighbour")
+            _Sort()
+            Questie.db.profile.trackerZoneSort = "alphabetical"
+            _AddQuest(4, "Duskwood", "far")
+            _Sort()
+            _EnterZone(WESTFALL)
+
+            Questie.db.profile.trackerZoneSort = "relevance"
+            local group = _Sort()[1]
+            assert.are.same({9}, group.questIds)
+            assert.are.same({4}, group.summary.questIds)
+
+            _AddQuest(5, "Duskwood", "far")
+            assert.are.same({5, 9}, _Sort()[1].questIds)
+        end)
+
+        it("still recognizes a new quest when switching sorts within the same zone", function()
+            _AddQuest(9, "Duskwood", "neighbour")
+            _Sort()
+            Questie.db.profile.trackerZoneSort = "alphabetical"
+            _AddQuest(4, "Duskwood", "far")
+            _Sort()
+            Questie.db.profile.trackerZoneSort = "relevance"
+
+            assert.are.same({4, 9}, _Sort()[1].questIds)
+        end)
+
         it("keeps a distant quest visible after unexpected progress until its tier changes", function()
             _AddQuest(9, "Duskwood", "neighbour")
             _AddQuest(4, "Duskwood", "far")

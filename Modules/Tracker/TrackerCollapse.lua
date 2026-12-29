@@ -6,11 +6,26 @@
 ---@class TrackerCollapse
 local TrackerCollapse = QuestieLoader:CreateModule("TrackerCollapse")
 
----A quest is collapsed when the player collapsed it, until they expand it again.
+---The saved state. Automatic minimization is saved only when QuestSection draws the title.
 ---@param questId QuestId
 ---@return boolean
 function TrackerCollapse.IsQuestCollapsed(questId)
     return Questie.db.char.collapsedQuests[questId] == true
+end
+
+---Completed and failed quests can show their state in the title, even when a timer must stay visible.
+---@param quest TrackerQuest
+---@return boolean
+function TrackerCollapse.IsMinimizable(quest)
+    local complete = quest:IsComplete()
+    return complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
+end
+
+---Predict the collapse before sorting and sizing, without changing quests that may never be drawn.
+---@param quest TrackerQuest
+---@return boolean
+function TrackerCollapse.ShouldAutoCollapse(quest)
+    return Questie.db.profile.collapseCompletedQuests == true and not quest.trackTimedQuest and TrackerCollapse.IsMinimizable(quest)
 end
 
 ---Achievements share the saved table of the quests.
