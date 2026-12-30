@@ -160,6 +160,16 @@ describe("JourneyPrerequisites", function()
             assert.is_nil(factions)
         end)
 
+        it("includes a shared alternative and an opposite-faction alternative when both factions are requested", function()
+            requiredRaces = {[96135] = ALLIANCE}
+            preQuestSingle[QUEST] = {79366, 96135}
+            assert.are.same({79366}, JourneyPrerequisites.GetOneOf(QUEST))
+
+            local ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
+            assert.are.same({79366, 96135}, ids)
+            assert.is_nil(factions)
+        end)
+
         it("should leave out the quests that aren't in the database", function()
             preQuestSingle[QUEST] = {NOT_IN_DATABASE, 79366}
 

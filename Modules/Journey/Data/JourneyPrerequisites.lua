@@ -74,7 +74,7 @@ end
 ---The quests of which a quest requires one to be finished, without those only the other faction has access to, and without
 ---those that aren't in the database, which couldn't be shown or opened. Those are left out first, so that GetShown still
 ---shows the others when it would leave out every one of them.
----The diagram can request both faction routes for a shared quest, with faction labels for those inputs.
+---The diagram can request all faction routes for a shared quest, with labels if both factions have an input.
 ---@param questId QuestId
 ---@param showBothFactions boolean?
 ---@param resolveId (fun(id: QuestId): QuestId)?
@@ -92,7 +92,7 @@ function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
         end
     end
     local races = QuestieDB.QueryQuestSingle(questId, "requiredRaces")
-    if showBothFactions and #inDatabase > 1 and not JourneyPrerequisites.GetOnlyFaction(races) then
+    if showBothFactions and not JourneyPrerequisites.GetOnlyFaction(races) then
         local factions = {}
         local hasAlliance, hasHorde = false, false
         for _, id in ipairs(inDatabase) do
@@ -101,7 +101,7 @@ function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
             hasAlliance = hasAlliance or faction == "Alliance"
             hasHorde = hasHorde or faction == "Horde"
         end
-        if hasAlliance and hasHorde then return inDatabase, factions, true end
+        return inDatabase, hasAlliance and hasHorde and factions or nil, #required > 0
     end
     return JourneyPrerequisites.GetShown(races, inDatabase), nil, #required > 0
 end

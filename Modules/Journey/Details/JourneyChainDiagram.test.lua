@@ -5,10 +5,12 @@ local ALLIANCE, HORDE = 4294967373, 8589934770
 
 describe("JourneyChainDiagram", function()
     local diagram, fields, db, hidden, neededFor, player, inCombat
-    local wasForever
+    local wasForever, wasDebug
 
     before_each(function()
         wasForever = Questie.IsForever
+        wasDebug = Questie.db.profile.debugEnabled
+        Questie.db.profile.debugEnabled = false
         Questie.IsForever = false
         _G.C_CharacterCreation = nil
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -39,6 +41,7 @@ describe("JourneyChainDiagram", function()
 
     after_each(function()
         Questie.IsForever = wasForever
+        Questie.db.profile.debugEnabled = wasDebug
     end)
 
     local function LoadForeverBlacklist()
@@ -401,7 +404,39 @@ describe("JourneyChainDiagram", function()
         assert.are.equal(junction, graph.byId[5049].outgoing[1].to)
     end)
 
-    it("labels both faction alternatives for The Mithril Order as exactly one", function()
+    it("follows the selected faction through shared quests and shows both routes in debug mode", function()
+        fields[1] = {nextQuestInChain = 3}
+        fields[2] = {requiredRaces = HORDE, breadcrumbForQuestId = 1}
+        fields[3] = {requiredRaces = ALLIANCE, parentQuest = 1}
+        fields[4] = {requiredRaces = HORDE, preQuestSingle = {1}}
+        fields[5] = {preQuestSingle = {3, 4}}
+        fields[6] = {requiredRaces = ALLIANCE, availableStartingWith = 5}
+        fields[7] = {requiredRaces = HORDE, availableStartingWith = 5}
+        fields[8] = {preQuestSingle = {5}}
+        neededFor.BuildChains(function() end)
+
+        local function AssertFaction(selected, expected, excluded)
+            assert.is_true(diagram.HasRelatedQuest(selected))
+            local graph = diagram.Build(selected, {}, selected == 1 and {3} or {})
+            for _, id in ipairs(expected) do assert.is_not_nil(graph.byId[id], tostring(id)) end
+            for _, id in ipairs(excluded) do assert.is_nil(graph.byId[id], tostring(id)) end
+            assert.is_nil(graph.missingRequirements)
+        end
+
+        player.faction = "Horde"
+        AssertFaction(1, {1, 2, 4, 5, 7, 8}, {3, 6})
+        AssertFaction(3, {1, 3, 5, 6, 8}, {2, 4, 7})
+        player.faction = "Alliance"
+        AssertFaction(1, {1, 3, 5, 6, 8}, {2, 4, 7})
+        AssertFaction(4, {1, 2, 4, 5, 7, 8}, {3, 6})
+
+        Questie.db.profile.debugEnabled = true
+        AssertFaction(1, {1, 2, 3, 4, 5, 6, 7, 8}, {})
+        AssertFaction(4, {1, 2, 3, 4, 5, 6, 7, 8}, {})
+    end)
+
+    it("labels both faction alternatives for The Mithril Order as exactly one in debug mode", function()
+        Questie.db.profile.debugEnabled = true
         fields[2757] = {requiredRaces = HORDE, nextQuestInChain = 2760}
         fields[2759] = {requiredRaces = ALLIANCE, nextQuestInChain = 2760}
         fields[2760] = {preQuestSingle = {2757, 2759}}
@@ -419,6 +454,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     it("uses dashed choices throughout the visible Bodley chain and marks the faction finales", function()
+        Questie.db.profile.debugEnabled = true
         fields[8922] = {requiredRaces = ALLIANCE}
         fields[8923] = {requiredRaces = HORDE}
         fields[8921] = {preQuestSingle = {8922, 8923}}
@@ -468,6 +504,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     it("shows both In Nightmares hand-ins from every quest on either faction", function()
+        Questie.db.profile.debugEnabled = true
         fields[3369] = {requiredRaces = HORDE, preQuestSingle = {6981}}
         fields[3370] = {requiredRaces = ALLIANCE, preQuestSingle = {6981}}
         fields[6981] = {requiredRaces = 0}
@@ -504,6 +541,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     it("marks the first faction-specific quest even when the shared unlock goes through a junction", function()
+        Questie.db.profile.debugEnabled = true
         fields[1] = {}
         fields[2] = {}
         fields[3] = {requiredRaces = HORDE, preQuestGroup = {1, 2}}
@@ -734,6 +772,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     it("groups both faction breadcrumbs into one exclusive edge", function()
+        Questie.db.profile.debugEnabled = true
         fields[6607] = {breadcrumbs = {6609}}
         fields[6608] = {breadcrumbForQuestId = 6607, requiredRaces = HORDE}
         fields[6609] = {breadcrumbForQuestId = 6607, requiredRaces = ALLIANCE}
@@ -2667,6 +2706,7 @@ describe("JourneyChainDiagram", function()
         end)
 
         it("shows Mithril Order emblems and joins prerequisite branches at one height", function()
+            Questie.db.profile.debugEnabled = true
             fields[2756] = {requiredRaces = HORDE, nextQuestInChain = 2757}
             fields[2757] = {requiredRaces = HORDE, preQuestSingle = {2756}, nextQuestInChain = 2760}
             fields[2758] = {requiredRaces = ALLIANCE, nextQuestInChain = 2759}
@@ -2950,6 +2990,7 @@ describe("JourneyChainDiagram", function()
         end)
 
         it("centers Nat Pagle below both factions' breadcrumbs with one dashed blue junction", function()
+            Questie.db.profile.debugEnabled = true
             fields[6607] = {breadcrumbs = {6609}}
             fields[6608] = {breadcrumbForQuestId = 6607, nextQuestInChain = 6607, requiredRaces = HORDE}
             fields[6609] = {breadcrumbForQuestId = 6607, nextQuestInChain = 6607, requiredRaces = ALLIANCE}
@@ -3023,6 +3064,7 @@ describe("JourneyChainDiagram", function()
         end)
 
         it("uses the dash pattern on both the shared fork and its faction branches", function()
+            Questie.db.profile.debugEnabled = true
             fields[1] = {}
             fields[2] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
             fields[3] = {requiredRaces = HORDE, preQuestSingle = {1}}
@@ -3044,6 +3086,7 @@ describe("JourneyChainDiagram", function()
         end)
 
         it("joins both factions' Orb of Orahil breadcrumbs in one exclusive group with faction emblems", function()
+            Questie.db.profile.debugEnabled = true
             local factions = {[4965] = ALLIANCE, [4968] = ALLIANCE, [4967] = HORDE, [4969] = HORDE}
             fields[1799] = {breadcrumbs = {4965, 4968}}
             for id, races in pairs(factions) do
