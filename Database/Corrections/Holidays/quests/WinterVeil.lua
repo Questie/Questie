@@ -31,7 +31,7 @@ tinsert(eventQuests, {"Winter Veil", 8744, "25/12", "2/1"}) -- A Carefully Wrapp
 tinsert(eventQuests, {"Winter Veil", 8767, "25/12", "2/1"}) -- A Gently Shaken Gift
 tinsert(eventQuests, {"Winter Veil", 8768, "25/12", "2/1"}) -- A Gaily Wrapped Present
 tinsert(eventQuests, {"Winter Veil", 8769, "25/12", "2/1", nil, nil, Questie.IsSoD}) -- A Ticking Present
-tinsert(eventQuests, {"Winter Veil", 8788, "25/12", "2/1"}) -- A Gently Shaken Gift
+tinsert(eventQuests, {"Winter Veil", 8788, "25/12", "2/1", nil, nil, Questie.IsForever}) -- A Gently Shaken Gift
 tinsert(eventQuests, {"Winter Veil", 8803, "25/12", "2/1"}) -- A Festive Gift
 tinsert(eventQuests, {"Winter Veil", 8827, "25/12", "2/1"}) -- Winter's Presents
 tinsert(eventQuests, {"Winter Veil", 8828, "25/12", "2/1"}) -- Winter's Presents
@@ -65,3 +65,6 @@ tinsert(eventQuests, {"Winter Veil", 29385, "25/12", "2/1", nil, nil, Expansions
 -- MoP quests
 -- tinsert(eventQuests, {"Winter Veil", 32106, "25/12", "2/1", nil, nil, Expansions.Current >= Expansions.MoP}) -- A Winter Veil Gift -- not offered in classic servers, bad timing?
 tinsert(eventQuests, {"Winter Veil", 33252, "25/12", "2/1"}) -- A Winter Veil Gift
+
+-- Forever quests
+tinsert(eventQuests, {"Winter Veil", 99145, "25/12", "2/1"}) -- A Winter Veil Gift

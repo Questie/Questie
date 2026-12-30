@@ -20,6 +20,8 @@ describe("MinimapIcon", function()
     local QuestieLib
     ---@type MapIconVisibility
     local MapIconVisibility
+    ---@type JourneyHints
+    local JourneyHints
 
     local LibDBIconMock = {
         Hide = spy.new(function() end),
@@ -105,6 +107,11 @@ describe("MinimapIcon", function()
         MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
         MapIconVisibility.ToggleMinimap = spy.new(function() end)
         MapIconVisibility.IsMinimapShown = function() return true end
+
+        JourneyHints = QuestieLoader:ImportModule("JourneyHints")
+        JourneyHints.Register = spy.new(function() end)
+        JourneyHints.Acknowledge = spy.new(function() end)
+        JourneyHints.Update = spy.new(function() end)
 
         QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
         QuestieOptionsEngine.IsShown = spy.new(function() end)
@@ -340,6 +347,21 @@ describe("MinimapIcon", function()
         MinimapIcon.private.OnClick(newMinimapFrame(), button)
 
         assert.spy(QuestieJourney.ToggleJourneyWindow).was.called()
+    end)
+
+    describe("Journey hint", function()
+        it("should point at the button, once Questie started", function()
+            MinimapIcon:Init()
+            local call = JourneyHints.Register.calls[1].vals
+            assert.are.equal("entry", call[1])
+            assert.are.equal("minimap", call[3])
+
+            Questie.started = false
+            assert.is_falsy(call[2]())
+
+            Questie.started = true
+            assert.are.equal(minimapButtonMock, call[2]())
+        end)
     end)
 
     it("should close the settings on left click only when My Journey opened, which it doesn't in combat", function()

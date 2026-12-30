@@ -1,4 +1,5 @@
 dofile("setupTests.lua")
+local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
 
 describe("EventHandler event dispatch", function()
     local savedGlobals
@@ -478,7 +479,7 @@ describe("EventHandler event dispatch", function()
         end)
     end)
 
-    describe("system messages", function()
+    describe("chat messages", function()
         local savedSystemGlobals
         local savedSystemCallbacks
         local MinimapIcon
@@ -488,6 +489,7 @@ describe("EventHandler event dispatch", function()
 
         before_each(function()
             savedSystemGlobals = {
+                C_Reputation = _G.C_Reputation,
                 GetLocale = _G.GetLocale,
                 QuestieConfig = _G.QuestieConfig,
                 FACTION_STANDING_CHANGED = _G.FACTION_STANDING_CHANGED,
@@ -520,6 +522,7 @@ describe("EventHandler event dispatch", function()
 
         after_each(function()
             QuestEventHandler.ReputationChange = savedSystemCallbacks.ReputationChange
+            _G.C_Reputation = savedSystemGlobals.C_Reputation
             _G.GetLocale = savedSystemGlobals.GetLocale
             _G.QuestieConfig = savedSystemGlobals.QuestieConfig
             _G.FACTION_STANDING_CHANGED = savedSystemGlobals.FACTION_STANDING_CHANGED
@@ -527,6 +530,30 @@ describe("EventHandler event dispatch", function()
             MinimapIcon.UpdateText = savedSystemCallbacks.UpdateText
             QuestieReputation.Update = savedSystemCallbacks.UpdateReputation
             QuestieInit.Init = savedSystemCallbacks.Init
+        end)
+
+        it("unblocks More Marks of Kil'jaeden when the listed Aldor go from zero to 250 within Neutral", function()
+            Expansions.Current = Expansions.Cata
+            local aldor = {factionID = 932, name = "The Aldor", description = "", reaction = 4, currentStanding = 0}
+            _G.C_Reputation = {
+                GetNumFactions = function() return 1 end,
+                GetFactionDataByIndex = function() return aldor end,
+            }
+            LoadQuestieDBMock()
+            dofile("Database/QuestieDB.lua")
+            dofile("Modules/Quest/QuestieQuest.lua")
+            dofile("Modules/QuestieReputation.lua")
+            ---@type QuestieDB
+            local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+            QuestieReputation:Update(true)
+            QuestieDB.autoBlacklist[10326] = "rep" -- Requires one point with the Aldor.
+
+            aldor.currentStanding = 250
+            bucketEvents.CHAT_MSG_COMBAT_FACTION_CHANGE.callback()
+
+            assert.is_nil(QuestieDB.autoBlacklist[10326])
+            assert.spy(QuestieTracker.QueueUpdate).was.called(1)
+            assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
         end)
 
         it("preserves accepted and completed quest messages", function()

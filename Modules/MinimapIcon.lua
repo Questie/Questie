@@ -22,6 +22,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
+---@type JourneyHints
+local JourneyHints = QuestieLoader:ImportModule("JourneyHints")
 
 local _LibDBIcon = LibStub("LibDBIcon-1.0")
 
@@ -137,6 +139,7 @@ function MinimapIcon:Init()
     minimapButton = _LibDBIcon:GetMinimapButton("Questie")
 
     _MinimapIcon.RepositionIcon()
+    JourneyHints.Register("entry", function() return Questie.started and minimapButton or nil end, "minimap")
     if not minimapButton then
         return false
     end

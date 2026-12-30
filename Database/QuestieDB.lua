@@ -2221,8 +2221,9 @@ function QuestieDB.GetQuestIDFromName(name, questgiverGUID, questStarter)
         if questStarter == true then
             if questsStarted then
                 for _, id in pairs(questsStarted) do
-                    if (name == QuestieDB.QueryQuestSingle(id, "name")) and (QuestieDB.IsDoable(id)) then
+                    if (name == QuestieDB.QueryQuestSingle(id, "name")) and (QuestieDB.IsDoable(id, false, true)) then
                         -- the QuestieDB.IsDoable check is important to filter out identically named quests
+                        -- Manually hidden quests are still offered by the quest giver, so they must resolve too
                         questID = id
                     end
                 end
@@ -2232,7 +2233,7 @@ function QuestieDB.GetQuestIDFromName(name, questgiverGUID, questStarter)
         else
             if questsEnded then
                 for _, id in pairs(questsEnded) do
-                    if (name == QuestieDB.QueryQuestSingle(id, "name")) and (QuestieDB.IsDoable(id)) and ActiveQuests.Get(id) then
+                    if (name == QuestieDB.QueryQuestSingle(id, "name")) and (QuestieDB.IsDoable(id, false, true)) and ActiveQuests.Get(id) then
                         questID = id
                     end
                 end

@@ -24,7 +24,7 @@ are recorded in [ADR 0001](adr/0001-questietdb-is-the-only-entity-database.md),
 
 ## Initialization and compatibility
 
-Each flavor TOC declares `OptionalDeps: QuestieDB` and `X-QuestieDB-Contract: 6`. Build preflight
+Each flavor TOC declares `OptionalDeps: QuestieDB` and `X-QuestieDB-Contract: 8`. Build preflight
 checks that contract declarations are valid and consistent.
 
 No file reads the `LibQuestieDB` global except as the fallback below. While files load,
@@ -170,6 +170,10 @@ merged correction maps are consumer-owned. MoP deliberately uses MoP Wowhead dro
 private-server drops. Contract 5 adds pet food, which Vanilla, TBC, Wrath and Forever have; it is `nil` on Cata
 and MoP, where pets no longer have to be fed.
 
+Contract 8 adds `LibQuestieDB.GetStartingReputation`. When [QuestieReputation](../Modules/QuestieReputation.lua)
+has no tracked standing for a faction, it uses the starting value for the player's race and class to check
+quest requirements. A tracked value, including zero, takes precedence.
+
 [Runtime support-data validation](support-validation.md) describes the bounded controls, protected
 decoding, initialization checkpoints, and failure reports. These checks are compatibility controls,
 not a full provider-data audit or a replacement for the early contract gate.
@@ -213,9 +217,9 @@ behavior. Its ownership is tracked in
 [QuestieDB #22](https://github.com/Questie/QuestieDB/issues/22): move reusable test support and its
 contract checks to the provider, while Questie retains its consumer tests and setup adapter.
 
-`.types/QuestieDB/` contains copied provider LuaLS declarations, not runtime files. Refresh them
-from the provider's `src/types/*.t.lua` when the consumed schema changes. The imported snapshot
-was recorded at provider commit `fdf740d`; shared ID aliases on both sides are intentional.
+`.types/QuestieDB/` contains the LuaLS declarations from [QuestieDB contract 8 at `d8dd2c9`](https://github.com/Questie/QuestieDB/tree/d8dd2c9cb875c4c96b56d99d2966ac69e323a780/src/types).
+Refresh these files together from the provider's `src/types/*.t.lua` when the consumed schema changes.
+Keep them out of the TOCs. Both projects intentionally share the ID aliases.
 
 ## Planned release compatibility checks
 

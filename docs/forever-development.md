@@ -1,5 +1,7 @@
 # Forever compatibility work
 
+See [the Forever security guide](security/README.md) for combat and encounter timing, chat lockdown, protected tracker frames and TaintWatch diagnostics.
+
 Future resilience work is tracked in [the hardening backlog](forever-hardening-backlog.md). Those proposed fallbacks are not implemented yet.
 
 The [SavedVariables timing investigation](saved-variables-investigation.md) includes a minimal cold-start failure on build `69913` without Questie or AceDB loaded: a strictly late probe saw nil while its file still contained count 4. Reload tests alone had appeared healthy. Normal addon states were restored and probes disabled. The unsuccessful startup-deferral prototype was removed. At the end of that investigation, `QuestieInit.cacheStatus` recorded cache reuse or compilation for the session. The QuestieDB migration has since removed the consumer compiler and that field; the investigation remains historical evidence about client persistence, not the current initialization path.

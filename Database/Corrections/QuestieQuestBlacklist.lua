@@ -62,6 +62,7 @@ function QuestieQuestBlacklist:Load()
         [5847] = true,
         -- Special quests
         [3861] = HIDE_ON_MAP, -- CLUCK!
+        [96601] = HIDE_ON_MAP, -- CLUCK! CLUCK!
         [97583] = HIDE_ON_MAP, -- WRIGGLE.
         -- World event quests
         -- Fetched from https://classic.wowhead.com/world-event-quests
@@ -1154,7 +1155,7 @@ function QuestieQuestBlacklist:Load()
 
         -- <NYI> quests
         [3482] = true, -- <NYI> <TXT> The Pocked Black Box
-        [7741] = true, -- Praise from the Emerald Circle <NYI> <TXT>
+        [7741] = not Questie.IsForever, -- Praise from the Emerald Circle <NYI> <TXT>
         [8339] = true, -- Royalty of the Council <NYI> <TXT> UNUSED
         [8340] = true, -- Twilight Signet Ring <NYI> <TXT>
 
@@ -6804,6 +6805,7 @@ function QuestieQuestBlacklist:Load()
         [29385] = true, -- A Winter Veil Gift
         [28878] = true, -- A Winter Veil Gift
         [33252] = true, -- A Winter Veil Gift
+        [99145] = true, -- A Winter Veil Gift
 
         -- Brewfest
         [11413] = true, -- Did Someone Say "Souvenir?"

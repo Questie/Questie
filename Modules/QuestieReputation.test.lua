@@ -12,6 +12,8 @@ describe("QuestieReputation", function()
     local QuestieDB
     ---@type Expansions
     local Expansions
+    ---@type QuestieDBMock
+    local mock
 
     before_each(function()
         _G.GetNumFactions = spy.new(function()
@@ -40,13 +42,97 @@ describe("QuestieReputation", function()
         QuestieQuest.ResetAutoblacklistCategory = spy.new(function() end)
 
         -- QuestieDB binds the provider schema and queries at file load.
-        LoadQuestieDBMock()
+        mock = LoadQuestieDBMock()
         dofile("Database/QuestieDB.lua")
         QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.raceKeys = {HUMAN = 1}
 
         dofile("Modules/QuestieReputation.lua")
         QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
+    end)
+
+    describe("Update", function()
+        local ALDOR, SCRYERS = 932, 934
+        local originalExpansion, originalReputation, originalUnitRace
+        local factions
+        ---@type JourneyFactions
+        local JourneyFactions
+
+        before_each(function()
+            originalExpansion, originalReputation, originalUnitRace = Expansions.Current, _G.C_Reputation, _G.UnitRace
+            Expansions.Current = Expansions.Cata
+            factions = {}
+            _G.C_Reputation = {
+                GetNumFactions = function() return #factions end,
+                GetFactionDataByIndex = function(index) return factions[index] end,
+            }
+            dofile("Modules/Journey/Data/JourneyFactions.lua")
+            JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+        end)
+
+        after_each(function()
+            Expansions.Current, _G.C_Reputation, _G.UnitRace = originalExpansion, originalReputation, originalUnitRace
+        end)
+
+        it("uses a tracked zero for the Aldor and the starting value for the undiscovered Scryers", function()
+            _G.UnitRace = function() return "Blood Elf", "BloodElf", 10 end
+            mock.startingReputation[ALDOR] = -3500
+            mock.startingReputation[SCRYERS] = 3500
+            factions[1] = {factionID = ALDOR, name = "The Aldor", description = "", reaction = 4, currentStanding = 0}
+
+            QuestieReputation:Update(true)
+
+            assert.is_true(QuestieReputation.HasReputation({ALDOR, 0}, {ALDOR, 1}))
+            assert.is_true(QuestieReputation.HasReputation({SCRYERS, 3500}, {SCRYERS, 3501}))
+            assert.is_true(JourneyFactions.IsMet(ALDOR))
+            assert.is_false(JourneyFactions.IsMet(SCRYERS))
+        end)
+
+        it("refreshes blocked quests on first discovery even when the standing stays Neutral", function()
+            _G.UnitRace = function() return "Human", "Human", 1 end
+            -- In Cata, More Marks of Kil'jaeden (10326) requires one point with the Aldor.
+            local minimum = {ALDOR, 1}
+            QuestieReputation:Update(true)
+            assert.is_false(QuestieReputation.HasReputation(minimum, nil))
+
+            factions[1] = {factionID = ALDOR, name = "The Aldor", description = "", reaction = 4, currentStanding = 250}
+            local _, discovered = QuestieReputation:Update(false)
+
+            assert.is_true(discovered)
+            assert.is_true(QuestieReputation.HasReputation(minimum, nil))
+            assert.is_true(JourneyFactions.IsMet(ALDOR))
+            assert.spy(QuestieQuest.ResetAutoblacklistCategory).was.called_with("rep")
+            QuestieReputation:Update(false)
+            assert.spy(QuestieQuest.ResetAutoblacklistCategory).was.called(1)
+        end)
+
+        it("reports crossing one point with the Scryers in either direction without rediscovering them", function()
+            factions[1] = {factionID = SCRYERS, name = "The Scryers", description = "", reaction = 4, currentStanding = 0}
+            QuestieReputation:Update(true)
+
+            factions[1].currentStanding = 1
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+
+            factions[1].currentStanding = 250
+            assert.are_same({false, false}, {QuestieReputation:Update(false)})
+
+            factions[1].currentStanding = 0
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+        end)
+
+        it("still refreshes at the Wintersaber thresholds within Friendly and Honored", function()
+            local trainers = {factionID = 589, name = "Wintersaber Trainers", description = "", reaction = 5, currentStanding = 4499}
+            factions[1] = trainers
+            QuestieReputation:Update(true)
+
+            trainers.currentStanding = 4500
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+
+            trainers.reaction, trainers.currentStanding = 6, 12999
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+            trainers.currentStanding = 13000
+            assert.are_same({true, false}, {QuestieReputation:Update(false)})
+        end)
     end)
 
     describe("HasFactionAndReputationLevel", function()
@@ -142,6 +228,40 @@ describe("QuestieReputation", function()
             assert.is_true(hasMinFaction)
             assert.is_true(belowMaxRep)
             assert.is_true(hasMaxFaction)
+        end)
+
+        describe("for a faction the player hasn't met", function()
+            local TIMBERMAW_HOLD, STORMWIND, WINTERSABER_TRAINERS = 576, 72, 589
+            local HOSTILE, NEUTRAL = -6000, 0
+
+            it("compares where QuestieDB says the player starts with the minimum", function()
+                QuestieReputation:Update()
+                mock.startingReputation[TIMBERMAW_HOLD] = -3500 -- Hostile, not Hated
+
+                local aboveHostile = QuestieReputation:HasFactionAndReputationLevel({TIMBERMAW_HOLD, HOSTILE}, nil)
+                local aboveNeutral = QuestieReputation:HasFactionAndReputationLevel({TIMBERMAW_HOLD, NEUTRAL}, nil)
+
+                assert.are_same({true, false}, {aboveHostile, aboveNeutral})
+            end)
+
+            it("compares where QuestieDB says the player starts with the maximum", function()
+                QuestieReputation:Update()
+                mock.startingReputation[STORMWIND] = -42000 -- Hated, as every Horde race starts there
+
+                local _, _, belowHostile, hasMaxFaction = QuestieReputation:HasFactionAndReputationLevel(nil, {STORMWIND, HOSTILE})
+
+                assert.is_true(belowHostile)
+                assert.is_true(hasMaxFaction)
+            end)
+
+            it("uses the tracked standing once the player has met the faction", function()
+                QuestieReputation:Update() -- Tracks Wintersaber Trainers at 4500
+                mock.startingReputation[WINTERSABER_TRAINERS] = -42000
+
+                local aboveMinRep = QuestieReputation:HasFactionAndReputationLevel({WINTERSABER_TRAINERS, 4500}, nil)
+
+                assert.is_true(aboveMinRep)
+            end)
         end)
 
         it("should detect if the player does not know the Darkmoon Faire faction", function()

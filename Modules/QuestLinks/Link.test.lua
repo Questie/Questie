@@ -306,6 +306,41 @@ describe("QuestieLink", function()
 
             assert.spy(_G.ChatEdit_InsertLink).was.called_with("[Test Quest (1234)]")
         end)
+
+        it("should keep the typed chat text and only drop the link Blizzard already inserted", function()
+            Questie.db.profile.trackerShowQuestLevel = false
+            QuestieDB.QueryQuestSingle = function() return "Test Quest" end
+            local clickedText = "|cffffff00|Hquestie:1234:Player-1-ABC|h[Test Quest]|h|r"
+            chatWindow.text = "hello " .. clickedText
+
+            clickHandler(nil, "questie:1234:Player-1-ABC", clickedText, "LeftButton")
+
+            assert.are_same("hello ", chatWindow.text)
+            assert.spy(_G.ChatEdit_InsertLink).was.called_with("[Test Quest (1234)]")
+        end)
+
+        it("should leave no text behind when the chat box only holds the link Blizzard inserted", function()
+            Questie.db.profile.trackerShowQuestLevel = false
+            QuestieDB.QueryQuestSingle = function() return "Test Quest" end
+            local clickedText = "|cffffff00|Hquestie:1234:Player-1-ABC|h[Test Quest]|h|r"
+            chatWindow.text = clickedText
+
+            clickHandler(nil, "questie:1234:Player-1-ABC", clickedText, "LeftButton")
+
+            assert.are_same("", chatWindow.text)
+            assert.spy(_G.ChatEdit_InsertLink).was.called_with("[Test Quest (1234)]")
+        end)
+
+        it("should not touch the typed chat text when the inserted link cannot be found in it", function()
+            Questie.db.profile.trackerShowQuestLevel = false
+            QuestieDB.QueryQuestSingle = function() return "Test Quest" end
+            chatWindow.text = "hello"
+
+            clickHandler(nil, "questie:1234:Player-1-ABC", "|Hquestie:1234:Player-1-ABC|h[Test Quest]|h", "LeftButton")
+
+            assert.are_same("hello", chatWindow.text)
+            assert.spy(_G.ChatEdit_InsertLink).was.called_with("[Test Quest (1234)]")
+        end)
     end)
 
     describe("ItemRefTooltip:SetHyperlink wiring", function()

@@ -194,6 +194,8 @@ _GetIcon = function(quest)
         return Questie.ICON_TYPE_EVENTQUEST_COMPLETE
     elseif QuestieDB.IsPvPQuest(quest.Id) then
         return Questie.ICON_TYPE_PVPQUEST_COMPLETE
+    elseif QuestieDB.IsDungeonQuest(quest.Id) then
+        return Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE
     elseif quest.IsRepeatable then
         return Questie.ICON_TYPE_REPEATABLE_COMPLETE
     end

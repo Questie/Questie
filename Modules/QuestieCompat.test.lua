@@ -135,6 +135,66 @@ describe("QuestieCompat", function()
         end)
     end)
 
+    describe("IsItemLootable", function()
+        local originalNumSlots, originalItemInfo
+
+        before_each(function()
+            originalNumSlots, originalItemInfo = QuestieCompat.GetContainerNumSlots, QuestieCompat.GetContainerItemInfo
+            QuestieCompat.GetContainerNumSlots = function() return 2 end
+        end)
+
+        after_each(function()
+            QuestieCompat.GetContainerNumSlots, QuestieCompat.GetContainerItemInfo = originalNumSlots, originalItemInfo
+        end)
+
+        it("should return true when the bag item is lootable", function()
+            QuestieCompat.GetContainerItemInfo = function(_, slot)
+                if slot == 2 then
+                    return nil, 1, false, 1, false, true, nil, false, false, 1001
+                end
+            end
+
+            assert.is_true(QuestieCompat.IsItemLootable(1001))
+        end)
+
+        it("should return false when the bag item is not lootable", function()
+            QuestieCompat.GetContainerItemInfo = function(_, slot)
+                if slot == 1 then
+                    return nil, 1, false, 1, false, false, nil, false, false, 1002
+                end
+            end
+
+            assert.is_false(QuestieCompat.IsItemLootable(1002))
+        end)
+
+        it("should not cache when the item is not in the bags", function()
+            local inBag = false
+            QuestieCompat.GetContainerItemInfo = function(_, slot)
+                if inBag and slot == 1 then
+                    return nil, 1, false, 1, false, true, nil, false, false, 1003
+                end
+            end
+
+            assert.is_false(QuestieCompat.IsItemLootable(1003))
+            inBag = true
+            assert.is_true(QuestieCompat.IsItemLootable(1003))
+        end)
+
+        it("should not scan the bags again for a cached item", function()
+            local getInfo = spy.new(function(_, slot)
+                if slot == 1 then
+                    return nil, 1, false, 1, false, true, nil, false, false, 1004
+                end
+            end)
+            QuestieCompat.GetContainerItemInfo = getInfo
+
+            QuestieCompat.IsItemLootable(1004)
+            QuestieCompat.IsItemLootable(1004)
+
+            assert.spy(getInfo).was.called(1)
+        end)
+    end)
+
     describe("IsQuestSequenced", function()
         local originalIsQuestSequenced
 

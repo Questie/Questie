@@ -62,7 +62,6 @@ function QuestieItemBlacklist:Load()
         [8839] = true, -- blindweed
         [8845] = true, -- ghost mushroom
         [8846] = true, -- gromsblood
-        [8932] = true, -- Alterac Swiss
         [8956] = true, -- Oil of Immolation
         [9061] = true, -- Goblin Rocket Fuel
         [10561] = true, -- Mithril Casing

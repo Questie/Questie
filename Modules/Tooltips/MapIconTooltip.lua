@@ -207,8 +207,9 @@ function MapIconTooltip.ShowOnTooltip(self, Tooltip, owner, icons)
                     giverRankIcons[iconData.Name] = giverRankIcons[iconData.Name] or QuestieLib.GetRankMarkup(iconData.DropperRank)
                 end
             elseif iconData.ObjectiveData and iconData.ObjectiveData.Description then
-                -- Icons are removed over several frames, so a quest that just left the quest log can still have some
-                if (not iconData.ObjectiveData.IsPartyObjective) and (not ActiveQuests.Get(iconData.Id)) then
+                -- Buttons can outlive a party objective or a local quest for several unload batches.
+                local objective = iconData.ObjectiveData
+                if objective.PendingRemoval or (not objective.IsPartyObjective and not ActiveQuests.Get(iconData.Id)) then
                     return
                 end
 

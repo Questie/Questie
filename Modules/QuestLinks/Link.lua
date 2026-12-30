@@ -597,7 +597,7 @@ _InstallChatFrameHoverHooks = function()
 end
 
 -- Compatibility: 2.5.5+ uses ChatFrameMixin:OnHyperlinkClick instead of ChatFrame_OnHyperlinkShow
-local function HandleHyperlinkClick(link, button)
+local function HandleHyperlinkClick(link, text, button)
     -- If Questie hasn't started yet, do nothing to avoid accessing uninitialized DB
     if (not Questie.started) then
         return
@@ -614,7 +614,14 @@ local function HandleHyperlinkClick(link, button)
             if questLink and activeWindow then
                 local msg = activeWindow:GetText()
                 if msg then
-                    activeWindow:SetText("")
+                    -- Blizzard already inserted the clicked link text, so remove only that copy
+                    local insertedLink = _G.GetFixedLink and text and _G.GetFixedLink(text) or text
+                    if insertedLink and insertedLink ~= "" then
+                        local startIndex, endIndex = string.find(msg, insertedLink, 1, true)
+                        if startIndex then
+                            activeWindow:SetText(string.sub(msg, 1, startIndex - 1) .. string.sub(msg, endIndex + 1))
+                        end
+                    end
                     ChatEdit_InsertLink(questLink)
                 end
             end
@@ -628,8 +635,8 @@ end
 _InstallHyperlinkClickHook = function()
     if ChatFrameMixin and ChatFrameMixin.OnHyperlinkClick then
         local function HookChatFrameHyperlink(chatFrame)
-            chatFrame:HookScript("OnHyperlinkClick", function(_, link, _, button)
-                HandleHyperlinkClick(link, button)
+            chatFrame:HookScript("OnHyperlinkClick", function(_, link, text, button)
+                HandleHyperlinkClick(link, text, button)
             end)
         end
 
@@ -641,8 +648,8 @@ _InstallHyperlinkClickHook = function()
         end
     else
         -- Fallback to old API (pre-2.5.5)
-        hooksecurefunc("ChatFrame_OnHyperlinkShow", function(_, link, _, button)
-            HandleHyperlinkClick(link, button)
+        hooksecurefunc("ChatFrame_OnHyperlinkShow", function(_, link, text, button)
+            HandleHyperlinkClick(link, text, button)
         end)
     end
 end

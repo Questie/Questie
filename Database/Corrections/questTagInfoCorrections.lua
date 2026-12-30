@@ -101,6 +101,7 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [762] = Expansions.Current == Expansions.Era and {1, l10n("Elite")} or nil, -- An Ambassador of Evil
         [793] = Expansions.Current == Expansions.Era and {1, l10n("Elite")} or nil, -- Broken Alliances
         [914] = {81, l10n("Dungeon")}, -- Leaders of the Fang
+        [962] = Expansions.Current < Expansions.Tbc and {81, l10n("Dungeon")} or nil, -- Serpentbloom
         [969] = {1, l10n("Elite")}, -- Luck Be With You
         [971] = {81, l10n("Dungeon")}, -- Knowledge in the Deeps
         [1013] = {81, l10n("Dungeon")}, -- The Book of Ur
@@ -2835,6 +2836,8 @@ function _QuestieDB.InitializeQuestTagInfoCorrections()
         [96915] = {41, l10n("PvP")}, -- Field of Honor: Week 4
         [96916] = {41, l10n("PvP")}, -- Field of Honor: Week 5
         [96917] = {41, l10n("PvP")}, -- Field of Honor: Week 6
+        [96918] = {41, l10n("PvP")}, -- Field of Honor: Week 7
+        [96919] = {41, l10n("PvP")}, -- Field of Honor: Week 8
         [96983] = {1, l10n("Elite")}, -- Yashiro's Windwalk
         [96984] = {81, l10n("Dungeon")}, -- Heart of Disruption
         [96986] = {81, l10n("Dungeon")}, -- The Grave Knight

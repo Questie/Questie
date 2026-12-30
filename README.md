@@ -57,6 +57,7 @@ Following [this guide](https://github.com/Questie/Questie/wiki/Localization-to-m
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
 - We are happy about every help and contribution we get, so feel free to submit a Pull Request on GitHub
 - Additional information you might find interesting can be found [here](https://github.com/Questie/Questie/wiki/Contributing)
+- For tracker, map or chat changes, see [Taint, protected frames and restrictions on Forever](docs/security/README.md).
 
 ### Installing Lua
 

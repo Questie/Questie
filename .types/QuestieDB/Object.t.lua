@@ -1,5 +1,7 @@
 ---@meta _
 
+---Object entity reads: `LibQuestieDB.Object` from `GetLibQuestieDB`. The global `ObjectDB` is a
+---shorthand for `/dump` in chat; it skips the consumer's contract, so addon code doesn't use it.
 ---@class ObjectDB
 ---@field name fun(id: ObjectId): string? Object name.
 ---@field questStarts fun(id: ObjectId): QuestId[]? Quests started by this object.
@@ -15,6 +17,7 @@
 ---@field Exists fun(id: ObjectId): boolean Test the composed view.
 ---@field InvalidateCache fun(id?: ObjectId) Drop cached fields for one object or every object.
 ---@field BuildNameIndex fun() Build the Name index now (a no-op when it exists) instead of on the first IdsByName call; a full pass over every object name.
+---@field BuildNameIndexAsync fun(iterationsPerCycle?: integer) Build the complete Name index inside a caller-owned coroutine; yield between positive-sized ID batches (default 250), restart after invalidation, return when ready.
 ---@field IdsByName fun(name: string): ObjectId[]? Every composed object ID whose current name equals `name` exactly, ascending, or nil; shared and read-only.
 ObjectDB = {}
 

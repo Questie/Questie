@@ -35,6 +35,8 @@ local DRAW_ORDER_BY_ICON_TYPE_LOOKUP = {
     0, -- ICON_TYPE_NODE_ORE
     0, -- ICON_TYPE_CHEST
     0, -- ICON_TYPE_PET_BATTLE
+    2, -- ICON_TYPE_DUNGEONQUEST
+    3, -- ICON_TYPE_DUNGEONQUEST_COMPLETE
 }
 
 -- Maximum value used in the above table. (value, not key/index)

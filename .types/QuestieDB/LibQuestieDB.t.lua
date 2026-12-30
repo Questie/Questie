@@ -22,6 +22,10 @@
 ---@field foodTypesByFamily table<integer, integer[]> Creature family ID to the food types its pets eat, ascending; a family that eats nothing is absent. Read-only by contract.
 ---@field foodTypesByName table<string, integer> Food type name as the client gives it, in any language, to food type. Read-only by contract.
 
+---Where players start with factions they haven't met, from the client's Faction table.
+---@class QuestieDBStartingReputation
+---@field byFaction table<FactionId, QuestieDBStartingReputationEntry[]> Entries in client order. Use the first entry matching both race and class. A mask of 0 includes everyone. Unlisted factions start at 0. Read-only by contract.
+
 ---Whole-table support data, read-only by contract.
 ---@class QuestieDBSupport
 ---@field GetAll fun(): table<string, table> Every support module of the active flavor by name.
@@ -32,6 +36,7 @@ local Support = {}
 ---@param moduleName string
 ---@return table? module
 ---@overload fun(moduleName: "PetFood"): QuestieDBPetFood?
+---@overload fun(moduleName: "StartingReputation"): QuestieDBStartingReputation
 function Support.Get(moduleName) end
 
 ---@class LibQuestieDB
@@ -47,6 +52,7 @@ function Support.Get(moduleName) end
 ---@field RequireContract fun(required: integer, addonName: string?): boolean, string? Check whether this release supports a positive integer consumer contract. New code uses GetLibQuestieDB, which makes the same check and replaces this; it goes away with the LibQuestieDB global. Not a quiet query: an unsupported contract makes QuestieDB tell the player to update; read contractVersion instead.
 ---@field InvalidateCache fun(datatype?: QuestieDBDatatype, id?: number) Drop one entity cache, one datatype cache, or every cache.
 ---@field ApplyRegisteredCorrections fun(owner?: string): integer Apply pending Corrections for one owner or all pending owners.
+---@field RegisterCorrectionsChangedCallback fun(addonName: string, callback: QuestieDBCorrectionsChangedCallback?) Contract 7. Replace this addon's listener or pass nil to unsubscribe, effective on the next publication. Runs after QuestieDB updates all affected types and before Set or Apply returns. Defer writes and work that depends on the publisher's caches.
 ---@field RegisterCorrection fun(owner: string, datatype: QuestieDBDatatype, name: string, func: QuestieDBCorrectionProvider, loadOrder?: number): QuestieDBCorrectionEntry Register a Static Correction.
 ---@field RegisterRuntimeCorrection fun(owner: string, datatype: QuestieDBDatatype, name: string, func: QuestieDBCorrectionProvider, loadOrder?: number): QuestieDBCorrectionEntry Register a query-time Correction.
 ---@field SetCorrection fun(owner: string, datatype: QuestieDBDatatype, name: string, rows: QuestieDBCorrections?): boolean Write-through data correction; nil rows removes the slot.
@@ -61,6 +67,7 @@ function Support.Get(moduleName) end
 ---@field Support QuestieDBSupport Whole-table support data.
 ---@field EraToForever fun(areaId: AreaId, x: number, y: number): number, number Explicit Era-to-Forever zone percentages (0-100), unrounded; other AreaIDs pass through. Preserves (-1,-1), rejects partial sentinels. Never apply to already-Forever points.
 ---@field EraToForeverByUiMapId fun(uiMapId: integer, x: number, y: number): number, number Same projection using the point's Era UiMapID; other UiMapIDs pass through. No automatic flavor selection.
+---@field GetStartingReputation fun(factionId: FactionId, raceId: integer?, classId: integer?): integer Reputation a race and class start with at a faction, -42000 to 42999; the player's race and class when nil. Their standing at a faction they haven't met.
 ---@field ModeIndicator table Source-mode indicator API.
 local Library = {}
 
