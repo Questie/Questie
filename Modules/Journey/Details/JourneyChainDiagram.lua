@@ -1115,6 +1115,25 @@ local function _DrawJunction(canvas, node, graph)
     _DrawBarContacts(canvas, contacts, node.y, color, pattern, patternOrigin)
 end
 
+local function _CreateBoxTextures(box)
+    box.border = box:CreateTexture(nil, "BACKGROUND")
+    box.border:SetAllPoints(box)
+    box.fill = box:CreateTexture(nil, "BORDER")
+    -- Independent rounding can put the fill and border on the same pixel as the canvas moves.
+    QuestieOptionsUtils.DisableSnapping(box.border)
+    QuestieOptionsUtils.DisableSnapping(box.fill)
+end
+
+local function _SetBoxColors(box, border, fill, width)
+    -- Blizzard's PixelUtil accepts a minimum pixel count on every supported client.
+    local inset = PixelUtil.GetNearestPixelSize(width, box:GetEffectiveScale(), width)
+    box.border:SetColorTexture(border[1], border[2], border[3], 1)
+    box.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
+    box.fill:ClearAllPoints()
+    box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", inset, -inset)
+    box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -inset, inset)
+end
+
 local function _UpdateBoxAppearance(box, turnedInQuestId)
     local completed = _IsCompletedQuest(box.questId)
     local inQuestLog = not completed and box.questId ~= turnedInQuestId and C_QuestLog.IsOnQuest(box.questId)
@@ -1127,14 +1146,8 @@ local function _UpdateBoxAppearance(box, turnedInQuestId)
     elseif unavailable then
         color, fill = RED, UNAVAILABLE_QUEST_FILL
     end
-    -- Blizzard's PixelUtil accepts a minimum pixel count on every supported client.
     local width = box.isCurrent and (completed or unavailable) and 2 or 1
-    local inset = PixelUtil.GetNearestPixelSize(width, box:GetEffectiveScale(), width)
-    box.border:SetColorTexture(color[1], color[2], color[3], 1)
-    box.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
-    box.fill:ClearAllPoints()
-    box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", inset, -inset)
-    box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -inset, inset)
+    _SetBoxColors(box, color, fill, width)
 end
 
 ---Recheck each visible quest since another quest's status can unlock or block it.
@@ -1319,12 +1332,7 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box:RegisterForClicks("LeftButtonUp")
         canvas.boxes[index] = box
         box:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
-        box.border = box:CreateTexture(nil, "BACKGROUND")
-        box.border:SetAllPoints(box)
-        box.fill = box:CreateTexture(nil, "BORDER")
-        -- Independent rounding can put the fill and border on the same pixel as the canvas moves.
-        QuestieOptionsUtils.DisableSnapping(box.border)
-        QuestieOptionsUtils.DisableSnapping(box.fill)
+        _CreateBoxTextures(box)
         box.factionIcon = box:CreateTexture(nil, "ARTWORK")
         box.requirementIcons = {}
         box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1393,28 +1401,41 @@ local function _CreateLegend(content)
     divider:SetColorTexture(0.53, 0.43, 0.31, 0.45)
 
     local keys = {
-        {label = l10n("Pre Quests"), color = GOLD},
+        {label = l10n("Available"), color = SLATE, fill = QUEST_FILL},
+        {label = l10n("Active"), color = GOLD, fill = ACTIVE_QUEST_FILL},
+        {label = l10n("Completed"), color = GREEN, fill = COMPLETED_QUEST_FILL},
+        {label = l10n("Unavailable"), color = RED, fill = UNAVAILABLE_QUEST_FILL},
+        {label = l10n("Pre Quests"), color = GOLD, startsRow = true},
         {label = l10n("Breadcrumb Quests"), color = BLUE},
         {label = l10n("Parent to child quest"), color = PURPLE},
         {label = l10n("in your quest log or finished"), color = TEAL},
         {label = l10n("At least one"), color = {1, 1, 1}, pattern = LINE_PATTERNS.OR},
         {label = l10n("Exactly one"), color = {1, 1, 1}, pattern = LINE_PATTERNS.XOR},
     }
-    local sampleWidth = 32
     local rowHeight = 18
     -- Use a whole number of screen pixels so fractional row positions cannot change the swatch thickness.
     local thickness = PixelUtil.GetNearestPixelSize(LINE_THICKNESS, legend:GetEffectiveScale(), 1)
     local sampleTop = (rowHeight - thickness) / 2
     legend.items = {}
     for _, key in ipairs(keys) do
+        local sampleWidth = key.fill and 16 or 32
         local item = CreateFrame("Frame", nil, legend)
+        item.startsRow = key.startsRow
         table.insert(legend.items, item)
         local label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetPoint("LEFT", item, "LEFT", sampleWidth + 7, 0)
         label:SetText(key.label)
         local width = sampleWidth + 7 + math.ceil(label:GetStringWidth())
         item:SetSize(width, rowHeight)
-        _Segment(item, 0, sampleTop, sampleWidth, sampleTop, key.color, key.pattern, nil, nil, thickness)
+        if key.fill then
+            local swatch = CreateFrame("Frame", nil, item)
+            swatch:SetPoint("LEFT", item, "LEFT", 0, 0)
+            swatch:SetSize(sampleWidth, 12)
+            _CreateBoxTextures(swatch)
+            _SetBoxColors(swatch, key.color, key.fill, 1)
+        else
+            _Segment(item, 0, sampleTop, sampleWidth, sampleTop, key.color, key.pattern, nil, nil, thickness)
+        end
     end
     return legend
 end
@@ -1425,7 +1446,7 @@ local function _LayoutLegend(legend, availableWidth)
     local rows = {row}
     for _, item in ipairs(legend.items) do
         local width = item:GetWidth()
-        if #row > 0 and row.width + itemGap + width > availableWidth then
+        if #row > 0 and (item.startsRow or row.width + itemGap + width > availableWidth) then
             row = {width = 0}
             rows[#rows + 1] = row
         end

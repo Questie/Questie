@@ -1258,7 +1258,7 @@ describe("JourneyChainDiagram", function()
             assert.are.same({x, y}, {popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()})
         end)
 
-        it("draws solid, dotted, and dashed legend samples at the same physical thickness", function()
+        it("draws the four quest status boxes separately from equal-thickness connection samples", function()
             fields[1], fields[2] = {childQuests = {2}}, {}
             local scale = 0.7
             local createFrame = CreateFrame
@@ -1270,26 +1270,43 @@ describe("JourneyChainDiagram", function()
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             popup:SetWidth(1200)
-            local singleRowHeight = popup.legend:GetHeight()
+            local wideHeight = popup.legend:GetHeight()
             popup:SetWidth(550) -- Wrap the legend so the swatches render on different rows.
-            assert.is_true(popup.legend:GetHeight() > singleRowHeight)
+            assert.is_true(popup.legend:GetHeight() > wideHeight)
             local labels = ui.FindAll(popup.legend, function(frame) return frame:IsObjectType("FontString") end)
             local names, samples = {}, {}
+            local boxColors = {
+                Available = {{0.32, 0.41, 0.51, 1}, {0.09, 0.13, 0.18, 1}},
+                Active = {{0.91, 0.72, 0.35, 1}, {0.26, 0.19, 0.08, 1}},
+                Completed = {{0.35, 0.82, 0.38, 1}, {0.10, 0.24, 0.15, 1}},
+                Unavailable = {{0.87, 0.32, 0.31, 1}, {0.27, 0.10, 0.11, 1}},
+            }
             for _, label in ipairs(labels) do
-                names[#names + 1] = label:GetText()
+                local name = label:GetText()
+                names[#names + 1] = name
                 local marks = ui.FindAll(label:GetParent(), function(frame) return frame:IsObjectType("Texture") end)
-                local widths = {}
-                for _, mark in ipairs(marks) do
-                    assert.are.equal(1, mark:GetHeight() * scale)
-                    assert.is_false(mark.snapToPixelGrid)
-                    assert.are.equal(0, mark.snappingBias)
-                    widths[#widths + 1] = mark:GetWidth()
+                if boxColors[name] then
+                    assert.are.equal(2, #marks)
+                    assert.are.same(boxColors[name], {marks[1].color, marks[2].color})
+                    assert.are.same({16, 12}, {marks[1]:GetParent():GetSize()})
+                else
+                    local widths = {}
+                    for _, mark in ipairs(marks) do
+                        assert.are.equal(1, mark:GetHeight() * scale)
+                        assert.is_false(mark.snapToPixelGrid)
+                        assert.are.equal(0, mark.snappingBias)
+                        widths[#widths + 1] = mark:GetWidth()
+                    end
+                    samples[#samples + 1] = widths
                 end
-                samples[#samples + 1] = widths
             end
             assert.are.same({
+                "Available", "Active", "Completed", "Unavailable",
                 "Pre Quests", "Breadcrumb Quests", "Parent to child quest", "in your quest log or finished", "At least one", "Exactly one",
             }, names)
+            local _, _, _, _, lastBoxY = labels[4]:GetParent():GetPoint(1)
+            local _, _, _, _, firstLineY = labels[5]:GetParent():GetPoint(1)
+            assert.is_true(firstLineY < lastBoxY)
             assert.are.same({{32}, {32}, {32}, {32}, {2, 2, 2, 2, 2, 2}, {7, 7, 7}}, samples)
             assert.is_nil(popup.footerText)
 
