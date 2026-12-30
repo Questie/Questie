@@ -74,7 +74,7 @@ describe("MapIconVisibility", function()
 
         it("waits for login, then hides both quest filters without touching other tracking", function()
             MapIconVisibility.SyncBlizzardMinimap()
-            assert.spy(C_Minimap.SetTracking).was_not.called()
+            assert.spy(C_Minimap.SetTracking).was.not_called()
             finishLogin()
             assert.same({[65536] = false, [64] = true, [2097152] = false}, active)
             MapIconVisibility.SyncBlizzardMinimap()
@@ -99,7 +99,7 @@ describe("MapIconVisibility", function()
         it("leaves tracking alone until enabled and restores it when minimap icons are disabled", function()
             Questie.db.profile.hideBlizzardMinimapQuests = false
             finishLogin()
-            assert.spy(C_Minimap.SetTracking).was_not.called()
+            assert.spy(C_Minimap.SetTracking).was.not_called()
             Questie.db.profile.hideBlizzardMinimapQuests = true
             MapIconVisibility.SyncBlizzardMinimap()
             assert.is_false(active[65536])
@@ -112,7 +112,7 @@ describe("MapIconVisibility", function()
         it("defers until combat ends and ignores late callbacks after disable", function()
             inCombat = true
             finishLogin()
-            assert.spy(C_Minimap.SetTracking).was_not.called()
+            assert.spy(C_Minimap.SetTracking).was.not_called()
             inCombat = false
             dispatch("PLAYER_REGEN_ENABLED")
             assert.is_false(active[65536])
