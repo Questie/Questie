@@ -49,6 +49,8 @@ local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type QuestieJourney
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 ---@type JourneyFactions
 local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
 ---@type ManualNotes
@@ -278,6 +280,12 @@ local function _GetDiagramStep(questId)
     return {
         type = "step",
         text = QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.journey),
+        onClick = function()
+            if QuestieJourney.OpenTab("quests") then
+                JourneyChainDiagram.Hide()
+                JourneyWindow.OpenLink("quest", questId)
+            end
+        end,
         showTooltip = function() JourneyLinks.FillTooltip("quest", questId, nil, false) end,
     }
 end

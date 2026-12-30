@@ -746,19 +746,25 @@ describe("JourneyQuestDetails", function()
             assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function(), match.is_function(), nil)
         end)
 
-        it("gives the current quest a details tooltip without making it clickable", function()
-            diagram.HasRelatedQuest = function(id) return id == 93036 end
-            diagram.Show = spy.new(function(_, _, _, makeStep)
-                local current = makeStep(93036)
-                assert.is_function(current.showTooltip)
-                assert.is_nil(current.onClick)
-            end)
+        it("opens the clicked quest in Journey and closes the diagram only when Journey can open", function()
+            local canOpen = false
+            local journey = QuestieLoader:ImportModule("QuestieJourney")
+            journey.OpenTab = spy.new(function() return canOpen end)
+            diagram.Hide = spy.new(function() end)
+            JourneyQuestDetails.OpenChainDiagram(93036, {}, {})
+            local makeStep = diagram.Show.calls[1].vals[4]
+            local current, other = makeStep(93036), makeStep(92517)
 
-            local rows = GetRows()
-            for _, row in ipairs(rows) do
-                if row.onShowChain then row.onShowChain() end
-            end
-            assert.spy(diagram.Show).was.called(1)
+            current.onClick()
+            assert.spy(journey.OpenTab).was.called_with("quests")
+            assert.spy(diagram.Hide).was.not_called()
+            assert.are.same({}, opened)
+
+            canOpen = true
+            current.onClick()
+            other.onClick()
+            assert.spy(diagram.Hide).was.called(2)
+            assert.are.same({{"quest", 93036}, {"quest", 92517}}, opened)
         end)
 
         it("should open the diagram for a quest with only an incoming breadcrumb", function()

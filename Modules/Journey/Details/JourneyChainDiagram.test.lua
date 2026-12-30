@@ -844,12 +844,20 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(0, #popup.canvas.boxes)
         end)
 
-        it("refocuses the same popup when a quest box is clicked", function()
+        it("refocuses on left-click and opens the quest on right-click", function()
             fields[1] = {nextQuestInChain = 2}
             fields[2] = {preQuestSingle = {1}}
+            local createFrame = CreateFrame
+            _G.CreateFrame = function(frameType, ...)
+                local frame = createFrame(frameType, ...)
+                if frameType == "Button" then
+                    frame.RegisterForClicks = function(self, ...) self.registeredClicks = {...} end
+                end
+                return frame
+            end
             local openJourney = spy.new(function() end)
             local function Step(id)
-                return {text = tostring(id), onClick = openJourney}
+                return {text = tostring(id), onClick = function() openJourney(id) end}
             end
             local function Select(id, anchor)
                 diagram.Show(id, id == 2 and {1} or {}, id == 1 and {2} or {}, Step, Select, anchor)
@@ -858,10 +866,11 @@ describe("JourneyChainDiagram", function()
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local onHide = spy.new(function() end)
             popup:HookScript("OnHide", onHide)
-            local function ClickQuest(id)
+            local function ClickQuest(id, button)
                 for _, box in ipairs(popup.canvas.boxes) do
                     if box:IsShown() and box.label.text == tostring(id) then
-                        box:Click()
+                        assert.are.same({"LeftButtonUp", "RightButtonUp"}, box.registeredClicks)
+                        box:Click(button)
                         return
                     end
                 end
@@ -878,6 +887,13 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("Chain  /  1", popup.title)
             assert.spy(openJourney).was.not_called()
             assert.spy(onHide).was.not_called()
+
+            ClickQuest(2, "RightButton")
+            ClickQuest(1, "RightButton")
+            assert.spy(openJourney).was.called(2)
+            assert.spy(openJourney).was.called_with(2)
+            assert.spy(openJourney).was.called_with(1)
+            assert.are.equal("Chain  /  1", popup.title)
         end)
 
         it("keeps the Hunt chain's Tauren portrait facing the same way when changing focus", function()
