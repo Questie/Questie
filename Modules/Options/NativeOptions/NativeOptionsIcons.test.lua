@@ -2,6 +2,7 @@ dofile("setupTests.lua")
 
 describe("native icon options", function()
     local QuestieQuest, QuestieTooltips, MapIconVisibility
+    local originalForever, originalSync
     local option, objectivesToggle, loggedQuests
 
     ---@param questId number
@@ -52,6 +53,7 @@ describe("native icon options", function()
         end
 
         MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
+        originalForever, originalSync = Questie.IsForever, MapIconVisibility.SyncBlizzardMinimap
         MapIconVisibility.ShowQuestIcons = spy.new(function() end)
         MapIconVisibility.HideQuestIcons = spy.new(function() end)
 
@@ -67,6 +69,27 @@ describe("native icon options", function()
         local groups = QuestieOptionsEngine.tabs.icons:Initialize().items
         option = groups.icon_options_group.items.showUntrackedTurnInIconsToggle
         objectivesToggle = groups.icon_toggles_group.items.showObjectivesToggle
+    end)
+
+    after_each(function()
+        Questie.IsForever, MapIconVisibility.SyncBlizzardMinimap = originalForever, originalSync
+    end)
+
+    it("only offers Blizzard quest marker control on Forever and applies the profile change immediately", function()
+        MapIconVisibility.SyncBlizzardMinimap = spy.new(function() end)
+        local icons = QuestieLoader:ImportModule("QuestieOptionsEngine").tabs.icons
+        Questie.IsForever = false
+        assert.is_false(icons:Initialize().items.minimap_settings_group.items.hideBlizzardMinimapQuests.visible)
+        Questie.IsForever = true
+        local toggle = icons:Initialize().items.minimap_settings_group.items.hideBlizzardMinimapQuests
+        assert.is_true(toggle.visible)
+        Questie.db.profile.enableMiniMapIcons = true
+        assert.is_true(toggle.enabled())
+        toggle.set(nil, true)
+        assert.is_true(toggle.get())
+        assert.spy(MapIconVisibility.SyncBlizzardMinimap).was.called(1)
+        Questie.db.profile.enableMiniMapIcons = false
+        assert.is_false(toggle.enabled())
     end)
 
     it("applies the Objectives setting to local notes and queues a party rebuild", function()

@@ -233,8 +233,12 @@ describe("Questie", function()
         local originalExpansion
         local originalProfile
         local expansions
+        local visibility, originalTracking
 
         before_each(function()
+            visibility = QuestieLoader:ImportModule("MapIconVisibility")
+            originalTracking = visibility.SetMinimapTrackingEnabled
+            visibility.SetMinimapTrackingEnabled = spy.new(function() end)
             originalForever = Questie.IsForever
             originalShowWatchFrame = QuestieCompat.ShowWatchFrame
             originalHideWatchFrame = QuestieCompat.HideWatchFrame
@@ -250,11 +254,23 @@ describe("Questie", function()
         end)
 
         after_each(function()
+            visibility.SetMinimapTrackingEnabled = originalTracking
             Questie.IsForever = originalForever
             QuestieCompat.ShowWatchFrame = originalShowWatchFrame
             QuestieCompat.HideWatchFrame = originalHideWatchFrame
             Questie.db.profile = originalProfile
             expansions.Current = originalExpansion
+        end)
+
+        it("starts and stops minimap tracking only on Forever", function()
+            Questie:OnEnable()
+            assert.spy(visibility.SetMinimapTrackingEnabled).was.called_with(true)
+            Questie:OnDisable()
+            assert.spy(visibility.SetMinimapTrackingEnabled).was.called_with(false)
+            Questie.IsForever = false
+            Questie:OnEnable()
+            Questie:OnDisable()
+            assert.spy(visibility.SetMinimapTrackingEnabled).was.called(2)
         end)
 
         it("releases and reacquires the modern tracker despite using Era content", function()
@@ -275,7 +291,7 @@ describe("Questie", function()
     end)
 
     describe("RefreshConfig", function()
-        it("redraws waypoint lines with the new profile's settings", function()
+        it("refreshes minimap tracking and waypoints with the new profile's settings", function()
             local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
             local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
             local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
@@ -296,8 +312,13 @@ describe("Questie", function()
             dofile("Questie.lua")
             Questie.SetIcons = function() end
 
+            local visibility = QuestieLoader:ImportModule("MapIconVisibility")
+            local originalSync = visibility.SyncBlizzardMinimap
+            finally(function() visibility.SyncBlizzardMinimap = originalSync end)
+            visibility.SyncBlizzardMinimap = spy.new(function() end)
             Questie:RefreshConfig("OnProfileChanged")
 
+            assert.spy(visibility.SyncBlizzardMinimap).was.called(1)
             assert.spy(WaypointRenderer.RedrawAll).was.called(1)
             assert.spy(QuestieWaypoints.Refresh).was.called(1)
         end)

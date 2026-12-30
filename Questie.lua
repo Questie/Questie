@@ -12,6 +12,8 @@ local QuestieOptionsDefaults = QuestieLoader:ImportModule("QuestieOptionsDefault
 local EventHandler = QuestieLoader:ImportModule("EventHandler")
 ---@type CommsVisibility
 local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type TrackerBaseFrame
@@ -45,6 +47,9 @@ function Questie:OnInitialize()
 end
 
 function Questie:OnEnable()
+    if Questie.IsForever then
+        MapIconVisibility.SetMinimapTrackingEnabled(true)
+    end
     if Questie.IsForever or Expansions.Current >= Expansions.Wotlk then
         -- Called when the addon is enabled
         if (Questie.db.profile.trackerEnabled) then
@@ -54,6 +59,9 @@ function Questie:OnEnable()
 end
 
 function Questie:OnDisable()
+    if Questie.IsForever then
+        MapIconVisibility.SetMinimapTrackingEnabled(false)
+    end
     if Questie.IsForever or Expansions.Current >= Expansions.Wotlk then
         -- Called when the addon is disabled
         QuestieCompat.ShowWatchFrame()
@@ -67,6 +75,7 @@ end
 ---@param _database AceDBObject-3.0 AceDB database whose new profile data is already active.
 ---@param _profileName string? New or source profile name; absent for profile reset.
 function Questie:RefreshConfig(_event, _database, _profileName)
+    MapIconVisibility.SyncBlizzardMinimap()
     Questie:SetIcons()
     QuestieQuest:SmoothReset()
     TrackerBaseFrame:OnProfileChange()

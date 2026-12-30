@@ -26,6 +26,79 @@ function MapIconVisibility.IsMinimapShown()
     return Questie.db.profile.enabled and Questie.db.profile.enableMiniMapIcons
 end
 
+-- Only Forever's Blizzard_Minimap/Camelot/MinimapConstants.lua lists both of these in
+-- ALWAYS_ON_FILTERS (checked Era, Anniversary, Titan, Cata 4.4.2, MoP and Forever).
+-- QuestPOIs alone leaves a second marker for quests already completed on an alt.
+local suppressed = {}
+local trackingFrame
+local trackingEnabled = false
+
+---@param hide boolean
+local function _SetBlizzardQuestMarkersHidden(hide)
+    if not hide and not next(suppressed) then
+        return
+    end
+
+    -- The tracking index can change. Remember only the filter IDs we switched off.
+    local filters = Enum.MinimapTrackingFilter
+    for i = 1, C_Minimap.GetNumTrackingTypes() do
+        local filter = C_Minimap.GetTrackingFilter(i)
+        local id = filter and filter.filterID
+        if id and (id == filters.QuestPOIs or id == filters.AccountCompletedQuests) then
+            local info = C_Minimap.GetTrackingInfo(i)
+            if info and hide and info.active then
+                C_Minimap.SetTracking(i, false)
+                suppressed[id] = true
+            elseif info and not hide and suppressed[id] then
+                if info.active == false then
+                    C_Minimap.SetTracking(i, true)
+                end
+                suppressed[id] = nil
+            end
+        end
+    end
+end
+
+function MapIconVisibility.SyncBlizzardMinimap()
+    if not trackingEnabled or not Questie.API.isReady then
+        return
+    end
+    if InCombatLockdown() then
+        trackingFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    _SetBlizzardQuestMarkersHidden(Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown())
+end
+
+---@param enabled boolean
+function MapIconVisibility.SetMinimapTrackingEnabled(enabled)
+    trackingEnabled = enabled
+    if not enabled then
+        if trackingFrame then
+            trackingFrame:UnregisterAllEvents()
+        end
+        _SetBlizzardQuestMarkersHidden(false)
+        return
+    end
+
+    if not trackingFrame then
+        trackingFrame = CreateFrame("Frame")
+        trackingFrame:SetScript("OnEvent", function(self, event)
+            if event == "PLAYER_LOGOUT" then
+                MapIconVisibility.SetMinimapTrackingEnabled(false)
+            else
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                MapIconVisibility.SyncBlizzardMinimap()
+            end
+        end)
+    end
+    trackingFrame:RegisterEvent("PLAYER_LOGOUT")
+    -- Let other minimap addons finish their login-time tracking setup first.
+    Questie.API.RegisterOnReady(function()
+        C_Timer.After(0, MapIconVisibility.SyncBlizzardMinimap)
+    end)
+end
+
 ---Updates all quest icons to ensure they are correctly shown/hidden, e.g. after a focus change. Manual icons stay as they are.
 ---Icons of hidden quests already exist, so the quest log is not rebuilt; that would redraw the finishers of complete quests.
 ---@param showIcons boolean @ Whether to show or hide the icons
@@ -163,6 +236,7 @@ end
 
 --- Re-applies the icon visibility from the profile to all existing quest and manual icons.
 function MapIconVisibility.Refresh()
+    MapIconVisibility.SyncBlizzardMinimap()
     ThreadLib.ThreadInstant(function()
         MapIconVisibility.ShowQuestIcons()
         MapIconVisibility.ShowManualIcons()

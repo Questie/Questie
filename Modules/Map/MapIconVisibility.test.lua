@@ -26,6 +26,103 @@ describe("MapIconVisibility", function()
         MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
     end)
 
+    describe("Blizzard minimap quest markers", function()
+        local ids, active, dispatch, inCombat, onReady, afterLogin
+        local oldAPI, oldFilters, oldMinimap, oldFrame, oldCombat, oldTimer
+
+        after_each(function()
+            Questie.API, Enum.MinimapTrackingFilter, _G.C_Minimap = oldAPI, oldFilters, oldMinimap
+            _G.CreateFrame, _G.InCombatLockdown, _G.C_Timer = oldFrame, oldCombat, oldTimer
+        end)
+
+        before_each(function()
+            oldAPI, oldFilters, oldMinimap = Questie.API, Enum.MinimapTrackingFilter, C_Minimap
+            oldFrame, oldCombat, oldTimer = CreateFrame, InCombatLockdown, C_Timer
+            ids = {65536, 64, 2097152}
+            active = {[65536] = true, [64] = true, [2097152] = true}
+            Enum.MinimapTrackingFilter = {QuestPOIs = 65536, AccountCompletedQuests = 2097152}
+            _G.C_Minimap = {
+                GetNumTrackingTypes = function() return #ids end,
+                GetTrackingFilter = function(i) return {filterID = ids[i]} end,
+                GetTrackingInfo = function(i) return {active = active[ids[i]]} end,
+                SetTracking = spy.new(function(i, value) active[ids[i]] = value end),
+            }
+            inCombat = false
+            _G.InCombatLockdown = function() return inCombat end
+            _G.CreateFrame = function()
+                local events = {}
+                return {
+                    RegisterEvent = function(_, event) events[event] = true end,
+                    UnregisterEvent = function(_, event) events[event] = nil end,
+                    UnregisterAllEvents = function() events = {} end,
+                    SetScript = function(self, _, handler)
+                        dispatch = function(event) if events[event] then handler(self, event) end end
+                    end,
+                }
+            end
+            Questie.API = {isReady = false, RegisterOnReady = function(callback) onReady = callback end}
+            _G.C_Timer = {After = function(_, callback) afterLogin = callback end}
+            Questie.db.profile.hideBlizzardMinimapQuests = true
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+        end)
+
+        local function finishLogin()
+            Questie.API.isReady = true
+            onReady()
+            afterLogin()
+        end
+
+        it("waits for login, then hides both quest filters without touching other tracking", function()
+            MapIconVisibility.SyncBlizzardMinimap()
+            assert.spy(C_Minimap.SetTracking).was_not.called()
+            finishLogin()
+            assert.same({[65536] = false, [64] = true, [2097152] = false}, active)
+            MapIconVisibility.SyncBlizzardMinimap()
+            assert.spy(C_Minimap.SetTracking).was.called(2)
+            dispatch("PLAYER_LOGOUT")
+            assert.is_true(active[65536])
+            assert.is_true(active[2097152])
+        end)
+
+        it("restores only the filter Questie changed, even if the tracking order changes", function()
+            active[65536] = false
+            finishLogin()
+            assert.is_false(active[2097152])
+            ids[1], ids[3] = ids[3], ids[1]
+            Questie.db.profile.hideBlizzardMinimapQuests = false
+            MapIconVisibility.SyncBlizzardMinimap()
+            assert.is_true(active[2097152])
+            assert.is_false(active[65536])
+            assert.spy(C_Minimap.SetTracking).was.called(2)
+        end)
+
+        it("leaves tracking alone until enabled and restores it when minimap icons are disabled", function()
+            Questie.db.profile.hideBlizzardMinimapQuests = false
+            finishLogin()
+            assert.spy(C_Minimap.SetTracking).was_not.called()
+            Questie.db.profile.hideBlizzardMinimapQuests = true
+            MapIconVisibility.SyncBlizzardMinimap()
+            assert.is_false(active[65536])
+            Questie.db.profile.enableMiniMapIcons = false
+            MapIconVisibility.SyncBlizzardMinimap()
+            assert.is_true(active[65536])
+            assert.is_true(active[2097152])
+        end)
+
+        it("defers until combat ends and ignores late callbacks after disable", function()
+            inCombat = true
+            finishLogin()
+            assert.spy(C_Minimap.SetTracking).was_not.called()
+            inCombat = false
+            dispatch("PLAYER_REGEN_ENABLED")
+            assert.is_false(active[65536])
+            MapIconVisibility.SetMinimapTrackingEnabled(false)
+            afterLogin()
+            assert.is_true(active[65536])
+            assert.is_true(active[2097152])
+        end)
+    end)
+
     describe("ShowQuestIcons", function()
         it("should hide icons that should be hidden and show the others", function()
             local function newIcon(hidden, shouldHide)

@@ -1071,6 +1071,7 @@ describe("QuestieQuest", function()
         local originalManualFrames
         local originalQuestFrames
         local originalThreadInstant
+        local visibility, originalSync
         local originalThreadCallback
         local ThreadLib
 
@@ -1088,6 +1089,8 @@ describe("QuestieQuest", function()
         before_each(function()
             originalProfile = Questie.db.profile
             Questie.db.profile = {enabled = true, enableMapIcons = true, enableMiniMapIcons = true}
+            visibility = QuestieLoader:ImportModule("MapIconVisibility")
+            originalSync = visibility.SyncBlizzardMinimap
             originalManualFrames = QuestieMap.manualFrames
             originalQuestFrames = QuestieMap.questIdFrames
             QuestieMap.questIdFrames = {}
@@ -1109,12 +1112,19 @@ describe("QuestieQuest", function()
 
         after_each(function()
             Questie.db.profile = originalProfile
+            visibility.SyncBlizzardMinimap = originalSync
             QuestieMap.manualFrames = originalManualFrames
             QuestieMap.questIdFrames = originalQuestFrames
             ThreadLib.ThreadInstant = originalThreadInstant
             ThreadLib.ThreadCallbackInstant = originalThreadCallback
             _G.QuestieTestManualMapIcon = nil
             _G.QuestieTestManualMinimapIcon = nil
+        end)
+
+        it("updates Blizzard minimap tracking when quest notes are toggled", function()
+            visibility.SyncBlizzardMinimap = spy.new(function() end)
+            QuestieQuest:ToggleNotes(false)
+            assert.spy(visibility.SyncBlizzardMinimap).was.called(1)
         end)
 
         it("should leave map markers visible when minimap icons are disabled", function()

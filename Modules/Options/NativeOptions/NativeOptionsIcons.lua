@@ -532,6 +532,21 @@ function QuestieOptionsEngine.tabs.icons:Initialize()
                             QuestieQuest:ToggleNotes(value)
                         end,
                     },
+                    hideBlizzardMinimapQuests = {
+                        type = "checkbox",
+                        order = 4.12,
+                        title = "Hide Blizzard Quest Markers",
+                        description = "Hide Blizzard's minimap quest markers, including quests completed on other characters.",
+                        tooltip = "Show only Questie's quest markers on the minimap. The world map is unchanged.",
+                        width = "full",
+                        visible = Questie.IsForever == true,
+                        enabled = _IsMinimapEnabled,
+                        get = function() return Questie.db.profile.hideBlizzardMinimapQuests end,
+                        set = function(_, value)
+                            Questie.db.profile.hideBlizzardMinimapQuests = value
+                            MapIconVisibility.SyncBlizzardMinimap()
+                        end,
+                    },
                     alwaysGlowMinimap = {
                         type = "checkbox",
                         order = 4.2,

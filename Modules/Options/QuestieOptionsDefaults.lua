@@ -84,6 +84,7 @@ function QuestieOptionsDefaults:Load()
             enableTooltipsNextInChainOnActiveQuests = false,
             enableTooltipDroprates = true,
             enableMapIcons = true,
+            hideBlizzardMinimapQuests = false,
             enableMiniMapIcons = true,
             questieShutUp = false,
             bugWorkarounds = true,

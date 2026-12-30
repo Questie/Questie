@@ -148,6 +148,7 @@ function QuestieQuest.ToggleAvailableQuests(showIcons)
 end
 
 function QuestieQuest:ToggleNotes(showIcons)
+    MapIconVisibility.SyncBlizzardMinimap()
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:ToggleNotes] showIcons:", showIcons)
 
     ThreadLib.ThreadCallbackInstant(
