@@ -1236,6 +1236,48 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
+        it("finishes positioning when measuring the viewport triggers a size change", function()
+            fields[1] = {}
+            for id = 2, 6 do fields[id] = {preQuestSingle = {id - 1}} end
+            neededFor.BuildChains(function() end)
+            local createFrame = CreateFrame
+            local pendingSize = {620, 420}
+            _G.CreateFrame = function(frameType, ...)
+                local frame = createFrame(frameType, ...)
+                if frameType == "ScrollFrame" then
+                    frame:SetVerticalScroll(0)
+                    frame.UpdateScrollChildRect = spy.new(frame.UpdateScrollChildRect)
+                    local getSize = frame.GetSize
+                    frame.GetSize = function(self)
+                        -- WoW can resolve the anchored frame's size and fire OnSizeChanged inside GetSize.
+                        if pendingSize then
+                            local size = pendingSize
+                            pendingSize = nil
+                            self:SetSize(unpack(size))
+                        end
+                        return getSize(self)
+                    end
+                end
+                return frame
+            end
+
+            diagram.Show(6, {}, {}, function(id) return {text = tostring(id)} end)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local scroll, selected = popup.scroll, popup.canvas.boxes[1]
+            local function AssertView(width, height)
+                local x, y = BoxPosition(selected)
+                assert.are.equal(width / 2, x + selected:GetWidth() / 2 - scroll.scrollX)
+                assert.are.equal(height - 20, -y + selected:GetHeight() - scroll.scrollY)
+            end
+            AssertView(620, 420)
+            assert.spy(scroll.UpdateScrollChildRect).was.called(1)
+
+            pendingSize = {650, 470}
+            scroll:SetWidth(640)
+            AssertView(650, 470)
+            assert.spy(scroll.UpdateScrollChildRect).was.called(2)
+        end)
+
         it("recenters a narrow diagram and rewraps the same legend items on resize", function()
             fields[1] = {}
             ui.stringWidth = 120

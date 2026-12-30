@@ -3104,10 +3104,13 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
         if graph.limited or graph.missingRequirements then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
         _DrawGraph(graph, currentId, makeStep, onSelectQuest)
-        request.position = function(y, position)
+        local function Position(y, position)
+            -- Measuring the viewport can fire OnSizeChanged synchronously. Enable reflow once positioning finishes.
+            request.position = nil
             request.defaultY = _PositionView(graph, graph.byId[currentId], y, position)
+            request.position = Position
         end
-        request.position(nil, anchor)
+        Position(nil, anchor)
     end)
 end
 
