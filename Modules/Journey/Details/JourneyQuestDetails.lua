@@ -273,7 +273,7 @@ local function _GetPreviousInChain(questId)
     return questIds
 end
 
----Boxes use their own borders and icons. Only look up quest status when the player hovers a box.
+---Boxes use their own borders and icons. Build the detailed tooltip when the player hovers a box.
 ---@param questId QuestId
 ---@return JourneyDetails.Row
 local function _GetDiagramStep(questId)

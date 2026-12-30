@@ -209,6 +209,7 @@ function QuestieJourney:PlayerLevelUp(level)
     }
 
     _AddEntry(entry)
+    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:AcceptQuest(questId)
@@ -223,7 +224,7 @@ function QuestieJourney:AcceptQuest(questId)
     }
 
     _AddEntry(entry)
-    JourneyChainDiagram.RefreshQuestState(questId)
+    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:AbandonQuest(questId)
@@ -253,7 +254,7 @@ function QuestieJourney:AbandonQuest(questId)
 
         _AddEntry(entry)
     end
-    JourneyChainDiagram.RefreshQuestState(questId)
+    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:CompleteQuest(questId)
@@ -268,5 +269,5 @@ function QuestieJourney:CompleteQuest(questId)
     }
 
     _AddEntry(entry)
-    JourneyChainDiagram.RefreshQuestState(questId, false)
+    JourneyChainDiagram.RefreshQuestState(questId)
 end

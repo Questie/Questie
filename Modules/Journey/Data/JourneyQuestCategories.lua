@@ -81,8 +81,9 @@ end
 ---@return JourneyQuestCategory? category Nil for a quest that isn't listed at all
 ---@return string? text What QuestieDB says about it
 ---@return string? stateName
+---@return boolean? unavailable What QuestieDB reports before Journey-specific category adjustments
 local function _GetCategory(questId)
-    local text, _, state = QuestieDB.IsDoableVerbose(questId, true, true)
+    local text, unavailable, state = QuestieDB.IsDoableVerbose(questId, true, true)
     local name = _GetStateName(state)
     local category = CATEGORY_BY_STATE[name]
 
@@ -108,7 +109,15 @@ local function _GetCategory(questId)
     if category == "available" and QuestieDB.IsRepeatable(questId) then
         category = "repeatable"
     end
-    return category, text, name
+    return category, text, name, unavailable
+end
+
+---Whether the player is blocked from accepting a quest, including quests Journey omits from its lists.
+---@param questId QuestId
+---@return boolean
+function JourneyQuestCategories.IsUnavailable(questId)
+    local category, _, _, unavailable = _GetCategory(questId)
+    return category == "later" or category == "unobtainable" or (category == nil and unavailable == true)
 end
 
 ---Of the quests of which one has to be finished, the one that leads to the quest: the one the player completed, or else one

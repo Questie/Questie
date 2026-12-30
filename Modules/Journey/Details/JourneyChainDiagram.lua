@@ -16,6 +16,8 @@ local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 ---@type JourneyPrerequisites
 local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
+---@type JourneyQuestCategories
+local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
 ---@type JourneyNeededFor
 local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
 ---@type JourneyThread
@@ -69,6 +71,7 @@ local ARROW_SIZE = 8
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
 local GOLD = {0.91, 0.72, 0.35}
 local GREEN = {0.35, 0.82, 0.38}
+local RED = {0.87, 0.32, 0.31}
 local BLUE = {0.50, 0.75, 0.93}
 local PURPLE = {0.78, 0.57, 0.95}
 local SLATE = {0.32, 0.41, 0.51}
@@ -76,6 +79,7 @@ local TEAL = {0.37, 0.85, 0.76}
 local QUEST_FILL = {0.09, 0.13, 0.18}
 local ACTIVE_QUEST_FILL = {0.26, 0.19, 0.08}
 local COMPLETED_QUEST_FILL = {0.10, 0.24, 0.15}
+local UNAVAILABLE_QUEST_FILL = {0.27, 0.10, 0.11}
 local EDGE_COLORS = {next = SLATE, required = GOLD, breadcrumb = BLUE, parent = PURPLE, startsWith = TEAL}
 local LINE_PATTERNS = {
     OR = {mark = 2, gap = 4},
@@ -1084,13 +1088,20 @@ local function _DrawJunction(canvas, node, graph)
     _DrawBarContacts(canvas, contacts, node.y, color, pattern, patternOrigin)
 end
 
-local function _UpdateBoxAppearance(box, inQuestLog)
+local function _UpdateBoxAppearance(box, turnedInQuestId)
     local completed = _IsCompletedQuest(box.questId)
-    local color = completed and GREEN or (box.breadcrumb and BLUE or (box.isCurrent and GOLD or SLATE))
-    if inQuestLog == nil then inQuestLog = C_QuestLog.IsOnQuest(box.questId) end
-    local fill = completed and COMPLETED_QUEST_FILL or (inQuestLog and ACTIVE_QUEST_FILL or QUEST_FILL)
+    local inQuestLog = not completed and box.questId ~= turnedInQuestId and C_QuestLog.IsOnQuest(box.questId)
+    local unavailable = not (completed or inQuestLog) and JourneyQuestCategories.IsUnavailable(box.questId)
+    local color, fill = box.breadcrumb and BLUE or (box.isCurrent and GOLD or SLATE), QUEST_FILL
+    if completed then
+        color, fill = GREEN, COMPLETED_QUEST_FILL
+    elseif inQuestLog then
+        fill = ACTIVE_QUEST_FILL
+    elseif unavailable then
+        color, fill = RED, UNAVAILABLE_QUEST_FILL
+    end
     -- Blizzard's PixelUtil accepts a minimum pixel count on every supported client.
-    local width = completed and box.isCurrent and 2 or 1
+    local width = box.isCurrent and (completed or unavailable) and 2 or 1
     local inset = PixelUtil.GetNearestPixelSize(width, box:GetEffectiveScale(), width)
     box.border:SetColorTexture(color[1], color[2], color[3], 1)
     box.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
@@ -1099,15 +1110,12 @@ local function _UpdateBoxAppearance(box, inQuestLog)
     box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -inset, inset)
 end
 
----@param questId QuestId? Refresh all visible boxes when omitted.
----@param inQuestLog boolean? A turn-in can arrive before the game removes the quest from the log.
-function JourneyChainDiagram.RefreshQuestState(questId, inQuestLog)
+---Recheck each visible quest since another quest's status can unlock or block it.
+---@param turnedInQuestId QuestId? A turn-in can arrive before the game removes the quest from the log.
+function JourneyChainDiagram.RefreshQuestState(turnedInQuestId)
     if not window or not window:IsShown() then return end
     for _, box in ipairs(window.canvas.boxes) do
-        if box:IsShown() and (not questId or box.questId == questId) then
-            _UpdateBoxAppearance(box, inQuestLog)
-            if questId then return end
-        end
+        if box:IsShown() then _UpdateBoxAppearance(box, turnedInQuestId) end
     end
 end
 

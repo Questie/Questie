@@ -252,9 +252,11 @@ describe("QuestieJourney", function()
 
             assert.are_same({"Accept", "Abandon", "Complete", "Level"}, entriesAtRefresh)
             local refresh = QuestieLoader:ImportModule("JourneyChainDiagram").RefreshQuestState
-            assert.spy(refresh).was.called(3)
-            for _, id in ipairs({7, 8}) do assert.spy(refresh).was.called_with(id) end
-            assert.spy(refresh).was.called_with(9, false)
+            assert.spy(refresh).was.called(4)
+            assert.are.equal(0, refresh.calls[1].vals.n)
+            assert.are.equal(0, refresh.calls[2].vals.n)
+            assert.spy(refresh).was.called_with(9)
+            assert.are.equal(0, refresh.calls[4].vals.n)
         end)
     end)
 

@@ -751,7 +751,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     describe("the diagram popup", function()
-        local ui, previousCreatureInfo, previousGameRules, previousPixelUtil, previousIsOnQuest, inQuestLog
+        local ui, previousCreatureInfo, previousGameRules, previousPixelUtil, previousIsOnQuest, inQuestLog, unavailable
 
         local function BoxPosition(box)
             local _, canvas, _, x, y = box:GetPoint(1)
@@ -767,6 +767,8 @@ describe("JourneyChainDiagram", function()
             previousIsOnQuest = C_QuestLog.IsOnQuest
             inQuestLog = {}
             C_QuestLog.IsOnQuest = function(id) return inQuestLog[id] == true end
+            unavailable = {}
+            QuestieLoader:ImportModule("JourneyQuestCategories").IsUnavailable = function(id) return unavailable[id] == true end
             -- A 768-pixel display gives one physical pixel per UI unit at scale 1.
             _G.PixelUtil = {
                 GetNearestPixelSize = function(size, scale, minimum)
@@ -1102,36 +1104,33 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("Chain  /  1", popup.title)
         end)
 
-        it("colors quest backgrounds by log and completion state while preserving their borders", function()
+        it("colors nodes by quest status and updates a follow-up as it unlocks", function()
             fields[1], fields[2] = {nextQuestInChain = 2}, {}
             local function MakeStep(id) return {text = "Quest " .. id} end
 
             inQuestLog[1] = true
+            unavailable[2] = true
             diagram.Show(1, {}, {2}, MakeStep)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local selected, following = unpack(popup.canvas.boxes)
             local gold, green, neutral = {0.26, 0.19, 0.08, 1}, {0.10, 0.24, 0.15, 1}, {0.09, 0.13, 0.18, 1}
             assert.are.same(gold, selected.fill.color)
-            assert.are.same(neutral, following.fill.color)
+            assert.are.same({0.27, 0.10, 0.11, 1}, following.fill.color)
+            assert.are.same({0.87, 0.32, 0.31, 1}, following.border.color)
 
+            -- A logged quest keeps its gold fill even if an eligibility check would flag it.
             inQuestLog[2] = true
-            diagram.RefreshQuestState(2)
+            diagram.RefreshQuestState()
             assert.are.same(gold, following.fill.color)
 
             inQuestLog[2] = nil
-            diagram.RefreshQuestState(2)
-            assert.are.same(neutral, following.fill.color)
-
-            -- A repeatable turn-in may still be in the client log and not count as completed.
-            inQuestLog[2] = true
-            Questie.db.char.complete[2] = false
-            diagram.RefreshQuestState(2, false)
-            assert.are.same(neutral, following.fill.color)
-
             Questie.db.char.complete[1] = true
+            unavailable[1] = true
+            unavailable[2] = nil
             local x, y = popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()
             diagram.RefreshQuestState(1)
             assert.are.same(green, selected.fill.color)
+            assert.are.same(neutral, following.fill.color)
             assert.are.equal(x, popup.scroll:GetHorizontalScroll())
             assert.are.equal(y, popup.scroll:GetVerticalScroll())
             assert.are.same({0.35, 0.82, 0.38, 1}, selected.border.color)
@@ -1140,6 +1139,12 @@ describe("JourneyChainDiagram", function()
             local _, _, _, followingInset = following.fill:GetPoint(1)
             assert.are.equal(2, selectedInset)
             assert.are.equal(1, followingInset)
+
+            -- A repeatable turn-in may still be in the client log and not count as completed.
+            inQuestLog[2] = true
+            Questie.db.char.complete[2] = false
+            diagram.RefreshQuestState(2)
+            assert.are.same(neutral, following.fill.color)
         end)
 
         it("keeps all four edges of adjacent boxes visible at fractional scales while resizing", function()
