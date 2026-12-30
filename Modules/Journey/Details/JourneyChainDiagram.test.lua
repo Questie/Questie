@@ -1085,7 +1085,7 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(journey.frameStrata, popup.frameStrata)
             assert.is_true(popup:GetFrameLevel() > journey:GetFrameLevel())
             assert.are.equal("Quest 1", popup.canvas.boxes[1].label.text)
-            assert.is_true(popup.canvas.boxes[2].icon:IsShown())
+            assert.are.same({0.50, 0.75, 0.93, 1}, popup.canvas.boxes[2].border.color)
 
             local _, _, _, questX, questY = popup.canvas.boxes[1]:GetPoint(1)
             local _, _, _, crumbX, crumbY = popup.canvas.boxes[2]:GetPoint(1)
@@ -2686,7 +2686,7 @@ describe("JourneyChainDiagram", function()
                         local _, _, _, x, y = box:GetPoint(1)
                         centers[id] = x + box:GetWidth() / 2 - popup.scroll.scrollX
                         tops[id] = y
-                        assert.are.equal(id ~= 6607, box.icon:IsShown())
+                        assert.are.equal(id ~= 6607, box.breadcrumb == true)
                     end
                     assert.are.equal(tops[6608], tops[6609])
                     assert.is_true(tops[6607] < tops[6608])
@@ -2783,7 +2783,7 @@ describe("JourneyChainDiagram", function()
                 local emblems = {}
                 for _, box in ipairs(popup.canvas.boxes) do
                     if box.factionIcon:IsShown() then
-                        assert.is_true(box.icon:IsShown())
+                        assert.is_true(box.breadcrumb)
                         emblems[tonumber(box.label.text)] = box.factionIcon:GetTexture()
                     end
                 end
@@ -2922,7 +2922,7 @@ describe("JourneyChainDiagram", function()
             assert.is_true(leftEnd and rightStart)
         end)
 
-        it("uses blue dashes for mutually exclusive breadcrumbs and keeps their quest icons", function()
+        it("uses blue dashes and borders for exclusive breadcrumbs without an extra icon or label indent", function()
             fields[1] = {breadcrumbs = {2, 3, 4}}
             fields[2] = {exclusiveTo = {3, 4}}
             fields[3] = {exclusiveTo = {2, 4}}
@@ -2932,8 +2932,12 @@ describe("JourneyChainDiagram", function()
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local boxes = popup.canvas.boxes
             assert.are.equal(4, #boxes)
-            assert.is_false(boxes[1].icon:IsShown())
-            for index = 2, 4 do assert.is_true(boxes[index].icon:IsShown()) end
+            for index, box in ipairs(boxes) do
+                assert.is_nil(box.icon)
+                local _, inset = box.label:GetPoint(1)
+                assert.are.equal(8, inset)
+                if index > 1 then assert.are.same({0.50, 0.75, 0.93, 1}, box.border.color) end
+            end
             local firstMark = popup.canvas.wires.textures[1]
             assert.are.same({0.50, 0.75, 0.93, 1}, firstMark.color)
             assert.are.equal(7, firstMark:GetHeight())

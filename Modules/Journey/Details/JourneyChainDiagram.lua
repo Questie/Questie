@@ -63,7 +63,6 @@ local WIRE_OVERSCAN = 96
 local MAX_SHORTCUT_TRIALS = 256
 local ARROW_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\Journey\\chain-arrow.png"
 local ARROW_SIZE = 8
-local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
 local GOLD = {0.91, 0.72, 0.35}
 local GREEN = {0.35, 0.82, 0.38}
@@ -1265,10 +1264,6 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box.border = _DrawTexture(box, 0, 0, 1, 1, SLATE)
         box.border:SetAllPoints(box)
         box.fill = box:CreateTexture(nil, "BORDER")
-        box.icon = box:CreateTexture(nil, "ARTWORK")
-        box.icon:SetSize(16, 16)
-        box.icon:SetPoint("TOPLEFT", 8, -7)
-        box.icon:SetTexture(BREADCRUMB_ICON)
         box.factionIcon = box:CreateTexture(nil, "ARTWORK")
         box.requirementIcons = {}
         box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1299,12 +1294,11 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     box.isCurrent = isCurrent
     box.selectQuest = not isCurrent and onSelectQuest or nil
     box.breadcrumb = node.breadcrumb
-    box.icon:SetShown(node.breadcrumb == true)
     local emblemWidth = _DrawEmblems(box, node.factionIcon, node.requirementPictures)
     _UpdateBoxBorder(box)
     box.fill:SetColorTexture(0.09, 0.13, 0.18, 1)
     box.label:ClearAllPoints()
-    box.label:SetPoint("TOPLEFT", node.breadcrumb and 29 or 8, -5)
+    box.label:SetPoint("TOPLEFT", 8, -5)
     box.label:SetPoint("BOTTOMRIGHT", -8 - emblemWidth, 5)
     box.label:SetJustifyH("LEFT")
     box.label:SetText(box.step.text)
