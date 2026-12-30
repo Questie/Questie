@@ -59,7 +59,9 @@ local EMBLEM_COLUMNS, MAX_EMBLEMS = 3, 9
 local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local TURN_TOP_INSET, TURN_BOTTOM_INSET = 8, 10
+local LANE_CLEARANCE = 4
 local WIRE_OVERSCAN = 96
+local WIRE_OFFSET_X = -1 -- Center the two-unit stems on the ports at their logical x coordinates.
 local MAX_SHORTCUT_TRIALS = 256
 local ARROW_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\Journey\\chain-arrow.png"
 local ARROW_SIZE = 8
@@ -923,6 +925,9 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin, j
     local vertical = x1 == x2
     local first = vertical and math.min(y1, y2) or math.min(x1, x2)
     local last = vertical and math.max(y1, y2) or math.max(x1, x2)
+    -- Stems start at x and extend to x + 2. Cover both pixels at a left turn,
+    -- or the horizontal and incoming vertical segments only meet at a corner.
+    if not vertical and joinEnd then last = last + 2 end
     local clipStart, clipEnd = first, last
     local bounds = canvas.bounds
     if bounds then
@@ -2251,7 +2256,7 @@ end
 
 local function _OrderTurnLanes(ordered, columns)
     if #ordered < 2 then return ordered, 0 end
-    local stemWidth, laneClearance = 2, 4
+    local stemWidth = 2
     local departures = {}
     for index, hop in ipairs(ordered) do
         hop.order = index
@@ -2302,13 +2307,13 @@ local function _OrderTurnLanes(ordered, columns)
             -- cyclic. Move the delayed departure to a spare column just below
             -- its port, before any of the main bends in this gap.
             local direction = hop.x2 > hop.x1 and 1 or -1
-            local distance = laneClearance
+            local distance = LANE_CLEARANCE
             while not hop.laneX do
                 for side = 1, -1, -2 do
                     local candidate = hop.x1 + side * direction * distance
                     local free = true
                     for x in pairs(columns) do
-                        if math.abs(candidate - x) < laneClearance then
+                        if math.abs(candidate - x) < LANE_CLEARANCE then
                             free = false
                             break
                         end
@@ -2321,11 +2326,29 @@ local function _OrderTurnLanes(ordered, columns)
                         break
                     end
                 end
-                distance = distance + laneClearance
+                distance = distance + LANE_CLEARANCE
             end
         end
     end
     return result, offsets
+end
+
+-- Keep the departure order for overlapping turns. Disjoint spans can bend at
+-- the same height without implying a connection or crossing another stem.
+local function _PackTurnLanes(ordered)
+    local count, left, right = 0, nil, nil
+    for _, hop in ipairs(ordered) do
+        local start = hop.laneX or hop.x1
+        local low, high = math.min(start, hop.x2), math.max(start, hop.x2)
+        if not left or (low < right + LANE_CLEARANCE and high > left - LANE_CLEARANCE) then
+            count = count + 1
+            left, right = low, high
+        else
+            left, right = math.min(left, low), math.max(right, high)
+        end
+        hop.lane = count
+    end
+    return count
 end
 
 local function _RouteHops(graph)
@@ -2380,11 +2403,11 @@ local function _RouteHops(graph)
         end)
         local offsets
         ordered, offsets = _OrderTurnLanes(ordered, gap.columns)
-        -- One set of turn heights for both directions prevents unrelated wires sharing a horizontal segment.
+        local lanes = _PackTurnLanes(ordered)
         local turnSpace = graph.rowGaps[row] - TURN_TOP_INSET - TURN_BOTTOM_INSET
-        local stride = turnSpace / (#ordered + offsets + 1)
-        for index, hop in ipairs(ordered) do
-            hop.bend = gapTop + TURN_TOP_INSET + stride * (index + offsets)
+        local stride = turnSpace / (lanes + offsets + 1)
+        for _, hop in ipairs(ordered) do
+            hop.bend = gapTop + TURN_TOP_INSET + stride * (hop.lane + offsets)
             if hop.laneX then hop.laneY = gapTop + TURN_TOP_INSET + stride * hop.laneOrder end
         end
     end
@@ -3013,7 +3036,8 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest)
     -- Keep the texture pool attached to a single drawing layer for repeated opens.
     if not canvas.wires then
         canvas.wires = CreateFrame("Frame", nil, canvas)
-        canvas.wires:SetAllPoints(canvas)
+        canvas.wires:SetPoint("TOPLEFT", canvas, "TOPLEFT", WIRE_OFFSET_X, 0)
+        canvas.wires:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", WIRE_OFFSET_X, 0)
         canvas.wires:SetFrameLevel(canvas:GetFrameLevel())
         canvas.wires.textures = {}
         canvas.wires.used = 0
@@ -3030,7 +3054,7 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest)
             _DrawNode(canvas, boxIndex, node, currentId, onSelectQuest)
         end
     end
-    scroll.drawWires = function(x, y) _DrawVisibleWires(wires, graph, scroll, x - canvas.offsetX, y) end
+    scroll.drawWires = function(x, y) _DrawVisibleWires(wires, graph, scroll, x - canvas.offsetX - WIRE_OFFSET_X, y) end
 end
 
 function JourneyChainDiagram.Hide()

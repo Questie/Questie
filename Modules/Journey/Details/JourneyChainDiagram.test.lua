@@ -1935,6 +1935,48 @@ describe("JourneyChainDiagram", function()
             end
         end)
 
+        it("mirrors both Bitter Rivals child paths across the separate prerequisite", function()
+            fields[310] = {childQuests = {308, 403}, nextQuestInChain = 311}
+            fields[308], fields[403] = {parentQuest = 310}, {parentQuest = 310}
+            fields[311] = {preQuestSingle = {310}}
+            neededFor.BuildChains(function() end)
+            for _, id in ipairs({310, 308, 311, 403}) do
+                local graph, canvas = ShowGraph(id)
+                local left, right = graph.byId[308].incoming[1], graph.byId[403].incoming[1]
+                local middle = graph.byId[311].incoming[1]
+                assert.are.equal("parent", left.kind)
+                assert.are.equal("parent", right.kind)
+                assert.are.equal("required", middle.kind)
+                assert.are.equal(2, #middle.points)
+                assert.are.equal(4, #left.points)
+                assert.are.equal(4, #right.points)
+                assert.is_true(left.points[2].x < middle.exitX and middle.exitX < right.points[2].x)
+                assert.are.equal(left.points[2].y, right.points[2].y)
+                assert.are.equal(0, #graph.forks)
+                local source = graph.byId[310]
+                local axis = source.x + source.width / 2
+                local _, _, _, origin = canvas.wires:GetPoint(1)
+                local leftSide, rightSide = {}, {}
+                for index = 1, canvas.wires.used do
+                    local wire = canvas.wires.textures[index]
+                    local _, _, _, x, y = wire:GetPoint(1)
+                    local width, height = wire:GetSize()
+                    local offset = origin + x + width / 2 - axis
+                    if offset ~= 0 then
+                        local side = offset < 0 and leftSide or rightSide
+                        side[#side + 1] = {
+                            distance = math.abs(offset), y = y, width = width, height = height,
+                            image = wire:GetTexture(), color = wire.vertexColor or wire.color,
+                        }
+                    end
+                end
+                assert.are.equal(4, #leftSide) -- Upper stem, elbow, lower stem and arrowhead
+                assert.are.same(leftSide, rightSide)
+                assert.are.equal(left.exitX - left.entryX + 2, leftSide[2].width)
+                AssertNoCrossings(canvas.wires)
+            end
+        end)
+
         it("keeps unrelated Call of Earth forks visually separate", function()
             fields[1516] = {exclusiveTo = {1519}}
             fields[1519] = {exclusiveTo = {1516}}
