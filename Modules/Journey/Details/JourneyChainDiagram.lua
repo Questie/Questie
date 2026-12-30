@@ -22,6 +22,8 @@ local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
 local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
 ---@type QuestieOptionsWindow
 local QuestieOptionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
+---@type QuestieOptionsUtils
+local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
@@ -59,6 +61,8 @@ local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local TURN_TOP_INSET, TURN_BOTTOM_INSET = 8, 10
 local WIRE_OVERSCAN = 96
 local MAX_SHORTCUT_TRIALS = 256
+local ARROW_TEXTURE = "Interface\\AddOns\\Questie\\Icons\\Journey\\chain-arrow.png"
+local ARROW_SIZE = 8
 local BREADCRUMB_ICON = "Interface\\AddOns\\Questie\\Icons\\breadcrumb.png"
 local FACTION_ICON_KEYS = {Alliance = "faction_alliance", Horde = "faction_horde"}
 local GOLD = {0.91, 0.72, 0.35}
@@ -885,19 +889,34 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     return graph
 end
 
-local function _Rectangle(parent, layer, x, y, width, height, color)
+local function _DrawTexture(parent, x, y, width, height, color, image)
     local texture
     if parent.textures then
         parent.used = parent.used + 1
-        texture = parent.textures[parent.used] or parent:CreateTexture(nil, layer)
-        parent.textures[parent.used] = texture
+        texture = parent.textures[parent.used]
+        if not texture then
+            texture = parent:CreateTexture(nil, "BACKGROUND")
+            QuestieOptionsUtils.DisableSnapping(texture)
+            parent.textures[parent.used] = texture
+        end
         texture:Show()
     else
-        texture = parent:CreateTexture(nil, layer)
+        texture = parent:CreateTexture(nil, "BACKGROUND")
     end
     texture:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     texture:SetSize(width, height)
-    texture:SetColorTexture(color[1], color[2], color[3], 1)
+    if image then
+        texture:SetTexture(image)
+        texture:SetVertexColor(color[1], color[2], color[3], 1)
+        texture.tinted = true
+    else
+        -- A pooled arrow can become a plain segment after panning.
+        if texture.tinted then
+            texture:SetVertexColor(1, 1, 1, 1)
+            texture.tinted = nil
+        end
+        texture:SetColorTexture(color[1], color[2], color[3], 1)
+    end
     return texture
 end
 
@@ -925,9 +944,9 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin, j
         local length = math.min(position + mark, clipEnd) - start
         if length > 0 then
             if vertical then
-                _Rectangle(canvas, "BACKGROUND", x1, start, 2, length, color)
+                _DrawTexture(canvas, x1, start, 2, length, color)
             else
-                _Rectangle(canvas, "BACKGROUND", start, y1, length, 2, color)
+                _DrawTexture(canvas, start, y1, length, 2, color)
             end
         end
     end
@@ -937,20 +956,20 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin, j
         local start = math.max(last - 2, clipStart)
         if start < clipEnd then
             if vertical then
-                _Rectangle(canvas, "BACKGROUND", x1, start, 2, clipEnd - start, color)
+                _DrawTexture(canvas, x1, start, 2, clipEnd - start, color)
             else
-                _Rectangle(canvas, "BACKGROUND", start, y1, clipEnd - start, 2, color)
+                _DrawTexture(canvas, start, y1, clipEnd - start, 2, color)
             end
         end
     end
 end
 
 local function _Arrow(canvas, x, y, color)
+    -- Center one antialiased triangle on the two-unit stem at any UI scale.
+    local left, top = x + 1 - ARROW_SIZE / 2, y - ARROW_SIZE
     local bounds = canvas.bounds
-    if bounds and (x + 5 <= bounds.left or x - 3 >= bounds.right or y <= bounds.top or y - 8 >= bounds.bottom) then return end
-    for index = 0, 3 do
-        _Rectangle(canvas, "BACKGROUND", x - 3 + index, y - 8 + 2 * index, 8 - 2 * index, 2, color)
-    end
+    if bounds and (left + ARROW_SIZE <= bounds.left or left >= bounds.right or y <= bounds.top or top >= bounds.bottom) then return end
+    _DrawTexture(canvas, left, top, ARROW_SIZE, ARROW_SIZE, color, ARROW_TEXTURE)
 end
 
 local function _GetSegmentJunction(edge, index)
@@ -969,7 +988,8 @@ local function _DrawEdge(canvas, edge)
         -- The junction draws the full horizontal span with a single line pattern.
         if not _GetSegmentJunction(edge, index) then
             local hasArrow = index == #points and edge.to.id
-            _Segment(canvas, from.x, from.y, to.x, hasArrow and math.max(from.y, to.y - 8) or to.y, color, pattern, nil, true)
+            local endY = hasArrow and math.max(from.y, to.y - ARROW_SIZE) or to.y
+            _Segment(canvas, from.x, from.y, to.x, endY, color, pattern, nil, true)
             if hasArrow then _Arrow(canvas, to.x, to.y, color) end
         end
     end
@@ -1242,7 +1262,7 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box = CreateFrame("Button", nil, canvas)
         canvas.boxes[index] = box
         box:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
-        box.border = _Rectangle(box, "BACKGROUND", 0, 0, 1, 1, SLATE)
+        box.border = _DrawTexture(box, 0, 0, 1, 1, SLATE)
         box.border:SetAllPoints(box)
         box.fill = box:CreateTexture(nil, "BORDER")
         box.icon = box:CreateTexture(nil, "ARTWORK")

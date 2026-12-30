@@ -1065,8 +1065,9 @@ describe("JourneyChainDiagram", function()
             assert.is_nil(popup.footerText)
 
             local wires = popup.canvas.wires
-            assert.are.equal(5, wires.used) -- One solid segment and four arrow strips
+            assert.are.equal(2, wires.used) -- A stem and one arrowhead
             assert.are.same({0.78, 0.57, 0.95, 1}, wires.textures[1].color)
+            assert.are.same(wires.textures[1].color, wires.textures[2].vertexColor)
         end)
 
         it("opens above Journey and draws the selected quest and its breadcrumb", function()
@@ -1091,14 +1092,30 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(questX, crumbX)
             assert.is_true(crumbY > questY)
             local wires = popup.canvas.wires.textures
-            assert.is_true(#wires > 4)
-            assert.are.equal(5, popup.canvas.wires.used)
+            assert.are.equal(2, popup.canvas.wires.used)
             assert.are.same({0.50, 0.75, 0.93, 1}, wires[1].color)
-            local arrowBase, arrowTip = wires[#wires - 3], wires[#wires]
-            local _, _, _, _, baseY = arrowBase:GetPoint(1)
-            local _, _, _, _, tipY = arrowTip:GetPoint(1)
-            assert.is_true(baseY > tipY)
-            assert.is_true(arrowBase:GetWidth() > arrowTip:GetWidth())
+            local stem, arrow = unpack(wires)
+            local _, _, _, stemX, stemY = stem:GetPoint(1)
+            local _, _, _, arrowX, arrowY = arrow:GetPoint(1)
+            assert.are.equal("Interface\\AddOns\\Questie\\Icons\\Journey\\chain-arrow.png", arrow:GetTexture())
+            assert.are.same(stem.color, arrow.vertexColor)
+            assert.are.equal(stemX + stem:GetWidth() / 2, arrowX + arrow:GetWidth() / 2)
+            assert.are.equal(stemY - stem:GetHeight(), arrowY)
+            assert.are.equal(questY, arrowY - arrow:GetHeight())
+        end)
+
+        it("clears the arrow tint when the same texture becomes a wire", function()
+            fields[1], fields[2] = {breadcrumbs = {2}}, {}
+            fields[3], fields[4], fields[5] = {preQuestGroup = {4, 5}}, {}, {}
+            local function Step(id) return {text = tostring(id)} end
+            diagram.Show(1, {}, {}, Step)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local texture = popup.canvas.wires.textures[2]
+            assert.are.same({0.50, 0.75, 0.93, 1}, texture.vertexColor)
+            diagram.Show(3, {}, {}, Step)
+            assert.are.equal(texture, popup.canvas.wires.textures[2])
+            assert.are.same({1, 1, 1, 1}, texture.vertexColor)
+            assert.are.same({0.91, 0.72, 0.35, 1}, texture.color)
         end)
 
         it("discards pending draws when Journey closes and can open again", function()
@@ -1391,8 +1408,7 @@ describe("JourneyChainDiagram", function()
                 local texture = wires.textures[index]
                 local _, _, _, x, y = texture:GetPoint(1)
                 local width, height = texture:GetWidth(), texture:GetHeight()
-                -- The arrowhead itself is drawn in strips no wider than eight units.
-                if width > 8 and height == 2 then
+                if width > 2 and height == 2 then
                     table.insert(horizontal, {x = x, lastX = x + width, y = -y})
                 elseif width == 2 and height > 2 then
                     table.insert(vertical, {x = x, y = -y, lastY = -y + height})
@@ -2152,7 +2168,7 @@ describe("JourneyChainDiagram", function()
                 for index = 1, wires.used do
                     local wire = wires.textures[index]
                     local _, _, _, x, y = wire:GetPoint(1)
-                    if x == edge.entryX - 3 and y == -(edge.to.y - 8) and wire:GetWidth() == 8 and wire:GetHeight() == 2 then
+                    if x == edge.entryX - 3 and y == -(edge.to.y - 8) and wire:GetWidth() == 8 and wire:GetHeight() == 8 then
                         arrowFound = true
                         break
                     end
@@ -2623,7 +2639,11 @@ describe("JourneyChainDiagram", function()
                 assert.are.equal(54 + 2 * 52, inputY - targetY)
 
                 local wires = popup.canvas.wires
-                assert.is_true(wires.used > 5)
+                if pattern.field == "preQuestGroup" then
+                    assert.are.equal(5, wires.used) -- Two inputs, a bar, a stem and one arrow
+                else
+                    assert.is_true(wires.used > 5)
+                end
                 local hasExpectedMark = false
                 for index = 1, wires.used do
                     local wire = wires.textures[index]
