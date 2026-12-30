@@ -695,12 +695,13 @@ describe("JourneyQuestDetails", function()
 
             JourneyQuestDetails.OpenChainDiagram(93036)
 
-            local selectQuest = JourneyQuestDetails.OpenChainDiagram
-            assert.spy(diagram.Show).was.called_with(93036, {92517}, {94568}, match.is_function(), selectQuest)
+            local selectQuest = diagram.Show.calls[1].vals[5]
+            assert.spy(diagram.Show).was.called_with(93036, {92517}, {94568}, match.is_function(), selectQuest, nil)
 
-            diagram.Show.calls[1].vals[5](94568)
+            local anchor = {x = 80, y = 200}
+            selectQuest(94568, anchor)
 
-            assert.spy(diagram.Show).was.called_with(94568, {92517, 93036}, {}, match.is_function(), selectQuest)
+            assert.spy(diagram.Show).was.called_with(94568, {92517, 93036}, {}, match.is_function(), selectQuest, anchor)
             assert.are_same({}, opened)
         end)
 
@@ -742,7 +743,7 @@ describe("JourneyQuestDetails", function()
             for _, row in ipairs(rows) do
                 if row.onShowChain then row.onShowChain() end
             end
-            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function(), JourneyQuestDetails.OpenChainDiagram)
+            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function(), match.is_function(), nil)
         end)
 
         it("gives the current quest a details tooltip without making it clickable", function()

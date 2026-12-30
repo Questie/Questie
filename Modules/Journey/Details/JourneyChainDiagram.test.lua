@@ -833,8 +833,8 @@ describe("JourneyChainDiagram", function()
             local function Step(id)
                 return {text = tostring(id), onClick = openJourney}
             end
-            local function Select(id)
-                diagram.Show(id, id == 2 and {1} or {}, id == 1 and {2} or {}, Step, Select)
+            local function Select(id, anchor)
+                diagram.Show(id, id == 2 and {1} or {}, id == 1 and {2} or {}, Step, Select, anchor)
             end
             Select(1)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
@@ -860,6 +860,38 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("Chain  /  1", popup.title)
             assert.spy(openJourney).was.not_called()
             assert.spy(onHide).was.not_called()
+        end)
+
+        it("keeps the clicked box in place on both axes but centers an external open", function()
+            fields[10] = {preQuestGroup = {1, 2, 3, 4, 5, 6, 7, 8}}
+            for id = 1, 8 do fields[id] = {} end
+            for id = 11, 18 do fields[id] = {preQuestSingle = {id - 1}} end
+            neededFor.BuildChains(function() end)
+            local function Step(id) return {text = tostring(id)} end
+            local function Select(id, anchor) diagram.Show(id, {}, {}, Step, Select, anchor) end
+            Select(18)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local scroll = popup.scroll
+            local function Locate(id)
+                for _, box in ipairs(popup.canvas.boxes) do
+                    if box.questId == id and box:IsShown() then
+                        local _, _, _, x, y = box:GetPoint(1)
+                        return {x - scroll.scrollX, -y - scroll.scrollY}, box
+                    end
+                end
+                error("Missing quest " .. id)
+            end
+            scroll:SetHorizontalScroll(275)
+            scroll:SetVerticalScroll(100)
+            local before, box = Locate(10)
+            box:Click()
+            local after, selected = Locate(10)
+            assert.is_true(selected.isCurrent)
+            assert.are.same(before, after)
+            assert.are.same({275, 100}, {scroll.scrollX, scroll.scrollY})
+            Select(10)
+            assert.are.equal(0, scroll.scrollY)
+            assert.are_not.equal(275, scroll.scrollX)
         end)
 
         it("builds each box label once per opening and reuses it on resize", function()

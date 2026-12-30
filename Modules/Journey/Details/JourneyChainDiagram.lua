@@ -1271,7 +1271,9 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box:SetScript("OnClick", function(self)
             GameTooltip:Hide()
             if self.selectQuest then
-                self.selectQuest(self.questId)
+                -- Refocusing can change which prerequisites fit. Keep this box under the cursor.
+                local _, _, _, x, y = self:GetPoint(1)
+                self.selectQuest(self.questId, {x = x - window.scroll:GetHorizontalScroll(), y = -y - window.scroll:GetVerticalScroll()})
             end
         end)
         box:SetScript("OnEnter", function(self)
@@ -2865,7 +2867,7 @@ local function _GetViewLeft(graph, current, width, height, top, leftBound, right
     return viewLeft
 end
 
-local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
+local function _Layout(canvas, scroll, graph, currentId, makeStep, panY, anchor)
     local rows, centers = _OrderRows(graph)
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
@@ -2950,8 +2952,9 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     local canvasHeight = math.max(y + PADDING, height)
     local current = graph.byId[currentId]
     local defaultY = math.max(0, current.y + BOX_HEIGHT + PADDING - height)
+    if anchor then panY = current.y - anchor.y end
     local top = math.max(0, math.min(panY or defaultY, canvasHeight - height))
-    local viewLeft = _GetViewLeft(graph, current, width, height, top, leftBound, rightBound)
+    local viewLeft = anchor and current.x - anchor.x or _GetViewLeft(graph, current, width, height, top, leftBound, rightBound)
     -- Leave room at either edge to center the visible section and still pan to every branch.
     local canvasLeft = math.min(viewLeft, leftBound - PADDING)
     local canvasRight = math.max(viewLeft + width, rightBound + PADDING)
@@ -2990,7 +2993,7 @@ local function _DrawVisibleWires(wires, graph, scroll, x, y)
     for index = wires.used + 1, previouslyUsed do wires.textures[index]:Hide() end
 end
 
-local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panY)
+local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panY, anchor)
     window.legend:Show()
 
     local canvas = window.canvas
@@ -3007,7 +3010,7 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panY)
     wires.bounds = nil
 
     local scroll = window.scroll
-    local x, y, defaultY = _Layout(canvas, scroll, graph, currentId, makeStep, panY)
+    local x, y, defaultY = _Layout(canvas, scroll, graph, currentId, makeStep, panY, anchor)
     local boxIndex = 0
     for _, node in ipairs(graph.nodes) do
         if node.id then
@@ -3029,8 +3032,9 @@ end
 ---@param previous QuestId[]
 ---@param following QuestId[]
 ---@param makeStep fun(questId: QuestId): JourneyDetails.Row
----@param onSelectQuest (fun(questId: QuestId))?
-function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSelectQuest)
+---@param onSelectQuest (fun(questId: QuestId, anchor: {x: number, y: number}))?
+---@param anchor {x: number, y: number}? Position of the selected box in the viewport before refocusing
+function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSelectQuest, anchor)
     if not JourneyChainDiagram.CanShow(currentId) then return end
     if JourneyThread.IsInCombat() then
         Questie:Print(l10n("Can't open the quest chain diagram while in combat."))
@@ -3066,10 +3070,10 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
         _SetRequirementPictures(graph)
         if graph.limited or graph.missingRequirements then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
-        request.redraw = function(y)
-            request.defaultY = _DrawGraph(graph, currentId, makeStep, onSelectQuest, y)
+        request.redraw = function(y, position)
+            request.defaultY = _DrawGraph(graph, currentId, makeStep, onSelectQuest, y, position)
         end
-        request.redraw()
+        request.redraw(nil, anchor)
     end)
 end
 

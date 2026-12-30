@@ -300,16 +300,20 @@ local function _GetStep(questId, isCurrent)
     return JourneyLinks.Link(row, "quest", questId)
 end
 
+local function _OpenChainDiagram(questId, anchor, previous, following)
+    if JourneyChainDiagram.CanShow(questId) then
+        JourneyChainDiagram.Show(
+            questId, previous or _GetPreviousInChain(questId), following or _GetNextInChain(questId),
+            _GetDiagramStep, _OpenChainDiagram, anchor
+        )
+    end
+end
+
 ---@param questId QuestId
 ---@param previous QuestId[]?
 ---@param following QuestId[]?
 function JourneyQuestDetails.OpenChainDiagram(questId, previous, following)
-    if JourneyChainDiagram.CanShow(questId) then
-        JourneyChainDiagram.Show(
-            questId, previous or _GetPreviousInChain(questId), following or _GetNextInChain(questId),
-            _GetDiagramStep, JourneyQuestDetails.OpenChainDiagram
-        )
-    end
+    _OpenChainDiagram(questId, nil, previous, following)
 end
 
 ---@class JourneyPerson
