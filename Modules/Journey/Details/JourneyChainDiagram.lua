@@ -60,6 +60,7 @@ local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
 local TURN_TOP_INSET, TURN_BOTTOM_INSET = 8, 10
 local LANE_CLEARANCE = 4
+local LINE_THICKNESS = 2
 local WIRE_OVERSCAN = 96
 local WIRE_OFFSET_X = -1 -- Center the two-unit stems on the ports at their logical x coordinates.
 local MAX_SHORTCUT_TRIALS = 256
@@ -903,6 +904,7 @@ local function _DrawTexture(parent, x, y, width, height, color, image)
         texture:Show()
     else
         texture = parent:CreateTexture(nil, "BACKGROUND")
+        QuestieOptionsUtils.DisableSnapping(texture)
     end
     texture:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     texture:SetSize(width, height)
@@ -921,19 +923,20 @@ local function _DrawTexture(parent, x, y, width, height, color, image)
     return texture
 end
 
-local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin, joinEnd)
+local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin, joinEnd, thickness)
+    thickness = thickness or LINE_THICKNESS
     local vertical = x1 == x2
     local first = vertical and math.min(y1, y2) or math.min(x1, x2)
     local last = vertical and math.max(y1, y2) or math.max(x1, x2)
-    -- Stems start at x and extend to x + 2. Cover both pixels at a left turn,
+    -- Stems extend to the right of x. Cover the full stem at a left turn,
     -- or the horizontal and incoming vertical segments only meet at a corner.
-    if not vertical and joinEnd then last = last + 2 end
+    if not vertical and joinEnd then last = last + thickness end
     local clipStart, clipEnd = first, last
     local bounds = canvas.bounds
     if bounds then
         local cross, low, high = x1, bounds.left, bounds.right
         if not vertical then cross, low, high = y1, bounds.top, bounds.bottom end
-        if cross + 2 <= low or cross >= high then return end
+        if cross + thickness <= low or cross >= high then return end
         clipStart = math.max(first, vertical and bounds.top or bounds.left)
         clipEnd = math.min(last, vertical and bounds.bottom or bounds.right)
     end
@@ -948,21 +951,21 @@ local function _Segment(canvas, x1, y1, x2, y2, color, pattern, patternOrigin, j
         local length = math.min(position + mark, clipEnd) - start
         if length > 0 then
             if vertical then
-                _DrawTexture(canvas, x1, start, 2, length, color)
+                _DrawTexture(canvas, x1, start, thickness, length, color)
             else
-                _DrawTexture(canvas, start, y1, length, 2, color)
+                _DrawTexture(canvas, start, y1, length, thickness, color)
             end
         end
     end
     local phase = (last - origin) % step
     if pattern and joinEnd and (phase == 0 or phase > mark) then
         -- Keep the line visible up to a bend, bar, or arrow even if it ends in a dash gap.
-        local start = math.max(last - 2, clipStart)
+        local start = math.max(last - thickness, clipStart)
         if start < clipEnd then
             if vertical then
-                _DrawTexture(canvas, x1, start, 2, clipEnd - start, color)
+                _DrawTexture(canvas, x1, start, thickness, clipEnd - start, color)
             else
-                _DrawTexture(canvas, start, y1, clipEnd - start, 2, color)
+                _DrawTexture(canvas, start, y1, clipEnd - start, thickness, color)
             end
         end
     end
@@ -1346,6 +1349,9 @@ local function _CreateLegend(content)
     }
     local sampleWidth = 32
     local rowHeight = 18
+    -- Use a whole number of screen pixels so fractional row positions cannot change the swatch thickness.
+    local thickness = PixelUtil.GetNearestPixelSize(LINE_THICKNESS, legend:GetEffectiveScale(), 1)
+    local sampleTop = (rowHeight - thickness) / 2
     legend.items = {}
     for _, key in ipairs(keys) do
         local item = CreateFrame("Frame", nil, legend)
@@ -1355,7 +1361,7 @@ local function _CreateLegend(content)
         label:SetText(key.label)
         local width = sampleWidth + 7 + math.ceil(label:GetStringWidth())
         item:SetSize(width, rowHeight)
-        _Segment(item, 0, rowHeight / 2 - 1, sampleWidth, rowHeight / 2 - 1, key.color, key.pattern)
+        _Segment(item, 0, sampleTop, sampleWidth, sampleTop, key.color, key.pattern, nil, nil, thickness)
     end
     return legend
 end

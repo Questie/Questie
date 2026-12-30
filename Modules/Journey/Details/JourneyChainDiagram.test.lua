@@ -1125,17 +1125,33 @@ describe("JourneyChainDiagram", function()
             assert.are.same({x, y}, {popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()})
         end)
 
-        it("uses solid color samples for relationships, dotted OR, and dashed XOR", function()
+        it("draws solid, dotted, and dashed legend samples at the same physical thickness", function()
             fields[1], fields[2] = {childQuests = {2}}, {}
+            local scale = 0.7
+            local createFrame = CreateFrame
+            _G.CreateFrame = function(...)
+                local frame = createFrame(...)
+                frame.effectiveScale = scale
+                return frame
+            end
             diagram.Show(1, {}, {}, function(id) return {text = "Quest " .. id} end)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            popup:SetWidth(1200)
+            local singleRowHeight = popup.legend:GetHeight()
+            popup:SetWidth(550) -- Wrap the legend so the swatches render on different rows.
+            assert.is_true(popup.legend:GetHeight() > singleRowHeight)
             local labels = ui.FindAll(popup.legend, function(frame) return frame:IsObjectType("FontString") end)
             local names, samples = {}, {}
             for _, label in ipairs(labels) do
                 names[#names + 1] = label:GetText()
                 local marks = ui.FindAll(label:GetParent(), function(frame) return frame:IsObjectType("Texture") end)
                 local widths = {}
-                for _, mark in ipairs(marks) do widths[#widths + 1] = mark:GetWidth() end
+                for _, mark in ipairs(marks) do
+                    assert.are.equal(1, mark:GetHeight() * scale)
+                    assert.is_false(mark.snapToPixelGrid)
+                    assert.are.equal(0, mark.snappingBias)
+                    widths[#widths + 1] = mark:GetWidth()
+                end
                 samples[#samples + 1] = widths
             end
             assert.are.same({
