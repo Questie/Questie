@@ -547,9 +547,12 @@ function FakeUI.Install()
 
     -- Textures and models
     -- An atlas is a part of an image, which a texture that is set afterwards would be cropped to as well
-    function methods:SetAtlas(atlas, useAtlasSize)
+    function methods:SetAtlas(atlas, useAtlasSize, _, resetTexCoords)
         AssertIsTexture(self)
-        self.atlas, self.texCoord = atlas, "the part that is the atlas"
+        if atlas ~= self.atlas or resetTexCoords then
+            self.texCoord = "the part that is the atlas"
+        end
+        self.atlas = atlas
         if useAtlasSize then self:SetSize(64, 64) end
     end
     function methods:SetTexture(texture)

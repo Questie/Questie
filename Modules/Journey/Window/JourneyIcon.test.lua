@@ -101,6 +101,9 @@ describe("JourneyIcon", function()
         JourneyIcon.Set(texture, picture)
         assert.are_same({0.4, 0.2, 0.4, 0.5, 0.1, 0.2, 0.1, 0.5}, texture.texCoord)
 
+        JourneyIcon.SetPicture(texture, {atlas = picture.atlas})
+        assert.are.same(ui.atlases[picture.atlas].texCoord, {texture:GetTexCoord()})
+
         useSD = false
         picture = JourneyIcon.GetRacePicture(4, "NightElf")
         assert.are.equal("raceicon-api-nightelf-hd", picture.atlas)

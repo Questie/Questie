@@ -751,7 +751,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     describe("the diagram popup", function()
-        local ui, previousCreatureInfo, previousPixelUtil
+        local ui, previousCreatureInfo, previousGameRules, previousPixelUtil
 
         local function BoxPosition(box)
             local _, canvas, _, x, y = box:GetPoint(1)
@@ -762,6 +762,7 @@ describe("JourneyChainDiagram", function()
         before_each(function()
             ui = FakeUI.Install()
             previousCreatureInfo = _G.C_CreatureInfo
+            previousGameRules = _G.C_GameRules
             previousPixelUtil = _G.PixelUtil
             -- A 768-pixel display gives one physical pixel per UI unit at scale 1.
             _G.PixelUtil = {
@@ -807,6 +808,7 @@ describe("JourneyChainDiagram", function()
 
         after_each(function()
             _G.C_CreatureInfo = previousCreatureInfo
+            _G.C_GameRules = previousGameRules
             _G.PixelUtil = previousPixelUtil
             ui.Restore()
         end)
@@ -876,6 +878,48 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("Chain  /  1", popup.title)
             assert.spy(openJourney).was.not_called()
             assert.spy(onHide).was.not_called()
+        end)
+
+        it("keeps the Hunt chain's Tauren portrait facing the same way when changing focus", function()
+            fields[747] = {nextQuestInChain = 750}
+            fields[750] = {preQuestSingle = {747}, nextQuestInChain = 780}
+            fields[780] = {preQuestSingle = {750}}
+            fields[3093] = {preQuestSingle = {747}, requiredRaces = 32, requiredClasses = 64}
+            neededFor.BuildChains(function() end)
+            player.faction = "Horde"
+            player.HasRequiredClass = function() return true end
+            _G.C_GameRules = {AccountHasSDEnabled = function() return true end}
+            _G.C_CreatureInfo = {
+                GetRaceInfo = function(id) return id == 6 and {clientFileString = "Tauren"} or nil end,
+                GetClassInfo = function(id) return id == 7 and {classFile = "SHAMAN"} or nil end,
+            }
+            local atlas = "raceicon-tauren-male-sd"
+            ui.atlases = {[atlas] = {texCoord = {0.1, 0.2, 0.1, 0.5, 0.4, 0.2, 0.4, 0.5}}}
+            local function Step(id) return {text = tostring(id)} end
+            local function Select(id, anchor) diagram.Show(id, {}, {}, Step, Select, anchor) end
+            Select(750)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local function Box(id)
+                for _, box in ipairs(popup.canvas.boxes) do
+                    if box:IsShown() and box.questId == id then return box end
+                end
+                error("Missing quest " .. id)
+            end
+            local portrait = Box(3093).requirementIcons[1]
+            local mirrored = {0.4, 0.2, 0.4, 0.5, 0.1, 0.2, 0.1, 0.5}
+            assert.are.equal(atlas, portrait.atlas)
+            assert.are.same(mirrored, {portrait:GetTexCoord()})
+
+            Box(780):Click()
+            assert.is_true(portrait == Box(3093).requirementIcons[1])
+            assert.are.same(mirrored, {portrait:GetTexCoord()})
+            for _, id in ipairs({750, 747, 780, 750}) do
+                Box(id):Click()
+                assert.are.equal("Chain  /  " .. id, popup.title)
+                local icon = Box(3093).requirementIcons[1]
+                assert.are.equal(atlas, icon.atlas)
+                assert.are.same(mirrored, {icon:GetTexCoord()})
+            end
         end)
 
         it("keeps the clicked box in place on both axes but centers an external open", function()

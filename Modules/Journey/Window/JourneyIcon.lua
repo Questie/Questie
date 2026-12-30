@@ -165,7 +165,9 @@ end
 function JourneyIcon.SetPicture(texture, picture)
     local descriptor = type(picture) == "table" and picture
     if descriptor and descriptor.atlas then
-        texture:SetAtlas(descriptor.atlas)
+        -- A reused texture can keep its flipped coordinates when given the same atlas.
+        -- SetAtlas supports resetTexCoords in all supported clients' SimpleTextureBaseAPI.
+        texture:SetAtlas(descriptor.atlas, false, nil, true)
     else
         texture:SetTexture(descriptor and descriptor.texture or picture)
         texture:SetTexCoord(0, 1, 0, 1)
