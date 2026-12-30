@@ -1142,11 +1142,11 @@ local function _UpdateBoxAppearance(box, turnedInQuestId)
     if completed then
         color, fill = GREEN, COMPLETED_QUEST_FILL
     elseif inQuestLog then
-        fill = ACTIVE_QUEST_FILL
+        color, fill = GOLD, ACTIVE_QUEST_FILL
     elseif unavailable then
         color, fill = RED, UNAVAILABLE_QUEST_FILL
     end
-    local width = box.isCurrent and (completed or unavailable) and 2 or 1
+    local width = box.isCurrent and (completed or inQuestLog or unavailable) and 2 or 1
     _SetBoxColors(box, color, fill, width)
 end
 

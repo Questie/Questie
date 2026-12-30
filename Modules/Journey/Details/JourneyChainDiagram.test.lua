@@ -1153,7 +1153,10 @@ describe("JourneyChainDiagram", function()
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local selected, following = unpack(popup.canvas.boxes)
             local gold, green, neutral = {0.26, 0.19, 0.08, 1}, {0.10, 0.24, 0.15, 1}, {0.09, 0.13, 0.18, 1}
+            local goldBorder = {0.91, 0.72, 0.35, 1}
             assert.are.same(gold, selected.fill.color)
+            assert.are.same(goldBorder, selected.border.color)
+            assert.are.equal(2, (select(4, selected.fill:GetPoint(1))))
             assert.are.same({0.27, 0.10, 0.11, 1}, following.fill.color)
             assert.are.same({0.87, 0.32, 0.31, 1}, following.border.color)
 
@@ -1161,6 +1164,8 @@ describe("JourneyChainDiagram", function()
             inQuestLog[2] = true
             diagram.RefreshQuestState()
             assert.are.same(gold, following.fill.color)
+            assert.are.same(goldBorder, following.border.color)
+            assert.are.equal(1, (select(4, following.fill:GetPoint(1))))
 
             inQuestLog[2] = nil
             Questie.db.char.complete[1] = true
