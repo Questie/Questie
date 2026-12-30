@@ -746,7 +746,7 @@ describe("JourneyQuestDetails", function()
             assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function(), match.is_function(), nil)
         end)
 
-        it("opens the clicked quest in Journey and closes the diagram only when Journey can open", function()
+        it("opens the clicked quest in Journey while leaving the diagram open", function()
             local canOpen = false
             local journey = QuestieLoader:ImportModule("QuestieJourney")
             journey.OpenTab = spy.new(function() return canOpen end)
@@ -767,7 +767,8 @@ describe("JourneyQuestDetails", function()
             journeyWindow.IsShown = function() return true end
             other.onClick()
             assert.spy(journey.OpenTab).was.called(2)
-            assert.spy(diagram.Hide).was.called(2)
+            assert.spy(diagram.Hide).was.not_called()
+            assert.spy(diagram.Show).was.called(1)
             assert.are.same({{"quest", 93036}, {"quest", 92517}}, opened)
         end)
 
