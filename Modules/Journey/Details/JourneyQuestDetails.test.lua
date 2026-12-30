@@ -750,6 +750,8 @@ describe("JourneyQuestDetails", function()
             local canOpen = false
             local journey = QuestieLoader:ImportModule("QuestieJourney")
             journey.OpenTab = spy.new(function() return canOpen end)
+            local journeyWindow = QuestieLoader:ImportModule("JourneyWindow")
+            journeyWindow.IsShown = function() return false end
             diagram.Hide = spy.new(function() end)
             JourneyQuestDetails.OpenChainDiagram(93036, {}, {})
             local makeStep = diagram.Show.calls[1].vals[4]
@@ -762,7 +764,9 @@ describe("JourneyQuestDetails", function()
 
             canOpen = true
             current.onClick()
+            journeyWindow.IsShown = function() return true end
             other.onClick()
+            assert.spy(journey.OpenTab).was.called(2)
             assert.spy(diagram.Hide).was.called(2)
             assert.are.same({{"quest", 93036}, {"quest", 92517}}, opened)
         end)

@@ -1276,7 +1276,8 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     local box = canvas.boxes[index]
     if not box then
         box = CreateFrame("Button", nil, canvas)
-        box:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        box:EnableMouse(true)
+        box:RegisterForClicks("LeftButtonUp")
         canvas.boxes[index] = box
         box:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
         box.border = box:CreateTexture(nil, "BACKGROUND")
@@ -1289,11 +1290,15 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box.requirementIcons = {}
         box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         box.label:SetWordWrap(true)
-        box:SetScript("OnClick", function(self, button)
+        box:SetScript("OnMouseUp", function(self, button)
+            if button == "RightButton" and self:IsMouseOver() and self.step.onClick then
+                GameTooltip:Hide()
+                self.step.onClick()
+            end
+        end)
+        box:SetScript("OnClick", function(self)
             GameTooltip:Hide()
-            if button == "RightButton" then
-                if self.step.onClick then self.step.onClick() end
-            elseif button == "LeftButton" and self.selectQuest then
+            if self.selectQuest then
                 -- Refocusing can change which prerequisites fit. Keep this box under the cursor.
                 local _, _, _, x, y = self:GetPoint(1)
                 local scroll = window.scroll

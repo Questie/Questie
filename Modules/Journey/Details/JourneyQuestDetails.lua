@@ -281,7 +281,7 @@ local function _GetDiagramStep(questId)
         type = "step",
         text = QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.journey),
         onClick = function()
-            if QuestieJourney.OpenTab("quests") then
+            if JourneyWindow.IsShown() or QuestieJourney.OpenTab("quests") then
                 JourneyChainDiagram.Hide()
                 JourneyWindow.OpenLink("quest", questId)
             end

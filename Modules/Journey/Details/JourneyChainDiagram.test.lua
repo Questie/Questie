@@ -873,8 +873,14 @@ describe("JourneyChainDiagram", function()
             local function ClickQuest(id, button)
                 for _, box in ipairs(popup.canvas.boxes) do
                     if box:IsShown() and box.label.text == tostring(id) then
-                        assert.are.same({"LeftButtonUp", "RightButtonUp"}, box.registeredClicks)
-                        box:Click(button)
+                        assert.are.same({"LeftButtonUp"}, box.registeredClicks)
+                        if button == "RightButton" then
+                            box.mouseOver = true
+                            box:GetScript("OnMouseUp")(box, button)
+                            box.mouseOver = nil
+                        else
+                            box:Click()
+                        end
                         return
                     end
                 end
