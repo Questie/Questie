@@ -1156,7 +1156,7 @@ describe("JourneyChainDiagram", function()
             local goldBorder = {0.91, 0.72, 0.35, 1}
             assert.are.same(gold, selected.fill.color)
             assert.are.same(goldBorder, selected.border.color)
-            assert.are.equal(2, (select(4, selected.fill:GetPoint(1))))
+            assert.are.equal(3, (select(4, selected.fill:GetPoint(1))))
             assert.are.same({0.27, 0.10, 0.11, 1}, following.fill.color)
             assert.are.same({0.87, 0.32, 0.31, 1}, following.border.color)
 
@@ -1181,7 +1181,7 @@ describe("JourneyChainDiagram", function()
             assert.are.same({0.32, 0.41, 0.51, 1}, following.border.color)
             local _, _, _, selectedInset = selected.fill:GetPoint(1)
             local _, _, _, followingInset = following.fill:GetPoint(1)
-            assert.are.equal(2, selectedInset)
+            assert.are.equal(3, selectedInset)
             assert.are.equal(1, followingInset)
 
             -- A repeatable turn-in may still be in the client log and not count as completed.
@@ -1191,7 +1191,7 @@ describe("JourneyChainDiagram", function()
             assert.are.same(neutral, following.fill.color)
         end)
 
-        it("thickens the selected outline without changing available or breadcrumb colors", function()
+        it("makes the selected outline three pixels thick without changing available or breadcrumb colors", function()
             fields[1] = {breadcrumbs = {2}, nextQuestInChain = 3}
             fields[2] = {breadcrumbForQuestId = 1}
             fields[3] = {preQuestSingle = {1}}
@@ -1204,7 +1204,7 @@ describe("JourneyChainDiagram", function()
             local function CheckOutlines(selected)
                 for _, box in ipairs(popup.canvas.boxes) do
                     assert.are.same(box.questId == 2 and blue or slate, box.border.color)
-                    assert.are.equal(box.questId == selected and 2 or 1, (select(4, box.fill:GetPoint(1))))
+                    assert.are.equal(box.questId == selected and 3 or 1, (select(4, box.fill:GetPoint(1))))
                 end
             end
             CheckOutlines(1)
@@ -1236,8 +1236,9 @@ describe("JourneyChainDiagram", function()
                 local inset = pixels / box:GetEffectiveScale()
                 assert.are.same({inset, -inset, -inset, inset}, {left, top, right, bottom})
             end
-            for _, sample in ipairs({{0.4, 1, 2}, {0.7, 1, 2}, {1.2, 1, 2}, {1.6, 2, 3}}) do
-                local scale, normalPixels, selectedPixels = unpack(sample)
+            for _, sample in ipairs({{0.4, 1}, {0.7, 1}, {1.2, 1}, {1.6, 2}}) do
+                local scale, normalPixels = unpack(sample)
+                local selectedPixels = math.max(3, math.floor(3 * scale + 0.5))
                 for _, box in ipairs(popup.canvas.boxes) do box.effectiveScale = scale end
                 diagram.Show(2, {}, {}, Step)
                 for _, width in ipairs({621, 622, 623}) do

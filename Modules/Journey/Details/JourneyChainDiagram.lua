@@ -58,6 +58,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 local MAX_QUESTS = 64
 local BOX_WIDTH, BOX_HEIGHT = 172, 54
+local SELECTED_BOX_BORDER_WIDTH = 3
 local EMBLEM_COLUMNS, MAX_EMBLEMS = 3, 9
 local JUNCTION_WIDTH = 64
 local COLUMN_GAP, WIRE_GAP, ROW_GAP, PADDING = 22, 12, 52, 20
@@ -1146,7 +1147,7 @@ local function _UpdateBoxAppearance(box, turnedInQuestId)
     elseif unavailable then
         color, fill = RED, UNAVAILABLE_QUEST_FILL
     end
-    local width = box.isCurrent and 2 or 1
+    local width = box.isCurrent and SELECTED_BOX_BORDER_WIDTH or 1
     _SetBoxColors(box, color, fill, width)
 end
 
