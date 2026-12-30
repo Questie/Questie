@@ -1273,7 +1273,8 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
             if self.selectQuest then
                 -- Refocusing can change which prerequisites fit. Keep this box under the cursor.
                 local _, _, _, x, y = self:GetPoint(1)
-                self.selectQuest(self.questId, {x = x - window.scroll:GetHorizontalScroll(), y = -y - window.scroll:GetVerticalScroll()})
+                local scroll = window.scroll
+                self.selectQuest(self.questId, {x = x + canvas.offsetX - scroll:GetHorizontalScroll(), y = -y - scroll:GetVerticalScroll()})
             end
         end)
         box:SetScript("OnEnter", function(self)
@@ -1378,16 +1379,15 @@ end
 
 local function _CreateWindow()
     local frame
-    local function Reflow(width, resetPan)
-        _LayoutLegend(frame.legend, width - 32)
+    local function Reflow(resetPan)
         local request = frame.chainRequest
-        if request and request.redraw and frame:IsShown() then
+        if request and request.position and frame:IsShown() then
             local y
             if not resetPan then
                 y = frame.scroll:GetVerticalScroll()
                 if math.abs(y - request.defaultY) < 1 then y = nil end
             end
-            request.redraw(y)
+            request.position(y)
         end
     end
 
@@ -1401,15 +1401,17 @@ local function _CreateWindow()
         height = height,
         minWidth = 550,
         minHeight = 400,
-        onResized = function(resizedWidth) Reflow(resizedWidth) end,
     })
     local content = frame.canvasContainer
     frame.legend = _CreateLegend(content)
     _LayoutLegend(frame.legend, width - 32)
+    frame:HookScript("OnSizeChanged", function(_, newWidth)
+        _LayoutLegend(frame.legend, newWidth - 32)
+    end)
     frame.resizeGrip:SetScript("OnDoubleClick", function()
         local defaultWidth, defaultHeight = _GetDefaultSize()
         frame:SetSize(defaultWidth, defaultHeight)
-        Reflow(defaultWidth, true)
+        Reflow(true)
     end)
 
     local scroll = CreateFrame("ScrollFrame", nil, content)
@@ -1444,11 +1446,15 @@ local function _CreateWindow()
         self:SetScript("OnUpdate", nil)
         self.drawWires = nil
     end)
-    local canvas = CreateFrame("Frame", nil, scroll)
-    canvas:SetSize(1, 1)
+    -- The scroll child supplies the margins. Move the whole drawing inside it
+    -- as the viewport changes, without laying out quests or routing wires again.
+    local margins = CreateFrame("Frame", nil, scroll)
+    margins:SetSize(1, 1)
+    scroll:SetScrollChild(margins)
+    local canvas = CreateFrame("Frame", nil, margins)
     canvas.boxes = {}
-    scroll:SetScrollChild(canvas)
     frame.scroll, frame.canvas = scroll, canvas
+    scroll:HookScript("OnSizeChanged", function() Reflow(false) end)
     frame:HookScript("OnHide", function() frame.chainRequest = nil end)
     return frame
 end
@@ -2867,7 +2873,7 @@ local function _GetViewLeft(graph, current, width, height, top, leftBound, right
     return viewLeft
 end
 
-local function _Layout(canvas, scroll, graph, currentId, makeStep, panY, anchor)
+local function _Layout(canvas, graph, makeStep)
     local rows, centers = _OrderRows(graph)
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
@@ -2948,25 +2954,31 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY, anchor)
         graph.rowHeights[rowIndex] = rowHeight
         y = y + rowHeight + (graph.rowGaps[rowIndex] or 0)
     end
-    local width, height = scroll:GetWidth(), scroll:GetHeight()
-    local canvasHeight = math.max(y + PADDING, height)
-    local current = graph.byId[currentId]
-    local defaultY = math.max(0, current.y + BOX_HEIGHT + PADDING - height)
-    if anchor then panY = current.y - anchor.y end
-    local top = math.max(0, math.min(panY or defaultY, canvasHeight - height))
-    local viewLeft = anchor and current.x - anchor.x or _GetViewLeft(graph, current, width, height, top, leftBound, rightBound)
-    -- Leave room at either edge to center the visible section and still pan to every branch.
-    local canvasLeft = math.min(viewLeft, leftBound - PADDING)
-    local canvasRight = math.max(viewLeft + width, rightBound + PADDING)
+    local canvasLeft = leftBound - PADDING
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do node.x = node.x - canvasLeft end
     end
-    canvas:SetSize(canvasRight - canvasLeft, canvasHeight)
+    canvas:SetSize(rightBound + PADDING - canvasLeft, y + PADDING)
     for _, edge in ipairs(graph.edges) do
         edge.entryX, edge.exitX = edge.entryX - canvasLeft, edge.exitX - canvasLeft
     end
     _RouteHops(graph)
-    return viewLeft - canvasLeft, top, defaultY
+end
+
+local function _PositionView(graph, current, panY, anchor)
+    local canvas, scroll = window.canvas, window.scroll
+    local width, height = scroll:GetSize()
+    local canvasWidth, canvasHeight = canvas:GetSize()
+    local defaultY = math.max(0, current.y + BOX_HEIGHT + PADDING - height)
+    if anchor then panY = current.y - anchor.y end
+    local top = math.max(0, math.min(panY or defaultY, canvasHeight - height))
+    local left = anchor and current.x - anchor.x or _GetViewLeft(graph, current, width, height, top, PADDING, canvasWidth - PADDING)
+    canvas.offsetX = math.max(0, -left)
+    canvas:GetParent():SetSize(math.max(left + width, canvasWidth) + canvas.offsetX, math.max(height, canvasHeight))
+    canvas:SetPoint("TOPLEFT", canvas:GetParent(), "TOPLEFT", canvas.offsetX, 0)
+    scroll:UpdateScrollChildRect()
+    _Pan(scroll, left + canvas.offsetX, top)
+    return defaultY
 end
 
 local function _DrawVisibleWires(wires, graph, scroll, x, y)
@@ -2993,7 +3005,7 @@ local function _DrawVisibleWires(wires, graph, scroll, x, y)
     for index = wires.used + 1, previouslyUsed do wires.textures[index]:Hide() end
 end
 
-local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panY, anchor)
+local function _DrawGraph(graph, currentId, makeStep, onSelectQuest)
     window.legend:Show()
 
     local canvas = window.canvas
@@ -3010,7 +3022,7 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panY, ancho
     wires.bounds = nil
 
     local scroll = window.scroll
-    local x, y, defaultY = _Layout(canvas, scroll, graph, currentId, makeStep, panY, anchor)
+    _Layout(canvas, graph, makeStep)
     local boxIndex = 0
     for _, node in ipairs(graph.nodes) do
         if node.id then
@@ -3018,10 +3030,7 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest, panY, ancho
             _DrawNode(canvas, boxIndex, node, currentId, onSelectQuest)
         end
     end
-    scroll.drawWires = function(x, y) _DrawVisibleWires(wires, graph, scroll, x, y) end
-    scroll:UpdateScrollChildRect()
-    _Pan(scroll, x, y)
-    return defaultY
+    scroll.drawWires = function(x, y) _DrawVisibleWires(wires, graph, scroll, x - canvas.offsetX, y) end
 end
 
 function JourneyChainDiagram.Hide()
@@ -3070,10 +3079,11 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
         _SetRequirementPictures(graph)
         if graph.limited or graph.missingRequirements then window:SetTitle(l10n("Incomplete chain") .. title) end
         window.scroll:Show()
-        request.redraw = function(y, position)
-            request.defaultY = _DrawGraph(graph, currentId, makeStep, onSelectQuest, y, position)
+        _DrawGraph(graph, currentId, makeStep, onSelectQuest)
+        request.position = function(y, position)
+            request.defaultY = _PositionView(graph, graph.byId[currentId], y, position)
         end
-        request.redraw(nil, anchor)
+        request.position(nil, anchor)
     end)
 end
 
