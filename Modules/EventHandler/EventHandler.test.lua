@@ -396,7 +396,7 @@ describe("EventHandler event dispatch", function()
     end)
 
     describe("combat", function()
-        local isJourneyShown, QuestieTracker, savedTracker, savedTimer
+        local isJourneyShown, savedTracker, savedTimer
         local chainDiagram, savedHideChainDiagram
 
         before_each(function()
@@ -408,7 +408,6 @@ describe("EventHandler event dispatch", function()
             chainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
             savedHideChainDiagram = chainDiagram.Hide
             chainDiagram.Hide = spy.new(function() end)
-            QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
             savedTracker = {HandleCombatStarted = QuestieTracker.HandleCombatStarted, HandleCombatEnded = QuestieTracker.HandleCombatEnded}
             QuestieTracker.HandleCombatStarted, QuestieTracker.HandleCombatEnded = function() end, function() end
             savedTimer = _G.C_Timer

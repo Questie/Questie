@@ -126,7 +126,7 @@ describe("TrackerShortcuts", function()
         end)
     end)
 
-    it("lists quest shortcuts with the configured clicks and existing Spanish translations", function()
+    it("only adds the localized chain shortcut when its binding is active", function()
         local l10n = QuestieLoader:ImportModule("l10n")
         dofile("Localization/Translations/Generics.lua")
         dofile("Localization/Translations/KeyboardShortcuts.lua")
@@ -134,17 +134,18 @@ describe("TrackerShortcuts", function()
         dofile("Localization/Translations/Journey/Quests.lua")
         l10n:SetUILocale("esMX")
         Questie.db.profile.trackerbindShowChainDiagram = "ctrlright"
-        Questie.db.profile.trackerbindUntrack = "altright"
-        local tooltip = {AddLine = function() end, AddDoubleLine = spy.new(function() end)}
+        local tooltip = {AddLine = spy.new(function() end), AddDoubleLine = spy.new(function() end)}
 
-        TrackerShortcuts.AddQuestTooltipLines(tooltip)
+        TrackerShortcuts.AddChainShortcutTooltip(tooltip)
         local labels = TrackerShortcuts.GetOptions()
-        assert.spy(tooltip.AddDoubleLine).was.called(5)
+        assert.spy(tooltip.AddDoubleLine).was.called(1)
         assert.are_not.equal("Show chain diagram", l10n("Show chain diagram"))
         assert.spy(tooltip.AddDoubleLine).was.called_with(tooltip, Questie:Colorize(labels.ctrlright, "lightBlue"),
             Questie:Colorize(l10n("Show chain diagram"), "white"))
-        assert.spy(tooltip.AddDoubleLine).was.called_with(tooltip, Questie:Colorize(labels.altright, "lightBlue"),
-            Questie:Colorize(l10n("Untrack Quest"), "white"))
+        Questie.db.profile.trackerbindUntrack = "ctrlright"
+        TrackerShortcuts.AddChainShortcutTooltip(tooltip)
+        assert.spy(tooltip.AddLine).was.called(2)
+        assert.spy(tooltip.AddDoubleLine).was.called(1)
         l10n:SetUILocale("enUS")
     end)
 

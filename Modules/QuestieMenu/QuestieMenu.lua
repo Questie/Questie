@@ -37,6 +37,7 @@ local QuestieTraceMenu = QuestieLoader:ImportModule("QuestieTraceMenu")
 local QuestieMenuBuilder = QuestieLoader:ImportModule("QuestieMenuBuilder")
 
 local tinsert = tinsert
+
 local professionKeys = QuestieProfessions.professionKeys
 
 local _townsfolk_texturemap = {

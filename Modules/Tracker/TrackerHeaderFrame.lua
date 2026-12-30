@@ -81,7 +81,7 @@ function TrackerHeaderFrame.Initialize(baseFrame, OnTrackedQuestClick)
         end
         GameTooltip._owner = self
         GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-        GameTooltip:AddDoubleLine(Questie:Colorize(l10n("Questie Tracker"), "gold"), Questie:Colorize(QuestieLib:GetAddonVersionString(), "gray"))
+        GameTooltip:AddDoubleLine(Questie:Colorize("Questie", "gold"), Questie:Colorize(QuestieLib:GetAddonVersionString(), "gray"))
         GameTooltip:AddLine(" ")
         GameTooltip:AddDoubleLine(Questie:Colorize(l10n("Left Click"), "lightBlue"), Questie:Colorize(l10n("Toggle Options"), "white"))
         GameTooltip:AddDoubleLine(Questie:Colorize(l10n("Right Click"), "lightBlue"), Questie:Colorize(l10n("Toggle My Journey"), "white"))
@@ -94,7 +94,7 @@ function TrackerHeaderFrame.Initialize(baseFrame, OnTrackedQuestClick)
             Questie:Colorize(l10n("Ctrl + Left Click + Hold"), "lightBlue"),
             Questie:Colorize(l10n("Drag while Locked"), "white")
         )
-        TrackerShortcuts.AddQuestTooltipLines(GameTooltip)
+        TrackerShortcuts.AddChainShortcutTooltip(GameTooltip)
 
         GameTooltip:Show()
 

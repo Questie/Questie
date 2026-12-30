@@ -17,13 +17,10 @@ local l10n = QuestieLoader:ImportModule("l10n")
 -- Each later group must yield to established bindings, including on map pins.
 local SHORTCUT_GROUPS = {
     {
-        {setting = "trackerbindOpenQuestLog", label = "Show in Quest Log"},
-        {setting = "trackerbindUntrack", label = "Untrack Quest"},
-        {setting = "trackerbindShareQuest", label = "Share Quest"},
-        {setting = "trackerbindSetTomTom"},
+        "trackerbindOpenQuestLog", "trackerbindUntrack", "trackerbindShareQuest", "trackerbindSetTomTom",
     },
     {
-        {setting = "trackerbindShowChainDiagram", label = "Show chain diagram"},
+        "trackerbindShowChainDiagram",
     },
 }
 
@@ -61,8 +58,8 @@ function TrackerShortcuts.GetBinding(setting)
     for _, group in ipairs(SHORTCUT_GROUPS) do
         local taken = false
         for _, action in ipairs(group) do
-            if action.setting == setting then return shortcut end
-            if profile[action.setting] == shortcut then taken = true end
+            if action == setting then return shortcut end
+            if profile[action] == shortcut then taken = true end
         end
         if taken then return "disabled" end
     end
@@ -70,19 +67,12 @@ function TrackerShortcuts.GetBinding(setting)
 end
 
 ---@param tooltip GameTooltip
-function TrackerShortcuts.AddQuestTooltipLines(tooltip)
-    local function AddShortcut(shortcut, action)
-        tooltip:AddDoubleLine(Questie:Colorize(_GetLabel(shortcut), "lightBlue"), Questie:Colorize(l10n(action), "white"))
-    end
-
+function TrackerShortcuts.AddChainShortcutTooltip(tooltip)
+    local shortcut = TrackerShortcuts.GetBinding("trackerbindShowChainDiagram")
+    if shortcut == "disabled" then return end
     tooltip:AddLine(" ")
     tooltip:AddLine(Questie:Colorize(l10n("Quests"), "gold"))
-    AddShortcut("shiftleft", "Link Quest to chat")
-    for _, group in ipairs(SHORTCUT_GROUPS) do
-        for _, action in ipairs(group) do
-            if action.label then AddShortcut(TrackerShortcuts.GetBinding(action.setting), action.label) end
-        end
-    end
+    tooltip:AddDoubleLine(Questie:Colorize(_GetLabel(shortcut), "lightBlue"), Questie:Colorize(l10n("Show chain diagram"), "white"))
 end
 
 ---The shortcut name of each mouse button a shortcut can use.
@@ -130,7 +120,7 @@ function TrackerShortcuts.Set(setting, shortcut)
     local profile = Questie.db.profile
     for _, group in ipairs(SHORTCUT_GROUPS) do
         for _, action in ipairs(group) do
-            if profile[action.setting] == shortcut then profile[action.setting] = "disabled" end
+            if profile[action] == shortcut then profile[action] = "disabled" end
         end
     end
     profile[setting] = shortcut

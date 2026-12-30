@@ -729,7 +729,10 @@ describe("JourneyQuestDetails", function()
             diagram.CanShow = function() return false end
             local rows = GetRows()
             assert.are_same({"Quest 92517", "Quest 93036"}, Section(rows, "Chain"))
-            for _, row in ipairs(rows) do assert.is_nil(row.onShowChain) end
+            for _, row in ipairs(rows) do
+                assert.is_nil(row.onShowChain)
+                if row.isCurrent then assert.is_nil(row.showTooltip) end
+            end
         end)
 
         it("opens the diagram when the index supplies the only relationship", function()
