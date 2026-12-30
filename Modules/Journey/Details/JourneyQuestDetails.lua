@@ -273,13 +273,12 @@ end
 
 ---Boxes use their own borders and icons. Only look up quest status when the player hovers a box.
 ---@param questId QuestId
----@param isCurrent boolean?
 ---@return JourneyDetails.Row
-local function _GetDiagramStep(questId, isCurrent)
+local function _GetDiagramStep(questId)
     return {
         type = "step",
         text = QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.journey),
-        showTooltip = function() JourneyLinks.FillTooltip("quest", questId, nil, not isCurrent) end,
+        showTooltip = function() JourneyLinks.FillTooltip("quest", questId, nil, false) end,
     }
 end
 

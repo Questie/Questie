@@ -2856,7 +2856,7 @@ local function _Layout(canvas, scroll, graph, currentId, makeStep, panY)
     for _, row in ipairs(rows) do
         for _, node in ipairs(row) do
             if node.id then
-                node.step = node.step or makeStep(node.id, false)
+                node.step = node.step or makeStep(node.id)
                 node.width = BOX_WIDTH
             else
                 node.width = node.waypoint and 0 or JUNCTION_WIDTH
@@ -3014,7 +3014,7 @@ end
 ---@param currentId QuestId
 ---@param previous QuestId[]
 ---@param following QuestId[]
----@param makeStep fun(questId: QuestId, isCurrent: boolean): JourneyDetails.Row
+---@param makeStep fun(questId: QuestId): JourneyDetails.Row
 ---@param onSelectQuest (fun(questId: QuestId))?
 function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSelectQuest)
     if not JourneyChainDiagram.CanShow(currentId) then return end
@@ -3039,7 +3039,7 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
         -- The first request can arrive while the chain index is still resolving legacy IDs.
         local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
         if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
-        local currentStep = makeStep(currentId, true)
+        local currentStep = makeStep(currentId)
         local title = "  /  " .. currentStep.text
         window:SetTitle(l10n("Chain") .. title)
         local graph = JourneyChainDiagram.Build(currentId, previous, following)
