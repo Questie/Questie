@@ -1191,6 +1191,34 @@ describe("JourneyChainDiagram", function()
             assert.are.same(neutral, following.fill.color)
         end)
 
+        it("thickens the selected outline without changing available or breadcrumb colors", function()
+            fields[1] = {breadcrumbs = {2}, nextQuestInChain = 3}
+            fields[2] = {breadcrumbForQuestId = 1}
+            fields[3] = {preQuestSingle = {1}}
+            neededFor.BuildChains(function() end)
+            local function Step(id) return {text = tostring(id)} end
+            local function Select(id, anchor) diagram.Show(id, {}, {}, Step, Select, anchor) end
+            Select(1)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local slate, blue = {0.32, 0.41, 0.51, 1}, {0.50, 0.75, 0.93, 1}
+            local function CheckOutlines(selected)
+                for _, box in ipairs(popup.canvas.boxes) do
+                    assert.are.same(box.questId == 2 and blue or slate, box.border.color)
+                    assert.are.equal(box.questId == selected and 2 or 1, (select(4, box.fill:GetPoint(1))))
+                end
+            end
+            CheckOutlines(1)
+            for _, id in ipairs({2, 3, 1}) do
+                for _, box in ipairs(popup.canvas.boxes) do
+                    if box.questId == id then
+                        box:Click()
+                        break
+                    end
+                end
+                CheckOutlines(id)
+            end
+        end)
+
         it("keeps all four edges of adjacent boxes visible at fractional scales while resizing", function()
             fields[1] = {}
             fields[2], fields[3] = {preQuestSingle = {1}}, {preQuestSingle = {1}}
@@ -1209,16 +1237,18 @@ describe("JourneyChainDiagram", function()
                 assert.are.same({inset, -inset, -inset, inset}, {left, top, right, bottom})
             end
             for _, sample in ipairs({{0.4, 1, 2}, {0.7, 1, 2}, {1.2, 1, 2}, {1.6, 2, 3}}) do
-                local scale, normalPixels, completedPixels = unpack(sample)
+                local scale, normalPixels, selectedPixels = unpack(sample)
                 for _, box in ipairs(popup.canvas.boxes) do box.effectiveScale = scale end
                 diagram.Show(2, {}, {}, Step)
                 for _, width in ipairs({621, 622, 623}) do
                     popup.scroll:SetSize(width, width - 220)
-                    for _, box in ipairs(popup.canvas.boxes) do CheckEdges(box, normalPixels) end
+                    for _, box in ipairs(popup.canvas.boxes) do
+                        CheckEdges(box, box.isCurrent and selectedPixels or normalPixels)
+                    end
                 end
                 Questie.db.char.complete[2] = true
                 diagram.RefreshQuestState(2)
-                CheckEdges(popup.canvas.boxes[1], completedPixels)
+                CheckEdges(popup.canvas.boxes[1], selectedPixels)
                 Questie.db.char.complete[2] = nil
             end
         end)

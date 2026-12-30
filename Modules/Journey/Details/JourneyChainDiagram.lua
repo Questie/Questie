@@ -1138,7 +1138,7 @@ local function _UpdateBoxAppearance(box, turnedInQuestId)
     local completed = _IsCompletedQuest(box.questId)
     local inQuestLog = not completed and box.questId ~= turnedInQuestId and C_QuestLog.IsOnQuest(box.questId)
     local unavailable = not (completed or inQuestLog) and JourneyQuestCategories.IsUnavailable(box.questId)
-    local color, fill = box.breadcrumb and BLUE or (box.isCurrent and GOLD or SLATE), QUEST_FILL
+    local color, fill = box.breadcrumb and BLUE or SLATE, QUEST_FILL
     if completed then
         color, fill = GREEN, COMPLETED_QUEST_FILL
     elseif inQuestLog then
@@ -1146,7 +1146,7 @@ local function _UpdateBoxAppearance(box, turnedInQuestId)
     elseif unavailable then
         color, fill = RED, UNAVAILABLE_QUEST_FILL
     end
-    local width = box.isCurrent and (completed or inQuestLog or unavailable) and 2 or 1
+    local width = box.isCurrent and 2 or 1
     _SetBoxColors(box, color, fill, width)
 end
 
