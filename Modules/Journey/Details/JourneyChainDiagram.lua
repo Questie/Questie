@@ -51,6 +51,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field edges JourneyChainDiagram.Edge[]
 ---@field rows JourneyChainDiagram.Node[][]
 ---@field byId table<QuestId, JourneyChainDiagram.Node>
+---@field hiddenFactionClasses table<number, boolean> Class masks on opposite-faction quests filtered from the diagram
 ---@field limited boolean?
 ---@field missingRequirements boolean?
 ---@field cyclic boolean?
@@ -105,6 +106,12 @@ local function _GetSelectedClassMask(id)
     if classes and classes ~= 0 and not QuestiePlayer.HasRequiredClass(classes) then
         return classes
     end
+end
+
+local function _GetRequiredClasses(id)
+    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
+    if classes and classes > 0 and classes ~= QuestieDB.classKeys.ALL_CLASSES then return classes end
+    return 0
 end
 
 local function _MatchesClass(id, selectedClassMask)
@@ -447,7 +454,7 @@ end
 ---@param following QuestId[]
 ---@return JourneyChainDiagram.Graph
 function JourneyChainDiagram.Build(currentId, previous, following)
-    local graph = {nodes = {}, edges = {}, byId = {}}
+    local graph = {nodes = {}, edges = {}, byId = {}, hiddenFactionClasses = {}}
     local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
     if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
     if not JourneyChainDiagram.CanShow(currentId) then
@@ -460,8 +467,19 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local viewedFaction = _GetViewedFaction(currentId)
     local unlockOnly = {}
 
+    local function IncludeFaction(id)
+        if _MatchesViewedFaction(id, viewedFaction) then return true end
+        local classes = _GetRequiredClasses(id)
+        if classes > 0 then graph.hiddenFactionClasses[classes] = true end
+        return false
+    end
+
     local function CanFollowUp(id)
-        return _CanIncludeQuest(id, includeHidden, selectedClassMask, viewedFaction)
+        return _CanIncludeQuest(id, includeHidden, selectedClassMask) and IncludeFaction(id)
+    end
+
+    local function CanIncludeRequirement(id)
+        return _CanIncludeRequirement(id, includeHidden) and IncludeFaction(id)
     end
 
     local function AddQuest(id, required)
@@ -469,7 +487,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if id == currentId then
             if not JourneyChainDiagram.CanShow(id) then return end
         elseif required then
-            if not _CanIncludeRequirement(id, includeHidden, viewedFaction) then return end
+            if not CanIncludeRequirement(id) then return end
         elseif not CanFollowUp(id) then
             return
         end
@@ -489,7 +507,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         local visible, matching = {}, {}
         for _, id in ipairs(ids) do
             if kind == "required" then
-                if _CanIncludeRequirement(id, includeHidden, viewedFaction) then
+                if CanIncludeRequirement(id) then
                     visible[#visible + 1] = id
                     if not allOf and _MatchesClass(id, selectedClassMask) then matching[#matching + 1] = id end
                 end
@@ -567,7 +585,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         if not covered then Include(GetSourceCandidates(alternatives, "required"), true) end
         Include(GetSourceCandidates(_GetBreadcrumbInputs(id), "breadcrumb"))
         local start = JourneyNeededFor.GetAvailableStartingWith(id)
-        if start and _CanIncludeRequirement(start, includeHidden, viewedFaction) then Include({start}, true) end
+        if start and CanIncludeRequirement(start) then Include({start}, true) end
         if not Fits(admission) then return end
         for _, questId in ipairs(admission) do AddQuest(questId, required[questId]) end
         return graph.byId[id]
@@ -1128,12 +1146,6 @@ function JourneyChainDiagram.RefreshQuestState(turnedInQuestId)
     end
 end
 
-local function _GetRequiredClasses(id)
-    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
-    if classes and classes > 0 and classes ~= QuestieDB.classKeys.ALL_CLASSES then return classes end
-    return 0
-end
-
 local function _GetRankProfession(ranks)
     if not ranks or #ranks == 0 then return end
     local profession = ranks[1][1]
@@ -1220,13 +1232,19 @@ end
 
 local function _SetRequirementPictures(graph)
     local allRaces = QuestieDB.raceKeys.ALL_ALLIANCE + QuestieDB.raceKeys.ALL_HORDE
+    local debugEnabled = Questie.db.profile.debugEnabled
     local quests = {}
     local showFactions, showRaces, showClasses = false, false, false
+    local classMask, multipleClassMasks
     for _, node in ipairs(graph.nodes) do
         if node.id then
             local races = QuestieDB.QueryQuestSingle(node.id, "requiredRaces") or 0
             if races < 0 or races == allRaces then races = 0 end
             local classes = _GetRequiredClasses(node.id)
+            if classes > 0 then
+                multipleClassMasks = multipleClassMasks or (classMask ~= nil and classes ~= classMask)
+                classMask = classes
+            end
             local first = quests[1]
             if first then
                 -- Different race masks can still belong to the same faction. A shared quest has no requiredFaction.
@@ -1237,10 +1255,14 @@ local function _SetRequirementPictures(graph)
             quests[#quests + 1] = {node = node, races = races, classes = classes}
         end
     end
+    -- A class badge adds no distinction when its only other version was on the filtered faction route.
+    if not debugEnabled and not multipleClassMasks and classMask and graph.hiddenFactionClasses[classMask] then
+        showClasses = false
+    end
     for _, quest in ipairs(quests) do
         local node = quest.node
         node.requirementPictures, node.factionIcon = _GetRequirementPictures(node,
-            showRaces and quest.races or 0, showClasses and quest.classes or 0, showFactions)
+            showRaces and quest.races or 0, showClasses and quest.classes or 0, debugEnabled and showFactions)
     end
 end
 

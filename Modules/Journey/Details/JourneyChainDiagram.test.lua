@@ -1954,6 +1954,7 @@ describe("JourneyChainDiagram", function()
         end)
 
         it("uses a single crest for multiple races from one faction in a mixed diagram", function()
+            Questie.db.profile.debugEnabled = true
             local allianceSkyborne, hordeSkyborne = 4294967296, 8589934592
             QuestieLoader:ImportModule("LibQuestieDB").Enum.raceMaskById = {
                 [4] = 8, [6] = 32, [95] = allianceSkyborne, [96] = hordeSkyborne,
@@ -2009,7 +2010,7 @@ describe("JourneyChainDiagram", function()
             assert.is_false(reused.requirementIcons[2]:IsShown())
         end)
 
-        it("shows a faction emblem on every restricted step after a shared quest", function()
+        it("shows faction emblems on restricted steps only when debug is enabled", function()
             fields[901] = {}
             fields[901].nextQuestInChain = 902
             fields[902] = {preQuestSingle = {901}, nextQuestInChain = 3921}
@@ -2020,6 +2021,7 @@ describe("JourneyChainDiagram", function()
             neededFor.BuildChains(function() end)
             Questie.icons.faction_horde = "Horde crest"
 
+            Questie.db.profile.debugEnabled = true
             local _, canvas = ShowGraph(901)
             local boxes = {}
             for _, box in ipairs(canvas.boxes) do boxes[box.questId] = box end
@@ -2029,6 +2031,58 @@ describe("JourneyChainDiagram", function()
                 assert.is_true(boxes[id].factionIcon:IsShown())
                 assert.are.equal("Horde crest", boxes[id].factionIcon:GetTexture())
             end
+
+            Questie.db.profile.debugEnabled = false
+            ShowGraph(901)
+            for _, box in ipairs(canvas.boxes) do assert.is_false(box.factionIcon:IsShown()) end
+        end)
+
+        it("omits a lone class badge when the matching faction route is hidden outside debug mode", function()
+            player.faction = "Horde"
+            player.HasRequiredClass = function() return true end
+            _G.C_CreatureInfo = {
+                GetClassInfo = function(id)
+                    local file = ({[7] = "SHAMAN", [8] = "MAGE"})[id]
+                    return file and {classFile = file}
+                end,
+            }
+            ui.atlases = {["classicon-shaman"] = {}, ["classicon-mage"] = {}}
+            Questie.icons.faction_horde = "Horde crest"
+            Questie.icons.faction_alliance = "Alliance crest"
+            fields[1] = {}
+            fields[2] = {preQuestSingle = {1}, requiredRaces = HORDE, requiredClasses = 64}
+            fields[3] = {preQuestSingle = {1}, requiredRaces = ALLIANCE, requiredClasses = 64}
+            fields[4] = {preQuestSingle = {2, 3}}
+            neededFor.BuildChains(function() end)
+
+            local function VisibleBadges()
+                local _, canvas = ShowGraph(1)
+                local badges = {}
+                for _, box in ipairs(canvas.boxes) do
+                    if box:IsShown() then
+                        local pictures = {}
+                        for _, icon in ipairs(box.requirementIcons) do
+                            if icon:IsShown() then pictures[#pictures + 1] = icon.atlas or icon:GetTexture() end
+                        end
+                        if box.factionIcon:IsShown() then pictures[#pictures + 1] = box.factionIcon:GetTexture() end
+                        badges[box.questId] = pictures
+                    end
+                end
+                return badges
+            end
+
+            assert.are.same({[1] = {}, [2] = {}, [4] = {}}, VisibleBadges())
+            Questie.db.profile.debugEnabled = true
+            assert.are.same({
+                [1] = {}, [2] = {"classicon-shaman", "Horde crest"},
+                [3] = {"classicon-shaman", "Alliance crest"}, [4] = {},
+            }, VisibleBadges())
+            Questie.db.profile.debugEnabled = false
+            assert.are.same({[1] = {}, [2] = {}, [4] = {}}, VisibleBadges())
+
+            fields[5] = {preQuestSingle = {1}, requiredRaces = HORDE, requiredClasses = 128}
+            neededFor.BuildChains(function() end)
+            assert.are.same({[1] = {}, [2] = {"classicon-shaman"}, [4] = {}, [5] = {"classicon-mage"}}, VisibleBadges())
         end)
 
         local function FindUpvalue(fn, name)
