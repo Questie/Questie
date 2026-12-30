@@ -751,7 +751,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     describe("the diagram popup", function()
-        local ui, previousCreatureInfo
+        local ui, previousCreatureInfo, previousPixelUtil
 
         local function BoxPosition(box)
             local _, canvas, _, x, y = box:GetPoint(1)
@@ -762,6 +762,13 @@ describe("JourneyChainDiagram", function()
         before_each(function()
             ui = FakeUI.Install()
             previousCreatureInfo = _G.C_CreatureInfo
+            previousPixelUtil = _G.PixelUtil
+            -- A 768-pixel display gives one physical pixel per UI unit at scale 1.
+            _G.PixelUtil = {
+                GetNearestPixelSize = function(size, scale, minimum)
+                    return math.max(minimum, math.floor(size * scale + 0.5)) / scale
+                end,
+            }
             dofile("Modules/QuestieProfessions.lua")
             dofile("Modules/Journey/Window/JourneyIcon.lua")
             UIParent:SetSize(1280, 720)
@@ -772,6 +779,8 @@ describe("JourneyChainDiagram", function()
                 frame.CreateTexture = function(self, ...)
                     local texture = createTexture(self, ...)
                     texture.SetColorTexture = function(region, ...) region.color = {...} end
+                    texture.SetSnapToPixelGrid = function(region, value) region.snapToPixelGrid = value end
+                    texture.SetTexelSnappingBias = function(region, value) region.snappingBias = value end
                     return texture
                 end
                 if name == "QuestieJourneyChainDiagramFrame" then
@@ -798,6 +807,7 @@ describe("JourneyChainDiagram", function()
 
         after_each(function()
             _G.C_CreatureInfo = previousCreatureInfo
+            _G.PixelUtil = previousPixelUtil
             ui.Restore()
         end)
 
@@ -1044,6 +1054,38 @@ describe("JourneyChainDiagram", function()
             local _, _, _, followingInset = following.fill:GetPoint(1)
             assert.are.equal(2, selectedInset)
             assert.are.equal(1, followingInset)
+        end)
+
+        it("keeps all four edges of adjacent boxes visible at fractional scales while resizing", function()
+            fields[1] = {}
+            fields[2], fields[3] = {preQuestSingle = {1}}, {preQuestSingle = {1}}
+            neededFor.BuildChains(function() end)
+            local function Step(id) return {text = tostring(id)} end
+            diagram.Show(2, {}, {}, Step)
+            local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
+            local function CheckEdges(box, pixels)
+                for _, texture in ipairs({box.border, box.fill}) do
+                    assert.is_false(texture.snapToPixelGrid)
+                    assert.are.equal(0, texture.snappingBias)
+                end
+                local _, _, _, left, top = box.fill:GetPoint(1)
+                local _, _, _, right, bottom = box.fill:GetPoint(2)
+                local inset = pixels / box:GetEffectiveScale()
+                assert.are.same({inset, -inset, -inset, inset}, {left, top, right, bottom})
+            end
+            for _, sample in ipairs({{0.4, 1, 2}, {0.7, 1, 2}, {1.2, 1, 2}, {1.6, 2, 3}}) do
+                local scale, normalPixels, completedPixels = unpack(sample)
+                for _, box in ipairs(popup.canvas.boxes) do box.effectiveScale = scale end
+                diagram.Show(2, {}, {}, Step)
+                for _, width in ipairs({621, 622, 623}) do
+                    popup.scroll:SetSize(width, width - 220)
+                    for _, box in ipairs(popup.canvas.boxes) do CheckEdges(box, normalPixels) end
+                end
+                Questie.db.char.complete[2] = true
+                diagram.RefreshCompletion(2)
+                CheckEdges(popup.canvas.boxes[1], completedPixels)
+                Questie.db.char.complete[2] = nil
+            end
         end)
 
         it("refreshes all Call of Earth variants in place after the game's completion list catches up", function()

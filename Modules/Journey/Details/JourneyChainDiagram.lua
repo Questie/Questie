@@ -1081,11 +1081,13 @@ end
 local function _UpdateBoxBorder(box)
     local completed = _IsCompletedQuest(box.questId)
     local color = completed and GREEN or (box.breadcrumb and BLUE or (box.isCurrent and GOLD or SLATE))
-    local borderWidth = completed and box.isCurrent and 2 or 1
+    -- Blizzard's PixelUtil accepts a minimum pixel count on every supported client.
+    local width = completed and box.isCurrent and 2 or 1
+    local inset = PixelUtil.GetNearestPixelSize(width, box:GetEffectiveScale(), width)
     box.border:SetColorTexture(color[1], color[2], color[3], 1)
     box.fill:ClearAllPoints()
-    box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", borderWidth, -borderWidth)
-    box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -borderWidth, borderWidth)
+    box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", inset, -inset)
+    box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -inset, inset)
 end
 
 ---@param questId QuestId? Refresh all visible boxes after a batched completion update.
@@ -1266,9 +1268,13 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box = CreateFrame("Button", nil, canvas)
         canvas.boxes[index] = box
         box:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
-        box.border = _DrawTexture(box, 0, 0, 1, 1, SLATE)
+        box.border = box:CreateTexture(nil, "BACKGROUND")
         box.border:SetAllPoints(box)
         box.fill = box:CreateTexture(nil, "BORDER")
+        box.fill:SetColorTexture(0.09, 0.13, 0.18, 1)
+        -- Independent rounding can put the fill and border on the same pixel as the canvas moves.
+        QuestieOptionsUtils.DisableSnapping(box.border)
+        QuestieOptionsUtils.DisableSnapping(box.fill)
         box.factionIcon = box:CreateTexture(nil, "ARTWORK")
         box.requirementIcons = {}
         box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1304,7 +1310,6 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     box.breadcrumb = node.breadcrumb
     local emblemWidth = _DrawEmblems(box, node.factionIcon, node.requirementPictures)
     _UpdateBoxBorder(box)
-    box.fill:SetColorTexture(0.09, 0.13, 0.18, 1)
     box.label:ClearAllPoints()
     box.label:SetPoint("TOPLEFT", 8, -5)
     box.label:SetPoint("BOTTOMRIGHT", -8 - emblemWidth, 5)
