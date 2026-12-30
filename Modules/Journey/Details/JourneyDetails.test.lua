@@ -65,14 +65,20 @@ describe("JourneyDetails", function()
     it("should only show the chain link button on captions that open a diagram", function()
         local open = spy.new(function() end)
         JourneyDetails.SetRows(details, {
-            {type = "caption", text = "Chain", onShowChain = open},
+            {type = "caption", text = "Chain   2 / 5", onShowChain = open},
             {type = "caption", text = "Rewards"},
         })
 
         assert.is_true(Part(1).Chain:IsShown())
         assert.is_false(Part(2).Chain:IsShown())
-        local chain = Part(1).Chain
+        local caption = Part(1)
+        local chain = caption.Chain
         assert.are.equal("Interface\\AddOns\\Questie\\Icons\\journey-chain-link.png", chain.Icon:GetTexture())
+        local _, fontSize = caption.Title:GetFont()
+        assert.are.same({fontSize, fontSize}, {chain.Icon:GetSize()})
+        assert.are.same({"LEFT", caption.Title, "RIGHT", 4, 0}, {chain:GetPoint(1)})
+        assert.are.same({"LEFT", chain, "RIGHT", 8, 0}, {caption.Line:GetPoint(2)})
+        assert.are.same({"LEFT", Part(2).Title, "RIGHT", 8, 0}, {Part(2).Line:GetPoint(2)})
         chain:GetScript("OnEnter")(chain)
         assert.are.equal("Show chain diagram", GameTooltip.text)
         chain:GetScript("OnClick")(chain)
