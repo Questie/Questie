@@ -237,7 +237,7 @@ describe("QuestieJourney", function()
             Questie.db.char.journey = {}
             QuestieLoader:ImportModule("QuestiePlayer").GetPlayerLevel = function() return 10 end
             entriesAtRefresh = {}
-            QuestieLoader:ImportModule("JourneyChainDiagram").RefreshCompletion = spy.new(function() end)
+            QuestieLoader:ImportModule("JourneyChainDiagram").RefreshQuestState = spy.new(function() end)
             JourneyWindow.Refresh = function()
                 local entry = Questie.db.char.journey[#Questie.db.char.journey]
                 table.insert(entriesAtRefresh, entry.SubType or entry.Event)
@@ -246,19 +246,22 @@ describe("QuestieJourney", function()
 
         it("should show in the open window right away", function()
             QuestieJourney:AcceptQuest(7)
-            QuestieJourney:AbandonQuest(7)
-            QuestieJourney:CompleteQuest(7)
+            QuestieJourney:AbandonQuest(8)
+            QuestieJourney:CompleteQuest(9)
             QuestieJourney:PlayerLevelUp(11)
 
             assert.are_same({"Accept", "Abandon", "Complete", "Level"}, entriesAtRefresh)
-            assert.spy(QuestieLoader:ImportModule("JourneyChainDiagram").RefreshCompletion).was.called_with(7)
+            local refresh = QuestieLoader:ImportModule("JourneyChainDiagram").RefreshQuestState
+            assert.spy(refresh).was.called(3)
+            for _, id in ipairs({7, 8}) do assert.spy(refresh).was.called_with(id) end
+            assert.spy(refresh).was.called_with(9, false)
         end)
     end)
 
     describe("Initialize", function()
         it("should prepare the data without opening the window", function()
             local diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
-            diagram.RefreshCompletion = function() end
+            diagram.RefreshQuestState = function() end
             _G.UnitGUID = function() return "Player-1" end
             _G.CLASS = "Class"
             QuestieLoader:ImportModule("l10n").continentLookup = {}
@@ -283,7 +286,7 @@ describe("QuestieJourney", function()
             -- Only the player's class, the quests of others can't be done
             assert.are_same({[-81] = "Warrior"}, QuestieJourney.zones[QuestieJourney.questCategoryKeys.CLASS])
             assert.is_true(factionsPrepared)
-            assert.spy(CompletedQuests.Initialize).was.called_with(diagram.RefreshCompletion)
+            assert.spy(CompletedQuests.Initialize).was.called_with(diagram.RefreshQuestState)
             -- Only once the Journey is opened, for whoever never opens it
             assert.are_same({}, neededForStarts)
             assert.are_same({}, openedTabs)

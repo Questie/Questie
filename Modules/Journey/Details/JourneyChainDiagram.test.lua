@@ -751,7 +751,7 @@ describe("JourneyChainDiagram", function()
     end)
 
     describe("the diagram popup", function()
-        local ui, previousCreatureInfo, previousGameRules, previousPixelUtil
+        local ui, previousCreatureInfo, previousGameRules, previousPixelUtil, previousIsOnQuest, inQuestLog
 
         local function BoxPosition(box)
             local _, canvas, _, x, y = box:GetPoint(1)
@@ -764,6 +764,9 @@ describe("JourneyChainDiagram", function()
             previousCreatureInfo = _G.C_CreatureInfo
             previousGameRules = _G.C_GameRules
             previousPixelUtil = _G.PixelUtil
+            previousIsOnQuest = C_QuestLog.IsOnQuest
+            inQuestLog = {}
+            C_QuestLog.IsOnQuest = function(id) return inQuestLog[id] == true end
             -- A 768-pixel display gives one physical pixel per UI unit at scale 1.
             _G.PixelUtil = {
                 GetNearestPixelSize = function(size, scale, minimum)
@@ -810,6 +813,7 @@ describe("JourneyChainDiagram", function()
             _G.C_CreatureInfo = previousCreatureInfo
             _G.C_GameRules = previousGameRules
             _G.PixelUtil = previousPixelUtil
+            C_QuestLog.IsOnQuest = previousIsOnQuest
             ui.Restore()
         end)
 
@@ -1092,20 +1096,36 @@ describe("JourneyChainDiagram", function()
             assert.are.equal("Chain  /  1", popup.title)
         end)
 
-        it("outlines completed quests in green and keeps the selected quest distinguishable", function()
+        it("colors quest backgrounds by log and completion state while preserving their borders", function()
             fields[1], fields[2] = {nextQuestInChain = 2}, {}
             local function MakeStep(id) return {text = "Quest " .. id} end
 
+            inQuestLog[1] = true
             diagram.Show(1, {}, {2}, MakeStep)
             local popup = ui.FindAll(UIParent, function(frame) return frame.name == "QuestieJourneyChainDiagramFrame" end)[1]
             local selected, following = unpack(popup.canvas.boxes)
-            local function CaptureColor(texture, ...) texture.color = {...} end
-            selected.border.SetColorTexture = CaptureColor
-            following.border.SetColorTexture = CaptureColor
+            local gold, green, neutral = {0.26, 0.19, 0.08, 1}, {0.10, 0.24, 0.15, 1}, {0.09, 0.13, 0.18, 1}
+            assert.are.same(gold, selected.fill.color)
+            assert.are.same(neutral, following.fill.color)
+
+            inQuestLog[2] = true
+            diagram.RefreshQuestState(2)
+            assert.are.same(gold, following.fill.color)
+
+            inQuestLog[2] = nil
+            diagram.RefreshQuestState(2)
+            assert.are.same(neutral, following.fill.color)
+
+            -- A repeatable turn-in may still be in the client log and not count as completed.
+            inQuestLog[2] = true
+            Questie.db.char.complete[2] = false
+            diagram.RefreshQuestState(2, false)
+            assert.are.same(neutral, following.fill.color)
 
             Questie.db.char.complete[1] = true
             local x, y = popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()
-            diagram.RefreshCompletion(1)
+            diagram.RefreshQuestState(1)
+            assert.are.same(green, selected.fill.color)
             assert.are.equal(x, popup.scroll:GetHorizontalScroll())
             assert.are.equal(y, popup.scroll:GetVerticalScroll())
             assert.are.same({0.35, 0.82, 0.38, 1}, selected.border.color)
@@ -1142,7 +1162,7 @@ describe("JourneyChainDiagram", function()
                     for _, box in ipairs(popup.canvas.boxes) do CheckEdges(box, normalPixels) end
                 end
                 Questie.db.char.complete[2] = true
-                diagram.RefreshCompletion(2)
+                diagram.RefreshQuestState(2)
                 CheckEdges(popup.canvas.boxes[1], completedPixels)
                 Questie.db.char.complete[2] = nil
             end
@@ -1162,7 +1182,7 @@ describe("JourneyChainDiagram", function()
             local x, y = popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()
             local green = {0.35, 0.82, 0.38, 1}
             Questie.db.char.complete[1517] = true
-            diagram.RefreshCompletion(1517)
+            diagram.RefreshQuestState(1517)
             assert.are.same(green, boxes[1517].border.color)
             local slate = {0.32, 0.41, 0.51, 1}
             assert.are.same(slate, boxes[1519].border.color)
@@ -1170,7 +1190,7 @@ describe("JourneyChainDiagram", function()
 
             dofile("Modules/Quest/CompletedQuests.lua")
             local completed = QuestieLoader:ImportModule("CompletedQuests")
-            completed.Initialize(diagram.RefreshCompletion)
+            completed.Initialize(diagram.RefreshQuestState)
             QuestieLoader:ImportModule("QuestieCompat").GetQuestsCompleted = function() return {[1519] = true, [1520] = true} end
             QuestieLoader:ImportModule("ActiveQuests").Get = function() return nil end
             local available = QuestieLoader:ImportModule("AvailableQuests")
@@ -1180,7 +1200,10 @@ describe("JourneyChainDiagram", function()
             completed.Update()
             isOnQuest:revert()
 
-            for _, id in ipairs({1517, 1519, 1520}) do assert.are.same(green, boxes[id].border.color) end
+            for _, id in ipairs({1517, 1519, 1520}) do
+                assert.are.same(green, boxes[id].border.color)
+                assert.are.same({0.10, 0.24, 0.15, 1}, boxes[id].fill.color)
+            end
             assert.are.same(slate, boxes[1518].border.color)
             assert.are.same({x, y}, {popup.scroll:GetHorizontalScroll(), popup.scroll:GetVerticalScroll()})
         end)

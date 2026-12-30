@@ -73,6 +73,9 @@ local BLUE = {0.50, 0.75, 0.93}
 local PURPLE = {0.78, 0.57, 0.95}
 local SLATE = {0.32, 0.41, 0.51}
 local TEAL = {0.37, 0.85, 0.76}
+local QUEST_FILL = {0.09, 0.13, 0.18}
+local ACTIVE_QUEST_FILL = {0.26, 0.19, 0.08}
+local COMPLETED_QUEST_FILL = {0.10, 0.24, 0.15}
 local EDGE_COLORS = {next = SLATE, required = GOLD, breadcrumb = BLUE, parent = PURPLE, startsWith = TEAL}
 local LINE_PATTERNS = {
     OR = {mark = 2, gap = 4},
@@ -1081,24 +1084,28 @@ local function _DrawJunction(canvas, node, graph)
     _DrawBarContacts(canvas, contacts, node.y, color, pattern, patternOrigin)
 end
 
-local function _UpdateBoxBorder(box)
+local function _UpdateBoxAppearance(box, inQuestLog)
     local completed = _IsCompletedQuest(box.questId)
     local color = completed and GREEN or (box.breadcrumb and BLUE or (box.isCurrent and GOLD or SLATE))
+    if inQuestLog == nil then inQuestLog = C_QuestLog.IsOnQuest(box.questId) end
+    local fill = completed and COMPLETED_QUEST_FILL or (inQuestLog and ACTIVE_QUEST_FILL or QUEST_FILL)
     -- Blizzard's PixelUtil accepts a minimum pixel count on every supported client.
     local width = completed and box.isCurrent and 2 or 1
     local inset = PixelUtil.GetNearestPixelSize(width, box:GetEffectiveScale(), width)
     box.border:SetColorTexture(color[1], color[2], color[3], 1)
+    box.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
     box.fill:ClearAllPoints()
     box.fill:SetPoint("TOPLEFT", box, "TOPLEFT", inset, -inset)
     box.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -inset, inset)
 end
 
----@param questId QuestId? Refresh all visible boxes after a batched completion update.
-function JourneyChainDiagram.RefreshCompletion(questId)
+---@param questId QuestId? Refresh all visible boxes when omitted.
+---@param inQuestLog boolean? A turn-in can arrive before the game removes the quest from the log.
+function JourneyChainDiagram.RefreshQuestState(questId, inQuestLog)
     if not window or not window:IsShown() then return end
     for _, box in ipairs(window.canvas.boxes) do
         if box:IsShown() and (not questId or box.questId == questId) then
-            _UpdateBoxBorder(box)
+            _UpdateBoxAppearance(box, inQuestLog)
             if questId then return end
         end
     end
@@ -1275,7 +1282,6 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
         box.border = box:CreateTexture(nil, "BACKGROUND")
         box.border:SetAllPoints(box)
         box.fill = box:CreateTexture(nil, "BORDER")
-        box.fill:SetColorTexture(0.09, 0.13, 0.18, 1)
         -- Independent rounding can put the fill and border on the same pixel as the canvas moves.
         QuestieOptionsUtils.DisableSnapping(box.border)
         QuestieOptionsUtils.DisableSnapping(box.fill)
@@ -1315,7 +1321,7 @@ local function _DrawNode(canvas, index, node, currentId, onSelectQuest)
     box.selectQuest = not isCurrent and onSelectQuest or nil
     box.breadcrumb = node.breadcrumb
     local emblemWidth = _DrawEmblems(box, node.factionIcon, node.requirementPictures)
-    _UpdateBoxBorder(box)
+    _UpdateBoxAppearance(box)
     box.label:ClearAllPoints()
     box.label:SetPoint("TOPLEFT", 8, -5)
     box.label:SetPoint("BOTTOMRIGHT", -8 - emblemWidth, 5)

@@ -68,7 +68,7 @@ local function checkForCharacterRecreation()
 end
 
 function QuestieJourney:Initialize()
-    CompletedQuests.Initialize(JourneyChainDiagram.RefreshCompletion)
+    CompletedQuests.Initialize(JourneyChainDiagram.RefreshQuestState)
     local continents = {}
     for id, name in pairs(l10n.continentLookup) do
         if not (questCategoryKeys.OUTLAND == id and Expansions.Current < Expansions.Tbc) and
@@ -223,6 +223,7 @@ function QuestieJourney:AcceptQuest(questId)
     }
 
     _AddEntry(entry)
+    JourneyChainDiagram.RefreshQuestState(questId)
 end
 
 function QuestieJourney:AbandonQuest(questId)
@@ -252,6 +253,7 @@ function QuestieJourney:AbandonQuest(questId)
 
         _AddEntry(entry)
     end
+    JourneyChainDiagram.RefreshQuestState(questId)
 end
 
 function QuestieJourney:CompleteQuest(questId)
@@ -266,5 +268,5 @@ function QuestieJourney:CompleteQuest(questId)
     }
 
     _AddEntry(entry)
-    JourneyChainDiagram.RefreshCompletion(questId)
+    JourneyChainDiagram.RefreshQuestState(questId, false)
 end
