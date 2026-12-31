@@ -151,7 +151,7 @@ function TrackerHeaderFrame.Initialize(baseFrame, OnTrackedQuestClick)
             for i = 1, TrackerLinePool.GetHighestIndex() do
                 local line = TrackerLinePool.GetLine(i)
                 if line and line.mode == "zone" then
-                    Questie.db.char.collapsedZones[line.expandZone.zoneId] = nil
+                    Questie.db.char.collapsedZones[line.expandZone.zoneId] = true
                 end
             end
             QuestieTracker.QueueUpdate()
