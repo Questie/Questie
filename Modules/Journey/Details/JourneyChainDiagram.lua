@@ -12,6 +12,10 @@ local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 ---@type LibQuestieDB
 local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
+---@type JourneyChainTestButtons
+local JourneyChainTestButtons = QuestieLoader:ImportModule("JourneyChainTestButtons")
+---@type JourneyChainView
+local JourneyChainView = QuestieLoader:ImportModule("JourneyChainView")
 ---@type JourneyIcon
 local JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
 ---@type JourneyPrerequisites
@@ -57,6 +61,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field cyclic boolean?
 
 local MAX_QUESTS = 64
+-- The new view shows whole chains, and only one faction in debug mode too. The longest chain, in MoP, has about a thousand quests.
+local VIEW_OPTIONS = {maxQuests = 2000, isOneFaction = true}
 local BOX_WIDTH, BOX_HEIGHT = 172, 54
 local SELECTED_BOX_BORDER_WIDTH = 3
 local EMBLEM_COLUMNS, MAX_EMBLEMS = 3, 9
@@ -132,8 +138,8 @@ local function _QuestFaction(id)
     return JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
 end
 
-local function _GetViewedFaction(currentId)
-    if Questie.db.profile.debugEnabled then return nil end
+local function _GetViewedFaction(currentId, isOneFaction)
+    if Questie.db.profile.debugEnabled and not isOneFaction then return nil end
     -- Opening an opposite-faction quest in Journey follows that quest's faction through shared steps.
     return _QuestFaction(currentId) or QuestiePlayer.faction
 end
@@ -453,8 +459,10 @@ end
 ---@param currentId QuestId
 ---@param previous QuestId[]
 ---@param following QuestId[]
+---@param options {maxQuests: number, isOneFaction: boolean}?
 ---@return JourneyChainDiagram.Graph
-function JourneyChainDiagram.Build(currentId, previous, following)
+function JourneyChainDiagram.Build(currentId, previous, following, options)
+    local maxQuests = options and options.maxQuests or MAX_QUESTS
     local graph = {nodes = {}, edges = {}, byId = {}, hiddenFactionClasses = {}}
     local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
     if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
@@ -465,7 +473,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local quests, explicit, junctions = {}, {}, {}
     local selectedClassMask = _GetSelectedClassMask(currentId)
     local includeHidden = _IncludeHiddenQuests(currentId)
-    local viewedFaction = _GetViewedFaction(currentId)
+    local viewedFaction = _GetViewedFaction(currentId, options and options.isOneFaction)
     local unlockOnly = {}
 
     local function IncludeFaction(id)
@@ -492,7 +500,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         elseif not CanFollowUp(id) then
             return
         end
-        if #quests >= MAX_QUESTS then
+        if #quests >= maxQuests then
             graph.limited = true
             return
         end
@@ -541,7 +549,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
             if not graph.byId[id] and not seen[id] then
                 seen[id] = true
                 count = count + 1
-                if count > MAX_QUESTS then
+                if count > maxQuests then
                     graph.limited = true
                     return false
                 end
@@ -553,7 +561,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     local function AddWithInputs(id)
         if graph.byId[id] then return graph.byId[id] end
         if not CanFollowUp(id) then return end
-        if #quests == MAX_QUESTS then
+        if #quests == maxQuests then
             graph.limited = true
             return
         end
@@ -593,7 +601,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
     end
 
     local function AddFollowUps(quest)
-        if graph.limited and #quests == MAX_QUESTS then return end
+        if graph.limited and #quests == maxQuests then return end
         -- Keep the prerequisites of an independent introduction visible without
         -- expanding their other follow-ups into the selected storyline.
         if unlockOnly[quest.id] then return end
@@ -605,7 +613,7 @@ function JourneyChainDiagram.Build(currentId, previous, following)
         -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
         for _, dependent in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id))) do
             if not graph.byId[dependent] and CanFollowUp(dependent) and _FollowsPrerequisite(dependent, quest.id) then
-                if not AddWithInputs(dependent) and #quests == MAX_QUESTS then return end
+                if not AddWithInputs(dependent) and #quests == maxQuests then return end
             end
         end
         for _, child in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetQuestHierarchyIds(quest.id, "child"))) do
@@ -1154,6 +1162,7 @@ end
 ---Recheck each visible quest since another quest's status can unlock or block it.
 ---@param turnedInQuestId QuestId? A turn-in can arrive before the game removes the quest from the log.
 function JourneyChainDiagram.RefreshQuestState(turnedInQuestId)
+    if JourneyChainView.Refresh then JourneyChainView.Refresh(turnedInQuestId) end
     if not window or not window:IsShown() then return end
     for _, box in ipairs(window.canvas.boxes) do
         if box:IsShown() then _UpdateBoxAppearance(box, turnedInQuestId) end
@@ -3144,6 +3153,7 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest)
 end
 
 function JourneyChainDiagram.Hide()
+    if JourneyChainView.Hide then JourneyChainView.Hide() end
     if window then window:Hide() end
 end
 
@@ -3157,6 +3167,21 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
     if not JourneyChainDiagram.CanShow(currentId) then return end
     if JourneyThread.IsInCombat() then
         Questie:Print(l10n("Can't open the quest chain diagram while in combat."))
+        return
+    end
+    -- Prototype: the new view replaces the drawing below, which the tests still use
+    if JourneyChainView.Show then
+        JourneyNeededFor.WhenChainsBuilt(function()
+            if JourneyThread.IsInCombat() then return end
+            local questId = JourneyNeededFor.ResolveQuestId(currentId)
+            if questId ~= currentId then previous, following = {}, {} end
+            local graph = JourneyChainDiagram.Build(questId, previous, following, VIEW_OPTIONS)
+            if not graph.byId[questId] then return end
+            JourneyChainView.Show(graph, questId, makeStep)
+            JourneyChainTestButtons.Show(_G.QuestieJourneyChainViewFrame, JourneyChainDiagram.CanShow, function(testId)
+                JourneyChainDiagram.Show(testId, {}, {}, makeStep)
+            end)
+        end)
         return
     end
     window = window or _CreateWindow()

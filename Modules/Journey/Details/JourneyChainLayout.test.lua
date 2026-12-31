@@ -1,0 +1,141 @@
+dofile("setupTests.lua")
+
+describe("JourneyChainLayout", function()
+    ---@type JourneyChainLayout
+    local JourneyChainLayout
+    local names, exclusives, quests
+
+    before_each(function()
+        dofile("Modules/Libs/QuestieLoader.lua")
+        dofile("Modules/Journey/Details/JourneyChainLayout.lua")
+        JourneyChainLayout = QuestieLoader:ImportModule("JourneyChainLayout")
+        names, exclusives = {}, {}
+        quests = {
+            GetName = function(id) return names[id] or "Quest " .. id end,
+            GetExclusives = function(id) return exclusives[id] or {} end,
+            GetRank = function() return 1 end,
+        }
+    end)
+
+    ---@param edges {[1]: number, [2]: number, [3]: string?}[] From, to and kind, which is "required" by default
+    ---@param choices QuestId[][]? Follow-ups of one quest that exclude each other
+    local function CreateGraph(edges, choices)
+        local graph, byId = {nodes = {}, edges = {}}, {}
+        local function GetNode(id)
+            if not byId[id] then
+                byId[id] = {id = id, incoming = {}, outgoing = {}}
+                table.insert(graph.nodes, byId[id])
+            end
+            return byId[id]
+        end
+        for _, entry in ipairs(edges) do
+            local edge = {from = GetNode(entry[1]), to = GetNode(entry[2]), kind = entry[3] or "required"}
+            table.insert(edge.from.outgoing, edge)
+            table.insert(edge.to.incoming, edge)
+            table.insert(graph.edges, edge)
+        end
+        for _, ids in ipairs(choices or {}) do
+            local group = {quests = {}}
+            for index, id in ipairs(ids) do
+                group.quests[index] = GetNode(id)
+                GetNode(id).incoming[1].exclusiveFork = group
+            end
+        end
+        return graph
+    end
+
+    local function Place(units)
+        for _, unit in ipairs(units) do unit.width, unit.height = JourneyChainLayout.GetWidth(unit), 60 end
+        return JourneyChainLayout.Place(units, quests, 970)
+    end
+
+    local function GetLabels(edges, choices)
+        local labels = {}
+        for _, label in ipairs(Place((JourneyChainLayout.GetUnits(CreateGraph(edges, choices), quests))).labels) do
+            table.insert(labels, {
+                about = label.unit.lead, need = label.need, isSplit = label.isSplit or nil, isJoin = label.isJoin, isOptional = label.isOptional or nil,
+            })
+        end
+        return labels
+    end
+
+    describe("labels", function()
+        it("should not say anything about quests that just follow each other", function()
+            assert.are_same({}, GetLabels({{1, 2}, {2, 3}, {2, 4}}))
+        end)
+
+        it("should say that a parent quest has to be in the quest log", function()
+            assert.are_same({{about = 2, need = "active"}}, GetLabels({{1, 2, "parent"}}))
+        end)
+
+        it("should say it once for all children, beside each other and in a stack", function()
+            assert.are_same({{about = 1, need = "active"}}, GetLabels({{1, 2, "parent"}, {1, 3, "parent"}}))
+            assert.are_same({{about = 1, need = "active"}}, GetLabels({{1, 2, "parent"}, {1, 3, "parent"}, {1, 4, "parent"}}))
+        end)
+
+        it("should say it only for the child when other quests need the parent to be finished", function()
+            assert.are_same({{about = 2, need = "active"}}, GetLabels({{1, 2, "parent"}, {1, 3}}))
+        end)
+
+        it("should say that a quest only has to be accepted", function()
+            assert.are_same({{about = 2, need = "accepted"}}, GetLabels({{1, 2, "startsWith"}}))
+        end)
+
+        it("should not say that the quest log is enough for a parent that has to be finished too", function()
+            assert.are_same({}, GetLabels({{1, 2, "parent"}, {1, 2}}))
+            assert.are_same({}, GetLabels({{1, 2}, {1, 2, "parent"}}))
+        end)
+
+        it("should say that the player has to choose between quests that exclude each other", function()
+            assert.are_same({{about = 1, isSplit = true}}, GetLabels({{1, 2}, {1, 3}}, {{2, 3}}))
+        end)
+
+        it("should not offer a choice between versions of one quest", function()
+            names[2], names[3], exclusives[2], exclusives[3] = "Same", "Same", {3}, {2}
+
+            assert.are_same({}, GetLabels({{1, 2}, {1, 3}}, {{2, 3}}))
+        end)
+    end)
+
+    it("should dash the lines to quests that exclude each other, but not to one beside them", function()
+        local units = JourneyChainLayout.GetUnits(CreateGraph({{1, 2}, {1, 3}, {1, 4}, {4, 5}}, {{2, 3}}), quests)
+        local kinds = {}
+        for _, segment in ipairs(Place(units).segments) do
+            if segment.role == "branch" then kinds[segment.links[1].to] = segment.kind end
+        end
+
+        assert.are_same({[2] = "choice", [3] = "choice", [4] = "required", [5] = "required"}, kinds)
+    end)
+
+    describe("Collapse", function()
+        it("should show a branch as one card that keeps its place in the chain", function()
+            local units = JourneyChainLayout.GetUnits(CreateGraph({{1, 2, "parent"}, {2, 3}, {3, 6}, {1, 4}, {4, 5}, {5, 6}}), quests)
+            local branches = JourneyChainLayout.GetBranches(units)
+
+            local shown = JourneyChainLayout.Collapse(units, branches, {[2] = JourneyChainLayout.GetKeys(branches[2])})
+
+            local keys, byKey = JourneyChainLayout.GetKeys(shown), {}
+            for _, unit in ipairs(shown) do byKey[unit.key] = unit end
+            assert.are_same({1, 2, 4, 5, 6}, keys)
+            assert.are_same({2, 3}, JourneyChainLayout.GetKeys(byKey[2].folded))
+            assert.are.equal("active", byKey[2].inputs[1].need)
+            assert.are_same({2, 5}, {byKey[6].inputs[1].unit.key, byKey[6].inputs[2].unit.key})
+        end)
+    end)
+
+    describe("GetOthers", function()
+        local function GetOthers(edges, selectedId)
+            local units, unitByQuest = JourneyChainLayout.GetUnits(CreateGraph(edges), quests)
+            return JourneyChainLayout.GetOthers(units, JourneyChainLayout.GetBranches(units), unitByQuest[selectedId])
+        end
+
+        it("should be the branches that neither lead to the quest nor follow it", function()
+            assert.are_same({[4] = {4, 5}}, GetOthers({{1, 2}, {2, 3}, {1, 4}, {4, 5}}, 2))
+        end)
+
+        it("should include a row of five quests before the quest, but not a shorter one", function()
+            assert.are_same({[1] = {1, 2, 3, 4, 5}}, GetOthers({{1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}, {6, 7}}, 6))
+            assert.are_same({}, GetOthers({{1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}}, 5))
+        end)
+    end)
+end)

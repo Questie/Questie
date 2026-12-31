@@ -1,0 +1,829 @@
+---The window that shows a quest chain: a card per quest, with lines from each quest to what it unlocks. JourneyChainLayout decides
+---where everything goes, and this moves it there. Prototype, see docs/journey-chain-design.md. Its new texts aren't translated yet.
+---@class JourneyChainView
+local JourneyChainView = QuestieLoader:CreateModule("JourneyChainView")
+
+---@type JourneyChainCard
+local JourneyChainCard = QuestieLoader:ImportModule("JourneyChainCard")
+---@type JourneyChainLayout
+local JourneyChainLayout = QuestieLoader:ImportModule("JourneyChainLayout")
+---@type JourneyChainLine
+local JourneyChainLine = QuestieLoader:ImportModule("JourneyChainLine")
+---@type JourneyChainStatus
+local JourneyChainStatus = QuestieLoader:ImportModule("JourneyChainStatus")
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieOptionsUtils
+local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
+---@type QuestieOptionsWindow
+local QuestieOptionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
+---@type l10n
+local l10n = QuestieLoader:ImportModule("l10n")
+
+local max, min, abs = math.max, math.min, math.abs
+local tremove = table.remove
+local GREEN, GOLD, GRAY = JourneyChainLine.GREEN, JourneyChainLine.GOLD, JourneyChainLine.GRAY
+
+local PADDING, FOOTER_HEIGHT = 30, 38
+-- The distance is from a line to a label beside it
+local LABEL_HEIGHT, LABEL_DISTANCE = 18, 12
+-- Large enough for most chains, so that the window never has to change its size
+local WIDTH, HEIGHT, MIN_WIDTH, MIN_HEIGHT, MAX_SCREEN_PART = 1050, 680, 560, 320, 0.9
+-- Above the frame of the chain. Quests that come out of a branch or go into it are below the others.
+local MOVING_LEVEL, ROW_LEVEL, CARD_LEVEL, SELECTED_LEVEL, LABEL_LEVEL = 2, 3, 4, 5, 8
+
+local MOVE_SECONDS = 0.2
+-- How bright the rest is while the mouse is on a quest: what it leads to, and what it has nothing to do with. The path to it stays
+-- fully lit.
+local FOLLOWING, DIMMED = 0.6, 0.25
+-- For the whole way from invisible to visible
+local LIGHT_SECONDS, UNLIGHT_SECONDS, FAST_UNLIGHT_SECONDS = 0.15, 0.4, 0.15
+-- The white glow has its full size around the card under the mouse, and a smaller one around the selected card. It grows and shrinks
+-- between them: this fast, where 1 / speed is the time in seconds for about two thirds of the way.
+local HOVERED_SIZE, SELECTED_SIZE, HIGHLIGHT_ALPHA, HIGHLIGHT_SPEED = 1, 0.5, 0.7, 24
+-- A path stays lit for a moment after the mouse left its card, so it can cross the gap to the next card. Further away than that
+-- gap, the player is done with it. Chains go from top to bottom, so the next card is further away up and down than sideways.
+local LINGER_SECONDS, FAR_X, FAR_Y = 0.25, 30, 70
+
+---Something in the chain that keeps its identity while the chain changes, so it can move from its old to its new place.
+---@class JourneyChainView.Item
+---@field id string
+---@field type "card"|"line"|"label"
+---@field frame Frame? Of a card or label
+---@field line JourneyChainLine.Line?
+---@field unit JourneyChainLayout.Unit? Of a card or label
+---@field links {from: QuestId, to: QuestId}[]? Of a line
+---@field place number[] Where it is now: x and y in turn, twice for a line
+---@field from number[] Where it was when it started to move
+---@field to number[]
+---@field presence number From 0 to 1, for appearing and disappearing
+---@field light number How bright it is now
+---@field targetLight number
+---@field highlightSize number? Of the white glow around a card
+---@field highlightAlpha number?
+---@field isLeaving boolean?
+
+local window
+-- What is shown: the chain, the selected quest, and what is collapsed: the keys of its units, by the first one. Only the player
+-- changes these.
+local graph, makeStep, selectedId
+local isCompact, collapsed = false, {}
+-- All units of the chain, their branches, and the units on the screen, where a collapsed branch is one
+local allUnits, unitByQuest, branches, shownUnits
+-- Where the top left of the chain is in the window
+local panX, panY = 0, 0
+---@type table<string, JourneyChainView.Item>
+local items = {}
+local freeFrames = {card = {}, label = {}}
+-- The card under the mouse, the one it left last, and the units to light besides the path, as for the plus or minus
+local hovered, lastHovered, litMembers
+local lingerSeconds, moveSeconds
+-- The quests shown for collapsed branches that aren't done completely
+local unfinishedLeads = {}
+
+local quests = {
+    GetName = function(questId) return QuestieDB.QueryQuestSingle(questId, "name") end,
+    GetExclusives = function(questId) return QuestieDB.QueryQuestSingle(questId, "exclusiveTo") or {} end,
+    GetRank = function(questId) return JourneyChainStatus.GetRank((JourneyChainStatus.Get(questId))) end,
+}
+
+--------------------------------------------------------------- Colors --------------------------------------------------------------
+
+local function _GetTargetColor(questId)
+    if JourneyChainStatus.Get(questId) == "completed" then return GREEN end
+    return JourneyChainStatus.CanDoNow(questId) and GOLD or GRAY
+end
+
+---The color of a line that several quests share, from the quests it comes from.
+---@param segment JourneyChainLayout.Segment
+local function _GetSourceColor(segment)
+    local doneCount, activeCount = 0, 0
+    for _, link in ipairs(segment.links) do
+        local status = JourneyChainStatus.Get(link.from)
+        if status == "completed" and not unfinishedLeads[link.from] then
+            doneCount = doneCount + 1
+        elseif link.need and (status == "active" or status == "ready") then
+            activeCount = activeCount + 1 -- Being in the quest log is enough
+        end
+    end
+    -- Where lines into a join run together, a choice only needs one of them. Those out of a quest all have the same source.
+    local needed = segment.role == "leg" and segment.kind ~= "required" and 1 or #segment.links
+    if doneCount >= needed then return GREEN end
+    return doneCount + activeCount >= needed and GOLD or GRAY
+end
+
+---@param segment JourneyChainLayout.Segment
+local function _GetLineColor(segment)
+    if segment.role == "neck" then return _GetTargetColor(segment.links[1].to) end
+    local color = _GetSourceColor(segment)
+    if segment.role == "branch" and color ~= GRAY then return _GetTargetColor(segment.links[1].to) end
+    return color
+end
+
+---How many of the quests that lead into a join are needed.
+---@param unit JourneyChainLayout.Unit
+---@return string
+local function _GetJoinText(unit)
+    local total, needed = unit.required + unit.choice, unit.required + unit.choices
+    if total <= 1 then return unit.optional .. " optional" end
+    if needed == total then return "Requires all " .. total end
+    if needed == 1 then return total == 2 and "Either one" or "Any 1 of " .. total end
+    return "Requires " .. needed .. " of " .. total
+end
+
+---@param label JourneyChainLayout.Label
+---@return string
+local function _GetLabelText(label)
+    if label.isJoin then return _GetJoinText(label.unit) end
+    if label.isOptional then return "Optional" end
+    local need = label.need == "active" and "While in your log" or label.need == "accepted" and "Once accepted"
+    if not label.isSplit then return need end
+    return need and "Choose one, " .. need:lower() or "Choose one"
+end
+
+--------------------------------------------------------------- Items ---------------------------------------------------------------
+
+---@param item JourneyChainView.Item
+local function _ShowPlace(item)
+    local place = item.place
+    if item.type == "line" then
+        local line = item.line
+        line.x1, line.y1, line.x2, line.y2 = place[1], place[2], place[3], place[4]
+        JourneyChainLine.Draw(line)
+    else
+        item.frame:SetPoint("TOPLEFT", place[1], -place[2])
+    end
+end
+
+---@param item JourneyChainView.Item
+local function _ShowAlpha(item)
+    local alpha = item.light * item.presence
+    if item.type == "line" then
+        JourneyChainLine.SetAlpha(item.line, alpha)
+    else
+        item.frame:SetAlpha(alpha)
+    end
+end
+
+---@param item JourneyChainView.Item
+local function _Release(item)
+    items[item.id] = nil
+    if item.type == "line" then
+        JourneyChainLine.Release(item.line)
+    else
+        item.frame.item = nil
+        item.frame:Hide()
+        item.frame:ClearAllPoints()
+        tinsert(freeFrames[item.type], item.frame)
+    end
+    if hovered == item then hovered = nil end
+    if lastHovered == item then lastHovered = nil end
+end
+
+--------------------------------------------------------------- Light ---------------------------------------------------------------
+
+local _StartUpdating
+
+---Lights up everything that leads to the quest under the mouse, softly what it leads to, and dims the rest.
+local function _UpdateLight()
+    local light = {}
+    local function AddBefore(unit)
+        if light[unit.lead] == 1 then return end
+        light[unit.lead] = 1
+        for _, input in ipairs(unit.inputs) do AddBefore(input.unit) end
+    end
+    local function AddAfter(unit)
+        for _, output in ipairs(unit.outputs) do
+            if not light[output.lead] then
+                light[output.lead] = FOLLOWING
+                AddAfter(output)
+            end
+        end
+    end
+    if hovered then
+        AddBefore(hovered.unit)
+        AddAfter(hovered.unit)
+        local isMember = {}
+        for _, member in ipairs(litMembers or {}) do isMember[member.key] = true end
+        for _, unit in ipairs(shownUnits) do
+            if isMember[unit.key] then light[unit.lead] = 1 end
+        end
+    end
+
+    for _, item in pairs(items) do
+        local target = hovered and DIMMED or 1
+        if hovered and item.unit then
+            target = light[item.unit.lead] or DIMMED
+        elseif hovered then
+            -- A line is as bright as the darker one of its ends, or of the brightest pair if it leads to several quests
+            for _, link in ipairs(item.links) do target = max(target, min(light[link.from] or 0, light[link.to] or 0)) end
+        end
+        if not item.isLeaving then item.targetLight = target end
+    end
+    _StartUpdating()
+end
+
+---@param item JourneyChainView.Item?
+---@param members JourneyChainLayout.Unit[]? Units to light besides the path to it
+local function _SetHovered(item, members)
+    lingerSeconds = nil
+    lastHovered = hovered or lastHovered
+    hovered, litMembers = item, members
+    _UpdateLight()
+end
+
+---@param item JourneyChainView.Item Of a card
+local function _IsSelected(item)
+    local hiddenIds = item.unit.hiddenIds
+    return item.questId == selectedId or (hiddenIds ~= nil and hiddenIds[selectedId] == true)
+end
+
+---@param item JourneyChainView.Item Of a card
+local function _SetLevel(item)
+    local isPassing = item.isLeaving or item.isNew
+    local level = isPassing and MOVING_LEVEL or _IsSelected(item) and SELECTED_LEVEL or item.level
+    item.frame:SetFrameLevel(window.canvas:GetFrameLevel() + level)
+end
+
+---Shows which quest is selected. Moves nothing.
+local function _UpdateSelection()
+    for _, item in pairs(items) do
+        if item.type == "card" then
+            if not moveSeconds then _SetLevel(item) end
+        end
+    end
+    _StartUpdating()
+    window:SetTitle(l10n(graph.missingRequirements and "Incomplete chain" or "Chain") .. "  /  " .. makeStep(selectedId).text)
+
+    local others, isOnlyOthers = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId]), true
+    for key, keys in pairs(collapsed) do isOnlyOthers = isOnlyOthers and others[key] and #others[key] == #keys end
+    for key in pairs(others) do isOnlyOthers = isOnlyOthers and collapsed[key] end
+    window.expandAll:SetEnabled(next(collapsed) ~= nil)
+    window.collapseOthers:SetEnabled(not isOnlyOthers)
+end
+
+--------------------------------------------------------------- Mouse ---------------------------------------------------------------
+
+---@param item JourneyChainView.Item
+local function _ShowCardTooltip(item)
+    GameTooltip:SetOwner(item.frame, "ANCHOR_RIGHT")
+    makeStep(item.questId).showTooltip()
+    local requirements = JourneyChainStatus.GetRequirements(item.questId)
+    if #requirements > 0 then GameTooltip:AddLine(" ") end
+    for _, requirement in ipairs(requirements) do
+        local icon = requirement.isMet and Questie.icons.checkmark or Questie.icons.cross
+        GameTooltip:AddLine("|T" .. icon .. ":12|t " .. requirement.text, 1, 1, 1)
+    end
+    local unit = item.unit
+    GameTooltip:AddLine(" ")
+    if #unit.ids > 1 then GameTooltip:AddLine(#unit.ids .. " versions of this quest. You only need one.", 0.5, 0.8, 1) end
+    if unit.folded then
+        GameTooltip:AddLine("Click to expand all " .. unit.foldedCount .. " quests", 0.5, 0.8, 1)
+    elseif item.questId ~= selectedId then
+        GameTooltip:AddLine("Click to select it", 0.5, 0.8, 1)
+    end
+    GameTooltip:AddLine("Right-click to open it in the Journey", 0.5, 0.8, 1)
+    GameTooltip:Show()
+end
+
+---@param item JourneyChainView.Item
+local function _ShowToggleTooltip(item)
+    GameTooltip:SetOwner(item.frame.toggle, "ANCHOR_RIGHT")
+    local unit = item.unit
+    GameTooltip:SetText(unit.folded and "Expand " .. #unit.folded .. " quests" or "Collapse " .. #unit.branch .. " quests", 1, 1, 1)
+    GameTooltip:Show()
+end
+
+---Collapses or expands a branch, while the plus or minus stays under the mouse.
+---@param item JourneyChainView.Item
+local function _ToggleBranch(item)
+    local unit = item.unit
+    local key = unit.key
+    collapsed[key] = not unit.folded and JourneyChainLayout.GetKeys(unit.branch) or nil
+    PlaySound(collapsed[key] and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+    litMembers = unit.folded or unit.branch -- What comes out of the branch shouldn't be dimmed
+    JourneyChainView.Draw(key)
+    if GameTooltip:IsOwned(item.frame.toggle) then _ShowToggleTooltip(item) else GameTooltip:Hide() end
+end
+
+---The part of the plus or minus that is outside of the card counts too.
+local function _IsMouseOver(item)
+    local frame = item.frame
+    return window.view:IsMouseOver() and (frame:IsMouseOver() or (frame.toggle:IsShown() and frame.toggle:IsMouseOver(4, -4, -6, 6)))
+end
+
+---@param item JourneyChainView.Item?
+---@return boolean isFar Whether the mouse is further from a card than the next card could be
+local function _IsMouseFar(item)
+    if not item or not window.view:IsMouseOver() then return true end
+    local scale, frame = item.frame:GetEffectiveScale(), item.frame
+    local x, y = GetCursorPosition()
+    x, y = x / scale, y / scale
+    local distanceX = max(frame:GetLeft() - x, x - frame:GetRight(), 0)
+    local distanceY = max(frame:GetBottom() - y, y - frame:GetTop(), 0)
+    return distanceX > FAR_X or distanceY > FAR_Y
+end
+
+local function _OnLeave()
+    GameTooltip:Hide()
+    -- While cards move they slide in and out under the mouse. _FinishMoving looks where the mouse is afterwards.
+    if moveSeconds or not hovered then return end
+    lingerSeconds = LINGER_SECONDS
+    _StartUpdating()
+end
+
+local function _CreateCard()
+    local card = JourneyChainCard.Create(window.canvas)
+    card:SetScript("OnEnter", function(self)
+        if moveSeconds or not self.item then return end
+        _SetHovered(self.item)
+        _ShowCardTooltip(self.item)
+    end)
+    card:SetScript("OnLeave", _OnLeave)
+    card:SetScript("OnClick", function(self, button)
+        local item = self.item
+        if button == "RightButton" then
+            window:Hide() -- It would cover the Journey
+            makeStep(item.questId).onClick()
+        elseif item.unit.folded then
+            _ToggleBranch(item)
+        else
+            selectedId = item.questId
+            _UpdateSelection()
+            _ShowCardTooltip(item)
+        end
+    end)
+    card.toggle:SetScript("OnEnter", function()
+        if moveSeconds or not card.item then return end
+        _SetHovered(card.item, not card.item.unit.folded and card.item.unit.branch or nil)
+        _ShowToggleTooltip(card.item)
+    end)
+    card.toggle:SetScript("OnLeave", _OnLeave)
+    card.toggle:SetScript("OnClick", function() _ToggleBranch(card.item) end)
+    return card
+end
+
+--------------------------------------------------------------- Moving --------------------------------------------------------------
+
+local function _FinishMoving()
+    moveSeconds = nil
+    for _, item in pairs(items) do
+        if item.isLeaving then
+            _Release(item)
+        elseif item.type == "card" then
+            _SetLevel(item)
+        end
+    end
+    if hovered and _IsMouseOver(hovered) then return end
+    for _, item in pairs(items) do
+        if item.type == "card" and _IsMouseOver(item) then
+            _SetHovered(item)
+            _ShowCardTooltip(item)
+            return
+        end
+    end
+    _OnLeave()
+end
+
+---@param part number How much of the move is done, from 0 to 1
+local function _Move(part)
+    local left = (1 - part) ^ 3 -- Fast at first, and then slower
+    for _, item in pairs(items) do
+        if item.isMoving then
+            for index, to in ipairs(item.to) do item.place[index] = to + (item.from[index] - to) * left end
+            _ShowPlace(item)
+        end
+        local target = item.isLeaving and 0 or 1
+        if item.presence ~= target or item.isMoving then
+            -- Lines leave before the cards have moved far, and new ones come when the cards are almost there
+            local progress = part
+            if item.type ~= "card" then progress = item.isLeaving and min(1, part * 3) or max(0, part * 2 - 1) end
+            item.presence = item.startPresence + (target - item.startPresence) * progress
+            _ShowAlpha(item)
+        end
+    end
+end
+
+---Brings the glow of a card closer to how it should be.
+---@param item JourneyChainView.Item Of a card
+---@param seconds number
+---@return boolean hasChanged
+local function _UpdateHighlight(item, seconds)
+    local isHovered = item == hovered
+    local size = isHovered and HOVERED_SIZE or SELECTED_SIZE
+    local alpha = (isHovered or _IsSelected(item)) and not item.isLeaving and HIGHLIGHT_ALPHA or 0
+    if item.highlightSize == size and item.highlightAlpha == alpha then return false end
+
+    local part = 1 - math.exp(-seconds * HIGHLIGHT_SPEED) -- Fast at first, and then slower
+    item.highlightSize = item.highlightSize + (size - item.highlightSize) * part
+    item.highlightAlpha = item.highlightAlpha + (alpha - item.highlightAlpha) * part
+    if abs(size - item.highlightSize) < 0.01 and abs(alpha - item.highlightAlpha) < 0.01 then
+        item.highlightSize, item.highlightAlpha = size, alpha
+    end
+    JourneyChainCard.SetHighlight(item.frame, item.highlightSize, item.highlightAlpha)
+    return true
+end
+
+local function _Update(_, seconds)
+    local isBusy = false
+    if moveSeconds then
+        moveSeconds = moveSeconds + seconds
+        _Move(min(1, moveSeconds / MOVE_SECONDS))
+        if moveSeconds >= MOVE_SECONDS then _FinishMoving() end
+        isBusy = true
+    end
+    if lingerSeconds then
+        lingerSeconds = lingerSeconds - seconds
+        if lingerSeconds <= 0 or _IsMouseFar(hovered) then _SetHovered(nil) end
+        isBusy = true
+    end
+    local step = seconds / (hovered and LIGHT_SECONDS or _IsMouseFar(lastHovered) and FAST_UNLIGHT_SECONDS or UNLIGHT_SECONDS)
+    for _, item in pairs(items) do
+        if item.type == "card" and _UpdateHighlight(item, seconds) then isBusy = true end
+        if item.light ~= item.targetLight then
+            item.light = item.light < item.targetLight and min(item.targetLight, item.light + step) or max(item.targetLight, item.light - step)
+            _ShowAlpha(item)
+            isBusy = true
+        end
+    end
+    if not isBusy then window.canvas:SetScript("OnUpdate", nil) end
+end
+
+function _StartUpdating()
+    window.canvas:SetScript("OnUpdate", _Update)
+end
+
+--------------------------------------------------------------- Window --------------------------------------------------------------
+
+---Moves the chain in the window. A chain that fits stays inside completely, and a larger one always fills the window.
+local function _Pan(x, y)
+    local function Limit(offset, size, viewSize)
+        return max(min(0, viewSize - size), min(max(0, viewSize - size), offset))
+    end
+    panX = Limit(x, window.canvas:GetWidth(), window.view:GetWidth())
+    panY = Limit(y, window.canvas:GetHeight(), window.view:GetHeight())
+    -- On whole pixels of the screen, as the window itself can be between two of them. Otherwise thin edges get lost.
+    local left, top = window.view:GetLeft(), window.view:GetTop()
+    panX = JourneyChainLine.Round(left + panX) - left
+    panY = top - JourneyChainLine.Round(top - panY)
+    window.canvas:ClearAllPoints()
+    window.canvas:SetPoint("TOPLEFT", panX, -panY)
+end
+
+local function _CreateView(content)
+    local view = CreateFrame("Frame", nil, content)
+    view:SetPoint("TOPLEFT")
+    view:SetPoint("BOTTOMRIGHT", 0, FOOTER_HEIGHT - 10)
+    view:SetClipsChildren(true)
+    view:EnableMouse(true)
+    view:EnableMouseWheel(true)
+    view:SetScript("OnMouseWheel", function(self, delta)
+        if IsShiftKeyDown() or window.canvas:GetHeight() <= self:GetHeight() then
+            _Pan(panX + delta * 80, panY)
+        else
+            _Pan(panX, panY + delta * 80)
+        end
+    end)
+    view:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then return end
+        local startX, startY = GetCursorPosition()
+        local startPanX, startPanY = panX, panY
+        self:SetScript("OnUpdate", function()
+            if not IsMouseButtonDown("LeftButton") then
+                self:SetScript("OnUpdate", nil)
+                return
+            end
+            local x, y = GetCursorPosition()
+            local scale = self:GetEffectiveScale()
+            _Pan(startPanX + (x - startX) / scale, startPanY - (y - startY) / scale)
+        end)
+    end)
+    view:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    view:SetScript("OnSizeChanged", function(self, width, height)
+        -- Keeps the middle in the middle
+        if self.width and graph then _Pan(panX + (width - self.width) / 2, panY + (height - self.height) / 2) end
+        self.width, self.height = width, height
+    end)
+    return view
+end
+
+local function _CreateFooterButton(text, onClick)
+    local button = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+    button:SetSize(130, 22)
+    button:SetFrameLevel(window:GetFrameLevel() + 10)
+    button:SetText(text)
+    button:SetScript("OnClick", onClick)
+    return button
+end
+
+local function _CreateWindow()
+    local screenWidth, screenHeight = UIParent:GetSize()
+    window = QuestieOptionsWindow.Create({
+        name = "QuestieJourneyChainViewFrame",
+        title = l10n("Chain"),
+        strata = "FULLSCREEN_DIALOG", -- Match Journey, with the popup above its content
+        isPopup = true,
+        width = min(WIDTH, screenWidth * MAX_SCREEN_PART),
+        height = min(HEIGHT, screenHeight * MAX_SCREEN_PART),
+        minWidth = MIN_WIDTH,
+        minHeight = MIN_HEIGHT,
+        onResized = function() JourneyChainView.Draw() end, -- Stacks can have more or fewer columns now
+    })
+    window.view = _CreateView(window.canvasContainer)
+    window.dragBar:HookScript("OnMouseUp", function() _Pan(panX, panY) end) -- The window can be between two pixels now
+    window.canvas = CreateFrame("Frame", nil, window.view)
+    window.canvas:SetSize(1, 1)
+    JourneyChainLine.Initialize(window.canvas)
+
+    local compact = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+    compact:SetSize(24, 24)
+    compact:SetPoint("BOTTOMLEFT", 12, 8)
+    compact:SetFrameLevel(window:GetFrameLevel() + 10)
+    compact.label = compact:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    compact.label:SetPoint("LEFT", compact, "RIGHT", 2, 0)
+    compact.label:SetText("Compact completed and unobtainable")
+    compact:SetScript("OnClick", function(self)
+        isCompact = self:GetChecked()
+        JourneyChainView.Draw()
+    end)
+    window.compact = compact
+
+    window.expandAll = _CreateFooterButton("Expand all", function()
+        wipe(collapsed)
+        JourneyChainView.Draw()
+    end)
+    window.expandAll:SetPoint("BOTTOMRIGHT", -30, 10)
+    window.collapseOthers = _CreateFooterButton("Collapse others", function()
+        collapsed = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId])
+        JourneyChainView.Draw()
+    end)
+    window.collapseOthers:SetPoint("RIGHT", window.expandAll, "LEFT", -6, 0)
+end
+
+-------------------------------------------------------------- Drawing --------------------------------------------------------------
+
+---Chooses the quest that a collapsed branch shows: one the player can do now, or else the next one in a plain row of quests. A
+---branch that splits up has no next one, so it shows its first quest.
+local function _PrepareFolded(unit)
+    local actionable, nextInRow, isRow = nil, nil, true
+    unit.foldedDone, unit.foldedCount, unit.hiddenIds = 0, #unit.folded, {}
+    for index, member in ipairs(unit.folded) do
+        for _, id in ipairs(member.ids) do unit.hiddenIds[id] = true end
+        isRow = isRow and (index == #unit.folded or #member.outputs == 1)
+        if JourneyChainStatus.Get(member.lead) == "completed" then
+            unit.foldedDone = unit.foldedDone + 1
+        else
+            nextInRow = nextInRow or member.lead
+            if JourneyChainStatus.CanDoNow(member.lead) then actionable = actionable or member.lead end
+        end
+    end
+    local first, last = unit.folded[1].lead, unit.folded[#unit.folded].lead
+    unit.lead = actionable or (isRow and (nextInRow or last)) or first
+    unit.ids = {unit.lead}
+    unfinishedLeads[unit.lead] = unit.foldedDone < unit.foldedCount
+end
+
+---@return table<QuestId, QuestId> containers For each unit in a collapsed branch, the unit that is shown for it
+local function _GetContainers()
+    local containers = {}
+    for _, unit in ipairs(shownUnits or {}) do
+        for _, member in ipairs(unit.folded or {}) do containers[member.key] = unit.key end
+    end
+    return containers
+end
+
+---@param id string
+---@param type "card"|"line"|"label"
+---@return JourneyChainView.Item
+local function _UseItem(id, type)
+    local item = items[id]
+    if not item then
+        item = {id = id, type = type, presence = 0, isNew = true}
+        items[id] = item
+        if type ~= "line" then
+            item.frame = tremove(freeFrames[type]) or (type == "card" and _CreateCard() or JourneyChainView.CreateLabel())
+            item.frame.item = item
+            item.frame:Show()
+        end
+        if type == "card" then
+            item.highlightSize, item.highlightAlpha = SELECTED_SIZE, 0
+            JourneyChainCard.SetHighlight(item.frame, SELECTED_SIZE, 0)
+        end
+    end
+    item.isUsed, item.isLeaving = true, nil
+    return item
+end
+
+function JourneyChainView.CreateLabel()
+    local frame = CreateFrame("Frame", nil, window.canvas)
+    frame:SetFrameLevel(window.canvas:GetFrameLevel() + LABEL_LEVEL)
+    frame.border = frame:CreateTexture(nil, "BACKGROUND")
+    frame.border:SetAllPoints()
+    frame.fill = frame:CreateTexture(nil, "BORDER")
+    frame.fill:SetColorTexture(0.07, 0.05, 0.03, 1)
+    QuestieOptionsUtils.DisableSnapping(frame.border)
+    QuestieOptionsUtils.DisableSnapping(frame.fill)
+    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.text:SetPoint("CENTER")
+    frame.text:SetTextColor(0.85, 0.8, 0.69)
+    return frame
+end
+
+---Fills a card per quest, and sets the size of each unit from its cards.
+---@param unit JourneyChainLayout.Unit
+local function _UseCards(unit)
+    if unit.folded then _PrepareFolded(unit) end
+    unit.width, unit.height, unit.cards = JourneyChainLayout.GetWidth(unit), 0, {}
+    local border = JourneyChainLine.UpdatePixelSize()
+    for index, questId in ipairs(unit.ids) do
+        local item = _UseItem("card:" .. unit.key .. ":" .. index, "card")
+        item.unit, item.questId, item.level = unit, questId, index > 1 and ROW_LEVEL or CARD_LEVEL
+        item.frame:EnableMouse(true)
+        item.offsetY = unit.height
+        local height = JourneyChainCard.Fill(item.frame, unit, questId, makeStep(questId).text, index > 1 and index - 1 or nil, isCompact)
+        unit.height = unit.height + height - (index < #unit.ids and border or 0) -- Rows share a border
+        item.frame.toggle:Hide()
+        unit.cards[index] = item
+    end
+    JourneyChainCard.SetToggle(unit.cards[1].frame, unit.cards[#unit.cards].frame, unit)
+end
+
+---@param segment JourneyChainLayout.Segment
+---@param keyByLead table<QuestId, QuestId>
+local function _UseLine(segment, keyByLead)
+    -- What a line connects identifies it, also when a branch collapses at one of its ends
+    local names = {}
+    for index, link in ipairs(segment.links) do names[index] = keyByLead[link.from] .. ">" .. keyByLead[link.to] end
+    if segment.role == "neck" then names = {keyByLead[segment.links[1].to]} end -- The only one into this quest
+    table.sort(names)
+    local id = "line:" .. segment.role .. (segment.y1 == segment.y2 and "h" or "v") .. table.concat(names, ",")
+    while items[id] and items[id].isUsed do id = id .. "+" end
+
+    local item = _UseItem(id, "line")
+    local color = _GetLineColor(segment)
+    item.line = item.line or {}
+    item.line.kind, item.line.color, item.line.hasArrow = segment.kind, color, segment.arrow
+    item.line.topColor = segment.fade and _GetSourceColor(segment) or nil
+    item.line.continuesStart, item.line.continuesEnd = segment.continuesStart, segment.continuesEnd
+    item.links = segment.links
+    item.to = {segment.x1 + PADDING, segment.y1 + PADDING, segment.x2 + PADDING, segment.y2 + PADDING}
+end
+
+---@param label JourneyChainLayout.Label
+local function _UseLabel(label)
+    local item, unit = _UseItem("label:" .. label.id, "label"), label.unit
+    local status = JourneyChainStatus.Get(unit.lead)
+    local isMet = _GetTargetColor(unit.lead) ~= GRAY
+    if label.isLeaving then
+        isMet = status == "completed" or (label.need ~= nil and (status == "active" or status == "ready"))
+    end
+    local frame = item.frame
+    local border = isMet and GREEN or {0.42, 0.36, 0.27}
+    item.unit = unit
+    frame.border:SetColorTexture(border[1], border[2], border[3], 1)
+    frame.text:SetText(_GetLabelText(label))
+    local pixel = JourneyChainLine.UpdatePixelSize()
+    frame.fill:SetPoint("TOPLEFT", pixel, -pixel)
+    frame.fill:SetPoint("BOTTOMRIGHT", -pixel, pixel)
+    local width, height = JourneyChainLine.Round(frame.text:GetStringWidth() + 16), JourneyChainLine.Round(LABEL_HEIGHT)
+    frame:SetSize(width, height)
+    local left = label.isBeside and label.x + LABEL_DISTANCE or label.x - width / 2
+    item.to = {JourneyChainLine.Round(left + PADDING), JourneyChainLine.Round(label.y + PADDING - height / 2)}
+end
+
+---Sends every item from where it is now to its new place. Quests of a branch come out of its card or go into it.
+---@param shiftX number How far the chain itself moved in the window
+---@param shiftY number
+---@param oldContainers table<QuestId, QuestId>
+---@param canMove boolean Otherwise everything is there right away
+local function _StartMoving(shiftX, shiftY, oldContainers, canMove)
+    local containers = _GetContainers()
+    local isMoving = false
+    local function GetHeadPlace(key, field)
+        local head = key and items["card:" .. key .. ":1"]
+        return head and head[field]
+    end
+    for _, item in pairs(items) do
+        if not item.isNew then
+            for index = 1, #item.place do item.place[index] = item.place[index] - (index % 2 == 1 and shiftX or shiftY) end
+        end
+    end
+    for _, item in pairs(items) do
+        if not item.isUsed and not item.isLeaving then
+            item.isLeaving, item.to = true, {unpack(item.place)}
+            if item.type == "card" then
+                item.to = {unpack(GetHeadPlace(containers[item.unit.key], "to") or item.place)}
+                item.frame:EnableMouse(false)
+                item.frame.toggle:Hide()
+            end
+        elseif item.isNew then
+            local origin = item.type == "card" and GetHeadPlace(oldContainers[item.unit.key], "place")
+            item.place = {unpack(origin or item.to)}
+        end
+        item.from, item.startPresence, item.isMoving = {unpack(item.place)}, item.presence, false
+        for index, to in ipairs(item.to) do item.isMoving = item.isMoving or abs(to - item.from[index]) > 0.5 end
+        isMoving = isMoving or item.isMoving or item.isNew or item.isLeaving
+        if item.type == "card" then
+            _SetLevel(item)
+        end
+    end
+    if hovered and hovered.isLeaving then hovered, lingerSeconds = nil, nil end
+    moveSeconds = isMoving and 0 or nil
+    _UpdateSelection()
+    _UpdateLight()
+    for _, item in pairs(items) do
+        if item.isNew then item.light = item.targetLight end
+        if not item.isMoving and not item.isLeaving then item.place = {unpack(item.to)} end
+        item.isNew, item.isUsed = nil, nil
+        _ShowPlace(item)
+        _ShowAlpha(item)
+    end
+
+    if isMoving and not canMove then
+        _Move(1)
+        _FinishMoving()
+    end
+    _StartUpdating()
+end
+
+---@param anchorKey QuestId? The unit whose lower edge stays where it is in the window. Otherwise the selected one does.
+function JourneyChainView.Draw(anchorKey)
+    JourneyChainLine.UpdatePixelSize()
+    wipe(unfinishedLeads)
+    local oldContainers, oldBottoms = _GetContainers(), {}
+    for _, unit in ipairs(shownUnits or {}) do
+        local first = items["card:" .. unit.key .. ":1"]
+        if first and first.unit == unit then oldBottoms[unit.key] = {x = first.to[1] + unit.width / 2 + panX, y = first.to[2] + unit.height + panY} end
+    end
+
+    allUnits, unitByQuest = JourneyChainLayout.GetUnits(graph, quests)
+    branches = JourneyChainLayout.GetBranches(allUnits)
+    shownUnits = JourneyChainLayout.Collapse(allUnits, branches, collapsed)
+    for _, unit in ipairs(shownUnits) do _UseCards(unit) end
+    local layout = JourneyChainLayout.Place(shownUnits, quests, window.view:GetWidth() - 2 * PADDING)
+    window.canvas:SetSize(layout.width + 2 * PADDING, layout.height + 2 * PADDING - 8)
+
+    local keyByLead, selectedKey, anchor, selected = {}, unitByQuest[selectedId].key, nil, nil
+    for _, unit in ipairs(shownUnits) do
+        keyByLead[unit.lead] = unit.key
+        for _, item in ipairs(unit.cards) do
+            item.to = {
+                JourneyChainLine.Round(unit.x + PADDING - unit.width / 2),
+                JourneyChainLine.Round(unit.y + PADDING) + item.offsetY,
+            }
+        end
+        if unit.key == anchorKey then anchor = unit end
+        if unit.key == selectedKey or (unit.hiddenIds and unit.hiddenIds[selectedId]) then selected = unit end
+    end
+    for _, segment in ipairs(layout.segments) do _UseLine(segment, keyByLead) end
+    for _, label in ipairs(layout.labels) do _UseLabel(label) end
+
+    anchor = anchor or selected
+    local anchorPlace, oldPanX, oldPanY = anchor.cards[1].to, panX, panY
+    local old = oldBottoms[anchor.key] or oldBottoms[oldContainers[anchor.key]]
+    if old then
+        _Pan(old.x - anchorPlace[1] - anchor.width / 2, old.y - anchorPlace[2] - anchor.height)
+    else
+        -- In the middle if everything fits, or else with the selected quest in the middle
+        local viewWidth, viewHeight = window.view:GetSize()
+        local width, height = window.canvas:GetSize()
+        _Pan(width <= viewWidth and (viewWidth - width) / 2 or viewWidth / 2 - anchorPlace[1] - anchor.width / 2,
+            height <= viewHeight and (viewHeight - height) / 2 or viewHeight / 2 - anchorPlace[2] - anchor.height / 2)
+    end
+    _StartMoving(panX - oldPanX, panY - oldPanY, oldContainers, old ~= nil)
+end
+
+---Shows the whole chain if it fits in the window. Otherwise the branches beside the quest start collapsed.
+---@param chain JourneyChainDiagram.Graph
+---@param questId QuestId
+---@param getStep fun(questId: QuestId): JourneyDetails.Row
+function JourneyChainView.Show(chain, questId, getStep)
+    if not window then _CreateWindow() end
+    window:Show()
+    JourneyChainStatus.Reset()
+    graph, selectedId, makeStep = chain, questId, getStep
+    collapsed = {}
+    for _ = 1, 2 do
+        for _, item in pairs(items) do _Release(item) end -- Another chain has nothing to move from
+        shownUnits = nil
+        JourneyChainView.Draw()
+        local fits = window.canvas:GetWidth() <= window.view:GetWidth() and window.canvas:GetHeight() <= window.view:GetHeight()
+        if fits then return end
+        collapsed = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId])
+        if not next(collapsed) then return end
+    end
+end
+
+function JourneyChainView.Hide()
+    if window then window:Hide() end
+end
+
+---A changed quest can unlock or block others, so everything is drawn again.
+---@param turnedInQuestId QuestId?
+function JourneyChainView.Refresh(turnedInQuestId)
+    if not window or not window:IsShown() then return end
+    JourneyChainStatus.Reset(turnedInQuestId)
+    JourneyChainView.Draw()
+end
+
+return JourneyChainView

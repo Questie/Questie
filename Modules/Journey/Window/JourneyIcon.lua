@@ -9,6 +9,11 @@ local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 local HEIGHT, WIDTH = 14, 14
 local GRAY = 0.75
 local LOW_LEVEL_BRIGHTNESS = 0.6
+-- Those of Blizzard's settings, which only Forever has (checked in UiTextureAtlasMember of every client's build)
+local EXPANDED_ATLAS, COLLAPSED_ATLAS = "common-button-dropdown-open", "common-button-dropdown-closed"
+-- Those of the tracker, which every supported client has (checked in the files of each build)
+local EXPANDED_TEXTURE = "Interface\\Buttons\\UI-MinusButton-Up"
+local COLLAPSED_TEXTURE = "Interface\\Buttons\\UI-PlusButton-Up"
 
 ---An icon from one of Blizzard's atlases, shown in gray.
 ---@class JourneyIcon.GrayAtlas
@@ -176,6 +181,17 @@ function JourneyIcon.SetPicture(texture, picture)
         -- Swap left and right corners inside the selected atlas region.
         local ulX, ulY, llX, llY, urX, urY, lrX, lrY = texture:GetTexCoord()
         texture:SetTexCoord(urX, urY, lrX, lrY, ulX, ulY, llX, llY)
+    end
+end
+
+---Shows the plus or minus for something that can be collapsed.
+---@param texture Texture
+---@param isCollapsed boolean
+function JourneyIcon.SetToggle(texture, isCollapsed)
+    if C_Texture.GetAtlasInfo(EXPANDED_ATLAS) then
+        texture:SetAtlas(isCollapsed and COLLAPSED_ATLAS or EXPANDED_ATLAS)
+    else
+        texture:SetTexture(isCollapsed and COLLAPSED_TEXTURE or EXPANDED_TEXTURE)
     end
 end
 

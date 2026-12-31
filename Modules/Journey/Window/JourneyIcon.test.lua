@@ -239,6 +239,27 @@ describe("JourneyIcon", function()
         assert.are_same({0, 1, 0, 1}, texture.texCoord)
     end)
 
+    it("should show Blizzard's plus and minus where the client has them, and those of the tracker elsewhere", function()
+        local previousTexture = _G.C_Texture
+        _G.C_Texture = {GetAtlasInfo = function(atlas) return atlas:match("^common%-button%-dropdown%-") and {} end}
+        JourneyIcon.SetToggle(texture, true)
+        local collapsedAtlas = texture.atlas
+        JourneyIcon.SetToggle(texture, false)
+        local expandedAtlas = texture.atlas
+
+        _G.C_Texture = {GetAtlasInfo = function() end}
+        JourneyIcon.SetToggle(texture, true)
+        local collapsedTexture = texture:GetTexture()
+        JourneyIcon.SetToggle(texture, false)
+        local expandedTexture = texture:GetTexture()
+        _G.C_Texture = previousTexture
+
+        assert.are.equal("common-button-dropdown-closed", collapsedAtlas)
+        assert.are.equal("common-button-dropdown-open", expandedAtlas)
+        assert.are.equal("Interface\\Buttons\\UI-PlusButton-Up", collapsedTexture)
+        assert.are.equal("Interface\\Buttons\\UI-MinusButton-Up", expandedTexture)
+    end)
+
     it("should show nothing without an icon, and something again with one", function()
         JourneyIcon.Set(texture, JourneyIcon.HIDDEN)
 
