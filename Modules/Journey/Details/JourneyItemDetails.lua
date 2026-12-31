@@ -51,11 +51,7 @@ local function _OnIconClick(itemId)
         return -- The client doesn't know the item yet
     end
     if IsShiftKeyDown() then
-        if ChatEdit_GetActiveWindow() then
-            ChatEdit_InsertLink(link)
-        else
-            ChatFrame_OpenChat(link)
-        end
+        QuestieCompat.InsertChatLink(link, true)
     elseif IsControlKeyDown() then
         DressUpItemLink(link)
     end

@@ -331,6 +331,23 @@ describe("QuestieLink", function()
             assert.spy(_G.ChatEdit_InsertLink).was.called_with("[Test Quest (1234)]")
         end)
 
+        it("should not touch the chat box during chat lockdown, which would block the player's message", function()
+            local originalChatInfo, originalPrint = _G.C_ChatInfo, Questie.Print
+            _G.C_ChatInfo = {InChatMessagingLockdown = function() return true end}
+            Questie.Print = spy.new(function() end)
+            QuestieDB.QueryQuestSingle = function() return "Test Quest" end
+            local clickedText = "|cffffff00|Hquestie:1234:Player-1-ABC|h[Test Quest]|h|r"
+            chatWindow.text = "hello " .. clickedText
+            chatWindow.SetText = spy.new(function() end)
+
+            clickHandler(nil, "questie:1234:Player-1-ABC", clickedText, "LeftButton")
+
+            assert.spy(chatWindow.SetText).was.not_called()
+            assert.spy(_G.ChatEdit_InsertLink).was.not_called()
+            assert.spy(Questie.Print).was.called(1)
+            _G.C_ChatInfo, Questie.Print = originalChatInfo, originalPrint
+        end)
+
         it("should not touch the typed chat text when the inserted link cannot be found in it", function()
             Questie.db.profile.trackerShowQuestLevel = false
             QuestieDB.QueryQuestSingle = function() return "Test Quest" end

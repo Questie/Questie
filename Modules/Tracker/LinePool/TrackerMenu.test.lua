@@ -123,6 +123,24 @@ describe("TrackerMenu", function()
             }, labels)
         end)
 
+        it("links a quest and an achievement to chat, and opens the chat for that if needed", function()
+            local compat = QuestieLoader:ImportModule("QuestieCompat")
+            local originalInsert, originalQuestLink, originalAchievementLink = compat.InsertChatLink, TrackerData.GetQuestLink, _G.GetAchievementLink
+            compat.InsertChatLink = spy.new(function() end)
+            TrackerData.GetQuestLink = function(quest) return "[" .. quest.name .. "]" end
+            _G.GetAchievementLink = function(id) return "[Achievement " .. id .. "]" end
+            local menu = {}
+            TrackerMenu.addLinkToChatOption(menu, {Id = 11, name = "Wolves"})
+            TrackerMenu.addAchieveLinkToChatOption(menu, {Id = 42})
+
+            menu[1].func()
+            menu[2].func()
+
+            assert.spy(compat.InsertChatLink).was.called_with("[Wolves]", true)
+            assert.spy(compat.InsertChatLink).was.called_with("[Achievement 42]", true)
+            compat.InsertChatLink, TrackerData.GetQuestLink, _G.GetAchievementLink = originalInsert, originalQuestLink, originalAchievementLink
+        end)
+
         it("requests a redraw after minimizing and restoring a quest from the menu", function()
             local tracker = QuestieLoader:ImportModule("QuestieTracker")
             tracker.QueueUpdate = spy.new(function() end)

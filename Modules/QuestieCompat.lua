@@ -3,6 +3,8 @@
 local QuestieCompat = QuestieLoader:CreateModule("QuestieCompat")
 ---@type TaintWatch
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
+---@type l10n
+local l10n = QuestieLoader:ImportModule("l10n")
 
 -- Source baselines: Era 1.15.9 (69722), Anniversary 2.5.6 (69795), Mists 5.5.4 (69585),
 -- Titan 3.80.2 (69874), Forever 1.60.1 (69913). See FOREVER_WORK_LEFT_TO_DO.md for pinned sources and caveats.
@@ -1470,6 +1472,14 @@ function QuestieCompat.GetAddOnMetadata(addon, field)
     return GetAddOnMetadata(addon, field)
 end
 
+---On Forever 71427 chat locked before combat and cleared while combat continued.
+---ChatInfoDocumentation lists the query on Era, Anniversary, Titan, Mists and Forever. Cata 4.4.2 lacks it.
+---@return boolean? locked nil when the client lacks the query.
+local function _InChatLockdown()
+    local inChatLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    return inChatLockdown and inChatLockdown()
+end
+
 ---Send immediately or drop the message during chat lockdown. A retry could reach a different group.
 ---@param message string Final text, including any announcement marker.
 ---@param channel "PARTY"|"INSTANCE_CHAT"|"RAID"|"EMOTE"
@@ -1478,10 +1488,7 @@ end
 function QuestieCompat.SendPlayerChat(message, channel, trigger)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieCompat.SendPlayerChat]", trigger, message)
 
-    -- On Forever 71427 chat locked before combat and cleared while combat continued.
-    -- ChatInfoDocumentation lists the query on Era, Anniversary, Titan, Mists and Forever. Cata 4.4.2 lacks it.
-    local inChatLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    local locked = inChatLockdown and inChatLockdown()
+    local locked = _InChatLockdown()
     TaintWatch.TraceChatSend(trigger, channel, locked)
     if locked then
         return false
@@ -1492,6 +1499,32 @@ function QuestieCompat.SendPlayerChat(message, channel, trigger)
     local sendChatMessage = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     sendChatMessage(message, channel)
     return true
+end
+
+---Checks whether chat lockdown keeps Questie from changing the text in the chat box, and tells the player if so.
+---Text from an addon taints the chat box, so during lockdown the client blocks the whole message once the player sends it.
+---@return boolean blocked
+function QuestieCompat.IsChatLinkBlocked()
+    if _InChatLockdown() then
+        Questie:Print(l10n("Chat is currently restricted."))
+        return true
+    end
+    return false
+end
+
+---Puts a link into the active chat box, or leaves the chat box alone during chat lockdown (see IsChatLinkBlocked).
+---@param link string?
+---@param openChat boolean? Open the chat box with the link when none is active.
+function QuestieCompat.InsertChatLink(link, openChat)
+    if QuestieCompat.IsChatLinkBlocked() then
+        return
+    end
+
+    if openChat and not ChatEdit_GetActiveWindow() then
+        ChatFrame_OpenChat(link)
+    else
+        ChatEdit_InsertLink(link)
+    end
 end
 
 ---Registers a callback that can hide or rewrite chat messages before display.

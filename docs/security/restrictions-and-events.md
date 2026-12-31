@@ -215,6 +215,9 @@ If the predicate is missing it retains the existing attempt behavior.
   local quest-item sounds and fallback behavior independently of network success.
 - [`/questie flex`](../../Modules/QuestieSlash.lua) prints a local explanation
   if its emote is suppressed. Automatic announcements add no such warning.
+- `QuestieCompat.InsertChatLink` puts a link into the player's chat box. Text from an
+  addon taints the box, so during lockdown the client blocks the whole message
+  when the player presses Enter. The helper leaves the box alone and prints the same explanation.
 - [QuestieCombatQueue](../../Modules/Libs/QuestieCombatQueue.lua) waits for UI
   lockdown to clear. It could have delayed eligible chat by another 27 seconds
   in this fight. Questie drops restricted chat without a retry. By the time a

@@ -279,11 +279,7 @@ TrackerMenu.addLinkToChatOption = function(menu, quest)
     tinsert(menu, {
         text = l10n('Link Quest to chat'),
         func = function()
-            if ChatEdit_GetActiveWindow() then
-                ChatEdit_InsertLink(TrackerData.GetQuestLink(quest))
-            else
-                ChatFrame_OpenChat(TrackerData.GetQuestLink(quest))
-            end
+            QuestieCompat.InsertChatLink(TrackerData.GetQuestLink(quest), true)
         end
     })
 end
@@ -576,11 +572,7 @@ TrackerMenu.addAchieveLinkToChatOption = function(menu, achieve)
     tinsert(menu, {
         text = l10n('Link Achievement to chat'),
         func = function()
-            if ChatEdit_GetActiveWindow() then
-                ChatEdit_InsertLink(GetAchievementLink(achieve.Id))
-            else
-                ChatFrame_OpenChat(GetAchievementLink(achieve.Id))
-            end
+            QuestieCompat.InsertChatLink(GetAchievementLink(achieve.Id), true)
         end
     })
 end
