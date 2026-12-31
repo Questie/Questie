@@ -12,6 +12,10 @@ local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
+---@type TrackerLinePool
+local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+---@type QuestieTracker
+local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 -------------------------
 --Import Questie modules.
 -------------------------
@@ -136,21 +140,33 @@ function TrackerHeaderFrame.Initialize(baseFrame, OnTrackedQuestClick)
     trackedQuests:RegisterForDrag("LeftButton")
     trackedQuests:RegisterForClicks("RightButtonUp", "LeftButtonUp")
 
-    trackedQuests:SetScript("OnClick", function(self)
+    trackedQuests:SetScript("OnClick", function(self, button)
         if InCombatLockdown() then
             return
         end
 
-        if self.mode == 1 then
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerHeaderFrame:OnClick] - Tracker Minimized")
-
-            self:SetMode(0)
-            Questie.db.char.isTrackerExpanded = false
+        -- Check for shift + left-click to collapse all zones
+        if IsShiftKeyDown() and button == "LeftButton" then
+            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerHeaderFrame:OnClick] - Collapse All Zones")
+            for i = 1, TrackerLinePool.GetHighestIndex() do
+                local line = TrackerLinePool.GetLine(i)
+                if line and line.mode == "zone" then
+                    Questie.db.char.collapsedZones[line.expandZone.zoneId] = nil
+                end
+            end
+            QuestieTracker.QueueUpdate()
         else
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerHeaderFrame:OnClick] - Tracker Maximized")
+            if self.mode == 1 then
+                Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerHeaderFrame:OnClick] - Tracker Minimized")
 
-            self:SetMode(1)
-            Questie.db.char.isTrackerExpanded = true
+                self:SetMode(0)
+                Questie.db.char.isTrackerExpanded = false
+            else
+                Questie.Debug(Questie.DEBUG_DEVELOP, "[TrackerHeaderFrame:OnClick] - Tracker Maximized")
+
+                self:SetMode(1)
+                Questie.db.char.isTrackerExpanded = true
+            end
         end
 
         QuestieCombatQueue:Queue(function()
