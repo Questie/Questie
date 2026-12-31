@@ -158,7 +158,7 @@ local iconOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
-    ["Hide Blizzard's minimap quest markers, including quests completed on other characters."] = {
+    ["Hide all Blizzard minimap icons, including gathering and party markers."] = {
         ["enUS"] = true,
         ["deDE"] = false,
         ["esES"] = false,
@@ -170,7 +170,7 @@ local iconOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
-    ["Show only Questie's quest markers on the minimap. The world map is unchanged."] = {
+    ["Questie supplies the player arrow. Turn this off to restore Blizzard's icons. The world map is unchanged."] = {
         ["enUS"] = true,
         ["deDE"] = false,
         ["esES"] = false,

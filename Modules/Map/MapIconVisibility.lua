@@ -33,8 +33,89 @@ local suppressed = {}
 local trackingFrame
 local trackingEnabled = false
 
+-- On Forever an ordinary offer (e.g. Guard Jameson, quest 98233) can survive both
+-- filters. Only Forever's MinimapFrameAPIDocumentation lists SetIconScale (checked
+-- Era, Anniversary, Titan, Cata 4.4.2 and MoP). Zero also hides the player arrow.
+local playerArrow, nativeScale
+local ownsScale, writingScale, syncPending = false, false, false
+
+local function _GetIconScale()
+    -- Forever's EditModeMinimapSystemMixin:UpdateSystemSettingIconScale uses a percentage.
+    local setting = Enum.EditModeMinimapSetting and Enum.EditModeMinimapSetting.IconScale
+    if not (setting and MinimapCluster and MinimapCluster.GetSettingValue) then return 1 end
+    if MinimapCluster.HasSetting and not MinimapCluster:HasSetting(setting) then
+        return 1
+    end
+    local percent = MinimapCluster:GetSettingValue(setting)
+    return percent and percent > 0 and percent / 100 or 1
+end
+
+local function _CreatePlayerArrow()
+    local frame = CreateFrame("Frame", nil, Minimap)
+    frame:Hide()
+    frame:EnableMouse(false)
+    frame:SetPoint("CENTER", Minimap, "CENTER")
+    frame:SetFrameLevel(2030) -- Above Questie's minimap pins.
+    local texture = frame:CreateTexture(nil, "OVERLAY")
+    texture:SetAllPoints(frame)
+    texture:SetTexture("Interface\\Minimap\\MinimapArrow")
+
+    local lastAngle, elapsed = nil, 0
+    local function _UpdateFacing(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < 1 / 30 then return end
+        elapsed = 0
+        local angle = GetCVar("rotateMinimap") == "1" and 0 or GetPlayerFacing()
+        if angle and angle ~= lastAngle then
+            texture:SetRotation(angle)
+            lastAngle = angle
+        end
+    end
+    frame:SetScript("OnUpdate", _UpdateFacing)
+    frame:SetScript("OnShow", function() _UpdateFacing(frame, 1) end)
+    return frame
+end
+
+local function _SetNativeIconsHidden(hide)
+    if hide == ownsScale or not (Minimap and Minimap.SetIconScale) then return end
+    if hide then
+        nativeScale = nativeScale or _GetIconScale()
+        if nativeScale == 0 then return end -- Another addon already hid the native layer.
+        playerArrow = playerArrow or _CreatePlayerArrow()
+        playerArrow:SetSize(26 * nativeScale, 26 * nativeScale)
+    end
+    writingScale = true
+    local ok = pcall(Minimap.SetIconScale, Minimap, hide and 0 or nativeScale)
+    writingScale = false
+    if ok then
+        ownsScale = hide
+        if hide then playerArrow:Show() else playerArrow:Hide() end
+    end
+end
+
+-- Remember changes made by Edit Mode or other addons. Never change the scale
+-- from inside the hook, and let the normal sync recheck the profile and combat.
+local function _OnIconScaleChanged(_, scale)
+    if writingScale or (issecretvalue and issecretvalue(scale)) or type(scale) ~= "number" then return end
+    if ownsScale and scale == 0 then return end
+    nativeScale = scale
+    if ownsScale then
+        ownsScale = false
+        playerArrow:Hide()
+    end
+    if scale > 0 and trackingEnabled and not syncPending and Questie.API.isReady
+            and Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown() then
+        syncPending = true
+        C_Timer.After(0, function()
+            syncPending = false
+            MapIconVisibility.SyncBlizzardMinimap()
+        end)
+    end
+end
+
 ---@param hide boolean
 local function _SetBlizzardQuestMarkersHidden(hide)
+    _SetNativeIconsHidden(hide)
     if not hide and not next(suppressed) then
         return
     end
@@ -67,7 +148,7 @@ function MapIconVisibility.SyncBlizzardMinimap()
         trackingFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
-    _SetBlizzardQuestMarkersHidden(Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown())
+    _SetBlizzardQuestMarkersHidden(Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown() or false)
 end
 
 ---@param enabled boolean
@@ -82,6 +163,9 @@ function MapIconVisibility.SetMinimapTrackingEnabled(enabled)
     end
 
     if not trackingFrame then
+        if Minimap and Minimap.SetIconScale then
+            hooksecurefunc(Minimap, "SetIconScale", _OnIconScaleChanged)
+        end
         trackingFrame = CreateFrame("Frame")
         trackingFrame:SetScript("OnEvent", function(self, event)
             if event == "PLAYER_LOGOUT" then

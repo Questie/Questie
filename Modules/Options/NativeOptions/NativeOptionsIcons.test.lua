@@ -83,6 +83,8 @@ describe("native icon options", function()
         Questie.IsForever = true
         local toggle = icons:Initialize().items.minimap_settings_group.items.hideBlizzardMinimapQuests
         assert.is_true(toggle.visible)
+        assert.matches("all Blizzard minimap icons", toggle.description)
+        assert.matches("player arrow", toggle.tooltip)
         Questie.db.profile.enableMiniMapIcons = true
         assert.is_true(toggle.enabled())
         toggle.set(nil, true)
