@@ -16,6 +16,7 @@ describe("JourneyQuestsPage", function()
 
     -- In the order of JourneyQuestCategories
     local CATEGORIES = {
+        {key = "breadcrumb", text = "Breadcrumb Quests"},
         {key = "log", text = "Quest Log"},
         {key = "available", text = "Available Quests"},
         {key = "repeatable", text = "Repeatable Quests"},
@@ -239,6 +240,15 @@ describe("JourneyQuestsPage", function()
             assert.are_same({}, Details())
         end)
 
+        it("should keep the breadcrumb quests closed, and not select one at first", function()
+            categoriesBySource["zone:12"] = {breadcrumb = {DAILY}, available = {KOBOLDS}}
+
+            Open("zone:12")
+
+            assert.are_same({"Breadcrumb Quests", "Available Quests", "Kobolds"}, ListTexts())
+            assert.are_same({"Kobolds"}, SelectedTexts())
+        end)
+
         it("should say how many of its quests were completed", function()
             Open("zone:12")
 
@@ -306,6 +316,14 @@ describe("JourneyQuestsPage", function()
     describe("a faction", function()
         before_each(function()
             categoriesBySource["faction:72"] = {available = {WOLVES, KOBOLDS}, completed = {DONE}}
+        end)
+
+        it("should keep the breadcrumb quests closed", function()
+            categoriesBySource["faction:72"] = {breadcrumb = {DAILY}, available = {WOLVES}}
+
+            Open("faction:72")
+
+            assert.are_same({"Overview", "Breadcrumb Quests", "Available Quests", "Elwynn Forest"}, ListTexts())
         end)
 
         it("should show its overview at first, above its quests", function()

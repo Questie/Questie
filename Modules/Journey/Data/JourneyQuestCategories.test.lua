@@ -429,7 +429,7 @@ describe("JourneyQuestCategories", function()
             end
 
             assert.are_same({
-                "Quest Log 1", "Available Quests 2", "Repeatable Quests 0", "Missing Requirement 0", "Completed Quests 1",
+                "Breadcrumb Quests 0", "Quest Log 1", "Available Quests 2", "Repeatable Quests 0", "Missing Requirement 0", "Completed Quests 1",
                 "Unobtainable Quests 0", "Hidden Quests 0",
             }, categories)
         end)
@@ -437,7 +437,7 @@ describe("JourneyQuestCategories", function()
         it("should name the categories in the language chosen after loading, and the quest log as Blizzard does", function()
             local l10n = QuestieLoader:ImportModule("l10n")
             for english, german in pairs({
-                ["Available Quests"] = "Verfügbare Quests", ["Repeatable Quests"] = "Wiederholbare Quests",
+                ["Breadcrumb Quests"] = "Wegweiser-Quests", ["Available Quests"] = "Verfügbare Quests", ["Repeatable Quests"] = "Wiederholbare Quests",
                 ["Missing Requirement"] = "Fehlende Voraussetzung", ["Completed Quests"] = "Abgeschlossene Quests",
                 ["Unobtainable Quests"] = "Nicht abschließbare Quests", ["Hidden Quests"] = "Versteckte Quests",
             }) do
@@ -456,7 +456,7 @@ describe("JourneyQuestCategories", function()
             end
 
             assert.are_same({
-                "Quest Log", -- Blizzard's QUEST_LOG, which is translated already
+                "Wegweiser-Quests", "Quest Log", -- Blizzard's QUEST_LOG, which is translated already
                 "Verfügbare Quests", "Wiederholbare Quests", "Fehlende Voraussetzung", "Abgeschlossene Quests",
                 "Nicht abschließbare Quests", "Versteckte Quests",
             }, titles)
@@ -482,6 +482,54 @@ describe("JourneyQuestCategories", function()
             assert.are.equal(JourneyIcon.HIDDEN, nodes.hidden.children[1].icon)
             assert.are.equal(JourneyIcon.HIDDEN, nodes.available.children[1].icon)
             assert.are.equal("1", nodes.hidden.note)
+        end)
+
+        it("should also list a breadcrumb among the breadcrumb quests, but not the quests that aren't one", function()
+            SetState("AVAILABLE")
+            SetQuest(WOLVES, {name = "Wolves", breadcrumbForQuestId = KOBOLDS})
+
+            local quests = Collect(WOLVES, KOBOLDS)
+
+            assert.are_same({available = {WOLVES, KOBOLDS}, breadcrumb = {WOLVES}}, quests)
+        end)
+
+        it("should list a breadcrumb in the state of its quest, whatever it is", function()
+            SetStates({[WOLVES] = "COMPLETED", [KOBOLDS] = "BREADCRUMB_FOLLOWUP"})
+            SetQuest(WOLVES, {name = "Wolves", breadcrumbForQuestId = ORDINARY_QUEST})
+            SetQuest(KOBOLDS, {name = "Kobolds", breadcrumbForQuestId = ORDINARY_QUEST})
+
+            local quests = Collect(WOLVES, KOBOLDS)
+
+            assert.are_same({completed = {WOLVES}, unobtainable = {KOBOLDS}, breadcrumb = {WOLVES, KOBOLDS}}, quests)
+        end)
+
+        it("should leave out the breadcrumbs the player can't take because of the race or the class", function()
+            SetState("AVAILABLE")
+            SetQuest(WOLVES, {name = "Wolves", breadcrumbForQuestId = ORDINARY_QUEST, requiredRaces = 2})
+            SetQuest(KOBOLDS, {name = "Kobolds", breadcrumbForQuestId = ORDINARY_QUEST, requiredClasses = 4})
+            local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+            QuestiePlayer.HasRequiredRace = function(races) return races ~= 2 end
+            QuestiePlayer.HasRequiredClass = function(classes) return classes ~= 4 end
+
+            local quests = Collect(WOLVES, KOBOLDS)
+
+            assert.are_same({available = {WOLVES, KOBOLDS}}, quests)
+        end)
+
+        it("should not list a quest as a breadcrumb when it leads to none", function()
+            SetState("AVAILABLE")
+            SetQuest(WOLVES, {name = "Wolves", breadcrumbForQuestId = 0})
+
+            assert.are_same({available = {WOLVES}}, (Collect(WOLVES)))
+        end)
+
+        it("should not count a breadcrumb twice", function()
+            SetState("AVAILABLE")
+            SetQuest(WOLVES, {name = "Wolves", breadcrumbForQuestId = KOBOLDS})
+
+            local _, _, total = JourneyQuestCategories.Collect({[WOLVES] = true, [KOBOLDS] = true})
+
+            assert.are.equal(2, total)
         end)
 
         it("should leave out quests that aren't in the database and those Questie hides, but not those only hidden on the map", function()

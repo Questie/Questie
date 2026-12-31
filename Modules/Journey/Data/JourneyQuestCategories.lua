@@ -18,6 +18,8 @@ local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type QuestieQuestBlacklist
 local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 ---@type QuestXP
@@ -30,12 +32,13 @@ local l10n = QuestieLoader:ImportModule("l10n")
 -- Trying out the Journey without it: the gray "!" of a quest that misses a requirement
 local SHOW_MISSING_REQUIREMENT_ICON = false
 
----@alias JourneyQuestCategory "log"|"available"|"repeatable"|"later"|"completed"|"unobtainable"|"hidden"
+---@alias JourneyQuestCategory "log"|"available"|"repeatable"|"later"|"completed"|"unobtainable"|"hidden"|"breadcrumb"
 
 ---In display order. Made when asked for, because the UI locale isn't chosen yet when this file loads, and it can change later.
 ---@return {key: JourneyQuestCategory, title: string}[]
 local function _GetCategories()
     return {
+        {key = "breadcrumb", title = l10n("Breadcrumb Quests")},
         {key = "log", title = QUEST_LOG}, -- Blizzard's text is translated already
         {key = "available", title = l10n("Available Quests")},
         {key = "repeatable", title = l10n("Repeatable Quests")},
@@ -415,6 +418,15 @@ function JourneyQuestCategories.IsCounted(questId, category)
     return COUNTED[category] == true and not QuestieDB.IsRepeatable(questId)
 end
 
+---@param questId QuestId
+---@return boolean
+local function _IsBreadcrumbForPlayer(questId)
+    local breadcrumbFor = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId")
+    return breadcrumbFor ~= nil and breadcrumbFor ~= 0
+        and QuestiePlayer.HasRequiredRace(QuestieDB.QueryQuestSingle(questId, "requiredRaces"))
+        and QuestiePlayer.HasRequiredClass(QuestieDB.QueryQuestSingle(questId, "requiredClasses"))
+end
+
 ---Yields, so it runs in a thread.
 ---@async
 ---@param questIds table<QuestId, any>
@@ -444,6 +456,9 @@ function JourneyQuestCategories.Collect(questIds)
             table.insert(nodesByKey[category].children, node)
             if Questie.db.char.hidden[questId] then
                 table.insert(nodesByKey.hidden.children, node)
+            end
+            if _IsBreadcrumbForPlayer(questId) then
+                table.insert(nodesByKey.breadcrumb.children, node)
             end
             if JourneyQuestCategories.IsCounted(questId, category) then
                 total = total + 1
