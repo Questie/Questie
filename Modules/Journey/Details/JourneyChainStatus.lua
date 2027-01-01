@@ -36,6 +36,8 @@ local FIXED_FIELDS = {requiredRaces = true, requiredClasses = true, requiredMaxL
 local RANKS = {ready = 1, active = 2, completed = 3, available = 4, missing = 5, locked = 6, unobtainable = 7}
 
 local statuses, turnedInQuestId = {}, nil
+---@type table<QuestId, boolean>? The quests the player turned in, as far as the Journey knows. Nil until they are needed.
+local turnedInQuests
 
 local function _GetProfessionText(professionId, detail)
     return l10n(QuestieProfessions:GetProfessionName(professionId)) .. " " .. l10n("(") .. detail .. l10n(")")
@@ -113,13 +115,37 @@ local function _IsOutOfReach(questId)
     return false
 end
 
+local function _WasTurnedIn(questId)
+    if not turnedInQuests then
+        turnedInQuests = {}
+        for _, entry in ipairs(Questie.db.char.journey or {}) do
+            if entry.Event == "Quest" and entry.SubType == "Complete" then turnedInQuests[entry.Quest] = true end
+        end
+    end
+    return turnedInQuests[questId] == true
+end
+
+---The game completes all versions of a quest when one of them is turned in. Only the history of the Journey tells which one that was.
+---@param questId QuestId A completed one
+---@return boolean wasOther Whether the player did another version. False if that isn't known.
+local function _WasOtherVersionDone(questId)
+    if _WasTurnedIn(questId) then return false end
+    local name = QuestieDB.QueryQuestSingle(questId, "name")
+    for _, otherId in ipairs(QuestieDB.QueryQuestSingle(questId, "exclusiveTo") or {}) do
+        if _WasTurnedIn(otherId) and QuestieDB.QueryQuestSingle(otherId, "name") == name then return true end
+    end
+    return false
+end
+
 ---@return JourneyChainStatus.Name status
 ---@return string? reason
 ---@return string? shortReason
 ---@return boolean? isTemporary
 local function _FindStatus(questId)
     local category, reason, stateName = JourneyQuestCategories.Get(questId)
-    if category == "completed" or questId == turnedInQuestId then
+    if questId ~= turnedInQuestId and category == "completed" and _WasOtherVersionDone(questId) then
+        return "unobtainable", "Another version is completed"
+    elseif category == "completed" or questId == turnedInQuestId then
         return "completed"
     elseif category == "log" then
         local logState = JourneyQuestCategories.GetLogState(questId)
@@ -174,7 +200,7 @@ end
 ---Has to be called when a quest changed, since Get remembers what it found.
 ---@param questId QuestId? A turn-in can arrive before the game removes the quest from the log.
 function JourneyChainStatus.Reset(questId)
-    turnedInQuestId = questId
+    turnedInQuestId, turnedInQuests = questId, nil
     wipe(statuses)
 end
 

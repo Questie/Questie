@@ -1,8 +1,10 @@
----Who starts and ends a quest of a chain, and where. Also what to call the versions of a quest, which all have the same name.
+---Who to go to for a quest of a chain, and where. Also what to call the versions of a quest, which all have the same name.
 ---Prototype, see docs/journey-chain-design.md.
 ---@class JourneyChainPlaces
 local JourneyChainPlaces = QuestieLoader:CreateModule("JourneyChainPlaces")
 
+---@type JourneyChainStatus
+local JourneyChainStatus = QuestieLoader:ImportModule("JourneyChainStatus")
 ---@type JourneyEntityDetails
 local JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
 ---@type JourneyNameColors
@@ -46,30 +48,25 @@ local function _GetSource(questId, field)
     end
 end
 
----@param source JourneyChainPlaces.Source
----@return string name In the color the Journey shows it in
----@return string? place The zone, with the coordinates if it is only at one place
-local function _Describe(source)
-    if source.kind == "item" then return JourneyNameColors.Item(source.id, source.name) end
-    local place = JourneyEntityDetails.GetPlace(source.kind, source.entity)
-    if source.kind == "npc" then return JourneyNameColors.Npc(source.id, source.name), place end
-    return JourneyNameColors.Object(source.name), place
-end
+---@class JourneyChainPlaces.Target
+---@field name string In the color the Journey shows it in
+---@field isEnd boolean Whether the quest is turned in there, instead of picked up
+---@field place string? The zone, with the coordinates if it is only at one place
+---@field showOnMap fun()? Opens the map there
 
+---Who the player has to go to next: who ends a quest in the quest log, or else who starts it.
 ---@param questId QuestId
----@return string? name Nil if nobody is known to start the quest
----@return string? place
-function JourneyChainPlaces.GetStart(questId)
-    local source = _GetSource(questId, "startedBy")
-    if source then return _Describe(source) end
-end
-
----@param questId QuestId
----@return string? name
----@return string? place
-function JourneyChainPlaces.GetEnd(questId)
-    local source = _GetSource(questId, "finishedBy")
-    if source then return _Describe(source) end
+---@return JourneyChainPlaces.Target? target Nil for a completed quest, or if nobody is known
+function JourneyChainPlaces.GetTarget(questId)
+    local status = JourneyChainStatus.Get(questId)
+    if status == "completed" then return end
+    local isEnd = status == "active" or status == "ready"
+    local source = _GetSource(questId, isEnd and "finishedBy" or "startedBy")
+    if not source then return end
+    if source.kind == "item" then return {name = JourneyNameColors.Item(source.id, source.name), isEnd = isEnd} end
+    local place, showOnMap = JourneyEntityDetails.GetPlace(source.kind, source.entity)
+    local name = source.kind == "npc" and JourneyNameColors.Npc(source.id, source.name) or JourneyNameColors.Object(source.name)
+    return {name = name, isEnd = isEnd, place = place, showOnMap = showOnMap}
 end
 
 ---What can tell versions of a quest apart, the most helpful one first.

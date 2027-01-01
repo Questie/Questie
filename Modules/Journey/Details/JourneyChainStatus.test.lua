@@ -184,6 +184,45 @@ describe("JourneyChainStatus", function()
         end)
     end)
 
+    describe("with versions of a quest, which the game completes together", function()
+        local names
+
+        before_each(function()
+            -- The Great Outdoors in two zones, and another quest that excludes them
+            category, names = "completed", {[1] = "The Great Outdoors", [2] = "The Great Outdoors", [3] = "Another Path"}
+            QuestieLoader:ImportModule("QuestieDB").QueryQuestSingle = function(id, field)
+                return field == "name" and names[id] or field == "exclusiveTo" and ({[1] = {2, 3}, [2] = {1, 3}, [3] = {1, 2}})[id] or nil
+            end
+        end)
+
+        after_each(function() Questie.db.char.journey = nil end)
+
+        it("should only count the one that the player turned in", function()
+            Questie.db.char.journey = {{Event = "Level", NewLevel = 6}, {Event = "Quest", SubType = "Accept", Quest = 1}, {Event = "Quest", SubType = "Complete", Quest = 2}}
+
+            assert.are_same({"unobtainable", "Another version is completed"}, {JourneyChainStatus.Get(1)})
+            assert.are.equal("completed", (JourneyChainStatus.Get(2)))
+            assert.are.equal("completed", (JourneyChainStatus.Get(3))) -- Not a version of it
+        end)
+
+        it("should count all if the history doesn't say which one it was", function()
+            Questie.db.char.journey = {{Event = "Quest", SubType = "Accept", Quest = 1}}
+
+            assert.are.equal("completed", (JourneyChainStatus.Get(1)))
+            assert.are.equal("completed", (JourneyChainStatus.Get(2)))
+        end)
+
+        it("should notice one that is turned in later", function()
+            Questie.db.char.journey = {}
+            assert.are.equal("completed", (JourneyChainStatus.Get(1)))
+
+            Questie.db.char.journey = {{Event = "Quest", SubType = "Complete", Quest = 2}}
+            JourneyChainStatus.Reset(2)
+
+            assert.are.equal("unobtainable", (JourneyChainStatus.Get(1)))
+        end)
+    end)
+
     it("should notice a turn-in before the game removes the quest from the log", function()
         category, logState = "log", "ready"
         assert.are.equal("ready", (JourneyChainStatus.Get(1)))

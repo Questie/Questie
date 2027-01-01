@@ -286,6 +286,7 @@ local function _GetDiagramStep(questId)
             end
         end,
         showTooltip = function() JourneyLinks.FillTooltip("quest", questId, nil, false) end,
+        hideJourney = JourneyWindow.Hide,
     }
 end
 

@@ -23,8 +23,10 @@ describe("JourneyChainTooltip", function()
         JourneyChainStatus.GetMissing = function(id) return missing[id] or {} end
         JourneyChainStatus.GetUnobtainableReason = function(id) return id == 9 and "Exclusive quest completed" or nil end
         local JourneyChainPlaces = QuestieLoader:ImportModule("JourneyChainPlaces")
-        JourneyChainPlaces.GetStart = function() return "Hemet", "Stranglethorn Vale" end
-        JourneyChainPlaces.GetEnd = function() return "Ajeck" end
+        JourneyChainPlaces.GetTarget = function(id)
+            if statuses[id] == "ready" then return {name = "Ajeck", isEnd = true} end
+            return {name = "Hemet", isEnd = false, place = "Stranglethorn Vale"}
+        end
         QuestieLoader:ImportModule("QuestieDB").GetQuest = function() return {Description = {"Kill it."}} end
         QuestieLoader:ImportModule("QuestieLib").GetColoredQuestName = function(_, id) return "Quest " .. id end
         QuestieLoader:ImportModule("WrappedText").TextWrap = function(_, line) return {line} end

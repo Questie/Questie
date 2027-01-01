@@ -323,6 +323,8 @@ local function _ShowCardTooltip(item)
         GameTooltip:AddLine("Click to select it", 0.5, 0.8, 1)
     end
     GameTooltip:AddLine("Right-click to open it in the Journey", 0.5, 0.8, 1)
+    local target = JourneyChainPlaces.GetTarget(item.questId)
+    if target and target.showOnMap then GameTooltip:AddLine("Shift+Right-click to show " .. target.name .. " on the map", 0.5, 0.8, 1) end
     GameTooltip:Show()
 end
 
@@ -382,7 +384,14 @@ local function _CreateCard()
     card:SetScript("OnLeave", _OnLeave)
     card:SetScript("OnClick", function(self, button)
         local item = self.item
-        if button == "RightButton" then
+        if button == "RightButton" and IsShiftKeyDown() then
+            local target = JourneyChainPlaces.GetTarget(item.questId)
+            if target and target.showOnMap then
+                window:Hide() -- It would cover the map, and so would the Journey
+                makeStep(item.questId).hideJourney()
+                target.showOnMap()
+            end
+        elseif button == "RightButton" then
             window:Hide() -- It would cover the Journey
             makeStep(item.questId).onClick()
         elseif item.unit.folded then

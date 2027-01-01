@@ -20,6 +20,12 @@ local CHAINS = {
     {questId = 93759, text = "Bounty (own lines)"},
     {questId = 1649, text = "Valor (not needed)"},
     {questId = 3639, text = "Engineer (versions)"},
+    {questId = 3791, text = "Morrowgrain (1 optional)"},
+    {questId = 96608, text = "Outdoors (one zone done)"},
+    {questId = 2997, text = "Divinity (one zone done)"},
+    {questId = 205, text = "Witchery (map: NPC)"},
+    {questId = 720, text = "Sign of Hope (map: object)"},
+    {questId = 551, text = "Parchment (from an item)"},
 }
 
 local holder

@@ -101,16 +101,13 @@ local function _GetGroups(unit)
     return groups
 end
 
----Adds who starts the quest, or who it is handed in to, and where.
----@param status JourneyChainStatus.Name
-local function _AddPlace(questId, status)
-    local isInLog = status == "active" or status == "ready"
-    local name, place
-    if isInLog then name, place = JourneyChainPlaces.GetEnd(questId) else name, place = JourneyChainPlaces.GetStart(questId) end
-    if not name then return end
+---Adds who starts the quest, or who it is turned in to, and where.
+local function _AddPlace(questId)
+    local target = JourneyChainPlaces.GetTarget(questId)
+    if not target then return end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(Questie:Colorize(isInLog and "Turn in to " or "Starts at ", "gold") .. name, 1, 1, 1)
-    if place then GameTooltip:AddLine(place, 0.7, 0.7, 0.7) end
+    GameTooltip:AddLine(Questie:Colorize(target.isEnd and "Turn in to " or "Starts at ", "gold") .. target.name, 1, 1, 1)
+    if target.place then GameTooltip:AddLine(target.place, 0.7, 0.7, 0.7) end
 end
 
 ---Fills the tooltip, which has to be open already.
@@ -142,7 +139,7 @@ function JourneyChainTooltip.Fill(questId, unit)
             if group.more > 0 then GameTooltip:AddLine("and " .. group.more .. " more", 0.7, 0.7, 0.7) end
         end
     end
-    _AddPlace(questId, status)
+    _AddPlace(questId)
 end
 
 return JourneyChainTooltip

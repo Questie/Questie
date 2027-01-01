@@ -3,13 +3,14 @@ dofile("setupTests.lua")
 describe("JourneyChainPlaces", function()
     ---@type JourneyChainPlaces
     local JourneyChainPlaces
-    local quests, npcs
+    local quests, npcs, status, shownOnMap
 
     local ELWYNN, TELDRASSIL, TANARIS = 12, 141, 440
 
     before_each(function()
         dofile("Modules/Libs/QuestieLoader.lua")
-        quests, npcs = {}, {}
+        quests, npcs, status, shownOnMap = {}, {}, "available", {}
+        QuestieLoader:ImportModule("JourneyChainStatus").Get = function() return status end
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QueryQuestSingle = function(id, field) return quests[id][field] end
         QuestieDB.GetNPC = function(_, id) return npcs[id] end
@@ -22,7 +23,10 @@ describe("JourneyChainPlaces", function()
         QuestieLib.GetRaceString = function(_, races) return races == 1 and "Human" or "Gnome" end
         local JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
         JourneyEntityDetails.GetZoneId = function(spawns) return spawns end
-        JourneyEntityDetails.GetPlace = function(_, entity) return entity.spawns and "zone " .. entity.spawns end
+        JourneyEntityDetails.GetPlace = function(_, entity)
+            if not entity.spawns then return end
+            return "zone " .. entity.spawns, function() shownOnMap[#shownOnMap + 1] = entity.name end
+        end
         local names = {[ELWYNN] = "Elwynn Forest", [TELDRASSIL] = "Teldrassil", [TANARIS] = "Tanaris"}
         QuestieLoader:ImportModule("ZoneDB").GetZoneName = function(id) return names[id] end
         local JourneyNameColors = QuestieLoader:ImportModule("JourneyNameColors")
@@ -77,31 +81,54 @@ describe("JourneyChainPlaces", function()
         end)
     end)
 
-    describe("GetStart and GetEnd", function()
-        it("should name who starts and who ends a quest, and where", function()
+    describe("GetTarget", function()
+        ---@return table Name, place, and "start" or "end"
+        local function GetTarget(id)
+            local target = JourneyChainPlaces.GetTarget(id)
+            return target and {target.name, target.place or "nowhere", target.isEnd and "end" or "start"}
+        end
+
+        it("should be who starts a quest, or who ends one in the quest log", function()
             AddQuest(1, "Sam", ELWYNN, {finishedBy = {{2}}})
             npcs[2] = {id = 2, name = "Lyreena", spawns = TELDRASSIL}
 
-            assert.are_same({"Sam", "zone 12"}, {JourneyChainPlaces.GetStart(1)})
-            assert.are_same({"Lyreena", "zone 141"}, {JourneyChainPlaces.GetEnd(1)})
+            for _, name in ipairs({"available", "locked", "missing", "unobtainable"}) do
+                status = name
+                assert.are_same({"Sam", "zone 12", "start"}, GetTarget(1))
+            end
+            for _, name in ipairs({"active", "ready"}) do
+                status = name
+                assert.are_same({"Lyreena", "zone 141", "end"}, GetTarget(1))
+            end
+            status = "completed"
+            assert.is_nil(GetTarget(1))
+        end)
+
+        it("should show on the map who it names", function()
+            AddQuest(1, "Sam", ELWYNN)
+
+            JourneyChainPlaces.GetTarget(1).showOnMap()
+
+            assert.are_same({"Sam"}, shownOnMap)
         end)
 
         it("should prefer an NPC that is friendly to the player, but name another one before nobody", function()
             AddQuest(1, "Thrall's Guard", TANARIS)
             npcs[1].friendlyToFaction = "H"
-            assert.are_same({"Thrall's Guard", "zone 440"}, {JourneyChainPlaces.GetStart(1)})
+            assert.are_same({"Thrall's Guard", "zone 440", "start"}, GetTarget(1))
 
             npcs[2] = {id = 2, name = "Sam", spawns = ELWYNN, friendlyToFaction = "A"}
             quests[1].startedBy = {{1, 2}}
-            assert.are_same({"Sam", "zone 12"}, {JourneyChainPlaces.GetStart(1)})
+            assert.are_same({"Sam", "zone 12", "start"}, GetTarget(1))
         end)
 
-        it("should name an object, or an item, which is nowhere in particular", function()
+        it("should be an object, or an item, which is nowhere on the map", function()
             quests[1], quests[2], quests[3] = {startedBy = {nil, {50}}}, {startedBy = {nil, nil, {60}}}, {}
 
-            assert.are_same({"Wanted Poster", "zone 12"}, {JourneyChainPlaces.GetStart(1)})
-            assert.are_same({"Torn Letter"}, {JourneyChainPlaces.GetStart(2)})
-            assert.is_nil(JourneyChainPlaces.GetStart(3))
+            assert.are_same({"Wanted Poster", "zone 12", "start"}, GetTarget(1))
+            assert.are_same({"Torn Letter", "nowhere", "start"}, GetTarget(2))
+            assert.is_nil(JourneyChainPlaces.GetTarget(2).showOnMap)
+            assert.is_nil(GetTarget(3))
         end)
     end)
 end)

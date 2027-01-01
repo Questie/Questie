@@ -125,6 +125,8 @@ like the same row four times. So the name is only there once, and each row says 
   enough for 30 of 44 such quests.
 - For a few, like the turn-ins of battlegrounds, nothing helps. They keep their name on every row.
 - "any" in the corner means that one of them is enough.
+- **Once one is done, it has the check, and the others are faded with a grey cross.** The game completes all versions when one is turned
+  in, so Questie alone can't tell which one it was. The history of the Journey can. If it doesn't know, all of them count as completed.
 
 ### The tooltip
 
@@ -134,6 +136,9 @@ The card says what the state is. The tooltip says what to do about it:
 - **All quests it still needs**, in the same words as the labels of the joins. Those that are done have a check. Behind the others
   is the quest the player can do now to get there, since several quests in a row often have the same name.
 - What else is missing, like the level. What the player has isn't listed.
+
+**Shift+right-click shows that person on the map**, with the same flash as "Show on Map" in the Journey. The chain and the Journey close,
+because both would cover the map. A quest that starts from an item has nowhere to go, so its tooltip doesn't offer it.
 
 ![The tooltip of a locked quest](journey-chain/tooltip.png)
 
@@ -419,7 +424,7 @@ It is in the addon and opens for any quest with the chain button in Journey.
 | File in `Modules/Journey/Details` | What it does |
 |---|---|
 | `JourneyChainStatus.lua` | State and requirement text of a quest |
-| `JourneyChainPlaces.lua` | Who starts and ends a quest, and what to call its versions |
+| `JourneyChainPlaces.lua` | Who to go to for a quest, and what to call its versions |
 | `JourneyChainTooltip.lua` | The tooltip of a quest |
 | `JourneyChainLayout.lua` | Where cards and lines go. Makes no game calls. |
 | `JourneyChainCard.lua` | Draws one card |
