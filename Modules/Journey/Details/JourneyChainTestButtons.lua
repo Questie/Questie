@@ -16,6 +16,8 @@ local CHAINS = {
     {questId = 1639, text = "Bartleby (line gaps)"},
     {questId = 98340, text = "Cat Spirit (race decides)"},
     {questId = 9233, text = "Omarion (not a rank)"},
+    {questId = 712, text = "Elements (own line)"},
+    {questId = 93759, text = "Bounty (own lines)"},
 }
 
 local holder

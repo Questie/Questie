@@ -11,6 +11,8 @@ local CARD_WIDTH, GROUP_WIDTH = 216, 264
 local CARD_GAP, LINE_GAP, STACK_GAP = 26, 18, 10
 -- Lines to a stacked card meet the middle of its strip
 local STACK_LINE_Y = 11
+-- From the middle of a card to a line to a join that leaves it beside its other lines, clear of the plus or minus. And between those.
+local EXIT_OFFSET, EXIT_LANE = 35, 12
 -- Space for the line that runs along the left side of a stack
 local STACK_INSET = 16
 -- Below a card: where the first fork runs, and how far apart lines running side by side are
@@ -991,12 +993,41 @@ local function _WouldCrossItsJoin(node, hop, joining)
     return false
 end
 
+---Gives lines to joins their own way out of a card, on the side of their join.
+---@param exits {node: table, direction: number, hops: table[]}[]
+---@param node table
+---@param hops table[]
+local function _AddExits(exits, node, hops)
+    for _, direction in ipairs({-1, 1}) do
+        local exit = {node = node, direction = direction, hops = {}}
+        for _, hop in ipairs(hops) do
+            if (hop.to.x < node.x) == (direction < 0) then
+                tinsert(exit.hops, hop)
+                hop.x = node.x + direction * EXIT_OFFSET
+            end
+        end
+        if #exit.hops > 0 then exits[#exits + 1] = exit end
+    end
+end
+
+---Puts lines that leave a card side by side in an order in which they don't cross: the outermost one goes to the highest join.
+local function _PlaceExits(exits)
+    for _, exit in ipairs(exits) do
+        table.sort(exit.hops, function(a, b) return a.join.y > b.join.y end)
+        local lane = min(EXIT_LANE, (exit.node.width / 2 - EXIT_OFFSET) / #exit.hops)
+        for index, hop in ipairs(exit.hops) do hop.x = exit.node.x + exit.direction * (EXIT_OFFSET + (index - 1) * lane) end
+    end
+end
+
 ---Splits the edges into hops of one row, and gives every fork and join a bar in the gap between the rows. Forks run in the upper part
 ---of a gap and joins in the lower part.
 ---@return table[] hops
 ---@return table[] gaps
+---@return table[] arriving
+---@return table[] leaving
+---@return table[] exits
 local function _RouteLines(edges, rowCount)
-    local hops, leaving, arriving, gaps = {}, {}, {}, {}
+    local hops, leaving, arriving, gaps, exits = {}, {}, {}, {}, {}
     for row = 1, rowCount do gaps[row] = {forks = {}, joins = {}} end
     local function Append(lists, node, hop)
         if not lists[node] then
@@ -1040,35 +1071,37 @@ local function _RouteLines(edges, rowCount)
         elseif only and (only.isJoined or floor(only.x + 0.5) == floor(node.x + 0.5)) then
             only.x = node.x
         else
-            -- If one line goes straight down, the others leave it for their join at the height of that join. So does a line that would
-            -- cross others into its join. Not if the player has to choose, since that is said on the fork.
-            local forked, straight, direct = {}, {}, {}
-            local goesOn, hasSplit = false, false
+            -- A line that would cross others into its join goes down below the card first, and leaves at the height of that join. So does
+            -- one beside a line that goes straight down. Not if the player has to choose, since that is said on the fork.
+            local direct, forked, straight = {}, {}, nil
+            local hasSplit = false
             for _, hop in ipairs(list) do
-                goesOn = goesOn or (not hop.isJoined and floor(hop.x + 0.5) == floor(node.x + 0.5))
+                if not hop.isJoined and floor(hop.x + 0.5) == floor(node.x + 0.5) then straight = hop end
                 hasSplit = hasSplit or hop.edge.split ~= nil
             end
             for _, hop in ipairs(list) do
-                if hop.isJoined and not hasSplit and (goesOn or _WouldCrossItsJoin(node, hop, arriving[hop.to])) then
-                    hop.x = node.x
-                    direct[#direct + 1] = hop
-                end
+                local isDirect = hop.isJoined and not hasSplit and (straight or _WouldCrossItsJoin(node, hop, arriving[hop.to]))
+                tinsert(isDirect and direct or forked, hop)
             end
-            for _, hop in ipairs(list) do
-                hop.isShared = #list > 1
-                if #direct > 0 and not hop.isJoined and floor(hop.x + 0.5) == floor(node.x + 0.5) then
-                    straight[#straight + 1] = hop
-                elseif not _Contains(direct, hop) then
-                    forked[#forked + 1] = hop
+            local hasExits = #direct > 0 and (straight ~= nil or #direct > 1)
+            if hasExits then
+                -- They can't share a line: it would look as if the quest at its end needs everything of the joins on the way
+                _AddExits(exits, node, direct)
+                if straight then straight.passes = direct end
+                if #forked > (straight and 1 or 0) then
+                    for _, hop in ipairs(direct) do tinsert(forked, hop) end
+                else
+                    forked = {}
                 end
+            elseif direct[1] then
+                direct[1].x, direct[1].leavesAtJoin = node.x, true
             end
+            for _, hop in ipairs(list) do hop.isShared = not hasExits or #forked > 0 end
             if #forked > 0 then
                 local bar = AddBar(gaps[node.row].forks, node, forked)
                 for _, hop in ipairs(forked) do hop.fork = bar end
                 _FindForkLabels(node, forked, bar)
             end
-            for _, hop in ipairs(direct) do hop.leavesAt = {hop} end
-            for _, hop in ipairs(straight) do hop.leavesAt = direct end
         end
     end
     for _, list in ipairs(arriving) do
@@ -1083,7 +1116,7 @@ local function _RouteLines(edges, rowCount)
             and (hop.edge.kind == "optional" or (hop.edge.need and not hop.isNeedSaid))
         if isLabeled then hop.isLabeled, gaps[node.row - 1].hasLabel = true, true end
     end
-    return hops, gaps, arriving, leaving
+    return hops, gaps, arriving, leaving, exits
 end
 
 ---Bars that would overlap go below each other.
@@ -1221,23 +1254,12 @@ local function _MergeShared(segments)
     return result
 end
 
----Where two lines cross that have nothing to do with each other, the vertical one gets a small gap. Otherwise they look connected.
+---Where two lines cross, the vertical one gets a small gap. Otherwise they look connected, which lines only are where one of them ends.
 ---@param segments JourneyChainLayout.Segment[]
 ---@return JourneyChainLayout.Segment[] segments
 local function _CutCrossings(segments)
     local result, verticals, horizontals = {}, {}, {}
     for _, segment in ipairs(segments) do tinsert(abs(segment.x1 - segment.x2) < 0.5 and verticals or horizontals, segment) end
-    local function HaveSameSource(a, b)
-        -- A line out of a shared join isn't the line of one of the quests above it anymore
-        if a.junction or b.junction then return a.junction == b.junction end
-        local isSource = {}
-        for _, link in ipairs(a.links) do isSource[link.from] = true end
-        for _, link in ipairs(b.links) do
-            if isSource[link.from] then return true end
-        end
-        return false
-    end
-
     table.sort(horizontals, function(a, b) return a.y1 < b.y1 end)
     for _, horizontal in ipairs(horizontals) do result[#result + 1] = horizontal end
     for _, vertical in ipairs(verticals) do
@@ -1246,7 +1268,7 @@ local function _CutCrossings(segments)
             local y = horizontal.y1
             if y + CROSSING_GAP >= piece.y2 then break end
             if y - CROSSING_GAP > piece.y1 and vertical.x1 > min(horizontal.x1, horizontal.x2) + 1
-                and vertical.x1 < max(horizontal.x1, horizontal.x2) - 1 and not HaveSameSource(vertical, horizontal) then
+                and vertical.x1 < max(horizontal.x1, horizontal.x2) - 1 then
                 local rest = {}
                 for key, value in pairs(piece) do rest[key] = value end
                 piece.y2, piece.arrow, piece.continuesEnd = y - CROSSING_GAP, nil, true
@@ -1276,9 +1298,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
     local previous, previousEdge
     for _, hop in ipairs(hops) do
         local edge, from, to = hop.edge, hop.from, hop.to
-        for _, direct in ipairs(hop.leavesAt or {}) do
-            if not hop.fork or direct.join.y > hop.fork.y then hop.fork = direct.join end
-        end
+        if hop.leavesAtJoin then hop.fork = hop.join end
         if edge ~= previousEdge then previous, previousEdge = nil, edge end
         local kind, startY = edge.kind, from.y + from.height
         local links = _LinkAll(_GetSources(edge.from), _GetTargets(edge.to), edge.need)
@@ -1330,6 +1350,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             labels[#labels + 1] = {id = "join" .. node.key, units = targets, x = node.x, y = first.join.y, isJoin = true}
         elseif first.isLabeled then
             local top = first.fork and first.fork.y or gaps[node.row - 1].y
+            for _, other in ipairs(first.passes or {}) do top = max(top, other.join.y) end
             labels[#labels + 1] = {
                 id = "line" .. node.key, units = {node}, x = node.x, y = (top + node.y) / 2 - 4, isBeside = true,
                 isOptional = first.edge.kind == "optional", need = first.edge.need,
@@ -1414,8 +1435,9 @@ function JourneyChainLayout.Place(units, quests, maxWidth)
     local rows = _OrderRows(nodes, rowCount)
     _AlignColumns(rows)
     _CenterEnds(rows)
-    local hops, gaps, arriving, leaving = _RouteLines(edges, rowCount)
+    local hops, gaps, arriving, leaving, exits = _RouteLines(edges, rowCount)
     _SetHeights(rows, gaps)
+    _PlaceExits(exits)
 
     local left, right, bottom = huge, -huge, 0
     for _, node in ipairs(nodes) do

@@ -283,20 +283,23 @@ always there, open or in a collapsed branch, so there is no hidden part to look 
 5. **Lines.** Forks run in the upper part of the space between two rows, joins in the lower part. Lines that would overlap get
    their own lane.
 
-Four rules keep the lines easy to follow:
+Five rules keep the lines easy to follow:
 
 - **Quests that need the same share one join.** The lines meet once, with one label, and split again below it. With a join for
   each quest their lines would cross. This alone removed nearly all crossings on Classic and Forever.
-- **Lines branch off at the height of their join.** If a quest leads to a join and also straight down, its line goes straight down
-  and leaves it for the join there. With a fork above the join, it would run across its neighbors.
-- **Unrelated lines that still cross** leave a small gap in the vertical one. Two chains on Classic and Forever need this.
+- **A line to a join never shares its way with another line.** If a quest leads straight down and is also needed for a join, the
+  line to the join leaves the card beside the other one. If it branched off the line down, the quest at the end of that line would
+  seem to need the whole join. This is common: 15 quests on Forever and over 250 on MoP were drawn like that.
+- **A line that would run across its neighbors** on the way from a fork to its join goes down first, and turns at the height of the
+  join.
+- **Lines that still cross** leave a small gap in the vertical one. Two chains on Classic and two on Forever need this.
 - **The start and the end of a chain are centered** on the quests next to them, if there is room.
 
 ![The Mithril Order](journey-chain/mithril-order.png)
 
 An offline test placed every chain of all six versions, both whole and with different branches
 collapsed. No cards overlap, no
-quest is lost, no line runs through a card and no unrelated lines cross without a gap.
+quest is lost, no line runs through a card and no lines cross without a gap.
 
 ![Two joins that share a quest](journey-chain/two-joins.png)
 
@@ -370,7 +373,7 @@ grey makes red titles harder to read: red has a contrast of 4.9 on the fill abov
   - Open 29547 and 29611. Each has over 1,000 quests, and placing them takes about half a second offline. In the client the game
     stands still for that long, and drawing comes on top. If that is too much, place them in a coroutine with the ThreadLib, or
     bring back a limit.
-  - Chains with 300 or more cards weren't checked for crossing lines.
+  - In a few very large chains from Wrath on, two unrelated lines can end at the same spot and look connected.
   - Try collapsing, hovering and scrolling in one of them.
 - The drawing was only tested in the Forever client at one UI scale. Check the lines and the glow in the other clients and at other
   scales.

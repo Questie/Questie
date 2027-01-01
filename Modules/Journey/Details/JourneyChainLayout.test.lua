@@ -124,7 +124,7 @@ describe("JourneyChainLayout", function()
     end)
 
     describe("lines", function()
-        ---@return number count Of the places where a line runs across another one that has nothing to do with it
+        ---@return number count Of the places where a line runs across another one without a gap
         local function CountCrossings(segments)
             local count = 0
             for _, flat in ipairs(segments) do
@@ -132,11 +132,29 @@ describe("JourneyChainLayout", function()
                     local isAcross = flat.y1 == flat.y2 and steep.x1 == steep.x2
                         and steep.x1 > math.min(flat.x1, flat.x2) and steep.x1 < math.max(flat.x1, flat.x2)
                         and flat.y1 > steep.y1 and flat.y1 < steep.y2
-                    local isSameLine = flat.junction == steep.junction and (flat.junction or flat.links[1].from == steep.links[1].from)
-                    if isAcross and not isSameLine then count = count + 1 end
+                    if isAcross then count = count + 1 end
                 end
             end
             return count
+        end
+
+        ---Where a line touches one into a join that it doesn't lead to, it looks as if its quest needs everything of that join.
+        ---@return string[] touches Like "1>2 at join for 3"
+        local function GetTouches(segments)
+            local touches = {}
+            for _, flat in ipairs(segments) do
+                for _, steep in ipairs(segments) do
+                    local isTouching = flat.role == "leg" and flat.y1 == flat.y2 and steep.x1 == steep.x2
+                        and steep.x1 >= math.min(flat.x1, flat.x2) and steep.x1 <= math.max(flat.x1, flat.x2)
+                        and flat.y1 >= steep.y1 and flat.y1 <= steep.y2
+                    local target = flat.links[1].to
+                    for _, link in ipairs(steep.links) do isTouching = isTouching and link.to ~= target end
+                    if isTouching then
+                        table.insert(touches, steep.links[1].from .. ">" .. steep.links[1].to .. " at join for " .. target)
+                    end
+                end
+            end
+            return touches
         end
 
         ---@return string[] connections Every pair of quests that is connected by lines, like "1>2"
@@ -177,6 +195,41 @@ describe("JourneyChainLayout", function()
             assert.are.equal(unitByQuest[3].x, unitByQuest[5].x)
         end)
 
+        it("should keep a line to a join apart from one that goes straight on to a quest that doesn't need the join", function()
+            local chains = {
+                -- Study of the Elements: 1 leads to 3 by itself, and to 4 together with 2
+                {{1, 3}, {1, 4}, {2, 4}},
+                -- The Bounty of Nature: 5 needs 1, 2 and 3, and both 1 and 3 also lead to a quest by themselves
+                {{1, 4}, {1, 5}, {2, 5}, {3, 5}, {3, 6}},
+                -- With a third quest that the line has to fork for anyway
+                {{1, 3}, {1, 4}, {2, 4}, {1, 5}},
+                -- 2 is needed for two joins, on both sides or on the same one
+                {{1, 4}, {2, 4}, {2, 5}, {2, 6}, {3, 6}},
+                {{1, 4}, {1, 5}, {2, 5}, {1, 6}, {3, 6}},
+                MITHRIL_ORDER,
+            }
+            for _, chain in ipairs(chains) do
+                local result = Place((JourneyChainLayout.GetUnits(CreateGraph(chain), quests)))
+
+                assert.are_same({}, GetTouches(result.segments))
+                assert.are.equal(0, CountCrossings(result.segments))
+                assert.are.equal(#chain, #GetConnections(result.segments))
+            end
+        end)
+
+        it("should start below the card that they leave, clear of its plus or minus", function()
+            local units, unitByQuest = JourneyChainLayout.GetUnits(CreateGraph({{1, 3}, {1, 4}, {2, 4}}), quests)
+            local first, starts = unitByQuest[1], {}
+            for _, segment in ipairs(Place(units).segments) do
+                if segment.links[1].from == 1 and segment.y1 == first.y + first.height then
+                    starts[segment.links[1].to] = math.abs(segment.x1 - first.x)
+                end
+            end
+
+            assert.are.equal(0, starts[3])
+            assert.is_true(starts[4] > 10 and starts[4] < first.width / 2)
+        end)
+
         it("should meet in one join for quests that need the same, and lead from each to each", function()
             local result = Place((JourneyChainLayout.GetUnits(CreateGraph({{1, 3}, {2, 3}, {1, 4}, {2, 4}}), quests)))
 
@@ -204,6 +257,13 @@ describe("JourneyChainLayout", function()
                 end
             end
             assert.is_true(gapCount > 0)
+            assert.are.equal(0, CountCrossings(result.segments))
+        end)
+
+        it("should leave a gap where two lines of the same quest run across each other", function()
+            local edges = {{1, 2}, {3, 4, "parent"}, {2, 4}, {1, 4}, {2, 5}, {3, 5}}
+            local result = Place((JourneyChainLayout.GetUnits(CreateGraph(edges), quests)))
+
             assert.are.equal(0, CountCrossings(result.segments))
         end)
 
