@@ -75,6 +75,7 @@ local NOP_FUNCTION = function() end
 -- forward declaration
 local _UnloadAlreadySpawnedIcons
 local _RegisterObjectiveTooltips, _DetermineIconsToDraw, _GetIconsSortedByDistance
+local _AddSourceItemObjective, _AddRequiredSourceItemObjective, _AddSpellItemObjective
 local _DrawObjectiveIcons, _DrawObjectiveWaypoints
 
 ---A row can finish and reopen while the same quest is still active. Its new draw owns a different spawn record.
@@ -437,6 +438,12 @@ function QuestieQuest.IsReadyToTurnIn(quest)
     return complete == 1 or (complete == 0 and quest.isComplete == true)
 end
 
+---Whether objective tooltips stay registered for untracked quests (their icons stay hidden).
+---@return boolean
+function QuestieQuest.KeepsUntrackedTooltips()
+    return Questie.db.profile.keepUntrackedObjectiveTooltips and true or false
+end
+
 ---Whether a completed quest keeps its turn-in pin and tooltip while untracked quests are hidden.
 ---@param questId QuestId
 ---@return boolean
@@ -735,6 +742,12 @@ function QuestieQuest:AddToQuestLog(quest)
     -- see _QuestieFrame.ShouldBeHidden.
     if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest.KeepsUntrackedTurnIn(questId) then
         QuestieQuest:PopulateObjectiveNotes(quest)
+    elseif QuestieQuest.KeepsUntrackedTooltips() then
+        -- untracked: icons stay hidden, objective tooltips stay
+        QuestieQuest.RegisterObjectiveTooltips(quest)
+        _AddSourceItemObjective(quest)
+        _AddRequiredSourceItemObjective(quest)
+        _AddSpellItemObjective(quest)
     else
         QuestieTooltips:RemoveQuest(questId)
     end
@@ -795,7 +808,7 @@ function QuestieQuest:GetAllQuestIds()
 end
 
 -- This checks and manually adds quest item tooltips for sourceItems
-local function _AddSourceItemObjective(quest)
+_AddSourceItemObjective = function(quest)
     if quest.sourceItemId then
         -- Save the itemObjective table from the quests objectives table
         local objectives = QuestieDB.QueryQuestSingle(quest.Id, "objectives")[3]
@@ -837,7 +850,7 @@ local function _AddSourceItemObjective(quest)
 end
 
 -- This checks and manually adds quest item tooltips for SpellItems
-local function _AddSpellItemObjective(quest)
+_AddSpellItemObjective = function(quest)
     if quest.SpellItemId then
         local spellobjectives = QuestieDB.QueryQuestSingle(quest.Id, "objectives")[6]
 
@@ -861,7 +874,7 @@ local function _AddSpellItemObjective(quest)
 end
 
 -- This checks and manually adds quest item tooltips for requiredSourceItems
-local function _AddRequiredSourceItemObjective(quest)
+_AddRequiredSourceItemObjective = function(quest)
     if quest.requiredSourceItems then
         for index, requiredSourceItemId in pairs(quest.requiredSourceItems) do
             -- Save the itemObjective table from the quests objectives table

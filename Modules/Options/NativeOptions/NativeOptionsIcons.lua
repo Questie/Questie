@@ -106,7 +106,7 @@ function QuestieOptionsEngine.tabs.icons:Initialize()
                                 end
                                 if value == true then
                                     for questId, acceptance in ActiveQuests.Iterate() do
-                                        if acceptance.quest and (not QuestieQuest:ShouldShowQuestNotes(questId)) and not QuestieQuest.KeepsUntrackedTurnIn(questId) then
+                                        if acceptance.quest and (not QuestieQuest:ShouldShowQuestNotes(questId)) and not QuestieQuest.KeepsUntrackedTurnIn(questId) and not QuestieQuest.KeepsUntrackedTooltips() then
                                             QuestieTooltips:RemoveQuest(questId)
                                         end
                                     end
