@@ -396,6 +396,17 @@ WorldMapFrame.pinPools[WORLDMAP_PIN_TEMPLATE] = worldmapPinsPool
 ---@type HBDWorldMapLayer?
 local layer
 local layoutWidth, layoutHeight, iconScale
+---@type Frame?
+local customCanvas
+---@type number?
+local customCanvasScale
+---@type number?
+local customZoomPercent
+
+local function _IsFiniteNumber(value)
+    return not (issecretvalue and issecretvalue(value)) and type(value) == "number"
+        and value > -math.huge and value < math.huge
+end
 
 ---Anchor a placed button using its last projection. The offsets must account for the button's own scale.
 ---@param icon IconFrame
@@ -409,11 +420,26 @@ end
 ---@param self HBDWorldMapLayer
 local function _LayoutIcons(self)
     local map = self:GetMap()
-    local width, height = map:GetCanvas():GetSize()
-    -- At login HBD can place icons before the first SetMapID creates the canvas zoom levels.
-    local zoom = map.ScrollContainer.zoomLevels and map:GetCanvasZoomPercent() or 0
+    local width, height, zoom, canvasScale, globalPinScale
+    if customCanvas then
+        width, height = customCanvas:GetSize()
+        if not _IsFiniteNumber(width) then width = 0 end
+        if not _IsFiniteNumber(height) then height = 0 end
+        zoom = customZoomPercent or 0
+        canvasScale = customCanvasScale or customCanvas:GetScale()
+        if not _IsFiniteNumber(canvasScale) or canvasScale <= 0 then
+            canvasScale = 1
+        end
+        globalPinScale = map and map.GetGlobalPinScale and map:GetGlobalPinScale() or 1
+    else
+        width, height = map:GetCanvas():GetSize()
+        -- At login HBD can place icons before the first SetMapID creates the canvas zoom levels.
+        zoom = map.ScrollContainer.zoomLevels and map:GetCanvasZoomPercent() or 0
+        canvasScale = map:GetCanvasScale()
+        globalPinScale = map:GetGlobalPinScale()
+    end
     -- MapCanvasPinMixin.ApplyCurrentScale with SetScalingLimits(1, 1.0, 1.2) on all six clients.
-    local scale = (1 + 0.2 * math.min(1, math.max(0, zoom))) / map:GetCanvasScale() * map:GetGlobalPinScale()
+    local scale = (1 + 0.2 * math.min(1, math.max(0, zoom))) / canvasScale * globalPinScale
     local scaleChanged = scale ~= iconScale
     if not scaleChanged and width == layoutWidth and height == layoutHeight then
         return
@@ -701,6 +727,55 @@ function pins.SetWorldMapViewport(mapId, minX, minY, maxX, maxY)
     return true
 end
 
+---Redirect the shared world map pin layer to a custom canvas frame instead of Blizzard's canvas.
+---@param canvasFrame Frame @Custom frame whose size and scale drive icon layout.
+---@param canvasScale? number @Optional scale override; defaults to canvasFrame:GetScale().
+---@param zoomPercent? number @Optional zoom percentage (0–1); defaults to 0.
+---@return boolean
+function pins.SetWorldMapCanvas(canvasFrame, canvasScale, zoomPercent)
+    if layer and customCanvas ~= canvasFrame then
+        layer:SetParent(canvasFrame)
+        layer:ClearAllPoints()
+        layer:SetAllPoints(canvasFrame)
+    end
+    customCanvas = canvasFrame
+    customCanvasScale = canvasScale
+    customZoomPercent = zoomPercent
+    if layer then
+        _LayoutIcons(layer)
+    end
+    return true
+end
+
+---Update the scale and zoom inputs for the active custom world map canvas without reparenting.
+---@param canvasScale? number @Optional scale override; nil falls back to customCanvas:GetScale().
+---@param zoomPercent? number @Optional zoom percentage (0–1); nil defaults to 0.
+---@return boolean @False if no custom canvas is currently set.
+function pins.SetWorldMapCanvasScale(canvasScale, zoomPercent)
+    if not customCanvas then return false end
+    customCanvasScale = canvasScale
+    customZoomPercent = zoomPercent
+    if layer then
+        _LayoutIcons(layer)
+    end
+    return true
+end
+
+---Restore the shared world map pin layer to Blizzard's default map canvas.
+---@return boolean @False if no custom canvas was set.
+function pins.ClearWorldMapCanvas()
+    if not customCanvas then return false end
+    customCanvas, customCanvasScale, customZoomPercent = nil, nil, nil
+    if layer then
+        local defaultCanvas = layer:GetMap():GetCanvas()
+        layer:SetParent(defaultCanvas)
+        layer:ClearAllPoints()
+        layer:SetAllPoints(defaultCanvas)
+        _LayoutIcons(layer)
+    end
+    return true
+end
+
 ---Reproject after a map or continent visibility change, or an explicit invalidation. Zoom and resizing reuse layer coordinates.
 ---Removal already detaches its buttons. Forcing a refresh there would project every surviving icon on the next map open.
 ---Callers outside HBD can set the provider's forceUpdate flag to refresh even when the map ID is unchanged.
@@ -731,13 +806,23 @@ worldmapProviderPin.OnCanvasSizeChanged = _LayoutIcons
 ---Anchor the layer to the canvas on acquisition so panning moves every child together.
 function worldmapProviderPin:OnAcquired()
     layer = self
-    self:SetAllPoints(self:GetMap():GetCanvas())
+    local target = customCanvas or self:GetMap():GetCanvas()
+    if self.SetParent then
+        self:SetParent(target)
+    end
+    if self.ClearAllPoints then
+        self:ClearAllPoints()
+    end
+    self:SetAllPoints(target)
     _LayoutIcons(self)
 end
 
 ---Detach the children before Blizzard returns their shared parent to the pool.
 function worldmapProviderPin:OnReleased()
     worldmapProvider:RemoveAllData()
+    if self.SetParent and worldmapPinsPool.parent then
+        self:SetParent(worldmapPinsPool.parent)
+    end
     layer = nil
 end
 

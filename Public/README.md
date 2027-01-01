@@ -25,8 +25,9 @@ All functions in `Questie.API` follow the same rules:
 
 ## World map icons
 
-Map addons can change where Questie places icons, which icon centers it draws and how high the
-icons sit above the artwork. Questie keeps ownership of the buttons. The minimap is unaffected.
+Map addons can change where Questie places icons, which icon centers it draws, how high the icons
+sit above the artwork and which canvas frame hosts the world map icon layer. Questie retains
+ownership of the icon buttons, pooling, tooltips and clicks. The minimap is unaffected.
 
 Use UI map IDs and normalized destination coordinates. X increases to the right and Y increases
 downwards from the top left. The latest call from any addon wins within each scope, including a
@@ -37,6 +38,9 @@ clear. Overrides last until cleared or the UI reloads. Changing maps alone leave
 | `SetWorldMapZoneTransform(sourceMapId, destinationMapId, left, top, width, height)` | One source and destination pair | Project the source zone into a rectangle with positive width and height. |
 | `SetWorldMapViewport(mapId, minX, minY, maxX, maxY)` | One destination | Include icon centers within these bounds, including the edges. Each minimum must be below its maximum. |
 | `SetWorldMapIconBaseFrameLevel(level, manualLevel)` | All world maps | Use an integer base from 0 to 8992. The optional manual base defaults to `level` and accepts integers from 0 to `level`. Passing `nil` alone restores both to 2016. |
+| `SetWorldMapCanvas(canvasFrame, canvasScale, zoomPercent)` | All world maps | Reparent Questie's shared world map icon layer onto an unprotected third-party frame, sizing and positioning icons against `canvasFrame:GetSize()`. Optional positive finite `canvasScale` defaults to `canvasFrame:GetScale()`. Optional finite `zoomPercent` is normalized to 0–1 (clamped). |
+| `SetWorldMapCanvasScale(canvasScale, zoomPercent)` | Active custom canvas | Apply a lightweight layout update using `canvasScale`, `zoomPercent` and the current `canvasFrame:GetSize()` without rescanning registered icons. Returns `false` when no custom canvas is active. |
+| `ClearWorldMapCanvas()` | All world maps | Return the shared icon layer to `WorldMapFrame:GetCanvas()` and restore Blizzard canvas sizing. Returns `true` only when an override was removed. |
 
 A transform preserves the original coordinates. For example, a rectangle of `0.5, 0, 0.5, 0.5`
 maps a source position of (20%, 60%) to (60%, 30%). Icons registered only by world coordinates
@@ -53,9 +57,16 @@ To draw your own icons above Questie's townsfolk and below its quests, call
 quests use 2104–2107 and finishers use 2108. Your icons can use 2054–2103 in the same frame stratum.
 A later call with just `2100` moves the manual range back to 2100–2103.
 
-Setters return true on success and false before Questie is ready or for unknown maps. Clear calls
-return true only when they remove an override. Invalid arguments raise an error after initialization.
-All coordinates and dimensions must be finite.
+`SetWorldMapCanvas` only reparents Questie's own unprotected layer frame, so it is safe to call
+during combat lockdown. `canvasFrame` must be an unprotected, non-forbidden frame implementing
+`GetSize` and `GetScale`; protected or forbidden frames and secret values are rejected with an
+error. Patrol route lines (`WaypointMap` / `DrawWaypoints`) remain on `WorldMapFrame:GetCanvas()`
+and are not moved by `SetWorldMapCanvas`.
+
+Setters return true on success and false before Questie is ready, for unknown maps, or when
+`SetWorldMapCanvasScale` is called without an active custom canvas. Clear calls return true only
+when they remove an override. Invalid arguments raise an error after initialization. All
+coordinates, dimensions, scales and zoom values must be finite.
 
 ### Stitched map example
 
@@ -85,6 +96,26 @@ those bounds as the view pans. When a visible edge approaches the margin's outer
 padded bounds. Apply the same rule vertically. Recalculate for a new destination map or a zoom
 that changes the visible area substantially. Larger margins keep more icons active during zoom.
 
+### Custom canvas example
+
+To render Questie's world map icons on an unprotected third-party map frame (including during
+combat lockdown), attach the shared layer to your canvas, call `SetWorldMapCanvasScale` as zoom
+changes, and clear the override when leaving the custom view.
+
+```lua
+local api = Questie.API
+api.RegisterOnReady(function()
+    if not api.SetWorldMapCanvas then return end
+    api.SetWorldMapCanvas(myCanvasFrame, 1.0, 0.0)
+end)
+
+-- On zoom or resize of myCanvasFrame (lightweight; does not rescan icons)
+Questie.API.SetWorldMapCanvasScale(currentScale, currentZoomPercent)
+
+-- When closing or leaving the custom map view
+Questie.API.ClearWorldMapCanvas()
+```
+
 ### Leaving a custom layout
 
 Reset the overrides you set. Clearing also removes any later override from another addon in the same scope.
@@ -93,4 +124,5 @@ Reset the overrides you set. Clearing also removes any later override from anoth
 Questie.API.ClearWorldMapZoneTransform(1436, 1429)
 Questie.API.ClearWorldMapViewport(1429)
 Questie.API.ClearWorldMapIconBaseFrameLevel()
+Questie.API.ClearWorldMapCanvas()
 ```

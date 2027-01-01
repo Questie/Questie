@@ -109,3 +109,55 @@ end
 function Questie.API.ClearWorldMapIconBaseFrameLevel()
     return Questie.API.SetWorldMapIconBaseFrameLevel(nil)
 end
+
+---Redirect Questie's world map icon layer onto a custom canvas frame instead of Blizzard's world map canvas.
+---@param canvasFrame Frame @Unprotected, non-forbidden frame implementing GetSize and GetScale.
+---@param canvasScale? number @Positive finite scale override. Omit to read canvasFrame:GetScale().
+---@param zoomPercent? number @Finite zoom percentage (clamped to 0–1). Omit for 0.
+---@return boolean @False before Questie is ready.
+function Questie.API.SetWorldMapCanvas(canvasFrame, canvasScale, zoomPercent)
+    if not Questie.API.isReady then return false end
+    if (issecretvalue and issecretvalue(canvasFrame)) or type(canvasFrame) ~= "table" then
+        error("Questie.API.SetWorldMapCanvas: canvasFrame must be a Frame with GetSize and GetScale", 2)
+    end
+    if type(canvasFrame.IsForbidden) == "function" and canvasFrame:IsForbidden() then
+        error("Questie.API.SetWorldMapCanvas: canvasFrame must not be forbidden", 2)
+    end
+    if (C_Widget and C_Widget.IsFrameWidget and not C_Widget.IsFrameWidget(canvasFrame))
+        or type(canvasFrame.IsObjectType) ~= "function" or not canvasFrame:IsObjectType("Frame")
+        or type(canvasFrame.GetSize) ~= "function" or type(canvasFrame.GetScale) ~= "function" then
+        error("Questie.API.SetWorldMapCanvas: canvasFrame must be a Frame with GetSize and GetScale", 2)
+    end
+    if type(canvasFrame.IsProtected) == "function" and canvasFrame:IsProtected() then
+        error("Questie.API.SetWorldMapCanvas: canvasFrame must not be protected", 2)
+    end
+    if canvasScale ~= nil and (not _IsFinite(canvasScale) or canvasScale <= 0) then
+        error("Questie.API.SetWorldMapCanvas: canvasScale must be a positive finite number", 2)
+    end
+    if zoomPercent ~= nil and not _IsFinite(zoomPercent) then
+        error("Questie.API.SetWorldMapCanvas: zoomPercent must be a finite number", 2)
+    end
+    return HBDPins.SetWorldMapCanvas(canvasFrame, canvasScale, zoomPercent)
+end
+
+---Update the scale and zoom inputs for an active custom world map canvas without reparenting the icon layer.
+---@param canvasScale? number @Positive finite scale override. Omit to read canvasFrame:GetScale().
+---@param zoomPercent? number @Finite zoom percentage (clamped to 0–1). Omit for 0.
+---@return boolean @False before Questie is ready or when no custom canvas is set.
+function Questie.API.SetWorldMapCanvasScale(canvasScale, zoomPercent)
+    if not Questie.API.isReady then return false end
+    if canvasScale ~= nil and (not _IsFinite(canvasScale) or canvasScale <= 0) then
+        error("Questie.API.SetWorldMapCanvasScale: canvasScale must be a positive finite number", 2)
+    end
+    if zoomPercent ~= nil and not _IsFinite(zoomPercent) then
+        error("Questie.API.SetWorldMapCanvasScale: zoomPercent must be a finite number", 2)
+    end
+    return HBDPins.SetWorldMapCanvasScale(canvasScale, zoomPercent)
+end
+
+---Restore Questie's world map icon layer to Blizzard's default world map canvas.
+---@return boolean @False before Questie is ready or when no custom canvas was set.
+function Questie.API.ClearWorldMapCanvas()
+    if not Questie.API.isReady then return false end
+    return HBDPins.ClearWorldMapCanvas()
+end
