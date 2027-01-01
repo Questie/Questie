@@ -288,6 +288,7 @@ function QuestieTracker.Initialize()
     QuestieCombatQueue:Queue(function()
         QuestieTracker.HandleZoneChanged() -- covers login/reload while already inside an instance
 
+        QuestieTracker.SyncNativeUntrackedQuests()
         QuestieTracker.MigrateNativeQuestWatches()
 
         -- Look for any QuestID's that don't belong in the Questie.db.char.TrackedQuests or
@@ -353,6 +354,59 @@ function QuestieTracker.MigrateNativeQuestWatches()
             end
         end
     end
+end
+
+-- Forever's quest log has its own track checkboxes. Quests the player unchecked there before installing Questie would
+-- still show in the tracker with auto tracking, so on the first start they are untracked in Questie as well.
+-- Later starts skip this: Questie can track a quest without its native watch, e.g. when a quest is accepted while the
+-- game's own auto quest watch is off.
+function QuestieTracker.SyncNativeUntrackedQuests()
+    local char = Questie.db.char
+    if (not Questie.IsForever) or char.nativeQuestWatchesSynced then
+        return
+    end
+
+    -- Untracked quests or Journey entries show that Questie ran on this character before this sync existed.
+    if (not Questie.db.profile.autoTrackQuests) or next(char.AutoUntrackedQuests) or (char.journey and next(char.journey)) then
+        char.nativeQuestWatchesSynced = true
+        return
+    end
+
+    local untrackedQuestIds = {}
+    local numEntries = QuestieCompat.GetNumQuestLogEntries()
+    for questLogIndex = 1, numEntries do
+        local _, _, _, isHeader, _, _, _, questId = QuestieCompat.GetQuestLogTitle(questLogIndex)
+        if (not isHeader) then
+            if (not questId) or questId <= 0 then
+                -- The game cache did not fill in time. Retry on the next start instead of syncing a partial quest log.
+                return
+            end
+            if C_QuestLog.GetQuestWatchType(questId) == nil then
+                untrackedQuestIds[#untrackedQuestIds + 1] = questId
+            end
+        end
+    end
+    char.nativeQuestWatchesSynced = true
+
+    if #untrackedQuestIds == 0 then
+        return
+    end
+
+    for _, questId in ipairs(untrackedQuestIds) do
+        char.AutoUntrackedQuests[questId] = true
+    end
+    -- Quest icons are drawn before the tracker starts. The combat queue does not run this in a coroutine.
+    if Questie.db.profile.hideUntrackedQuestsMapIcons then
+        ThreadLib.ThreadInstant(function()
+            MapIconVisibility.HideQuestIcons()
+            for _, questId in ipairs(untrackedQuestIds) do
+                if not QuestieQuest.KeepsUntrackedTurnIn(questId) then
+                    QuestieTooltips:RemoveQuest(questId)
+                end
+            end
+        end)
+    end
+    CommsVisibility:ScheduleSnapshot("SYNC_NATIVE_UNTRACKED")
 end
 
 function QuestieTracker:ResetLocation()
