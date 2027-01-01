@@ -35,8 +35,8 @@ tinsert(eventQuests, {"Winter Veil", 8788, "25/12", "2/1", nil, nil, Questie.IsF
 tinsert(eventQuests, {"Winter Veil", 8803, "25/12", "2/1"}) -- A Festive Gift
 tinsert(eventQuests, {"Winter Veil", 8827, "25/12", "2/1"}) -- Winter's Presents
 tinsert(eventQuests, {"Winter Veil", 8828, "25/12", "2/1"}) -- Winter's Presents
-tinsert(eventQuests, {"Winter Veil", 8860, "31/12", "1/1"}) -- New Year Celebrations!
-tinsert(eventQuests, {"Winter Veil", 8861, "31/12", "1/1"}) -- New Year Celebrations!
+tinsert(eventQuests, {"Winter Veil", 8860, "31/12", "31/12"}) -- New Year Celebrations!
+tinsert(eventQuests, {"Winter Veil", 8861, "31/12", "31/12"}) -- New Year Celebrations!
 
 -- SoD quests
 tinsert(eventQuests, {"Winter Veil", 79482, nil, nil, nil, nil, not Questie.IsSoD}) -- Stolen Winter Veil Treats
