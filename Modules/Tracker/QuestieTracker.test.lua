@@ -379,15 +379,19 @@ describe("QuestieTracker", function()
     end)
 
     describe("native-only quest tracking", function()
-        local originalForever, originalQuestLog
+        local originalForever, originalQuestLog, originalConstants
         local titleMock, removeWatchMock, quest, QuestEventHandler
 
         before_each(function()
             originalForever = Questie.IsForever
             originalQuestLog = _G.C_QuestLog
+            originalConstants = _G.Constants
+            _G.Constants = {QuestWatchConsts = {MAX_QUEST_WATCHES = 25}}
             Questie.IsForever = true
             _G.C_QuestLog = {
                 GetQuestWatchType = function() return 1 end,
+                GetNumQuestWatches = function() return 24 end,
+                AddQuestWatch = spy.new(function() end),
                 RemoveQuestWatch = spy.new(function() end),
             }
             Questie.db.profile.autoTrackQuests = true
@@ -409,6 +413,7 @@ describe("QuestieTracker", function()
         after_each(function()
             Questie.IsForever = originalForever
             _G.C_QuestLog = originalQuestLog
+            _G.Constants = originalConstants
             titleMock:revert()
             removeWatchMock:revert()
         end)
@@ -423,6 +428,36 @@ describe("QuestieTracker", function()
             assert.spy(removeWatchMock).was.called_with(2, true)
             assert.is_true(Questie.db.char.TrackedQuests[91741])
             assert.spy(QuestieTracker.Update).was.called()
+        end)
+
+        it("never toggles off a quest that was already tracked", function()
+            TrackerData.ContainsQuest = function() return true end
+
+            QuestieTracker.TrackQuestId(91741)
+
+            assert.spy(C_QuestLog.AddQuestWatch).was.not_called()
+            assert.spy(QuestEventHandler.IsQuestAccepted).was.not_called()
+        end)
+
+        it("leaves a native add to the watch hook when a slot is available", function()
+            Questie.db.char.AutoUntrackedQuests[91741] = true
+            QuestieTracker.TrackQuestId(91741)
+
+            assert.spy(C_QuestLog.AddQuestWatch).was.called_with(91741)
+            assert.spy(QuestEventHandler.IsQuestAccepted).was.not_called()
+        end)
+
+        it("restores a Questie-only quest at the native watch limit without evicting a watch", function()
+            Questie.db.char.AutoUntrackedQuests[91741] = true
+            C_QuestLog.GetNumQuestWatches = function() return 25 end
+            local index = stub(QuestieLoader:ImportModule("QuestieCompat"), "GetQuestLogIndexByID", function() return 2 end)
+
+            QuestieTracker.TrackQuestId(91741)
+            index:revert()
+
+            assert.is_nil(Questie.db.char.AutoUntrackedQuests[91741])
+            assert.spy(C_QuestLog.AddQuestWatch).was.not_called()
+            assert.spy(C_QuestLog.RemoveQuestWatch).was.not_called()
         end)
 
         it("retracks and expands an unknown native quest", function()

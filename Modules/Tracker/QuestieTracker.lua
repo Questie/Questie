@@ -1433,6 +1433,23 @@ function QuestieTracker.RemoveQuestWatch(index, isQuestie)
     end
 end
 
+---Track an untracked quest from the log. Forever's QuestMapQuestOptions_TrackQuest caps
+---native watches at MAX_QUEST_WATCHES. At the cap Questie can still display the quest
+---without evicting another watch. The other clients already use Questie-only tracking.
+---@param questId QuestId
+function QuestieTracker.TrackQuestId(questId)
+    if QuestieTracker.IsTrackedByQuestie(questId) then return end
+    if Questie.IsForever and C_QuestLog.GetNumQuestWatches() < Constants.QuestWatchConsts.MAX_QUEST_WATCHES then
+        -- The native watch hook calls AQW_Insert after the add.
+        C_QuestLog.AddQuestWatch(questId)
+    else
+        QuestieTracker:AQW_Insert(QuestieCompat.GetQuestLogIndexByID(questId), QUEST_WATCH_NO_EXPIRE)
+    end
+end
+
+---Remove the watch and any active focus, then queue a redraw. Forever also mirrors this
+---change in Blizzard's quest log when a native watch exists.
+---@param questId QuestId
 function QuestieTracker:UntrackQuestId(questId)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:UntrackQuestId] - ", questId)
     if not Questie.db.profile.autoTrackQuests then
