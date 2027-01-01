@@ -21,7 +21,8 @@ describe("JourneyChainStatus", function()
         local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
         QuestieLib.GetRaceString = function() return "Human" end
         local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
-        QuestieProfessions.GetProfessionName = function() return "Leatherworking" end
+        QuestieProfessions.GetProfessionName = function(_, id) return id == 186 and "Mining" or "Leatherworking" end
+        QuestieProfessions.GetRankName = function(_, rank) return ({"Apprentice", "Journeyman", "Expert", "Artisan"})[rank] end
         QuestieLoader:ImportModule("JourneyDetails").GetFactText = function(label, value) return label .. ": " .. value end
 
         dofile("Modules/Journey/Details/JourneyChainStatus.lua")
@@ -66,6 +67,18 @@ describe("JourneyChainStatus", function()
         Require("requiredSkill", {165, 225})
 
         assert.are_same({"missing", "Leatherworking (225)"}, {JourneyChainStatus.Get(1)})
+    end)
+
+    it("should name every profession the player can choose from", function()
+        Require("requiredRanks", {{165, 4}, {186, 4}})
+
+        assert.are_same({"missing", "Leatherworking (Artisan), Mining (Artisan)"}, {JourneyChainStatus.Get(1)})
+    end)
+
+    it("should say that the player must not have a rank", function()
+        Require("requiredRanks", {{165, -4}})
+
+        assert.are_same({"missing", "Not Leatherworking (Artisan)"}, {JourneyChainStatus.Get(1)})
     end)
 
     it("should be locked without saying more while an earlier quest is missing", function()

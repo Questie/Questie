@@ -45,7 +45,13 @@ local function _GetRequirementText(requirement)
     elseif field == "requiredSkill" then
         return _GetProfessionText(value[1], value[2])
     elseif field == "requiredRanks" then
-        return _GetProfessionText(value[1][1], l10n(QuestieProfessions:GetRankName(math.abs(value[1][2]))))
+        -- Every quest with ranks has several of them: a choice of professions, or ranks the player must not have
+        local texts = {}
+        for index, rank in ipairs(value) do
+            local text = _GetProfessionText(rank[1], l10n(QuestieProfessions:GetRankName(math.abs(rank[2]))))
+            texts[index] = rank[2] < 0 and l10n("Not") .. " " .. text or text
+        end
+        return table.concat(texts, ", ")
     elseif field == "requiredMinRep" or field == "requiredMaxRep" then
         local standing = JourneyFactions.GetStandingAt(value[2]).name
         if field == "requiredMaxRep" then standing = l10n("below %s", standing) end
