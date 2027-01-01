@@ -212,4 +212,16 @@ describe("native advanced options", function()
             assert.is_true(isEnabled)
         end)
     end)
+
+    describe("update notification toggle", function()
+        it("defaults to enabled and stores the selected value", function()
+            local engine = QuestieLoader:ImportModule("QuestieOptionsEngine")
+            local toggle = engine.tabs.advanced:Initialize().items.showUpdateNotifications
+
+            assert.is_true(toggle.get())
+            toggle.set(nil, false)
+            assert.is_false(toggle.get())
+            assert.is_false(Questie.db.profile.showUpdateNotifications)
+        end)
+    end)
 end)
