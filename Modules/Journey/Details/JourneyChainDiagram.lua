@@ -94,6 +94,8 @@ local LINE_PATTERNS = {
     XOR = {mark = 7, gap = 5},
 }
 local window
+-- The chain that was asked for last, until the Journey closes
+local viewRequest
 
 ---Journey can open a quest by ID even when Questie's visibility rules hide it.
 ---@param id QuestId
@@ -3153,6 +3155,7 @@ local function _DrawGraph(graph, currentId, makeStep, onSelectQuest)
 end
 
 function JourneyChainDiagram.Hide()
+    viewRequest = nil
     if JourneyChainView.Hide then JourneyChainView.Hide() end
     if window then window:Hide() end
 end
@@ -3171,8 +3174,11 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep, onSe
     end
     -- Prototype: the new view replaces the drawing below, which the tests still use
     if JourneyChainView.Show then
+        local request = {}
+        viewRequest = request
         JourneyNeededFor.WhenChainsBuilt(function()
-            if JourneyThread.IsInCombat() then return end
+            -- That can take a few seconds. The player can have closed everything, or opened another chain.
+            if viewRequest ~= request or JourneyThread.IsInCombat() then return end
             local questId = JourneyNeededFor.ResolveQuestId(currentId)
             if questId ~= currentId then previous, following = {}, {} end
             local graph = JourneyChainDiagram.Build(questId, previous, following, VIEW_OPTIONS)

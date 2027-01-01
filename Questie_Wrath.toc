@@ -281,6 +281,8 @@ Modules\Journey\Data\QuestieJourneyFactions.lua
 Modules\Journey\tabs\MyJourney\History.lua
 Modules\Journey\tabs\MyJourney\QuestieJourneyShare.lua
 Modules\Journey\Details\JourneyChainStatus.lua
+Modules\Journey\Details\JourneyChainPlaces.lua
+Modules\Journey\Details\JourneyChainTooltip.lua
 Modules\Journey\Details\JourneyChainLayout.lua
 Modules\Journey\Details\JourneyChainLine.lua
 Modules\Journey\Details\JourneyChainCard.lua

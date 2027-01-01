@@ -7,7 +7,7 @@ local CHAINS = {
     {questId = 1286, text = "Deserters (choices)"},
     {questId = 96101, text = "Camping 101"},
     {questId = 8960, text = "Bodley (long row)"},
-    {questId = 1799, text = "Orb of Orahil (joins)"},
+    {questId = 1799, text = "Orb of Orahil (any + both)"},
     {questId = 97286, text = "Research (40 options)"},
     {questId = 1119, text = "Zanzil (only one)"},
     {questId = 253, text = "Bride (while in quest log)"},
@@ -18,6 +18,8 @@ local CHAINS = {
     {questId = 9233, text = "Omarion (not a rank)"},
     {questId = 712, text = "Elements (own line)"},
     {questId = 93759, text = "Bounty (own lines)"},
+    {questId = 1649, text = "Valor (not needed)"},
+    {questId = 3639, text = "Engineer (versions)"},
 }
 
 local holder

@@ -100,6 +100,7 @@ describe("JourneyWindow", function()
         QuestieLoader:ImportModule("QuestieOptionsEngine").ShowFrame = function() settingsOpened = settingsOpened + 1 end
 
         QuestieLoader:ImportModule("JourneyChainDiagram").Hide = spy.new(function() end)
+        QuestieLoader:ImportModule("JourneyChainDiagram").RefreshQuestState = spy.new(function() end)
         dofile("Modules/Journey/JourneyHints.lua")
         dofile("Modules/Journey/Window/JourneyWindow.lua")
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
@@ -390,6 +391,13 @@ describe("JourneyWindow", function()
             ClickTab("history")
 
             assert.is_true(title:IsShown())
+        end)
+
+        it("should bring the quest chain up to date too, which can be open without the Journey", function()
+            JourneyWindow.Refresh()
+
+            assert.is_false(JourneyWindow.IsShown())
+            assert.spy(QuestieLoader:ImportModule("JourneyChainDiagram").RefreshQuestState).was.called(1)
         end)
 
         it("should say so when the user switched to it or opened the window on it, but not when it is only refreshed", function()

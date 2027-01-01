@@ -275,8 +275,9 @@ function JourneyWindow.Hide()
     end
 end
 
----Brings the tab that is shown up to date, if one is.
+---Brings the tab that is shown up to date, if one is, and the quest chain.
 function JourneyWindow.Refresh()
+    JourneyChainDiagram.RefreshQuestState()
     if JourneyWindow.IsShown() then
         _GetSelectedTab().Refresh()
     end

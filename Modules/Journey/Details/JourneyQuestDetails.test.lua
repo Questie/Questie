@@ -107,18 +107,13 @@ describe("JourneyQuestDetails", function()
         _G.C_Spell = {GetSpellName = function(id) return id == 3365 and "Opening" or nil end}
         local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
         QuestieReputation.GetFactionName = function(id) return ({[72] = "Stormwind", [87] = "Bloodsail Buccaneers"})[id] end
-        -- The standings are tested with JourneyFactions. Of these, the Tillers are a friendship.
+        -- The standings are tested with JourneyFactions
         local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
-        JourneyFactions.GetStandingAt = function(reputation)
-            local name, start = "Unfriendly", -3000
-            if reputation >= 3000 then
-                name, start = "Friendly", 3000
-            elseif reputation >= 0 then
-                name, start = "Neutral", 0
-            end
-            return {name = name, value = reputation - start}
-        end
-        JourneyFactions.IsFriendship = function(id) return id == 1272 end
+        local reputationTexts = {
+            ["72 3000"] = "Friendly", ["72 4500"] = "Friendly + 1,500", ["87 -3000"] = "Unfriendly", ["87 500"] = "Neutral + 500",
+            ["404 3000"] = "Friendly", ["1272 4500"] = "4,500",
+        }
+        JourneyFactions.GetReputationText = function(id, reputation) return reputationTexts[id .. " " .. reputation] end
         originalBreakUp = _G.BreakUpLargeNumbers
         _G.BreakUpLargeNumbers = function(number)
             return ({[1500] = "1,500", [4500] = "4,500"})[number] or tostring(number)

@@ -34,6 +34,9 @@ local STRIP_HEIGHT, TITLE_Y, LINE_HEIGHT = 22, 29, 29
 local PICTURE_SIZE, PICTURE_STEP, MAX_PICTURES = 18, 21, 2
 local TOGGLE_SIZE = 18 -- Like in the lists of the Journey
 
+-- Of a card that is one line, and of one with a strip and a title of one line
+JourneyChainCard.LINE_HEIGHT, JourneyChainCard.MIN_HEIGHT = LINE_HEIGHT, 50
+
 local GOLD, WHITE = {1, 0.82, 0}, {1, 1, 1}
 local DO_NOW = {fill = {0.115, 0.095, 0.05}, border = GOLD, strip = {0.30, 0.21, 0.03}, text = GOLD}
 ---@type table<JourneyChainStatus.Name, table>
@@ -46,14 +49,6 @@ local LOOKS = {
     locked = {fill = {0.07, 0.07, 0.072}, border = {0.27, 0.27, 0.28}, strip = {0.13, 0.13, 0.135}, text = {0.7, 0.7, 0.7}},
     unobtainable = {fill = {0.06, 0.06, 0.062}, border = {0.19, 0.19, 0.2}, strip = {0.09, 0.09, 0.095}, text = {0.75, 0.75, 0.75}},
 }
-
-local function _GetWords(status)
-    if status == "completed" then return l10n("Completed") end
-    if status == "active" then return l10n("Active") end
-    if status == "ready" then return QUEST_WATCH_QUEST_READY end
-    if status == "available" then return l10n("Available") end
-    return status == "unobtainable" and "Unobtainable" or "Locked"
-end
 
 ---Icons for what kind of quest it is and who can do it, the most important one first.
 ---@param isRow boolean? The versions of a quest only show what tells them apart: who can do them
@@ -94,6 +89,14 @@ local function _GetPictures(questId, status, isRow)
     local skill = not isRow and QuestieDB.QueryQuestSingle(questId, "requiredSkill")
     if skill then pictures[#pictures + 1] = QuestieProfessions.GetProfessionIcon(skill[1]) end
     return pictures, typeCount
+end
+
+---@return boolean isForSame Whether the same races and classes can do both quests
+local function _IsForSame(questId, otherId)
+    for _, field in ipairs({"requiredRaces", "requiredClasses"}) do
+        if (QuestieDB.QueryQuestSingle(questId, field) or 0) ~= (QuestieDB.QueryQuestSingle(otherId, field) or 0) then return false end
+    end
+    return true
 end
 
 local function _SetStatusIcon(icon, questId, status, y)
@@ -201,6 +204,13 @@ function JourneyChainCard.Create(parent)
     card.title = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     card.title:SetJustifyH("LEFT")
     card.title:SetWordWrap(true)
+    -- Below the title, where this version of a quest starts. The other versions are rows like this one.
+    card.version = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    card.version:SetJustifyH("LEFT")
+    card.version:SetWordWrap(false)
+    card.versionIcon = card:CreateTexture(nil, "ARTWORK")
+    card.versionEdge = card:CreateTexture(nil, "BORDER", nil, 3)
+    QuestieOptionsUtils.DisableSnapping(card.versionEdge)
 
     -- The plus or minus where the lines leave the first card of a branch
     local toggle = CreateFrame("Button", nil, card)
@@ -249,10 +259,12 @@ end
 ---@param title string
 ---@param rowIndex number? Further versions of a quest are rows below its card
 ---@param isCompact boolean Whether completed and unobtainable quests are one line high
+---@param versionName string? What tells this version of the quest apart. The title is only on the first card then.
 ---@return number height
-function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact)
+function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact, versionName)
     local status, reason, shortReason = JourneyChainStatus.Get(questId)
     local look, width = LOOKS[status], unit.width
+    versionName = versionName and "|cffcfccc4" .. versionName .. "|r"
     local isLine = rowIndex ~= nil or (isCompact and not unit.folded and #unit.ids == 1 and (status == "completed" or status == "unobtainable"))
     local isFaded = status == "unobtainable"
     card:SetWidth(JourneyChainLine.Round(width))
@@ -270,18 +282,21 @@ function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact)
         behind.fill:SetShown(unit.folded ~= nil)
     end
 
-    -- A row only shows its status if it differs from the card's
-    local hasIcon = not rowIndex or status ~= JourneyChainStatus.Get(unit.lead)
+    -- Rows only show their status if it isn't the same for all
+    local isMixed = false
+    for _, id in ipairs(unit.ids) do isMixed = isMixed or JourneyChainStatus.Get(id) ~= JourneyChainStatus.Get(unit.lead) end
+    local hasIcon = not rowIndex or isMixed
     if hasIcon then _SetStatusIcon(card.icon, questId, status, isLine and -14 or -12) else card.icon:Hide() end
 
     local pictures, typeCount = _GetPictures(questId, status, rowIndex ~= nil)
-    local countText = unit.folded and unit.foldedDone .. " of " .. unit.foldedCount or #unit.ids > 1 and "any 1 of " .. #unit.ids or ""
+    if versionName and rowIndex and _IsForSame(questId, unit.ids[1]) then pictures = {} end
+    local countText = unit.folded and unit.foldedDone .. " of " .. unit.foldedCount or #unit.ids > 1 and "any" or ""
     card.count:SetText(countText)
     card.count:SetShown(not rowIndex)
     local countWidth = countText ~= "" and not rowIndex and card.count:GetStringWidth() + 8 or 0
 
     card.state:SetWidth(0)
-    card.state:SetText(reason or _GetWords(status))
+    card.state:SetText(reason or JourneyChainStatus.GetName(status == "missing" and "locked" or status))
     card.state:SetTextColor(look.text[1], look.text[2], look.text[3])
     card.state:SetAlpha(isFaded and 0.6 or 1)
     local function GetSpace() return width - 36 - #pictures * PICTURE_STEP - countWidth end
@@ -308,15 +323,34 @@ function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact)
     card.count:ClearAllPoints()
     card.count:SetPoint("TOPRIGHT", -8 - #pictures * PICTURE_STEP, -6)
 
-    local titleX = isLine and hasIcon and 28 or 8
+    local textX = (isMixed or not rowIndex) and 28 or 8
+    local titleX = isLine and textX or 8
     card.title:ClearAllPoints()
     card.title:SetPoint("TOPLEFT", titleX, isLine and -8 or -TITLE_Y)
     card.title:SetWidth(isLine and width - titleX - 6 - #pictures * PICTURE_STEP or width - 16)
     card.title:SetMaxLines(isLine and 1 or 2)
-    card.title:SetText(title)
+    card.title:SetText(rowIndex and versionName or title)
     card.title:SetAlpha(isFaded and 0.6 or 1)
 
     local height = JourneyChainLine.Round(isLine and LINE_HEIGHT or TITLE_Y + ceil(card.title:GetStringHeight()) + 9)
+    local hasVersion = versionName ~= nil and not rowIndex
+    card.version:SetShown(hasVersion)
+    card.versionEdge:SetShown(hasVersion)
+    card.versionIcon:SetShown(hasVersion and isMixed)
+    if hasVersion then
+        if isMixed then _SetStatusIcon(card.versionIcon, questId, status, -height - 14) end
+        local x = isMixed and 28 or 8
+        card.version:SetPoint("TOPLEFT", x, -height - 8)
+        card.version:SetWidth(width - x - 6)
+        card.version:SetText(versionName)
+        card.version:SetAlpha(isFaded and 0.6 or 1)
+        local thickness = JourneyChainLine.UpdatePixelSize()
+        card.versionEdge:SetColorTexture(look.border[1], look.border[2], look.border[3], 1)
+        card.versionEdge:SetPoint("TOPLEFT", 0, -height)
+        card.versionEdge:SetPoint("TOPRIGHT", 0, -height)
+        card.versionEdge:SetHeight(thickness)
+        height = height + JourneyChainLine.Round(LINE_HEIGHT)
+    end
     card:SetHeight(height)
     card:Show()
     return height

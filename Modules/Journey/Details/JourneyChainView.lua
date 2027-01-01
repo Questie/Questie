@@ -9,12 +9,18 @@ local JourneyChainCard = QuestieLoader:ImportModule("JourneyChainCard")
 local JourneyChainLayout = QuestieLoader:ImportModule("JourneyChainLayout")
 ---@type JourneyChainLine
 local JourneyChainLine = QuestieLoader:ImportModule("JourneyChainLine")
+---@type JourneyChainPlaces
+local JourneyChainPlaces = QuestieLoader:ImportModule("JourneyChainPlaces")
 ---@type JourneyChainStatus
 local JourneyChainStatus = QuestieLoader:ImportModule("JourneyChainStatus")
+---@type JourneyChainTooltip
+local JourneyChainTooltip = QuestieLoader:ImportModule("JourneyChainTooltip")
 ---@type LibQuestieDB
 local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestieLib
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestieOptionsUtils
 local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 ---@type QuestieOptionsWindow
@@ -78,6 +84,8 @@ local graph, makeStep, selectedId
 local isCompact, collapsed = false, {}
 -- All units of the chain, their branches, and the units on the screen, where a collapsed branch is one
 local allUnits, unitByQuest, branches, shownUnits
+-- What tells the versions of a quest apart, by the key of its unit. False if nothing does.
+local versionNames = {}
 -- Where the top left of the chain is in the window
 local panX, panY = 0, 0
 ---@type table<string, JourneyChainView.Item>
@@ -86,6 +94,7 @@ local freeFrames = {card = {}, label = {}}
 -- The card under the mouse, the one it left last, and the units to light besides the path, as for the plus or minus
 local hovered, lastHovered, litMembers
 local lingerSeconds, moveSeconds
+local isRefreshing, refreshedQuestId = false, nil
 -- The quests shown for collapsed branches that aren't done completely
 local unfinishedLeads = {}
 
@@ -120,51 +129,48 @@ local function _GetTargetColor(questId)
     return JourneyChainStatus.CanDoNow(questId) and GOLD or GRAY
 end
 
----The color of a line that several quests share, from the quests it comes from.
----@param segment JourneyChainLayout.Segment
-local function _GetSourceColor(segment)
-    local doneCount, activeCount, sourceCount, seen = 0, 0, 0, {}
-    for _, link in ipairs(segment.links) do
-        if not seen[link.from] then
-            seen[link.from] = true
-            sourceCount = sourceCount + 1
-            local status = JourneyChainStatus.Get(link.from)
-            if status == "completed" and not unfinishedLeads[link.from] then
-                doneCount = doneCount + 1
-            elseif link.need and (status == "active" or status == "ready") then
-                activeCount = activeCount + 1 -- Being in the quest log is enough
-            end
+local NOT_DONE, IN_LOG, DONE = 0, 1, 2
+
+---The color for how far the quests are that a line or a join comes from: green if they are done, gold if the rest only has to be in the
+---quest log and is, or else gray. Of a choice one quest is enough. Quests that aren't needed only count if there are no others.
+---@param links JourneyChainLayout.Link[]
+---@return number[] color
+function JourneyChainView.GetProgressColor(links)
+    local progress, conditions, isNeeded = {}, {}, false
+    for _, link in ipairs(links) do
+        local status = JourneyChainStatus.Get(link.from)
+        local value = status == "completed" and not unfinishedLeads[link.from] and DONE
+            or link.need and (status == "active" or status == "ready") and IN_LOG or NOT_DONE
+        progress[link.from] = max(progress[link.from] or NOT_DONE, value)
+        isNeeded = isNeeded or not link.isOptional
+    end
+    for _, link in ipairs(links) do
+        if not (isNeeded and link.isOptional) then
+            local condition = link.choice or not isNeeded and "optional" or link.from
+            conditions[condition] = max(conditions[condition] or NOT_DONE, progress[link.from])
         end
     end
-    -- Where lines into a join run together, a choice only needs one of them
-    local needed = segment.needed or (segment.role == "leg" and segment.kind ~= "required" and 1) or sourceCount
-    if doneCount >= needed then return GREEN end
-    return doneCount + activeCount >= needed and GOLD or GRAY
+    local lowest = DONE
+    for _, value in pairs(conditions) do lowest = min(lowest, value) end
+    return lowest == DONE and GREEN or lowest == IN_LOG and GOLD or GRAY
 end
 
 ---@param segment JourneyChainLayout.Segment
 local function _GetLineColor(segment)
     if segment.role == "neck" then return _GetTargetColor(segment.links[1].to) end
-    local color = _GetSourceColor(segment)
+    local color = JourneyChainView.GetProgressColor(segment.links)
     if segment.role == "branch" and color ~= GRAY then return _GetTargetColor(segment.links[1].to) end
     return color
 end
 
----How many of the quests that lead into a join are needed.
----@param unit JourneyChainLayout.Unit
----@return string
-local function _GetJoinText(unit)
-    local total, needed = unit.required + unit.choice, unit.required + unit.choices
-    if total <= 1 then return unit.optional .. " optional" end
-    if needed == total then return "Requires all " .. total end
-    if needed == 1 then return total == 2 and "Either one" or "Any 1 of " .. total end
-    return "Requires " .. needed .. " of " .. total
-end
-
 ---@param label JourneyChainLayout.Label
 ---@return string
-local function _GetLabelText(label)
-    if label.isJoin then return _GetJoinText(label.units[1]) end
+function JourneyChainView.GetLabelText(label)
+    if label.isJoin then
+        if label.isChoice then return "Any" end
+        if label.needed < 2 then return label.optional .. " optional" end
+        return label.needed == 2 and "Requires both" or "Requires all " .. label.needed
+    end
     if label.isOptional then return "Optional" end
     local need = label.need == "active" and "While in quest log" or label.need == "accepted" and "Once accepted"
     if not label.isSplit then return need end
@@ -307,13 +313,7 @@ end
 ---@param item JourneyChainView.Item
 local function _ShowCardTooltip(item)
     GameTooltip:SetOwner(item.frame, "ANCHOR_RIGHT")
-    makeStep(item.questId).showTooltip()
-    local requirements = JourneyChainStatus.GetRequirements(item.questId)
-    if #requirements > 0 then GameTooltip:AddLine(" ") end
-    for _, requirement in ipairs(requirements) do
-        local icon = requirement.isMet and Questie.icons.checkmark or Questie.icons.cross
-        GameTooltip:AddLine("|T" .. icon .. ":12|t " .. requirement.text, 1, 1, 1)
-    end
+    JourneyChainTooltip.Fill(item.questId, unitByQuest[item.questId])
     local unit = item.unit
     GameTooltip:AddLine(" ")
     if #unit.ids > 1 then GameTooltip:AddLine(#unit.ids .. " versions of this quest. You only need one.", 0.5, 0.8, 1) end
@@ -673,12 +673,19 @@ local function _UseCards(unit)
     if unit.folded then _PrepareFolded(unit) end
     unit.width, unit.height, unit.cards = JourneyChainLayout.GetWidth(unit), 0, {}
     local border = JourneyChainLine.UpdatePixelSize()
+    if #unit.ids > 1 and versionNames[unit.key] == nil then versionNames[unit.key] = JourneyChainPlaces.GetVersionNames(unit.ids) or false end
+    local names = #unit.ids > 1 and versionNames[unit.key] or {}
     for index, questId in ipairs(unit.ids) do
         local item = _UseItem("card:" .. unit.key .. ":" .. index, "card")
         item.unit, item.questId, item.level = unit, questId, index > 1 and ROW_LEVEL or CARD_LEVEL
         item.frame:EnableMouse(true)
         item.offsetY = unit.height
-        local height = JourneyChainCard.Fill(item.frame, unit, questId, makeStep(questId).text, index > 1 and index - 1 or nil, isCompact)
+        local title, name, rowIndex = makeStep(questId).text, names[questId], index > 1 and index - 1 or nil
+        if name then
+            title = QuestieLib:GetColoredQuestName(questId, true, false, false) -- Every version has its own ID
+            if Questie.db.profile.showQuestIDs.journey then name = name .. " (" .. questId .. ")" end
+        end
+        local height = JourneyChainCard.Fill(item.frame, unit, questId, title, rowIndex, isCompact, name)
         unit.height = unit.height + height - (index < #unit.ids and border or 0) -- Rows share a border
         item.frame.toggle:Hide()
         unit.cards[index] = item
@@ -701,7 +708,7 @@ local function _UseLine(segment, keyByLead)
     local color = _GetLineColor(segment)
     item.line = item.line or {}
     item.line.kind, item.line.color, item.line.hasArrow = segment.kind, color, segment.arrow
-    item.line.topColor = segment.fade and _GetSourceColor(segment) or nil
+    item.line.topColor = segment.fade and JourneyChainView.GetProgressColor(segment.links) or nil
     item.line.continuesStart, item.line.continuesEnd = segment.continuesStart, segment.continuesEnd
     item.links = segment.links
     item.to = {segment.x1 + PADDING, segment.y1 + PADDING, segment.x2 + PADDING, segment.y2 + PADDING}
@@ -709,16 +716,20 @@ end
 
 ---@param label JourneyChainLayout.Label
 local function _UseLabel(label)
-    local item, isMet = _UseItem("label:" .. label.id, "label"), false
-    for _, unit in ipairs(label.units) do isMet = isMet or _GetTargetColor(unit.lead) ~= GRAY end
-    if label.isLeaving then
+    local item = _UseItem("label:" .. label.id, "label")
+    local isMet
+    if label.links then
+        isMet = JourneyChainView.GetProgressColor(label.links) == GREEN
+    elseif label.isLeaving then
         local status = JourneyChainStatus.Get(label.units[1].lead)
         isMet = status == "completed" or (label.need ~= nil and (status == "active" or status == "ready"))
+    else
+        isMet = _GetTargetColor(label.units[1].lead) ~= GRAY
     end
     local frame = item.frame
     item.units = label.units
     item.borderColor = isMet and GREEN or LABEL_BORDER
-    frame.text:SetText(_GetLabelText(label))
+    frame.text:SetText(JourneyChainView.GetLabelText(label))
     local pixel = JourneyChainLine.UpdatePixelSize()
     frame.fill:SetPoint("TOPLEFT", pixel, -pixel)
     frame.fill:SetPoint("BOTTOMRIGHT", -pixel, pixel)
@@ -793,8 +804,6 @@ function JourneyChainView.Draw(anchorKey)
         if first and first.unit == unit then oldBottoms[unit.key] = {x = first.to[1] + unit.width / 2 + panX, y = first.to[2] + unit.height + panY} end
     end
 
-    allUnits, unitByQuest = JourneyChainLayout.GetUnits(graph, quests)
-    branches = JourneyChainLayout.GetBranches(allUnits)
     shownUnits = JourneyChainLayout.Collapse(allUnits, branches, collapsed)
     for _, unit in ipairs(shownUnits) do _UseCards(unit) end
     local layout = JourneyChainLayout.Place(shownUnits, quests, window.view:GetWidth() - 2 * PADDING)
@@ -830,6 +839,21 @@ function JourneyChainView.Draw(anchorKey)
     _StartMoving(panX - oldPanX, panY - oldPanY, oldContainers, old ~= nil)
 end
 
+---Has to be called when a quest changed, since that can change which version of a quest comes first.
+local function _ReadChain()
+    allUnits, unitByQuest = JourneyChainLayout.GetUnits(graph, quests)
+    branches = JourneyChainLayout.GetBranches(allUnits)
+end
+
+---Only the size of the cards, without the lines. Large chains don't have to be drawn to know that they don't fit.
+---@return boolean
+local function _CouldFit()
+    local cardHeight = isCompact and JourneyChainCard.LINE_HEIGHT or JourneyChainCard.MIN_HEIGHT
+    local area = 0
+    for _, unit in ipairs(allUnits) do area = area + JourneyChainLayout.GetWidth(unit) * cardHeight end
+    return area < window.view:GetWidth() * window.view:GetHeight()
+end
+
 ---Shows the whole chain if it fits in the window. Otherwise the branches beside the quest start collapsed.
 ---@param chain JourneyChainDiagram.Graph
 ---@param questId QuestId
@@ -839,28 +863,43 @@ function JourneyChainView.Show(chain, questId, getStep)
     window:Show()
     JourneyChainStatus.Reset()
     graph, selectedId, makeStep = chain, questId, getStep
-    collapsed = {}
-    for _ = 1, 2 do
+    wipe(versionNames)
+    _ReadChain()
+    local function DrawNew(newCollapsed)
         for _, item in pairs(items) do _Release(item) end -- Another chain has nothing to move from
-        shownUnits = nil
+        collapsed, shownUnits = newCollapsed, nil
         JourneyChainView.Draw()
-        local fits = window.canvas:GetWidth() <= window.view:GetWidth() and window.canvas:GetHeight() <= window.view:GetHeight()
-        if fits then return end
-        collapsed = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId])
-        if not next(collapsed) then return end
     end
+
+    local others = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId])
+    if _CouldFit() or not next(others) then
+        DrawNew({})
+        local fits = window.canvas:GetWidth() <= window.view:GetWidth() and window.canvas:GetHeight() <= window.view:GetHeight()
+        if fits or not next(others) then return end
+    end
+    DrawNew(others)
 end
 
 function JourneyChainView.Hide()
     if window then window:Hide() end
 end
 
----A changed quest can unlock or block others, so everything is drawn again.
+---A changed quest can unlock or block others, so everything is drawn again. Several events can come at once, so that waits for the next
+---frame.
 ---@param turnedInQuestId QuestId?
 function JourneyChainView.Refresh(turnedInQuestId)
     if not window or not window:IsShown() then return end
-    JourneyChainStatus.Reset(turnedInQuestId)
-    JourneyChainView.Draw()
+    refreshedQuestId = turnedInQuestId or refreshedQuestId
+    if isRefreshing then return end
+    isRefreshing = true
+    C_Timer.After(0, function()
+        local questId = refreshedQuestId
+        isRefreshing, refreshedQuestId = false, nil
+        if not window:IsShown() then return end
+        JourneyChainStatus.Reset(questId)
+        _ReadChain()
+        JourneyChainView.Draw()
+    end)
 end
 
 return JourneyChainView

@@ -38,17 +38,19 @@ A card has a header strip with the state in words, and the quest title below it.
 | Active | `l10n("Active")` | Grey `?` | In the quest log |
 | Ready | `QUEST_WATCH_QUEST_READY` | `GetCompleteIcon` | Can be turned in |
 | Available | `l10n("Available")` | `GetStartIcon` | Can be picked up |
-| Locked | "Locked" (new) | Padlock | An earlier quest in the chain has to be done first |
+| Locked | "Locked" (new) | Padlock | An earlier quest in the chain has to be done first, and still can be |
 | Missing requirement | What is missing, like "Level: 40" | `Questie.icons.cross` | The earlier quests are done, but the player lacks something |
 | Unobtainable | "Unobtainable" (new), or the reason if it is short, like "Race: Human" | Grey cross, card faded | The player can't do it, or not anymore |
 
 - Use Journey's words. `JourneyQuestCategories.Get` already returns the category, a short reason and the state name.
-- The tooltip lists every requirement with a check or a cross.
 - The title is `QuestieLib:GetColoredQuestName` with the level, also on completed quests.
 - Active and ready quests get the gold highlight.
 - **Unobtainable is Journey's word**, and it follows Journey's own category: another quest excludes it, a later quest is already
   done, the event isn't running, or the player already knows what it teaches. The tooltip says which. An earlier version called
   some of these "Skipped", but that raised the question whether they can still be done.
+- **That goes for everything behind it.** After choosing the Aldor, all quests that need the Scryers are unobtainable, not only the
+  first one. Journey says "after ..." for those. Quests after an event or a daily stay locked, since those come back.
+- Quests of a later phase are unobtainable too, with "Not available yet".
 - A missing profession is the exception. Journey counts it as unobtainable, but the card shows "Leatherworking (225)" with the red
   cross, because the player can still learn it.
 
@@ -112,6 +114,29 @@ icons fill the header and the text says it better. Group quests need no icon, be
 Class, race and profession icons were hard to make out on smaller cards. The larger title also helps red and orange, which
 are the hardest title colors to read.
 
+### Versions of a quest
+
+The game has several versions of some quests, which all have the same name. Without quest IDs, which are off by default, they looked
+like the same row four times. So the name is only there once, and each row says where its version starts:
+
+![Versions of The Great Outdoors](journey-chain/camping.png)
+
+- If two start in the same zone, the rows say who starts them, or else for which class or race they are. On Forever, the zone is
+  enough for 30 of 44 such quests.
+- For a few, like the turn-ins of battlegrounds, nothing helps. They keep their name on every row.
+- "any" in the corner means that one of them is enough.
+
+### The tooltip
+
+The card says what the state is. The tooltip says what to do about it:
+
+- **Who starts the quest and where**, with coordinates. For a quest in the quest log it is who to turn it in to.
+- **All quests it still needs**, in the same words as the labels of the joins. Those that are done have a check. Behind the others
+  is the quest the player can do now to get there, since several quests in a row often have the same name.
+- What else is missing, like the level. What the player has isn't listed.
+
+![The tooltip of a locked quest](journey-chain/tooltip.png)
+
 ### Compact cards
 
 A checkbox makes completed and unobtainable quests one line high. All other quests keep the full card.
@@ -126,7 +151,7 @@ A checkbox makes completed and unobtainable quests one line high. All other ques
 | Gold | You can do the quest now |
 | Grey | Not yet, because it is locked or you miss a requirement |
 | Solid | Required |
-| Dashed | A choice, with the label "Either one" where it joins or "Only one" where it splits |
+| Dashed | A choice, with the label "Any" where it joins or "Only one" where it splits |
 | Dotted | Optional, with the label "Optional" |
 
 ### Which color a line gets
@@ -146,16 +171,27 @@ If only one branch is showing, there is no shared line and rule 1 applies.
 
 ### Labels
 
-The labels replace the legend. Every relationship of the PR has one, except the plain "finish this first":
+The labels replace the legend. Every relationship of the PR has one, except the plain "finish this first". They have to say the
+same as `QuestieDB.IsDoable`, which decides whether a quest is available:
 
 | In the PR's legend | In the new design |
 |---|---|
-| Pre Quests | Solid line. "Requires all 3" if it needs several. |
-| Breadcrumb Quests | Dotted line with "Optional" |
-| At least one | Dashed lines that join in "Either one" or "Any 1 of 3" |
+| Pre Quests | Solid line. "Requires both" or "Requires all 3" if it needs several. |
+| Breadcrumb Quests | Dotted line with "Optional", or "2 optional" where they join |
+| At least one | Dashed lines that join in "Any" |
 | Exactly one | The same where lines join, since one quest is enough either way. Where they split: dashed lines from "Only one". |
 | Parent to child quest | Solid line with "While in quest log" |
 | In your quest log or finished | Solid line with "Once accepted" |
+
+**Every join says one thing.** Some quests need one quest and also one of two others. "Requires 2 of 3" was wrong for those, since
+one of the three is always needed. The choice has its own join now, which leads to the other one:
+
+![A choice beside a quest that is always needed](journey-chain/two-joins.png)
+
+**A quest that only names the next one isn't needed.** `nextQuestInChain` hides a quest once the next one is accepted, but the next
+one doesn't require it. So it is optional, like a breadcrumb. About 280 quests on Cata and MoP have only that connection.
+
+**If versions of a quest need different quests, any of those is enough**, because the player only does one version.
 
 **"Only one" matters most**, although it is rare. Without it, it looks like the player can do both quests, and doing one locks
 the other. It only shows where the player has a choice. If the two quests are for different races or classes, the character
@@ -297,18 +333,15 @@ Five rules keep the lines easy to follow:
 
 ![The Mithril Order](journey-chain/mithril-order.png)
 
-An offline test placed every chain of all six versions, both whole and with different branches
-collapsed. No cards overlap, no
-quest is lost, no line runs through a card and no lines cross without a gap.
-
-![Two joins that share a quest](journey-chain/two-joins.png)
+An offline test placed every chain of all six versions, both whole and with different branches collapsed. No cards overlap, no quest is
+lost, no line runs through a card and no lines cross without a gap. Another one compared what the chain says with
+`QuestieDB.IsDoable`, for every quest and for many combinations of finished quests. What is left are quests that Questie hides, a few
+turn-ins of battlegrounds, and gaps in the data.
 
 ### Camping 101
 
 This chain has 101 quests on Forever and was the worst case for the diagram: over 10,000 units wide. With versions in one card
-and in columns, everything an Alliance player can see of it fits the width of the window:
-
-![Camping 101](journey-chain/camping.png)
+and in columns, everything an Alliance player can see of it fits the width of the window.
 
 The same chain with the last branch collapsed:
 
@@ -373,18 +406,21 @@ grey makes red titles harder to read: red has a contrast of 4.9 on the fill abov
   - Open 29547 and 29611. Each has over 1,000 quests, and placing them takes about half a second offline. In the client the game
     stands still for that long, and drawing comes on top. If that is too much, place them in a coroutine with the ThreadLib, or
     bring back a limit.
-  - In a few very large chains from Wrath on, two unrelated lines can end at the same spot and look connected.
+  - In a few very large chains from TBC on, two unrelated lines can end at the same spot and look connected.
+  - "While in quest log" isn't shown where such a line leads into a join with others. 21 quests each on Cata and MoP have that.
   - Try collapsing, hovering and scrolling in one of them.
 - The drawing was only tested in the Forever client at one UI scale. Check the lines and the glow in the other clients and at other
   scales.
 
 ## The prototype
 
-It is in the addon, not committed, and opens for any quest with the chain button in Journey.
+It is in the addon and opens for any quest with the chain button in Journey.
 
 | File in `Modules/Journey/Details` | What it does |
 |---|---|
 | `JourneyChainStatus.lua` | State and requirement text of a quest |
+| `JourneyChainPlaces.lua` | Who starts and ends a quest, and what to call its versions |
+| `JourneyChainTooltip.lua` | The tooltip of a quest |
 | `JourneyChainLayout.lua` | Where cards and lines go. Makes no game calls. |
 | `JourneyChainCard.lua` | Draws one card |
 | `JourneyChainLine.lua` | Draws one line |
@@ -392,4 +428,4 @@ It is in the addon, not committed, and opens for any quest with the chain button
 | `JourneyChainDiagram.lua` | Still collects the quests. `Show` hands them to the new view. |
 
 The old drawing code is still there, because the PR's tests use it. If the new view stays, about 2,500 lines of it can go. Before
-that, the view needs tests and the new texts need translations.
+that, the cards and the window need tests and the new texts need translations.

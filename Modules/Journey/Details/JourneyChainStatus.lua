@@ -6,8 +6,12 @@ local JourneyChainStatus = QuestieLoader:CreateModule("JourneyChainStatus")
 local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
 ---@type JourneyFactions
 local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
+---@type JourneyPrerequisites
+local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 ---@type JourneyQuestCategories
 local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategories")
+---@type QuestieCorrections
+local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieLib
@@ -25,6 +29,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 -- The Journey lists these as unobtainable too, but the chain says which profession the player could learn
 local PROFESSION_STATES = {PROFESSION_MISSING = true, PROFESSION_SPECIALIZATION = true}
 local QUEST_FIELDS = {preQuestSingle = true, preQuestGroup = true, parentQuest = true, availableStartingWith = true}
+-- These come back by themselves, so quests after such a quest are only locked
+local TEMPORARY_STATES = {EVENT_INACTIVE = true, MISSING_DAILY = true, INACTIVE_DAILY = true}
 local FIXED_FIELDS = {requiredRaces = true, requiredClasses = true, requiredMaxLevel = true}
 -- Quests the player can act on come first
 local RANKS = {ready = 1, active = 2, completed = 3, available = 4, missing = 5, locked = 6, unobtainable = 7}
@@ -41,7 +47,9 @@ end
 local function _GetRequirementText(requirement)
     local field, value = requirement.field, requirement.value
     if field == "requiredSpecialization" then
-        return l10n(QuestieProfessions:GetSpecializationName(value))
+        local name = QuestieProfessions:GetSpecializationName(value)
+        -- A profession here means that the player must not have specialized in it yet
+        return name and l10n(name) or "No " .. l10n(QuestieProfessions:GetProfessionName(value)) .. " specialization"
     elseif field == "requiredSkill" then
         return _GetProfessionText(value[1], value[2])
     elseif field == "requiredRanks" then
@@ -53,7 +61,7 @@ local function _GetRequirementText(requirement)
         end
         return table.concat(texts, ", ")
     elseif field == "requiredMinRep" or field == "requiredMaxRep" then
-        local standing = JourneyFactions.GetStandingAt(value[2]).name
+        local standing = JourneyFactions.GetReputationText(value[1], value[2])
         if field == "requiredMaxRep" then standing = l10n("below %s", standing) end
         return JourneyDetails.GetFactText(QuestieReputation.GetFactionName(value[1]) or value[1], standing)
     end
@@ -74,6 +82,41 @@ local function _GetRequirementText(requirement)
     return JourneyDetails.GetFactText(label, value), tostring(value)
 end
 
+---@param questIds QuestId[] Of which one is needed
+---@return boolean
+local function _AreAllOutOfReach(questIds)
+    for _, id in ipairs(questIds) do
+        if JourneyChainStatus.Get(id) ~= "unobtainable" or statuses[id].isTemporary then return false end
+    end
+    return #questIds > 0
+end
+
+---Whether a quest needs an earlier one that the player can't do anymore, like those after the choice the player didn't make. Checks the
+---same fields as QuestieDB.IsDoable.
+---@param questId QuestId
+---@return boolean
+local function _IsOutOfReach(questId)
+    local Get = QuestieDB.QueryQuestSingle
+    if Get(questId, "preQuestSingle") then
+        if _AreAllOutOfReach(JourneyPrerequisites.GetOneOf(questId)) then return true end
+    else
+        for _, id in ipairs(Get(questId, "preQuestGroup") or {}) do
+            local choices = {math.abs(id)}
+            for _, exclusiveId in ipairs(id > 0 and Get(id, "exclusiveTo") or {}) do choices[#choices + 1] = exclusiveId end
+            if _AreAllOutOfReach(choices) then return true end
+        end
+    end
+    for _, field in ipairs({"parentQuest", "availableStartingWith"}) do
+        local id = Get(questId, field)
+        if id and id ~= 0 and _AreAllOutOfReach({id}) then return true end
+    end
+    return false
+end
+
+---@return JourneyChainStatus.Name status
+---@return string? reason
+---@return string? shortReason
+---@return boolean? isTemporary
 local function _FindStatus(questId)
     local category, reason, stateName = JourneyQuestCategories.Get(questId)
     if category == "completed" or questId == turnedInQuestId then
@@ -101,11 +144,14 @@ local function _FindStatus(questId)
     end
     if fixed then return "unobtainable", _GetRequirementText(fixed) end
     if category == "unobtainable" and not PROFESSION_STATES[stateName] then
-        if stateName == "EVENT_INACTIVE" then return "unobtainable", reason end
+        if stateName == "EVENT_INACTIVE" then return "unobtainable", reason, nil, true end
         if stateName == "EXCEED_REPUTATION" and other then return "unobtainable", _GetRequirementText(other) end
-        return "unobtainable" -- The tooltip says why
+        return "unobtainable", nil, nil, TEMPORARY_STATES[stateName] -- The tooltip says why
     end
-    if needsQuest then return "locked" end
+    if stateName == "BLACKLISTED" then
+        return "unobtainable", QuestieCorrections.phaseHiddenQuests[questId] and "Not available yet" or nil
+    end
+    if needsQuest then return _IsOutOfReach(questId) and "unobtainable" or "locked" end
     if other and _GetRequirementText(other) then return "missing", _GetRequirementText(other) end
     return "missing", reason
 end
@@ -117,7 +163,9 @@ end
 function JourneyChainStatus.Get(questId)
     local entry = statuses[questId]
     if not entry then
+        statuses[questId] = {"locked"} -- For a chain that goes in circles, since a quest can depend on those before it
         entry = {_FindStatus(questId)}
+        entry.isTemporary = entry[4]
         statuses[questId] = entry
     end
     return entry[1], entry[2], entry[3]
@@ -143,27 +191,34 @@ function JourneyChainStatus.GetRank(status)
     return RANKS[status]
 end
 
+---@param status JourneyChainStatus.Name
+---@return string
+function JourneyChainStatus.GetName(status)
+    if status == "completed" then return l10n("Completed") end
+    if status == "active" then return l10n("Active") end
+    if status == "ready" then return QUEST_WATCH_QUEST_READY end
+    if status == "available" then return l10n("Available") end
+    if status == "missing" then return l10n("Missing Requirement") end
+    return status == "unobtainable" and "Unobtainable" or "Locked"
+end
+
 ---@param questId QuestId
----@return {text: string, isMet: boolean}[]
-function JourneyChainStatus.GetRequirements(questId)
+---@return string[] texts What the player doesn't meet yet, without other quests
+function JourneyChainStatus.GetMissing(questId)
     local _, _, _, requirements = QuestieDB.IsDoableVerbose(questId, true, true, true)
-    local list = {}
+    local texts = {}
     for _, requirement in ipairs(requirements or {}) do
-        local text
-        if QUEST_FIELDS[requirement.field] then
-            local missing = not requirement.isMet and JourneyQuestCategories.GetMissingQuest(questId)
-            text = "Earlier quest"
-            if requirement.field == "parentQuest" or requirement.field == "availableStartingWith" then
-                text = requirement.field == "parentQuest" and "In quest log" or "Accepted"
-                missing = math.abs(requirement.value)
-            end
-            if missing then text = JourneyDetails.GetFactText(text, QuestieDB.QueryQuestSingle(missing, "name") or missing) end
-        else
-            text = _GetRequirementText(requirement)
-        end
-        if text then list[#list + 1] = {text = text, isMet = requirement.isMet} end
+        local text = not requirement.isMet and not QUEST_FIELDS[requirement.field] and _GetRequirementText(requirement)
+        if text then texts[#texts + 1] = text end
     end
-    return list
+    return texts
+end
+
+---@param questId QuestId
+---@return string? reason Like that another quest was done instead. Nil if only an earlier quest can't be done.
+function JourneyChainStatus.GetUnobtainableReason(questId)
+    local category, reason = JourneyQuestCategories.Get(questId)
+    return category == "unobtainable" and reason or nil
 end
 
 return JourneyChainStatus

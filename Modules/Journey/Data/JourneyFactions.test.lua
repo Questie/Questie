@@ -179,6 +179,15 @@ describe("JourneyFactions", function()
             assert.is_false(JourneyFactions.IsFriendship(DARNASSUS))
         end)
 
+        it("should say how far into a standing a reputation is, and only the number for a friendship", function()
+            Stub("BreakUpLargeNumbers", function(number) return ({[1500] = "1,500", [4500] = "4,500"})[number] end)
+            friendships[DARNASSUS] = DARNASSUS
+
+            assert.are.equal("Friendly", JourneyFactions.GetReputationText(STORMWIND, 3000))
+            assert.are.equal("Friendly + 1,500", JourneyFactions.GetReputationText(STORMWIND, 4500))
+            assert.are.equal("4,500", JourneyFactions.GetReputationText(DARNASSUS, 4500))
+        end)
+
         -- The client may have no record of a faction at all
         it("should not be a friendship when the client has no record of the faction, or no ID in it", function()
             Stub("C_GossipInfo", {GetFriendshipReputation = function() return nil end})

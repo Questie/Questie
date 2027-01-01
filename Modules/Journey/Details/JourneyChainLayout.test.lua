@@ -18,7 +18,8 @@ describe("JourneyChainLayout", function()
         }
     end)
 
-    ---@param edges {[1]: number, [2]: number, [3]: string?}[] From, to and kind, which is "required" by default
+    ---@param edges {[1]: number|number[], [2]: number, [3]: string?}[] From, to and kind, which is "required" by default. With several quests
+    ---to come from, one of them is enough.
     ---@param choices QuestId[][]? Follow-ups of one quest that exclude each other
     local function CreateGraph(edges, choices)
         local graph, byId = {nodes = {}, edges = {}}, {}
@@ -29,11 +30,22 @@ describe("JourneyChainLayout", function()
             end
             return byId[id]
         end
-        for _, entry in ipairs(edges) do
-            local edge = {from = GetNode(entry[1]), to = GetNode(entry[2]), kind = entry[3] or "required"}
-            table.insert(edge.from.outgoing, edge)
-            table.insert(edge.to.incoming, edge)
+        local function Connect(from, to, kind)
+            local edge = {from = from, to = to, kind = kind or "required"}
+            table.insert(from.outgoing, edge)
+            table.insert(to.incoming, edge)
             table.insert(graph.edges, edge)
+        end
+        for _, entry in ipairs(edges) do
+            local from = entry[1]
+            if type(from) == "table" then
+                from = {operator = "OR", incoming = {}, outgoing = {}}
+                table.insert(graph.nodes, from)
+                for _, id in ipairs(entry[1]) do Connect(GetNode(id), from, entry[3]) end
+            else
+                from = GetNode(from)
+            end
+            Connect(from, GetNode(entry[2]), entry[3])
         end
         for _, ids in ipairs(choices or {}) do
             local group = {quests = {}}
@@ -110,6 +122,72 @@ describe("JourneyChainLayout", function()
             names[2], names[3], exclusives[2], exclusives[3] = "Same", "Same", {3}, {2}
 
             assert.are_same({}, GetLabels({{1, 2}, {1, 3}}, {{2, 3}}))
+        end)
+    end)
+
+    describe("joins", function()
+        ---@return string[] texts What each join says, like "any for 4" or "2 needed for 4"
+        local function GetJoins(edges)
+            local texts = {}
+            for _, label in ipairs(Place((JourneyChainLayout.GetUnits(CreateGraph(edges), quests))).labels) do
+                if label.isJoin then
+                    local text = label.isChoice and "any" or label.needed .. " needed"
+                    if label.optional > 0 then text = text .. ", " .. label.optional .. " optional" end
+                    table.insert(texts, text .. " for " .. table.concat(JourneyChainLayout.GetKeys(label.units), " and "))
+                end
+            end
+            table.sort(texts)
+            return texts
+        end
+
+        it("should say that all quests are needed, or any of them", function()
+            assert.are_same({"2 needed for 3"}, GetJoins({{1, 3}, {2, 3}}))
+            assert.are_same({"any for 3"}, GetJoins({{{1, 2}, 3}}))
+        end)
+
+        it("should keep a choice apart from what is needed besides it", function()
+            -- Cleansing of the Orb of Orahil needs the Fragments, and one of the two Shards
+            assert.are_same({"2 needed for 4", "any for 4"}, GetJoins({{1, 4}, {{2, 3}, 4}}))
+        end)
+
+        it("should keep two choices apart", function()
+            assert.are_same({"2 needed for 5", "any for 5", "any for 5"}, GetJoins({{{1, 2}, 5}, {{3, 4}, 5}}))
+        end)
+
+        it("should have one join for a choice that several quests share, even if they need different quests besides it", function()
+            assert.are_same({"2 needed for 5", "2 needed for 6", "any for 5 and 6"}, GetJoins({{{1, 2}, 5}, {3, 5}, {{1, 2}, 6}, {4, 6}}))
+        end)
+
+        it("should not offer a choice that is always met", function()
+            assert.are_same({}, GetJoins({{1, 3}, {{1, 2}, 3}}))
+        end)
+
+        it("should not count quests that only lead to another one", function()
+            assert.are_same({"0 needed, 2 optional for 3"}, GetJoins({{{1, 2}, 3, "breadcrumb"}}))
+            assert.are_same({"0 needed, 2 optional for 3"}, GetJoins({{1, 3, "next"}, {2, 3, "next"}}))
+            assert.are_same({"1 needed, 1 optional for 3"}, GetJoins({{1, 3}, {2, 3, "next"}}))
+        end)
+
+        it("should need one of the quests before the versions of a quest, and what all versions need", function()
+            for id = 4, 5 do names[id] = "Show Your Work" end
+            names[1], names[2], exclusives[4], exclusives[5] = "The Pledge of Secrecy", "The Pledge of Secrecy", {5}, {4}
+
+            assert.are_same({"any for 4"}, GetJoins({{1, 4}, {2, 5}}))
+            assert.are_same({"2 needed for 4", "any for 4"}, GetJoins({{1, 4}, {2, 5}, {3, 4}, {3, 5}}))
+        end)
+
+        it("should tell for each line which choice it belongs to, whether it is needed, and what has to be done", function()
+            local result = Place((JourneyChainLayout.GetUnits(CreateGraph({{1, 5, "parent"}, {{2, 3}, 5}, {4, 5, "next"}}), quests)))
+
+            local links = {}
+            for _, label in ipairs(result.labels) do
+                for _, link in ipairs(label.needed == 2 and label.links or {}) do links[link.from] = link end
+            end
+            assert.are.equal("active", links[1].need)
+            assert.is_nil(links[1].choice)
+            assert.is_not_nil(links[2].choice)
+            assert.are.equal(links[2].choice, links[3].choice)
+            assert.is_true(links[4].isOptional)
         end)
     end)
 
@@ -240,6 +318,15 @@ describe("JourneyChainLayout", function()
             assert.are_same({"1>3", "1>4", "2>3", "2>4"}, GetConnections(result.segments))
         end)
 
+        it("should say below a shared join that only one of the quests can be done", function()
+            exclusives[3], exclusives[4] = {4}, {3}
+
+            local labels = GetLabels({{1, 3}, {2, 3}, {1, 4}, {2, 4}})
+
+            assert.are.equal(2, #labels)
+            assert.is_true(labels[2].isSplit)
+        end)
+
         it("should leave a gap where a line has to run across another one", function()
             -- Bartleby the Drunk: 1, 2 and 3 share a join for 4, 5 and 6. They are also needed for 7, which is further down, since 5
             -- leads to it. So their lines run across the one that leaves the join for 4 and 6.
@@ -284,6 +371,18 @@ describe("JourneyChainLayout", function()
     end)
 
     describe("Collapse", function()
+        it("should still be needed if one quest of the branch is, and keep choices", function()
+            -- 1 leads to 2 and 3, which both lead to 6. Only 3 is needed for it, and one of 4 and 5.
+            local units, unitByQuest = JourneyChainLayout.GetUnits(CreateGraph({{1, 2}, {1, 3}, {2, 6, "next"}, {3, 6}, {{4, 5}, 6}}), quests)
+            local shown = JourneyChainLayout.Collapse(units, JourneyChainLayout.GetBranches(units), {[1] = {1, 2, 3}})
+
+            local kinds, last = {}, shown[#shown]
+            for _, input in ipairs(last.inputs) do kinds[input.unit.key] = input.kind end
+            assert.are.equal(unitByQuest[6].key, last.key)
+            assert.are_same({[1] = "required", [4] = "choice", [5] = "choice"}, kinds)
+            assert.are_same({{4, 5}}, {JourneyChainLayout.GetKeys(last.choices[1])})
+        end)
+
         it("should show a branch as one card that keeps its place in the chain", function()
             local units = JourneyChainLayout.GetUnits(CreateGraph({{1, 2, "parent"}, {2, 3}, {3, 6}, {1, 4}, {4, 5}, {5, 6}}), quests)
             local branches = JourneyChainLayout.GetBranches(units)

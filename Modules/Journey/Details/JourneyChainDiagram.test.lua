@@ -120,6 +120,112 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
+    describe("what the chain view says a quest needs", function()
+        ---@type JourneyChainLayout
+        local JourneyChainLayout
+
+        before_each(function()
+            dofile("Modules/Journey/Details/JourneyChainLayout.lua")
+            JourneyChainLayout = QuestieLoader:ImportModule("JourneyChainLayout")
+        end)
+
+        ---@param id QuestId
+        ---@return string text Like "1 + any(2 3), optional 4". The numbers are quests, and "1/2" are two versions of one.
+        local function Describe(id)
+            neededFor.BuildChains(function() end)
+            local _, unitByQuest = JourneyChainLayout.GetUnits(diagram.Build(id, {}, {}, {maxQuests = 2000, isOneFaction = true}), {
+                GetName = function(questId) return fields[questId].name end,
+                GetExclusives = function(questId) return fields[questId].exclusiveTo or {} end,
+                GetRank = function() return 1 end,
+                CanOfferBoth = function() return true end,
+            })
+            local needed, optional = {}, {}
+            for _, input in ipairs(unitByQuest[id].inputs) do
+                local ids = table.concat(input.unit.ids, "/")
+                if input.kind == "required" then needed[#needed + 1] = ids elseif input.kind == "optional" then optional[#optional + 1] = ids end
+            end
+            for _, choice in ipairs(unitByQuest[id].choices) do
+                local ids = {}
+                for index, unit in ipairs(choice) do ids[index] = table.concat(unit.ids, "/") end
+                needed[#needed + 1] = "any(" .. table.concat(ids, " ") .. ")"
+            end
+            local text = #needed > 0 and table.concat(needed, " + ") or "nothing"
+            return #optional > 0 and text .. ", optional " .. table.concat(optional, " ") or text
+        end
+
+        -- All of these are as in QuestieDB for Classic and Forever. QuestieDB.IsDoable is what they have to agree with.
+        it("should not need quests that only lead there, however many there are", function()
+            fields[5149] = {name = "Pamela's Doll", breadcrumbs = {5142, 5601}}
+            fields[5142] = {name = "Little Pamela", breadcrumbForQuestId = 5149}
+            fields[5601] = {name = "Sister Pamela", breadcrumbForQuestId = 5149}
+            assert.are.equal("nothing, optional 5142 5601", Describe(5149))
+
+            fields[3781] = {name = "Morrowgrain Research"}
+            fields[3791] = {name = "The Mystery of Morrowgrain", preQuestSingle = {3781}, breadcrumbs = {3787, 3788}}
+            fields[3787] = {name = "Jonespyre's Request", breadcrumbForQuestId = 3791, exclusiveTo = {3788}}
+            fields[3788] = {name = "Jonespyre's Request", breadcrumbForQuestId = 3791, exclusiveTo = {3787}}
+            assert.are.equal("3781, optional 3787/3788", Describe(3791))
+        end)
+
+        it("should not need a quest just because it names this one as the next", function()
+            fields[1649] = {name = "The Tome of Valor"}
+            fields[1793] = {name = "The Tome of Valor", nextQuestInChain = 1649}
+            fields[1794] = {name = "The Tome of Valor", nextQuestInChain = 1649}
+            assert.are.equal("nothing, optional 1793 1794", Describe(1649))
+
+            fields[322] = {name = "Blessed Arm", preQuestSingle = {324}}
+            fields[324] = {name = "The Lost Ingots"}
+            fields[526] = {name = "Lightforge Ingots", nextQuestInChain = 322}
+            assert.are.equal("324, optional 526", Describe(322))
+        end)
+
+        it("should need one of the quests that the versions of a quest need", function()
+            fields[3638], fields[3640] = {name = "The Pledge of Secrecy"}, {name = "The Pledge of Secrecy"}
+            fields[3639] = {name = "Show Your Work", preQuestSingle = {3638}, exclusiveTo = {3641}}
+            fields[3641] = {name = "Show Your Work", preQuestSingle = {3640}, exclusiveTo = {3639}}
+            -- After both of them, which is why they are in one chain
+            fields[3643] = {name = "Membership Card", preQuestSingle = {3639, 3641}}
+
+            assert.are.equal("any(3638 3640)", Describe(3639))
+        end)
+
+        it("should keep the choice between two quests apart from the quest that is needed besides it", function()
+            fields[1799] = {name = "Fragments of the Orb of Orahil"}
+            fields[4961] = {name = "Cleansing of the Orb of Orahil", preQuestGroup = {1799, 4962}}
+            fields[4962] = {name = "Shard of a Felhound", preQuestSingle = {1799}, exclusiveTo = {4963}}
+            fields[4963] = {name = "Shard of an Infernal", preQuestSingle = {1799}, exclusiveTo = {4962}}
+
+            assert.are.equal("1799 + any(4962 4963)", Describe(4961))
+        end)
+
+        it("should need exactly the quest of a negative ID", function()
+            fields[1], fields[2] = {name = "Aldor", exclusiveTo = {2}}, {name = "Scryers", exclusiveTo = {1}}
+            fields[3], fields[4] = {name = "Either", preQuestGroup = {1, 5}}, {name = "Aldor only", preQuestGroup = {-1, 5}}
+            fields[5] = {name = "Marks"}
+
+            assert.are.equal("5 + any(1 2)", Describe(3))
+            assert.are.equal("1 + 5", Describe(4))
+        end)
+    end)
+
+    it("should not open a chain that the player closed while it was still prepared, or one that isn't the last", function()
+        local shown, waiting = {}, {}
+        QuestieLoader:ImportModule("JourneyChainView").Show = function(_, id) shown[#shown + 1] = id end
+        QuestieLoader:ImportModule("JourneyChainView").Hide = function() end
+        QuestieLoader:ImportModule("JourneyChainTestButtons").Show = function() end
+        fields[1], fields[2] = {nextQuestInChain = 2}, {}
+        neededFor.BuildChains(function() end)
+        neededFor.WhenChainsBuilt = function(callback) waiting[#waiting + 1] = callback end
+
+        diagram.Show(1, {}, {}, function() end)
+        diagram.Hide()
+        diagram.Show(1, {}, {}, function() end)
+        diagram.Show(2, {}, {}, function() end)
+        for _, callback in ipairs(waiting) do callback() end
+
+        assert.are_same({2}, shown)
+    end)
+
     it("stops routes at filtered steps and keeps the quest the player explicitly opened", function()
         player.HasRequiredClass = function() return false end
         fields[10] = {nextQuestInChain = 11}

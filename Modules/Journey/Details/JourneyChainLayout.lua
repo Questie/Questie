@@ -33,7 +33,8 @@ local STACK_LABEL_DISTANCE = 23
 local CROSSING_GAP = 5
 local MAX_STACK_COLUMNS = 4
 -- A shared join is a label with lines into and out of it, so it needs less space than a card
-local JUNCTION_WIDTH, JUNCTION_NECK, JUNCTION_FORK_OFFSET, LABELED_JUNCTION_FORK_OFFSET = 100, 18, 6, 24
+local JUNCTION_WIDTH, CHOICE_WIDTH = 100, 50
+local JUNCTION_NECK, JUNCTION_FORK_OFFSET, LABELED_JUNCTION_FORK_OFFSET = 18, 6, 24
 -- A plain row of this many quests before the selected one can collapse
 local LONG_ROW = 5
 
@@ -48,6 +49,7 @@ local LONG_ROW = 5
 ---@field kind JourneyChainLayout.Kind
 ---@field need JourneyChainLayout.Need?
 ---@field split table? The same table for quests after one quest that exclude each other, so the player has to choose
+---@field choice string? Identifies the choice, if it is one of several quests of which one is enough
 
 ---A quest, or all versions of one quest. The game has several of one quest for different races or classes, for example. They share
 ---a name and exclude each other, so the player only does one of them.
@@ -56,10 +58,8 @@ local LONG_ROW = 5
 ---@field lead QuestId The first of ids. Identifies the unit.
 ---@field inputs JourneyChainLayout.Input[]
 ---@field outputs JourneyChainLayout.Unit[]
----@field required number How many of the inputs are required
----@field choice number How many of the inputs are a choice
----@field choices number How many choices they belong to
----@field optional number
+---@field choices JourneyChainLayout.Unit[][] Each is a list of quests of which one is enough. A quest needs one of each list, and all of
+---the inputs that are required.
 ---@field key QuestId The lowest of ids. Unlike the lead it never changes, so it identifies a branch and keeps quests in order.
 ---@field branch JourneyChainLayout.Unit[]? The branch that starts here
 ---@field folded JourneyChainLayout.Unit[]? The branch or row of quests that is shown as this one card
@@ -82,13 +82,19 @@ local LONG_ROW = 5
 ---@field y2 number
 ---@field role "stem"|"branch"|"leg"|"neck" Shared line below a quest, line to one quest, line into a join, line out of a join
 ---@field kind JourneyChainLayout.Kind
----@field links {from: QuestId, to: QuestId, need: JourneyChainLayout.Need?}[] Leads of the units this line connects
----@field junction JourneyChainLayout.Junction? The shared join it comes out of
----@field needed number? How many of the quests it comes from are needed, for a line out of a shared join
+---@field links JourneyChainLayout.Link[] The quests this line connects
 ---@field fade boolean? Leaves a stem
 ---@field arrow boolean?
 ---@field continuesStart boolean? Another segment goes on in the same direction, or it starts at a card
 ---@field continuesEnd boolean?
+
+---A connection between two quests, by the leads of their units.
+---@class JourneyChainLayout.Link
+---@field from QuestId
+---@field to QuestId
+---@field need JourneyChainLayout.Need?
+---@field choice string? The same for quests of which one is enough
+---@field isOptional boolean?
 
 ---What a line needs to say, on it or beside it.
 ---@class JourneyChainLayout.Label
@@ -99,6 +105,10 @@ local LONG_ROW = 5
 ---@field isBeside boolean? Starts beside x, instead of having its center there
 ---@field isLeaving boolean? About the lines that leave the unit, instead of those that lead to it
 ---@field isJoin boolean? How many of the quests above are needed
+---@field links JourneyChainLayout.Link[]? Of a join: what has to be done
+---@field isChoice boolean? Of a join: one of the quests is enough
+---@field needed number? Of a join: how many quests or choices are needed
+---@field optional number? Of a join: how many of the quests aren't needed
 ---@field isOptional boolean?
 ---@field isSplit boolean? Only one of the quests below can be done
 ---@field need JourneyChainLayout.Need?
@@ -154,51 +164,153 @@ end
 
 local NEED_BY_EDGE = {parent = "active", startsWith = "accepted"}
 
----Finds what a unit needs. Junctions between quests become the kind of the input.
-local function _ConnectInputs(unit, units, unitByNode)
-    local kinds, choices, needs = {}, {}, {}
-
-    local function Add(node, kind, need, choice)
-        if node.id then
-            local source = unitByNode[node]
-            if source ~= unit and (not kinds[source] or kinds[source] == "optional") then
-                kinds[source], needs[source] = kind, need
-                if choice then choices[source] = choice end
-            elseif kind ~= "optional" and not need then
-                needs[source] = nil -- It has to be finished as well
-            end
+---What one version of a quest needs, as a list of conditions that all have to be met. Each is a list of units of which one is enough.
+---@param node JourneyChainDiagram.Node
+---@param unit JourneyChainLayout.Unit
+---@param unitByNode table<JourneyChainDiagram.Node, JourneyChainLayout.Unit>
+---@param optional JourneyChainLayout.Unit[] Gets the quests that lead here without being needed
+---@return JourneyChainLayout.Unit[][] conditions
+local function _GetConditions(node, unit, unitByNode, optional)
+    local conditions = {}
+    local function AddQuests(from, list)
+        if from.id then
+            local source = unitByNode[from]
+            if source ~= unit and not _Contains(list, source) then list[#list + 1] = source end
+        else
+            for _, edge in ipairs(from.incoming) do AddQuests(edge.from, list) end
+        end
+        return list
+    end
+    local function AddCondition(from, need)
+        if from.operator == "AND" then
+            for _, edge in ipairs(from.incoming) do AddCondition(edge.from, need) end
             return
         end
-        if node.operator ~= "AND" and not choice then kind, choice = "choice", node end
-        for _, edge in ipairs(node.incoming) do Add(edge.from, kind, need, choice) end
+        local condition = AddQuests(from, {})
+        condition.need = need
+        if #condition > 0 then conditions[#conditions + 1] = condition end
     end
-    for _, node in ipairs(unit.nodes) do
-        for _, edge in ipairs(node.incoming) do
-            Add(edge.from, edge.kind == "breadcrumb" and "optional" or "required", NEED_BY_EDGE[edge.kind])
+    for _, edge in ipairs(node.incoming) do
+        -- "next" is only known from the earlier quest (nextQuestInChain). QuestieDB.IsDoable treats it like a breadcrumb: the earlier quest
+        -- is gone once the later one is accepted, but the later one doesn't need it.
+        if edge.kind == "breadcrumb" or edge.kind == "next" then
+            AddQuests(edge.from, optional)
+        else
+            AddCondition(edge.from, NEED_BY_EDGE[edge.kind])
+        end
+    end
+    return conditions
+end
+
+---@param units JourneyChainLayout.Unit[]
+---@param need JourneyChainLayout.Need?
+---@return string key The same for the same quests in any order
+local function _GetChoiceKey(units, need)
+    local keys = {}
+    for index, unit in ipairs(units) do keys[index] = unit.key end
+    table.sort(keys)
+    return table.concat(keys, ",") .. (need or "")
+end
+
+---A condition that is met whenever another one is says nothing new, like "1 or 2" beside "1".
+local function _IsImplied(condition, conditions)
+    for _, other in ipairs(conditions) do
+        local isPart = other ~= condition and other.need == condition.need and #other < #condition
+        for _, unit in ipairs(other) do isPart = isPart and _Contains(condition, unit) end
+        if isPart then return true end
+    end
+    return false
+end
+
+---Versions of a quest can need different quests. What all of them need is needed. Of the rest one quest is enough, since the player only
+---does one version.
+---@param unit JourneyChainLayout.Unit
+---@param unitByNode table<JourneyChainDiagram.Node, JourneyChainLayout.Unit>
+---@return JourneyChainLayout.Unit[][] conditions
+---@return JourneyChainLayout.Unit[] optional
+local function _MergeVersions(unit, unitByNode)
+    local keys, byKey, counts, optional, perVersion = {}, {}, {}, {}, {}
+    for index, node in ipairs(unit.nodes) do
+        perVersion[index] = {}
+        for _, condition in ipairs(_GetConditions(node, unit, unitByNode, optional)) do
+            local key = _GetChoiceKey(condition, condition.need)
+            if not byKey[key] then
+                byKey[key] = condition
+                keys[#keys + 1] = key
+            end
+            if not perVersion[index][key] then counts[key] = (counts[key] or 0) + 1 end
+            perVersion[index][key] = true
         end
     end
 
-    local count, sizes = {required = 0, choice = 0, optional = 0}, {}
-    for _, source in ipairs(units) do
-        if kinds[source] and not _LeadsTo(unit, source, {}) then
-            unit.inputs[#unit.inputs + 1] = {unit = source, kind = kinds[source], need = needs[source]}
-            source.outputs[#source.outputs + 1] = unit
-            count[kinds[source]] = count[kinds[source]] + 1
-            local choice = choices[source]
-            if choice then sizes[choice] = (sizes[choice] or 0) + 1 end
+    local conditions, different = {}, {}
+    for _, key in ipairs(keys) do
+        local condition = byKey[key]
+        if counts[key] == #unit.nodes then
+            conditions[#conditions + 1] = condition
+        else
+            different.need = condition.need
+            for _, source in ipairs(condition) do
+                if not _Contains(different, source) then different[#different + 1] = source end
+            end
         end
     end
-    -- A choice of which one quest is left isn't one
-    unit.choices = 0
-    for _, input in ipairs(unit.inputs) do
-        if input.kind == "choice" and count.choice == 1 then
-            input.kind, count.choice, count.required = "required", 0, count.required + 1
+    -- If a version needs nothing else, the player can do that one without them
+    local isNeeded = #different > 0
+    for index in ipairs(unit.nodes) do
+        local hasOther = false
+        for key in pairs(perVersion[index]) do hasOther = hasOther or counts[key] < #unit.nodes end
+        isNeeded = isNeeded and hasOther
+    end
+    if isNeeded then
+        conditions[#conditions + 1] = different
+    else
+        for _, source in ipairs(different) do optional[#optional + 1] = source end
+    end
+    return conditions, optional
+end
+
+---Connects a unit to what it needs.
+---@param unit JourneyChainLayout.Unit
+---@param unitByNode table<JourneyChainDiagram.Node, JourneyChainLayout.Unit>
+local function _ConnectInputs(unit, unitByNode)
+    local conditions, optional = _MergeVersions(unit, unitByNode)
+    local inputs, sources = {}, {}
+    local function Add(source, kind, need)
+        if inputs[source] == nil then
+            -- Chains can go in circles
+            inputs[source] = not _LeadsTo(unit, source, {}) and {unit = source, kind = kind, need = need}
+            if inputs[source] then sources[#sources + 1] = source end
+        elseif inputs[source] and not need then
+            inputs[source].need = nil -- It has to be finished as well
+        end
+        return inputs[source]
+    end
+    unit.choices = {}
+    for _, condition in ipairs(conditions) do
+        if #condition == 1 then Add(condition[1], "required", condition.need) end
+    end
+    for _, condition in ipairs(conditions) do
+        if #condition > 1 and not _IsImplied(condition, conditions) then
+            local choice = {}
+            for _, source in ipairs(condition) do
+                if Add(source, "choice", condition.need) then choice[#choice + 1] = source end
+            end
+            if #choice == 1 then
+                inputs[choice[1]].kind = "required" -- A choice of which one quest is left isn't one
+            elseif #choice > 1 then
+                unit.choices[#unit.choices + 1] = choice
+            end
         end
     end
-    if count.choice > 0 then
-        for _ in pairs(sizes) do unit.choices = unit.choices + 1 end
+    for _, source in ipairs(optional) do
+        if inputs[source] == nil then Add(source, "optional") end
     end
-    unit.required, unit.choice, unit.optional = count.required, count.choice, count.optional
+    table.sort(sources, function(a, b) return a.index < b.index end)
+    for index, source in ipairs(sources) do
+        unit.inputs[index] = inputs[source]
+        source.outputs[#source.outputs + 1] = unit
+    end
 end
 
 ---Marks quests after the same quest that exclude each other, so the player can only do one. Not if there is nothing to choose: versions
@@ -274,9 +386,10 @@ function JourneyChainLayout.GetUnits(graph, quests)
             unit.lead = unit.ids[1]
             unit.key = node.id
             units[#units + 1] = unit
+            unit.index = #units
         end
     end
-    for _, unit in ipairs(units) do _ConnectInputs(unit, units, unitByNode) end
+    for _, unit in ipairs(units) do _ConnectInputs(unit, unitByNode) end
     _MarkSplits(graph, unitByNode, quests)
     return units, unitByQuest
 end
@@ -399,15 +512,22 @@ function JourneyChainLayout.Collapse(units, branches, collapsed)
         if not copies[original] then
             copies[original] = {
                 ids = original.ids, lead = original.lead, key = original.key, folded = folded,
-                branch = branches[original.key], inputs = {}, outputs = {},
-                required = original.required, choice = original.choice, choices = original.choices, optional = original.optional,
+                branch = branches[original.key], inputs = {}, outputs = {}, choices = {},
             }
         end
         return copies[original]
     end
     for _, unit in ipairs(units) do
         local copy = GetCopy(unit)
-        if copy.key == unit.key then result[#result + 1] = copy end
+        if copy.key == unit.key then
+            result[#result + 1] = copy
+            for index, choice in ipairs(unit.choices) do
+                copy.choices[index] = {}
+                for _, source in ipairs(choice) do
+                    if not _Contains(copy.choices[index], GetCopy(source)) then tinsert(copy.choices[index], GetCopy(source)) end
+                end
+            end
+        end
         for _, input in ipairs(unit.inputs) do
             local source, existing = GetCopy(input.unit), nil
             for _, other in ipairs(copy.inputs) do
@@ -425,35 +545,124 @@ function JourneyChainLayout.Collapse(units, branches, collapsed)
     return result
 end
 
------------------------------------------------------------- Shared joins ------------------------------------------------------------
+---------------------------------------------------------------- Joins ---------------------------------------------------------------
 
----Where several quests need exactly the same quests, the lines meet in one join and split again below it. With a join for each of them,
----their lines would cross.
+---A join that stands by itself, instead of being part of the quest below it. There are two kinds:
+--- - Where a quest needs one of several quests and also something else, the choice gets a join of its own. So each join only says one
+---   thing, and all of them are true.
+--- - Where several quests need exactly the same, the lines meet in one join and split again below it. With a join for each of them, their
+---   lines would cross.
 ---@class JourneyChainLayout.Junction
 ---@field isJunction boolean
----@field targets JourneyChainLayout.Unit[]
+---@field isChoice boolean? For a choice
+---@field choice string? Its key
+---@field targets JourneyChainLayout.Unit[] The quests it leads to, also through another junction
 ---@field before JourneyChainLayout.Input[]
----@field after JourneyChainLayout.Unit[]
----@field needed number How many of the quests above are needed
+---@field after (JourneyChainLayout.Unit|JourneyChainLayout.Junction)[]
+---@field name string
 
----@param unit JourneyChainLayout.Unit
----@return string? requirements The same for units that need the same. Nil with less than two of them.
-local function _GetRequirements(unit)
-    if #unit.inputs < 2 then return end
-    local parts = {}
-    for index, input in ipairs(unit.inputs) do parts[index] = input.unit.key .. input.kind .. tostring(input.need) end
-    table.sort(parts)
-    return unit.choices .. ":" .. table.concat(parts, ",")
+---@param node table
+---@return string name Unlike the key of its quest, no other node has it
+local function _GetName(node)
+    return node.name or tostring(node.key)
 end
 
----Sets what comes before and after each unit in the layout, which is a junction instead of the quests themselves where they share one.
+---@param unit JourneyChainLayout.Unit
+---@return number count How many quests and choices it needs
+local function _CountNeeded(unit)
+    local count = #unit.choices
+    for _, input in ipairs(unit.inputs) do
+        if input.kind == "required" then count = count + 1 end
+    end
+    return count
+end
+
+---@param unit JourneyChainLayout.Unit
+---@param choice JourneyChainLayout.Unit[]
+---@return JourneyChainLayout.Input[]
+local function _GetChoiceInputs(unit, choice)
+    local inputs = {}
+    for _, input in ipairs(unit.inputs) do
+        if _Contains(choice, input.unit) then
+            inputs[#inputs + 1] = {unit = input.unit, kind = "choice", need = input.need, split = input.split}
+        end
+    end
+    local key = _GetChoiceKey(choice, inputs[1].need)
+    for _, input in ipairs(inputs) do input.choice = key end
+    return inputs
+end
+
+---@param unit JourneyChainLayout.Unit
+---@return string? requirements The same for units that need the same. Nil with less than two lines to it.
+local function _GetRequirements(unit)
+    if #unit.before < 2 then return end
+    local parts = {}
+    for index, input in ipairs(unit.before) do parts[index] = _GetName(input.unit) .. input.kind .. tostring(input.need) end
+    table.sort(parts)
+    return table.concat(parts, ";")
+end
+
+---@param targets JourneyChainLayout.Unit[]
+---@param quests JourneyChainLayout.Quests
+---@return table<JourneyChainLayout.Unit, table> splits For quests that exclude another one of them, so the player has to choose
+local function _FindSplits(targets, quests)
+    local function AreExclusive(unit, other)
+        for _, id in ipairs(unit.ids) do
+            for _, otherId in ipairs(other.ids) do
+                if not _Contains(quests.GetExclusives(id), otherId) or not _Contains(quests.GetExclusives(otherId), id)
+                    or not quests.CanOfferBoth(id, otherId) then
+                    return false
+                end
+            end
+        end
+        return true
+    end
+    local splits = {}
+    for index, unit in ipairs(targets) do
+        for otherIndex = index + 1, #targets do
+            local other = targets[otherIndex]
+            if AreExclusive(unit, other) then
+                local split = splits[unit] or splits[other] or {}
+                splits[unit], splits[other] = split, split
+            end
+        end
+    end
+    return splits
+end
+
+---Sets what comes before and after each unit in the layout, which can be a junction instead of the quests themselves.
 ---@param units JourneyChainLayout.Unit[]
+---@param quests JourneyChainLayout.Quests
 ---@return table[] nodes The units and the junctions
-local function _ShareJoins(units)
-    local groups, byRequirements, nodes = {}, {}, {}
-    for index, unit in ipairs(units) do
-        nodes[index] = unit
-        unit.before, unit.after = unit.inputs, unit.outputs
+local function _AddJunctions(units, quests)
+    local junctions, choiceJunctions, groups, byRequirements = {}, {}, {}, {}
+    for _, unit in ipairs(units) do
+        unit.before = unit.inputs
+        if #unit.choices > 0 then
+            unit.before = {}
+            for _, input in ipairs(unit.inputs) do
+                if input.kind ~= "choice" then tinsert(unit.before, input) end
+            end
+            local isOnlyCondition = _CountNeeded(unit) == 1
+            for _, choice in ipairs(unit.choices) do
+                local inputs = _GetChoiceInputs(unit, choice)
+                if isOnlyCondition or #inputs == 1 then
+                    for _, input in ipairs(inputs) do tinsert(unit.before, input) end
+                else
+                    local key = inputs[1].choice
+                    local junction = choiceJunctions[key]
+                    if not junction then
+                        junction = {
+                            isJunction = true, isChoice = true, choice = key, name = "any" .. key, key = inputs[1].unit.key, targets = {},
+                            before = inputs, width = CHOICE_WIDTH, height = 0,
+                        }
+                        choiceJunctions[key], junctions[#junctions + 1] = junction, junction
+                    end
+                    tinsert(junction.targets, unit)
+                    tinsert(unit.before, {unit = junction, kind = "required"})
+                end
+            end
+        end
         local requirements = _GetRequirements(unit)
         if requirements then
             if not byRequirements[requirements] then
@@ -467,36 +676,38 @@ local function _ShareJoins(units)
         if #targets > 1 then
             local first = targets[1]
             local junction = {
-                isJunction = true, key = first.key, targets = targets, before = first.inputs, after = targets,
-                width = JUNCTION_WIDTH, height = 0, needed = max(1, first.required + first.choices),
+                isJunction = true, name = "shared" .. first.key, key = first.key, targets = targets, before = first.before,
+                width = JUNCTION_WIDTH, height = 0,
             }
-            nodes[#nodes + 1] = junction
-            local split = first.inputs[1].split
-            for _, target in ipairs(targets) do
-                if target.inputs[1].split ~= split then split = nil end
-            end
-            for _, target in ipairs(targets) do target.before = {{unit = junction, kind = "required", split = split}} end
-            for _, input in ipairs(first.inputs) do
-                local after = {junction}
-                for _, unit in ipairs(input.unit.after) do
-                    if not _Contains(targets, unit) then after[#after + 1] = unit end
-                end
-                input.unit.after = after
-            end
+            junctions[#junctions + 1] = junction
+            local splits = _FindSplits(targets, quests)
+            for _, target in ipairs(targets) do target.before = {{unit = junction, kind = "required", split = splits[target]}} end
         end
+    end
+
+    local nodes = {}
+    for index, unit in ipairs(units) do nodes[index] = unit end
+    for _, junction in ipairs(junctions) do nodes[#nodes + 1] = junction end
+    for _, node in ipairs(nodes) do node.after = {} end
+    -- The lines to a junction come first, so they are together
+    for index = #junctions, 1, -1 do
+        for _, input in ipairs(junctions[index].before) do tinsert(input.unit.after, junctions[index]) end
+    end
+    for _, unit in ipairs(units) do
+        for _, input in ipairs(unit.before) do tinsert(input.unit.after, unit) end
     end
     return nodes
 end
 
----@param node table
----@return JourneyChainLayout.Unit[] units The quests whose lines leave a node
-local function _GetSources(node)
-    if node.isJunction then
-        local sources = {}
-        for index, input in ipairs(node.before) do sources[index] = input.unit end
-        return sources
+---@param before JourneyChainLayout.Input[]
+---@param result JourneyChainLayout.Input[]?
+---@return JourneyChainLayout.Input[] inputs The quests behind them, without the junctions in between
+local function _GetQuestInputs(before, result)
+    result = result or {}
+    for _, input in ipairs(before) do
+        if input.unit.isJunction then _GetQuestInputs(input.unit.before, result) else result[#result + 1] = input end
     end
-    return node.above and node.stack or {node}
+    return result
 end
 
 ---@param node table
@@ -505,17 +716,29 @@ local function _GetTargets(node)
     return node.isJunction and node.targets or node.stack or {node}
 end
 
----@param sources JourneyChainLayout.Unit[]
+---@param inputs JourneyChainLayout.Input[] Each with the quest that a line comes from
 ---@param targets JourneyChainLayout.Unit[]
----@param need JourneyChainLayout.Need? If it isn't different for each target in a stack
-local function _LinkAll(sources, targets, need)
+---@return JourneyChainLayout.Link[]
+local function _LinkAll(inputs, targets)
     local links = {}
-    for _, source in ipairs(sources) do
+    for _, input in ipairs(inputs) do
         for _, target in ipairs(targets) do
-            links[#links + 1] = {from = source.lead, to = target.lead, need = need or (target.inStack and target.before[1].need) or nil}
+            links[#links + 1] = {
+                from = input.unit.lead, to = target.lead, need = input.need or (target.inStack and target.before[1].need) or nil,
+                choice = input.choice, isOptional = input.kind == "optional" or nil,
+            }
         end
     end
     return links
+end
+
+---@param edge table
+---@return JourneyChainLayout.Link[]
+local function _LinkEdge(edge)
+    local from = edge.from
+    local inputs = from.isJunction and _GetQuestInputs(from.before) or from.above and _GetQuestInputs(from.owner.before)
+        or {{unit = from, kind = edge.kind, need = edge.need, choice = edge.choice}}
+    return _LinkAll(inputs, _GetTargets(edge.to))
 end
 
 --------------------------------------------------------------- Stacks --------------------------------------------------------------
@@ -597,7 +820,7 @@ local function _StackStarts(unit, maxWidth)
     local starts = {}
     for _, input in ipairs(unit.before) do
         local source = input.unit
-        if #source.before > 0 or #source.after > 1 or source.folded or source.inStack then return end
+        if #source.before > 0 or #source.after > 1 or source.folded or source.inStack or input.kind ~= unit.before[1].kind then return end
         starts[#starts + 1] = source
     end
     table.sort(starts, function(a, b) return a.key < b.key end)
@@ -664,7 +887,8 @@ local function _Connect(nodes, rowCount)
         return point
     end
     local function AddEdge(from, to, input)
-        local edge, previous = {from = from, to = to, kind = input.kind, need = input.need, split = input.split, points = {}}, from
+        local edge, previous = {from = from, to = to, kind = input.kind, need = input.need, split = input.split, choice = input.choice}, from
+        edge.points = {}
         for row = from.row + 1, to.row - 1 do
             previous = AddPoint(previous, row, 4)
             tinsert(edge.points, previous)
@@ -1246,7 +1470,6 @@ local function _MergeShared(segments)
                     x1 = group.isVertical and first.x1 or low, x2 = group.isVertical and first.x1 or high,
                     y1 = group.isVertical and low or first.y1, y2 = group.isVertical and high or first.y1,
                     role = first.role, kind = kind, links = links,
-                    junction = first.junction, needed = first.needed,
                 }
             end
         end
@@ -1282,15 +1505,28 @@ local function _CutCrossings(segments)
     return result
 end
 
+---@param node table The quest or junction that the join leads to
+---@param links JourneyChainLayout.Link[]
+---@return JourneyChainLayout.Label
+local function _GetJoinLabel(node, links, x, y)
+    local unit, optional = _GetTargets(node)[1], 0
+    for _, input in ipairs(node.before) do
+        if input.kind == "optional" then optional = optional + 1 end
+    end
+    local needed = node.isChoice and 1 or _CountNeeded(unit)
+    return {
+        id = "join" .. _GetName(node), units = _GetTargets(node), links = links, x = x, y = y, isJoin = true,
+        isChoice = node.isChoice or (needed == 1 and #unit.choices == 1), needed = needed, optional = optional,
+    }
+end
+
 ---@return JourneyChainLayout.Segment[] segments
 ---@return table[] labels
 local function _GetSegments(nodes, hops, gaps, arriving, leaving)
     local segments, labels = {}, {}
-    ---@param junction JourneyChainLayout.Junction? The shared join that the line comes out of
-    local function Add(x1, y1, x2, y2, role, kind, links, shares, junction)
+    local function Add(x1, y1, x2, y2, role, kind, links, shares)
         if abs(x1 - x2) < 0.5 and abs(y1 - y2) < 0.5 then return {} end
         local segment = {x1 = x1, y1 = y1, x2 = x2, y2 = y2, role = role, kind = kind, links = links, shares = shares}
-        segment.junction, segment.needed = junction, junction and junction.needed
         segments[#segments + 1] = segment
         return segment
     end
@@ -1301,8 +1537,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
         if hop.leavesAtJoin then hop.fork = hop.join end
         if edge ~= previousEdge then previous, previousEdge = nil, edge end
         local kind, startY = edge.kind, from.y + from.height
-        local links = _LinkAll(_GetSources(edge.from), _GetTargets(edge.to), edge.need)
-        local junction = edge.from.isJunction and edge.from or edge.from.above and edge.to.isJunction and edge.to or nil
+        local links = _LinkEdge(edge)
         local isJoined, hasArrow = #arriving[edge.to] > 1, to == edge.to and not to.stack and not to.isJunction
         -- A stack has several quests, so the line to it says that its own quest is done, and not what the first of the stack is
         local role = isJoined and "leg" or (edge.to.stack or edge.to.isJunction) and "stem" or edge.from.above and "neck" or "branch"
@@ -1314,9 +1549,9 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
                 local barRole, barShares = role, shares
                 if hop.isShared then barRole, barShares = "stem", edge.from end
                 local barKind = hop.isSplit and "choice" or kind
-                Add(from.x, startY, from.x, hop.fork.y, barRole, hop.isSplit and "required" or kind, links, barShares, junction)
+                Add(from.x, startY, from.x, hop.fork.y, barRole, hop.isSplit and "required" or kind, links, barShares)
                     .continuesStart = not from.isPoint
-                Add(from.x, hop.fork.y, hop.x, hop.fork.y, barRole, barKind, links, barShares, junction)
+                Add(from.x, hop.fork.y, hop.x, hop.fork.y, barRole, barKind, links, barShares)
                 startY = hop.fork.y
                 if not isJoined then kind = barKind end
             end
@@ -1326,7 +1561,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
                 down = previous
                 down.y2 = endY
             else
-                down = Add(hop.x, startY, hop.x, endY, role, kind, links, role == "stem" and shares or nil, junction)
+                down = Add(hop.x, startY, hop.x, endY, role, kind, links, role == "stem" and shares or nil)
                 down.fade = hop.isShared and role ~= "stem"
                 down.continuesStart = not hop.fork and not from.isPoint
             end
@@ -1339,20 +1574,19 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
     for _, list in ipairs(arriving) do
         local node, first = list.node, list[1]
         if #list > 1 then
-            local targets, sources = _GetTargets(node), {}
-            for index, input in ipairs(node.before) do sources[index] = input.unit end
+            local links = _LinkAll(_GetQuestInputs(node.before), _GetTargets(node))
             if node.isJunction then
                 -- Goes on into the lines to the quests that share this join
-                Add(node.x, first.join.y, node.x, node.y, "stem", "required", _LinkAll(sources, targets), node, node).continuesEnd = true
+                Add(node.x, first.join.y, node.x, node.y, "stem", "required", links, node).continuesEnd = true
             else
-                Add(node.x, first.join.y, node.x, node.y, "neck", "required", _LinkAll(sources, targets)).arrow = true
+                Add(node.x, first.join.y, node.x, node.y, "neck", "required", links).arrow = true
             end
-            labels[#labels + 1] = {id = "join" .. node.key, units = targets, x = node.x, y = first.join.y, isJoin = true}
+            labels[#labels + 1] = _GetJoinLabel(node, links, node.x, first.join.y)
         elseif first.isLabeled then
             local top = first.fork and first.fork.y or gaps[node.row - 1].y
             for _, other in ipairs(first.passes or {}) do top = max(top, other.join.y) end
             labels[#labels + 1] = {
-                id = "line" .. node.key, units = {node}, x = node.x, y = (top + node.y) / 2 - 4, isBeside = true,
+                id = "line" .. _GetName(node), units = {node}, x = node.x, y = (top + node.y) / 2 - 4, isBeside = true,
                 isOptional = first.edge.kind == "optional", need = first.edge.need,
             }
         end
@@ -1368,7 +1602,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             end
             previousX = x
             labels[#labels + 1] = {
-                id = "fork" .. list.node.key .. "-" .. index, units = _GetTargets(list.node), x = x, y = bar.y,
+                id = "fork" .. _GetName(list.node) .. "-" .. index, units = _GetTargets(list.node), x = x, y = bar.y,
                 isLeaving = not list.node.isJunction,
                 isSplit = label.isSplit, need = label.need,
             }
@@ -1377,15 +1611,16 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
 
     for _, node in ipairs(nodes) do
         if node.stack and node.above then
-            local barY = node.y + node.height
-            for _, member in ipairs(node.stack) do
+            local barY, inputs = node.y + node.height, _GetQuestInputs(node.owner.before)
+            for _, input in ipairs(inputs) do
+                local member = input.unit
                 local lineX = member.x + node.columnWidth - CARD_GAP - member.width / 2 + STACK_GAP
-                local links, y = _LinkAll({member}, _GetTargets(node.owner)), member.y + STACK_LINE_Y
+                local links, y = _LinkAll({input}, _GetTargets(node.owner)), member.y + STACK_LINE_Y
                 Add(member.x + member.width / 2, y, lineX, y, "leg", node.kind, links)
                 Add(lineX, y, lineX, barY, "leg", node.kind, links, node)
                 Add(lineX, barY, node.x, barY, "leg", node.kind, links, node)
             end
-            labels[#labels + 1] = {id = "join" .. node.owner.key, units = _GetTargets(node.owner), x = node.x, y = barY, isJoin = true}
+            labels[#labels + 1] = _GetJoinLabel(node.owner, _LinkAll(inputs, _GetTargets(node.owner)), node.x, barY)
         elseif node.stack then
             local owner, startX, isBracket = node.owner, _GetEntryX(node), arriving[node][1].isBracket
             local topY, ownerY = node.y - 12, owner.y + owner.height
@@ -1393,7 +1628,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             if node.need or node.split then
                 local isBeside = node.columns == 1
                 labels[#labels + 1] = {
-                    id = "stack" .. owner.key, units = _GetTargets(owner), need = node.need, isSplit = node.split ~= nil, isBeside = isBeside,
+                    id = "stack" .. _GetName(owner), units = _GetTargets(owner), need = node.need, isSplit = node.split ~= nil, isBeside = isBeside,
                     isLeaving = not owner.isJunction,
                     x = isBeside and startX or owner.x, y = isBeside and node.y - STACK_LABEL_DISTANCE or topY,
                 }
@@ -1401,15 +1636,15 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             local kind = node.split and "choice" or "required"
             for _, member in ipairs(node.stack) do
                 local lineX, y = startX + member.column * node.columnWidth, member.y + STACK_LINE_Y
-                local links, junction = _LinkAll(_GetSources(owner), {member}), owner.isJunction and owner or nil
+                local links = _LinkAll(owner.isJunction and _GetQuestInputs(owner.before) or {{unit = owner, kind = "required"}}, {member})
                 if isBracket and node.columns > 1 then
-                    Add(owner.x, ownerY, owner.x, topY, "stem", "required", links, node, junction)
-                    Add(owner.x, topY, lineX, topY, "stem", kind, links, node, junction)
+                    Add(owner.x, ownerY, owner.x, topY, "stem", "required", links, node)
+                    Add(owner.x, topY, lineX, topY, "stem", kind, links, node)
                 else
-                    Add(startX, topY, lineX, topY, "stem", kind, links, node, junction)
+                    Add(startX, topY, lineX, topY, "stem", kind, links, node)
                 end
-                Add(lineX, topY, lineX, y, "stem", kind, links, node, junction)
-                Add(lineX, y, member.x - member.width / 2, y, "branch", kind, links, nil, junction)
+                Add(lineX, topY, lineX, y, "stem", kind, links, node)
+                Add(lineX, y, member.x - member.width / 2, y, "branch", kind, links)
             end
         end
     end
@@ -1423,7 +1658,7 @@ end
 ---@param maxWidth number Stacks don't get wider than this. The whole chain still can.
 ---@return {segments: JourneyChainLayout.Segment[], labels: JourneyChainLayout.Label[], width: number, height: number}
 function JourneyChainLayout.Place(units, quests, maxWidth)
-    local unstacked = _ShareJoins(units)
+    local unstacked = _AddJunctions(units, quests)
     for _, node in ipairs(unstacked) do
         node.up, node.down, node.row, node.inStack, node.stackBelow, node.stackAbove = {}, {}, nil, nil, nil, nil
     end
