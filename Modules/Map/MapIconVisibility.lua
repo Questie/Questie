@@ -32,22 +32,121 @@ end
 local suppressed = {}
 local trackingFrame
 local trackingEnabled = false
+local enteredWorld = false
 
 -- On Forever an ordinary offer (e.g. Guard Jameson, quest 98233) can survive both
 -- filters. Only Forever's MinimapFrameAPIDocumentation lists SetIconScale (checked
 -- Era, Anniversary, Titan, Cata 4.4.2 and MoP). Zero also hides the player arrow.
-local playerArrow, nativeScale
+local playerArrow, nativeScale, externalScale, scaleHooked
 local ownsScale, writingScale, syncPending = false, false, false
 
 local function _GetIconScale()
     -- Forever's EditModeMinimapSystemMixin:UpdateSystemSettingIconScale uses a percentage.
     local setting = Enum.EditModeMinimapSetting and Enum.EditModeMinimapSetting.IconScale
-    if not (setting and MinimapCluster and MinimapCluster.GetSettingValue) then return 1 end
+    if not (setting and MinimapCluster and MinimapCluster.GetSettingValue) then return end
     if MinimapCluster.HasSetting and not MinimapCluster:HasSetting(setting) then
-        return 1
+        return
     end
     local percent = MinimapCluster:GetSettingValue(setting)
-    return percent and percent > 0 and percent / 100 or 1
+    if percent and percent > 0 then return percent / 100 end
+end
+
+-- Forever hides the ping along with the other native icons. Its event isn't
+-- available to addons. Observe only the public position while our arrow is shown.
+local function _SetupPingDisplay(owner)
+    if not (Minimap.GetPingPosition and C_Minimap and C_Minimap.GetViewRadius) then return end
+    local ping, ring, age
+    local lastX, lastY, lastRadius, lastFacing, lastA, lastB, lastInstance, lastSpeed
+    local interval = 0
+
+    local function _Number(n)
+        if (not issecretvalue or not issecretvalue(n)) and type(n) == "number" and n == n and math.abs(n) < math.huge then
+            return n
+        end
+    end
+
+    local function _Reset()
+        lastX, age, interval = nil, nil, 0
+        if ping then ping:Hide() end
+    end
+
+    local function _Draw(x, y)
+        if not ping then
+            ping = CreateFrame("Frame", nil, owner)
+            ping:EnableMouse(false)
+            ping:SetSize(7, 7)
+            local dot = ping:CreateTexture(nil, "OVERLAY")
+            dot:SetAllPoints(ping)
+            dot:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+            dot:SetVertexColor(1, 0.2, 0.08)
+            ring = ping:CreateTexture(nil, "OVERLAY")
+            ring:SetTexture("Interface\\Minimap\\UI-Minimap-Ping-Expand")
+            ring:SetPoint("CENTER", ping, "CENTER")
+            ring:SetBlendMode("ADD")
+        end
+        ping:ClearAllPoints()
+        ping:SetPoint("CENTER", Minimap, "CENTER", x * Minimap:GetWidth(), y * Minimap:GetHeight())
+        local phase = age % 1
+        local size = 16 + phase * 36
+        ring:SetSize(size, size)
+        ring:SetAlpha(1 - phase)
+        ping:SetAlpha(math.min(1, (5.5 - age) * 2))
+        ping:Show()
+    end
+
+    local function _Sample(_, dt)
+        interval = interval + dt
+        if interval < (age and 1 / 30 or 0.1) then return end
+        local elapsed = interval
+        interval = 0
+        local x, y = Minimap:GetPingPosition()
+        local radius = _Number(C_Minimap.GetViewRadius())
+        if not (_Number(x) and _Number(y) and radius and radius > 0) then
+            _Reset()
+            return
+        end
+        local a, b, _, instance = UnitPosition("player")
+        a, b, instance = _Number(a), _Number(b), _Number(instance)
+        local speed = (not a or not b) and _Number(GetUnitSpeed("player")) or 0
+        local facing = GetCVar("rotateMinimap") == "1" and _Number(GetPlayerFacing()) or 0
+
+        -- The game retains the last point. Seed silently on show and after
+        -- a gap, zoom or instance change, even if the point is on the map.
+        if not lastX or elapsed > 0.5 or radius ~= lastRadius or instance ~= lastInstance then
+            _Reset()
+        else
+            local dx, dy = x - lastX, y - lastY
+            local jump = math.sqrt(dx * dx + dy * dy)
+            if facing ~= lastFacing then
+                -- Turning can move a stationary point around the player.
+                jump = math.abs(math.sqrt(x * x + y * y) - math.sqrt(lastX * lastX + lastY * lastY))
+            end
+            local moved = math.max(speed, lastSpeed) * elapsed
+            if a and b and lastA and lastB then
+                moved = math.sqrt((a - lastA) ^ 2 + (b - lastB) ^ 2)
+            end
+            -- Map offsets are fractions of the diameter. Allow for movement
+            -- and a small amount of sampling jitter before starting a new ring.
+            if jump * 2 * radius > moved * 1.25 + 0.5 then
+                age = 0
+            elseif age then
+                age = age + elapsed
+            end
+        end
+        lastX, lastY, lastRadius, lastFacing = x, y, radius, facing
+        lastA, lastB, lastInstance, lastSpeed = a, b, instance, speed
+        if not age then return end
+        if age >= 5.5 or x * x + y * y > 0.25 then
+            age = nil
+            if ping then ping:Hide() end
+            return
+        end
+        _Draw(x, y)
+    end
+
+    owner:HookScript("OnHide", _Reset)
+    owner:HookScript("OnShow", function() _Sample(owner, 0.1) end)
+    owner:HookScript("OnUpdate", _Sample)
 end
 
 local function _CreatePlayerArrow()
@@ -62,6 +161,12 @@ local function _CreatePlayerArrow()
 
     local lastAngle, elapsed = nil, 0
     local function _UpdateFacing(_, dt)
+        -- QuestieInit sets started to false only if startup failed. Its ready
+        -- callback will never run in that case, so release the early handoff.
+        if trackingEnabled and not Questie.API.isReady and Questie.started == false then
+            MapIconVisibility.SetMinimapTrackingEnabled(false)
+            return
+        end
         elapsed = elapsed + dt
         if elapsed < 1 / 30 then return end
         elapsed = 0
@@ -73,24 +178,13 @@ local function _CreatePlayerArrow()
     end
     frame:SetScript("OnUpdate", _UpdateFacing)
     frame:SetScript("OnShow", function() _UpdateFacing(frame, 1) end)
+    _SetupPingDisplay(frame)
     return frame
 end
 
-local function _SetNativeIconsHidden(hide)
-    if hide == ownsScale or not (Minimap and Minimap.SetIconScale) then return end
-    if hide then
-        nativeScale = nativeScale or _GetIconScale()
-        if nativeScale == 0 then return end -- Another addon already hid the native layer.
-        playerArrow = playerArrow or _CreatePlayerArrow()
-        playerArrow:SetSize(26 * nativeScale, 26 * nativeScale)
-    end
-    writingScale = true
-    local ok = pcall(Minimap.SetIconScale, Minimap, hide and 0 or nativeScale)
-    writingScale = false
-    if ok then
-        ownsScale = hide
-        if hide then playerArrow:Show() else playerArrow:Hide() end
-    end
+local function _ShouldHide()
+    return trackingEnabled and (enteredWorld or Questie.API.isReady) and Questie.started ~= false
+        and Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown() or false
 end
 
 -- Remember changes made by Edit Mode or other addons. Never change the scale
@@ -98,13 +192,14 @@ end
 local function _OnIconScaleChanged(_, scale)
     if writingScale or (issecretvalue and issecretvalue(scale)) or type(scale) ~= "number" then return end
     if ownsScale and scale == 0 then return end
-    nativeScale = scale
-    if ownsScale then
-        ownsScale = false
-        playerArrow:Hide()
+    nativeScale, externalScale, ownsScale = scale, true, false
+    -- Keep the arrow and its active ping through a positive scale refresh.
+    -- A subsequent zero belongs to the other writer and cancels our handoff.
+    if scale == 0 or not _ShouldHide() then
+        if playerArrow then playerArrow:Hide() end
+        return
     end
-    if scale > 0 and trackingEnabled and not syncPending and Questie.API.isReady
-            and Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown() then
+    if not syncPending then
         syncPending = true
         C_Timer.After(0, function()
             syncPending = false
@@ -113,9 +208,44 @@ local function _OnIconScaleChanged(_, scale)
     end
 end
 
+local function _PreparePlayerArrow()
+    if playerArrow or not Questie.IsForever or not (Minimap and Minimap.SetIconScale) then return end
+    -- Remember other writers even if lockdown delays creating the arrow.
+    if not scaleHooked then
+        hooksecurefunc(Minimap, "SetIconScale", _OnIconScaleChanged)
+        scaleHooked = true
+    end
+    if not InCombatLockdown() then playerArrow = _CreatePlayerArrow() end
+end
+
+-- OpenMap_MiniMap scans Minimap's children when it loads after Questie.
+-- Make the hidden arrow discoverable before then, without touching the layer.
+_PreparePlayerArrow()
+
+local function _SetNativeIconsHidden(hide)
+    if not (Minimap and Minimap.SetIconScale) then return end
+    if hide then
+        if nativeScale == 0 then return end -- Another addon already hid the native layer.
+        _PreparePlayerArrow()
+        nativeScale = nativeScale or _GetIconScale() or 1
+        playerArrow:SetSize(26 * nativeScale, 26 * nativeScale)
+    elseif playerArrow and not ownsScale then
+        playerArrow:Hide()
+    end
+    if hide == ownsScale then return end
+    writingScale = true
+    local ok = pcall(Minimap.SetIconScale, Minimap, hide and 0 or nativeScale)
+    writingScale = false
+    if ok then
+        ownsScale = hide
+        if hide then playerArrow:Show() else playerArrow:Hide() end
+    elseif hide then
+        playerArrow:Hide()
+    end
+end
+
 ---@param hide boolean
-local function _SetBlizzardQuestMarkersHidden(hide)
-    _SetNativeIconsHidden(hide)
+local function _SetQuestFiltersHidden(hide)
     if not hide and not next(suppressed) then
         return
     end
@@ -140,46 +270,66 @@ local function _SetBlizzardQuestMarkersHidden(hide)
     end
 end
 
-function MapIconVisibility.SyncBlizzardMinimap()
-    if not trackingEnabled or not Questie.API.isReady then
-        return
-    end
+local function _Sync()
     if InCombatLockdown() then
         trackingFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        if playerArrow and not ownsScale then playerArrow:Hide() end
         return
     end
-    _SetBlizzardQuestMarkersHidden(Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown() or false)
+    local hide = _ShouldHide()
+    _SetNativeIconsHidden(hide)
+    if Questie.API.isReady or next(suppressed) then _SetQuestFiltersHidden(hide) end
+end
+
+function MapIconVisibility.SyncBlizzardMinimap()
+    if trackingEnabled and (enteredWorld or Questie.API.isReady) then _Sync() end
+end
+
+local function _SyncStartup()
+    if not trackingEnabled then return end
+    -- Edit Mode may not have supplied its percentage at world entry. A scale
+    -- observed from another writer, including zero, always takes precedence.
+    if not externalScale then nativeScale = _GetIconScale() or nativeScale end
+    _Sync()
 end
 
 ---@param enabled boolean
 function MapIconVisibility.SetMinimapTrackingEnabled(enabled)
+    if not Questie.IsForever then return end
     trackingEnabled = enabled
     if not enabled then
         if trackingFrame then
             trackingFrame:UnregisterAllEvents()
+            _Sync()
         end
-        _SetBlizzardQuestMarkersHidden(false)
         return
     end
 
+    _PreparePlayerArrow()
     if not trackingFrame then
-        if Minimap and Minimap.SetIconScale then
-            hooksecurefunc(Minimap, "SetIconScale", _OnIconScaleChanged)
-        end
         trackingFrame = CreateFrame("Frame")
         trackingFrame:SetScript("OnEvent", function(self, event)
             if event == "PLAYER_LOGOUT" then
                 MapIconVisibility.SetMinimapTrackingEnabled(false)
+            elseif event == "PLAYER_ENTERING_WORLD" then
+                self:UnregisterEvent(event)
+                enteredWorld = true
+                _SyncStartup()
             else
-                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-                MapIconVisibility.SyncBlizzardMinimap()
+                self:UnregisterEvent(event)
+                _Sync()
             end
         end)
     end
     trackingFrame:RegisterEvent("PLAYER_LOGOUT")
+    if not enteredWorld then
+        trackingFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    elseif not Questie.API.isReady then
+        _Sync()
+    end
     -- Let other minimap addons finish their login-time tracking setup first.
     Questie.API.RegisterOnReady(function()
-        C_Timer.After(0, MapIconVisibility.SyncBlizzardMinimap)
+        C_Timer.After(0, _SyncStartup)
     end)
 end
 

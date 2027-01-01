@@ -29,14 +29,19 @@ describe("MapIconVisibility", function()
     describe("Blizzard minimap quest markers", function()
         local ids, active, dispatch, inCombat, onReady, nextFrame
         local arrow, iconScale, rotation
+        local ping, pingX, pingY, playerNorth, radius, pingRegistrations
         local oldAPI, oldFilters, oldMinimap, oldFrame, oldCombat, oldTimer
         local oldMap, oldCluster, oldSetting, oldHook, oldCVar, oldFacing
+        local oldPosition, oldSecret, oldForever, oldStarted
 
         after_each(function()
             Questie.API, Enum.MinimapTrackingFilter, _G.C_Minimap = oldAPI, oldFilters, oldMinimap
             _G.CreateFrame, _G.InCombatLockdown, _G.C_Timer = oldFrame, oldCombat, oldTimer
             _G.Minimap, _G.MinimapCluster, Enum.EditModeMinimapSetting = oldMap, oldCluster, oldSetting
             _G.hooksecurefunc, _G.GetCVar, _G.GetPlayerFacing = oldHook, oldCVar, oldFacing
+            _G.UnitPosition, _G.issecretvalue = oldPosition, oldSecret
+            Questie.IsForever, Questie.started = oldForever, oldStarted
+            assert.same(0, pingRegistrations)
         end)
 
         before_each(function()
@@ -44,21 +49,34 @@ describe("MapIconVisibility", function()
             oldFrame, oldCombat, oldTimer = CreateFrame, InCombatLockdown, C_Timer
             oldMap, oldCluster, oldSetting = Minimap, MinimapCluster, Enum.EditModeMinimapSetting
             oldHook, oldCVar, oldFacing = hooksecurefunc, GetCVar, GetPlayerFacing
+            oldPosition, oldSecret = UnitPosition, issecretvalue
+            oldForever, oldStarted = Questie.IsForever, Questie.started
+            Questie.IsForever, Questie.started = true, nil
+            ping, pingX, pingY, playerNorth, radius, pingRegistrations = nil, 0.25, 0.125, 100, 50, 0
+            _G.UnitPosition = function() return playerNorth, 200, 0, 1 end
+            _G.issecretvalue = nil
             ids = {65536, 64, 2097152}
             active = {[65536] = true, [64] = true, [2097152] = true}
             Enum.MinimapTrackingFilter = {QuestPOIs = 65536, AccountCompletedQuests = 2097152}
             _G.C_Minimap = {
+                GetViewRadius = function() return radius end,
                 GetNumTrackingTypes = function() return #ids end,
                 GetTrackingFilter = function(i) return {filterID = ids[i]} end,
                 GetTrackingInfo = function(i) return {active = active[ids[i]]} end,
                 SetTracking = spy.new(function(i, value) active[ids[i]] = value end),
             }
-            arrow, iconScale, rotation, nextFrame = nil, 1.25, nil, nil
+            arrow, iconScale, rotation, nextFrame, dispatch, onReady = nil, 1.25, nil, nil, nil, nil
             Enum.EditModeMinimapSetting = {IconScale = 3}
             _G.MinimapCluster = {GetSettingValue = function(_, setting)
                 if setting == Enum.EditModeMinimapSetting.IconScale then return 125 end
             end}
-            _G.Minimap = {SetIconScale = function(_, scale) iconScale = scale end}
+            _G.Minimap = {
+                SetIconScale = function(_, scale) iconScale = scale end,
+                GetWidth = function() return 200 end,
+                GetHeight = function() return 160 end,
+                GetPingPosition = function() return pingX, pingY end,
+                PingLocation = spy.new(function() end),
+            }
             _G.hooksecurefunc = function(object, method, hook)
                 local original = object[method]
                 object[method] = function(...)
@@ -71,42 +89,189 @@ describe("MapIconVisibility", function()
             inCombat = false
             _G.InCombatLockdown = function() return inCombat end
             _G.CreateFrame = function(frameType, name, parent)
-                if parent == Minimap then
-                    arrow = oldFrame(frameType, name, parent)
-                    arrow.SetPoint = function(self, ...) self.point = {...} end
-                    arrow.EnableMouse = function(self, enabled) self.mouseEnabled = enabled end
-                    arrow.CreateTexture = function()
-                        return {
-                            SetTexture = function() end,
-                            SetAllPoints = function() end,
-                            SetRotation = function(_, angle) rotation = angle end,
-                        }
-                    end
-                    return arrow
-                end
+                local frame = oldFrame(frameType, name, parent)
                 local events = {}
-                return {
-                    RegisterEvent = function(_, event) events[event] = true end,
-                    UnregisterEvent = function(_, event) events[event] = nil end,
-                    UnregisterAllEvents = function() events = {} end,
-                    SetScript = function(self, _, handler)
-                        dispatch = function(event) if events[event] then handler(self, event) end end
-                    end,
-                }
+                frame.RegisterEvent = function(_, event)
+                    -- Count attempts even if the addon catches registration failures.
+                    if event == "MINIMAP_PING" then
+                        pingRegistrations = pingRegistrations + 1
+                        return false
+                    end
+                    events[event] = true
+                end
+                frame.RegisterEventCallback = frame.RegisterEvent
+                frame.UnregisterEvent = function(_, event) events[event] = nil end
+                frame.UnregisterAllEvents = function() events = {} end
+                if not parent then
+                    dispatch = function(event) if events[event] then frame.scripts.OnEvent(frame, event) end end
+                    return frame
+                end
+                if parent == Minimap then arrow = frame elseif parent == arrow then ping = frame end
+                frame.SetPoint = function(self, ...) self.point = {...} end
+                frame.EnableMouse = function(self, enabled) self.mouseEnabled = enabled end
+                frame.HookScript = function(self, script, hook)
+                    local original = self.scripts[script]
+                    self:SetScript(script, function(...)
+                        if original then original(...) end
+                        hook(...)
+                    end)
+                end
+                local show, hide, createTexture = frame.Show, frame.Hide, frame.CreateTexture
+                frame.Show = function(self)
+                    if self:IsVisible() then return end
+                    show(self)
+                    if self.scripts.OnShow then self.scripts.OnShow(self) end
+                end
+                frame.Hide = function(self)
+                    if not self:IsVisible() then return end
+                    hide(self)
+                    if self.scripts.OnHide then self.scripts.OnHide(self) end
+                end
+                frame.CreateTexture = function()
+                    local texture = createTexture()
+                    texture.SetAllPoints = function() end
+                    texture.SetBlendMode = function() end
+                    texture.SetVertexColor = function() end
+                    texture.SetAlpha = function() end
+                    texture.SetRotation = function(_, angle) rotation = angle end
+                    return texture
+                end
+                return frame
             end
             Questie.API = {isReady = false, RegisterOnReady = function(callback) onReady = callback end}
             _G.C_Timer = {After = function(_, callback) nextFrame = callback end}
             Questie.db.profile.hideBlizzardMinimapQuests = true
-            MapIconVisibility.SetMinimapTrackingEnabled(true)
         end)
 
         local function finishLogin()
+            if not onReady then MapIconVisibility.SetMinimapTrackingEnabled(true) end
             Questie.API.isReady = true
             onReady()
             nextFrame()
         end
 
+        it("provides a hidden arrow for the initial minimap scan, then hands off only the visuals at world entry", function()
+            dofile("Modules/Map/MapIconVisibility.lua")
+            local originalArrow = arrow
+            assert.is_false(arrow:IsVisible())
+            assert.is_false(arrow.mouseEnabled)
+            assert.same(1.25, iconScale)
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            assert.is_false(arrow:IsVisible())
+            dispatch("PLAYER_ENTERING_WORLD")
+            assert.are_equal(originalArrow, arrow)
+            assert.is_true(arrow:IsVisible())
+            assert.same(0, iconScale)
+            assert.spy(C_Minimap.SetTracking).was.not_called()
+            finishLogin()
+            assert.spy(C_Minimap.SetTracking).was.called(2)
+            assert.are_equal(originalArrow, arrow)
+        end)
+
+        it("creates the arrow at enable if the widget was unavailable and respects an unchecked profile", function()
+            local scale = Minimap.SetIconScale
+            Minimap.SetIconScale = nil
+            dofile("Modules/Map/MapIconVisibility.lua")
+            assert.is_nil(arrow)
+            Minimap.SetIconScale = scale
+            Questie.db.profile.hideBlizzardMinimapQuests = false
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            assert.is_false(arrow:IsVisible())
+            dispatch("PLAYER_ENTERING_WORLD")
+            assert.same(1.25, iconScale)
+            assert.is_false(arrow:IsVisible())
+            assert.spy(C_Minimap.SetTracking).was.not_called()
+        end)
+
+        it("does not create an arrow or start tracking on other clients", function()
+            Questie.IsForever = false
+            dofile("Modules/Map/MapIconVisibility.lua")
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            assert.is_nil(arrow)
+            assert.is_nil(dispatch)
+            assert.is_nil(onReady)
+        end)
+
+        it("refreshes the fallback size at readiness when Edit Mode was unavailable at world entry", function()
+            local setting = MinimapCluster.GetSettingValue
+            MinimapCluster.GetSettingValue = function() return nil end
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            dispatch("PLAYER_ENTERING_WORLD")
+            assert.same(26, arrow:GetWidth())
+            MinimapCluster.GetSettingValue = setting
+            finishLogin()
+            assert.same(32.5, arrow:GetWidth())
+            dispatch("PLAYER_LOGOUT")
+            assert.same(1.25, iconScale)
+        end)
+
+        it("keeps another addon's zero scale through world entry, readiness and disable", function()
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            Minimap:SetIconScale(0)
+            dispatch("PLAYER_ENTERING_WORLD")
+            assert.is_false(arrow:IsVisible())
+            finishLogin()
+            assert.is_false(arrow:IsVisible())
+            MapIconVisibility.SetMinimapTrackingEnabled(false)
+            assert.same(0, iconScale)
+        end)
+
+        it("defers arrow creation and early suppression in combat", function()
+            inCombat = true
+            dofile("Modules/Map/MapIconVisibility.lua")
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            dispatch("PLAYER_ENTERING_WORLD")
+            assert.is_nil(arrow)
+            assert.same(1.25, iconScale)
+            inCombat = false
+            dispatch("PLAYER_REGEN_ENABLED")
+            assert.is_true(arrow:IsVisible())
+            assert.same(0, iconScale)
+            assert.spy(C_Minimap.SetTracking).was.not_called()
+            dispatch("PLAYER_LOGOUT")
+            assert.same(1.25, iconScale)
+            assert.is_false(arrow:IsVisible())
+        end)
+
+        it("honors another addon's zero while combat delays creation of the arrow", function()
+            inCombat = true
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            Minimap:SetIconScale(0)
+            dispatch("PLAYER_ENTERING_WORLD")
+            inCombat = false
+            dispatch("PLAYER_REGEN_ENABLED")
+            finishLogin()
+            assert.is_nil(arrow)
+            dispatch("PLAYER_LOGOUT")
+            assert.same(0, iconScale)
+        end)
+
+        it("restores the native layer if startup fails before the ready callback", function()
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            dispatch("PLAYER_ENTERING_WORLD")
+            assert.same(0, iconScale)
+            Questie.started = false
+            arrow.scripts.OnUpdate(arrow, 0.12)
+            assert.is_false(arrow:IsVisible())
+            assert.same(1.25, iconScale)
+            assert.spy(C_Minimap.SetTracking).was.not_called()
+        end)
+
+        it("waits for combat to end before restoring after an early startup failure", function()
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            dispatch("PLAYER_ENTERING_WORLD")
+            inCombat, Questie.started = true, false
+            arrow.scripts.OnUpdate(arrow, 0.12)
+            assert.same(0, iconScale)
+            inCombat = false
+            dispatch("PLAYER_REGEN_ENABLED")
+            assert.is_false(arrow:IsVisible())
+            assert.same(1.25, iconScale)
+            assert.spy(C_Minimap.SetTracking).was.not_called()
+        end)
+
         it("waits for login, then hides both quest filters without touching other tracking", function()
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
             MapIconVisibility.SyncBlizzardMinimap()
             assert.spy(C_Minimap.SetTracking).was.not_called()
             assert.same(1.25, iconScale)
@@ -128,7 +293,6 @@ describe("MapIconVisibility", function()
             assert.is_true(arrow:IsVisible())
             assert.same({"CENTER", Minimap, "CENTER"}, arrow.point)
             assert.is_false(arrow.mouseEnabled)
-            arrow.scripts.OnShow(arrow)
             assert.same(1.5, rotation)
             _G.GetCVar = function() return "1" end
             arrow.scripts.OnUpdate(arrow, 0.1)
@@ -138,6 +302,120 @@ describe("MapIconVisibility", function()
             MapIconVisibility.SyncBlizzardMinimap()
             assert.same(1.25, iconScale)
             assert.is_false(arrow:IsVisible())
+        end)
+
+        local function _Tick(count)
+            for _ = 1, count do
+                arrow.scripts.OnUpdate(arrow, 0.12)
+            end
+        end
+
+        it("shows a ping received between world entry and the first update", function()
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            dispatch("PLAYER_ENTERING_WORLD")
+            assert.is_nil(ping)
+            pingX, pingY = 0, 0
+            _Tick(1)
+            assert.is_not_nil(ping)
+            assert.is_true(ping:IsVisible())
+        end)
+
+        it("preserves an active ping and the external scale through next-frame suppression and readiness", function()
+            MapIconVisibility.SetMinimapTrackingEnabled(true)
+            dispatch("PLAYER_ENTERING_WORLD")
+            _Tick(2)
+            pingX, pingY = 0, 0
+            _Tick(1)
+            assert.is_true(ping:IsVisible())
+            Minimap:SetIconScale(1.5)
+            assert.is_true(ping:IsVisible())
+            assert.same(1.5, iconScale)
+            nextFrame()
+            _Tick(1)
+            assert.same(0, iconScale)
+            assert.is_true(ping:IsVisible())
+            assert.spy(C_Minimap.SetTracking).was.not_called()
+            finishLogin()
+            assert.same(39, arrow:GetWidth())
+            assert.is_true(ping:IsVisible())
+            dispatch("PLAYER_LOGOUT")
+            assert.same(1.5, iconScale)
+            assert.is_false(ping:IsVisible())
+        end)
+
+        it("ignores the initial position and shows a changed ping without sending one", function()
+            finishLogin()
+            _Tick(3)
+            assert.is_nil(ping)
+            pingX, pingY = 0, 0
+            _Tick(1)
+            assert.is_true(ping:IsVisible())
+            assert.is_false(ping.mouseEnabled)
+            assert.same({"CENTER", Minimap, "CENTER", 0, 0}, ping.point)
+            _Tick(44)
+            assert.is_true(ping:IsVisible())
+            _Tick(3)
+            assert.is_false(ping:IsVisible())
+            _Tick(5)
+            assert.is_false(ping:IsVisible())
+            assert.spy(Minimap.PingLocation).was.not_called()
+        end)
+
+        it("reuses the marker and restarts its lifetime on a second jump", function()
+            finishLogin()
+            _Tick(2)
+            pingX, pingY = -0.25, 0.25
+            _Tick(1)
+            assert.same({"CENTER", Minimap, "CENTER", -50, 40}, ping.point)
+            local firstPing = ping
+            _Tick(40)
+            pingX, pingY = 0.25, -0.125
+            _Tick(1)
+            assert.are_equal(firstPing, ping)
+            assert.same({"CENTER", Minimap, "CENTER", 50, -20}, ping.point)
+            _Tick(10)
+            assert.is_true(ping:IsVisible())
+            _Tick(37)
+            assert.is_false(ping:IsVisible())
+            assert.spy(Minimap.PingLocation).was.not_called()
+        end)
+
+        it("does not mistake movement, a zoom change or a long frame gap for a ping", function()
+            finishLogin()
+            _Tick(3)
+            for _ = 1, 10 do
+                playerNorth = playerNorth + 2
+                pingY = pingY - 2 / (2 * radius)
+                _Tick(1)
+            end
+            assert.is_nil(ping)
+            radius, pingX, pingY = radius * 2, pingX / 2, pingY / 2
+            _Tick(3)
+            assert.is_nil(ping)
+            pingX, pingY = -0.25, 0.25
+            arrow.scripts.OnUpdate(arrow, 0.6)
+            _Tick(2)
+            assert.is_nil(ping)
+        end)
+
+        it("clears a visible ping when disabled and does not replay it when enabled", function()
+            finishLogin()
+            _Tick(2)
+            pingX, pingY = -0.25, 0.25
+            _Tick(1)
+            assert.is_true(ping:IsVisible())
+            Questie.db.profile.hideBlizzardMinimapQuests = false
+            MapIconVisibility.SyncBlizzardMinimap()
+            assert.is_false(ping:IsVisible())
+
+            pingX, pingY = 0.25, 0.125
+            Questie.db.profile.hideBlizzardMinimapQuests = true
+            MapIconVisibility.SyncBlizzardMinimap()
+            _Tick(3)
+            assert.is_false(ping:IsVisible())
+            pingX, pingY = 0, 0
+            _Tick(1)
+            assert.is_true(ping:IsVisible())
         end)
 
         it("keeps the filters active if the widget cannot hide the native layer", function()
