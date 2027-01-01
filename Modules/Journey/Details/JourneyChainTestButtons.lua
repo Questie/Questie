@@ -9,8 +9,8 @@ local CHAINS = {
     {questId = 8960, text = "Bodley (long row)"},
     {questId = 1799, text = "Orb of Orahil (joins)"},
     {questId = 97286, text = "Research (40 options)"},
-    {questId = 1119, text = "Zanzil (choose one)"},
-    {questId = 253, text = "Bride (while in log)"},
+    {questId = 1119, text = "Zanzil (only one)"},
+    {questId = 253, text = "Bride (while in quest log)"},
     {questId = 1560, text = "Tooga (once accepted)"},
 }
 

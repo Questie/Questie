@@ -41,6 +41,9 @@ local lowLevelIcons = {}
 JourneyIcon.ARROW = "Interface\\Minimap\\MinimapArrow"
 -- A small map, for what puts something on the map
 JourneyIcon.MAP = "Interface\\AddOns\\Questie\\Icons\\map_scroll.png"
+-- The swirls of dungeon and raid entrances. Saved, because Forever's are sharper than those of the other clients.
+JourneyIcon.DUNGEON = "Interface\\AddOns\\Questie\\Icons\\Journey\\dungeon.png"
+JourneyIcon.RAID = "Interface\\AddOns\\Questie\\Icons\\Journey\\raid.png"
 -- Forever's gold player icon of group frames, which QuestieWorldMap marks the zone of the player with. Saved, because Era and Cata
 -- don't have it.
 JourneyIcon.HERE = "Interface\\AddOns\\Questie\\Icons\\Journey\\here.png"

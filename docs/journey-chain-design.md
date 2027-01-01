@@ -77,7 +77,7 @@ white value. It names the exact requirement, so "Race: Human" and not "Race requ
 
 Some texts are too long for the header. Take these steps in order until it fits:
 
-1. Hide the quest type mark in the corner. The title color or the level already shows the type.
+1. Hide the quest type icons in the corner. The title color or the level already shows the type.
 2. Show only the value. Never do this for a reputation, because its label is the faction.
 3. Cut the text off. The tooltip has all of it.
 
@@ -90,12 +90,15 @@ icon each, may work better than long lists of names. Wider cards are another opt
 
 ### Quest type
 
-Use Questie's own marks: green for events, blue for repeatable, red for PvP and purple for dungeons. An available, active
-or ready quest shows it as its state icon. Any other card shows the mark small in the right corner of the header.
+Use Questie's own marks: green for events, blue for repeatable and red for PvP. An available, active or ready quest shows it as its
+state icon. Any other card shows the mark small in the right corner of the header.
 
-Raid, class, race and profession quests have no mark of their own, so they use an icon in the same corner. Show at most two
-classes or races as icons. With more, the icons fill the header and the text says it better. Group quests need no icon,
-because the title already has a `+`.
+**Dungeons and raids** always show their swirl in that corner, blue for a dungeon and green for a raid. A purple `!` next to
+"Locked" looked like something to pick up. Use the copies in `Icons/Journey`, `JourneyIcon.DUNGEON` and `JourneyIcon.RAID`, which
+every client has.
+
+Class, race and profession quests have an icon in the same corner. Show at most two classes or races as icons. With more, the
+icons fill the header and the text says it better. Group quests need no icon, because the title already has a `+`.
 
 ### Size
 
@@ -123,7 +126,7 @@ A checkbox makes completed and unobtainable quests one line high. All other ques
 | Gold | You can do the quest now |
 | Grey | Not yet, because it is locked or you miss a requirement |
 | Solid | Required |
-| Dashed | A choice, with the label "Either one" where it joins or "Choose one" where it splits |
+| Dashed | A choice, with the label "Either one" where it joins or "Only one" where it splits |
 | Dotted | Optional, with the label "Optional" |
 
 ### Which color a line gets
@@ -150,14 +153,15 @@ The labels replace the legend. Every relationship of the PR has one, except the 
 | Pre Quests | Solid line. "Requires all 3" if it needs several. |
 | Breadcrumb Quests | Dotted line with "Optional" |
 | At least one | Dashed lines that join in "Either one" or "Any 1 of 3" |
-| Exactly one | The same where lines join, since one quest is enough either way. Where they split: dashed lines from "Choose one". |
-| Parent to child quest | Solid line with "While in your log" |
+| Exactly one | The same where lines join, since one quest is enough either way. Where they split: dashed lines from "Only one". |
+| Parent to child quest | Solid line with "While in quest log" |
 | In your quest log or finished | Solid line with "Once accepted" |
 
-**"Choose one" matters most**, although it is rare. Without it, it looks like the player can do both quests, and doing one locks
-the other:
+**"Only one" matters most**, although it is rare. Without it, it looks like the player can do both quests, and doing one locks
+the other. It only shows where the player has a choice. If the two quests are for different races or classes, the character
+decides, and the cards already say which:
 
-![A split where the player has to choose](journey-chain/choose-one.png)
+![A split where the player can only do one quest](journey-chain/only-one.png)
 
 **A parent quest only has to be in the quest log**, and its children are gone once it is turned in. The line is gold as soon as
 the child can be done, also while the parent isn't finished:
@@ -182,8 +186,10 @@ The art is in [journey-chain/art](journey-chain/art). It is white, so `SetVertex
   cards look olive.
 - **Below the cards.** Put the lines on a lower frame level than the cards, so the start of a line never covers a card.
 - **Fade with `SetGradient`**, along the neck of a branch. The prototype keeps the first quarter in the old color and
-  reaches the new one just before the arrowhead. `SetAlpha` has no effect on a texture with a gradient, so to dim such a
-  line, set the gradient again with a lower alpha.
+  reaches the new one just before the arrowhead. `SetAlpha` has no effect on a texture with a gradient.
+- **Dim by color, not by alpha.** Mix the color of a dimmed line towards the background and keep it opaque. With a lower alpha, the
+  spots where lines overlap are brighter than the rest. `SetFlattensRenderLayers` doesn't help, because every texture is still
+  blended on its own. Labels work the same way, or the line behind them shows.
 - **Longer necks.** 38 between two cards, 30 above a join and 46 below it. Shorter ones leave no room for the fade.
 - **More room for labels.** 62 between two cards with a label beside the line, so the label keeps clear of the cards, their glow
   and the plus or minus.

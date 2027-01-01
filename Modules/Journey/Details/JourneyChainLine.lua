@@ -23,22 +23,27 @@ local ART = "Interface\\AddOns\\Questie\\Icons\\Journey\\chain-"
 -- Done, can be done now, not yet
 JourneyChainLine.GREEN, JourneyChainLine.GOLD, JourneyChainLine.GRAY = {0.37, 0.60, 0.28}, {1, 0.82, 0}, {0.46, 0.44, 0.42}
 local WHITE = {1, 1, 1}
--- Where lines overlap, what can be done now is on top
-local SUBLEVELS = {[JourneyChainLine.GRAY] = 1, [JourneyChainLine.GREEN] = 2, [JourneyChainLine.GOLD] = 3}
+-- Where lines overlap, brighter ones are on top of dimmed ones, and then what can be done now. Each brightness has its own sublevels:
+-- one per color, and one for the arrows.
+local COLOR_LEVELS = {[JourneyChainLine.GRAY] = 0, [JourneyChainLine.GREEN] = 1, [JourneyChainLine.GOLD] = 2}
+local ARROW_LEVEL, LEVELS_PER_BRIGHTNESS, LOWEST_LEVEL = 3, 4, -8
 -- Rows in chain-lines.png, of its 128 pixels. The shadows are in the lower half.
 local PATTERN_ROWS = {required = 0, choice = 21, optional = 42}
 local PATTERN_HEIGHT, SHADOW_ROW = 20, 64
 local FADE_START, FADE_LENGTH = 10, 40
 
 local parent
+-- The color of the window behind the lines
+local background
 local freeTextures = {}
 -- The size of a screen pixel, and how many of them a line is wide
 local pixel, linePixels = 1, 2
 local topGradient, bottomGradient
 
 ---@param frame Frame Holds all lines
-function JourneyChainLine.Initialize(frame)
-    parent = frame
+---@param backgroundColor number[]
+function JourneyChainLine.Initialize(frame, backgroundColor)
+    parent, background = frame, backgroundColor
     topGradient, bottomGradient = CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 1)
 end
 
@@ -58,14 +63,16 @@ function JourneyChainLine.Round(value)
 end
 local _Round = JourneyChainLine.Round
 
-local function _AddTexture(line, layer, sublevel, top, bottom)
+---@param level number? Of a line or arrow. Nil for a shadow, which is below all of them.
+local function _AddTexture(line, level, top, bottom)
     line.textureCount = line.textureCount + 1
     local texture = line.textures[line.textureCount]
     if not texture then
         texture = tremove(freeTextures) or parent:CreateTexture()
         line.textures[line.textureCount] = texture
     end
-    texture:SetDrawLayer(layer, sublevel)
+    if not level then texture:SetDrawLayer("BACKGROUND", 0) end
+    texture.level, texture.sublevel = level, nil
     texture:ClearAllPoints()
     texture:SetTexCoord(0, 1, 0, 1)
     texture.top, texture.bottom = top, bottom
@@ -73,8 +80,8 @@ local function _AddTexture(line, layer, sublevel, top, bottom)
     return texture
 end
 
-local function _DrawPattern(line, y1, y2, row, layer, sublevel, top, bottom, startReach, endReach)
-    local texture = _AddTexture(line, layer, sublevel, top, bottom)
+local function _DrawPattern(line, y1, y2, row, level, top, bottom, startReach, endReach)
+    local texture = _AddTexture(line, level, top, bottom)
     texture:SetTexture(ART .. "lines.png", "REPEAT", "CLAMP")
     local thickness, patternLength = 5 * linePixels * pixel, 16 * linePixels * pixel
     local rowTop, rowBottom = row / 128, (row + PATTERN_HEIGHT) / 128
@@ -99,15 +106,16 @@ local function _DrawPart(line, y1, y2, topColor, color, continuesStart, continue
     local startReach = isSolid and not continuesStart and half or 0
     local endReach = isSolid and not continuesEnd and half or 0
     -- All shadows are below all lines, so a joint never darkens another line
-    _DrawPattern(line, y1, y2, SHADOW_ROW + PATTERN_ROWS[line.kind], "BACKGROUND", 0, WHITE, WHITE, startReach * 2, endReach * 2)
-    _DrawPattern(line, y1, y2, PATTERN_ROWS[line.kind], "BORDER", SUBLEVELS[color], topColor, color, startReach, endReach)
+    _DrawPattern(line, y1, y2, SHADOW_ROW + PATTERN_ROWS[line.kind], nil, WHITE, WHITE, startReach * 2, endReach * 2)
+    _DrawPattern(line, y1, y2, PATTERN_ROWS[line.kind], COLOR_LEVELS[color], topColor, color, startReach, endReach)
 end
 
 local function _DrawArrow(line, y)
     local size, x = _Round(10 * linePixels * pixel), _Round(line.x2)
-    for index, layer in ipairs({"BORDER", "BACKGROUND"}) do
-        local color = index == 1 and line.color or WHITE
-        local texture = _AddTexture(line, layer, index == 1 and 4 or 1, color, color)
+    for index = 1, 2 do
+        local isShadow = index == 2
+        local color = isShadow and WHITE or line.color
+        local texture = _AddTexture(line, not isShadow and ARROW_LEVEL or nil, color, color)
         texture:SetTexture(ART .. "head.png")
         texture:SetTexCoord(0, 1, (index - 1) / 2, index / 2)
         texture:SetPoint("TOPLEFT", x - size / 2, -(y - size * 0.86))
@@ -141,14 +149,42 @@ function JourneyChainLine.Draw(line)
     end
 end
 
----The gradient carries the alpha, since SetAlpha has no effect on a texture with a gradient.
+---@param color number[]
+---@param light number From 0 to 1
+---@return number red
+---@return number green
+---@return number blue
+function JourneyChainLine.Dim(color, light)
+    return background[1] + (color[1] - background[1]) * light,
+        background[2] + (color[2] - background[2]) * light,
+        background[3] + (color[3] - background[3]) * light
+end
+
+---A dimmed line gets closer to the color of the background, but stays opaque. With a lower alpha, the spots where lines overlap would be
+---brighter than the rest. SetFlattensRenderLayers doesn't help, since it still blends every texture on its own.
+---
+---The gradient also carries the alpha, since SetAlpha has no effect on a texture with a gradient.
 ---@param line JourneyChainLine.Line
----@param alpha number
-function JourneyChainLine.SetAlpha(line, alpha)
+---@param light number From 0 to 1
+---@param alpha number For a line that appears or disappears
+function JourneyChainLine.SetLight(line, light, alpha)
+    local brightness = light > 0.9 and 2 or light > 0.45 and 1 or 0
     for _, texture in ipairs(line.textures) do
         local top, bottom = texture.top, texture.bottom
-        topGradient:SetRGBA(top[1], top[2], top[3], alpha)
-        bottomGradient:SetRGBA(bottom[1], bottom[2], bottom[3], alpha)
+        if texture.level then
+            local sublevel = LOWEST_LEVEL + brightness * LEVELS_PER_BRIGHTNESS + texture.level
+            if texture.sublevel ~= sublevel then
+                texture.sublevel = sublevel
+                texture:SetDrawLayer("BORDER", sublevel)
+            end
+            local red, green, blue = JourneyChainLine.Dim(top, light)
+            topGradient:SetRGBA(red, green, blue, alpha)
+            red, green, blue = JourneyChainLine.Dim(bottom, light)
+            bottomGradient:SetRGBA(red, green, blue, alpha)
+        else
+            topGradient:SetRGBA(top[1], top[2], top[3], light * alpha)
+            bottomGradient:SetRGBA(bottom[1], bottom[2], bottom[3], light * alpha)
+        end
         texture:SetGradient("VERTICAL", bottomGradient, topGradient)
     end
 end

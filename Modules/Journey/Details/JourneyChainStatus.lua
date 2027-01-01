@@ -148,7 +148,7 @@ function JourneyChainStatus.GetRequirements(questId)
             local missing = not requirement.isMet and JourneyQuestCategories.GetMissingQuest(questId)
             text = "Earlier quest"
             if requirement.field == "parentQuest" or requirement.field == "availableStartingWith" then
-                text = requirement.field == "parentQuest" and "In your log" or "Accepted"
+                text = requirement.field == "parentQuest" and "In quest log" or "Accepted"
                 missing = math.abs(requirement.value)
             end
             if missing then text = JourneyDetails.GetFactText(text, QuestieDB.QueryQuestSingle(missing, "name") or missing) end

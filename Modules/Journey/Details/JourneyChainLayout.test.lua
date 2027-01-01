@@ -3,17 +3,18 @@ dofile("setupTests.lua")
 describe("JourneyChainLayout", function()
     ---@type JourneyChainLayout
     local JourneyChainLayout
-    local names, exclusives, quests
+    local names, exclusives, races, quests
 
     before_each(function()
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Modules/Journey/Details/JourneyChainLayout.lua")
         JourneyChainLayout = QuestieLoader:ImportModule("JourneyChainLayout")
-        names, exclusives = {}, {}
+        names, exclusives, races = {}, {}, {}
         quests = {
             GetName = function(id) return names[id] or "Quest " .. id end,
             GetExclusives = function(id) return exclusives[id] or {} end,
             GetRank = function() return 1 end,
+            CanOfferBoth = function(id, otherId) return not races[id] or not races[otherId] or races[id] == races[otherId] end,
         }
     end)
 
@@ -86,8 +87,23 @@ describe("JourneyChainLayout", function()
             assert.are_same({}, GetLabels({{1, 2}, {1, 2, "parent"}}))
         end)
 
-        it("should say that the player has to choose between quests that exclude each other", function()
+        it("should say that the player can only do one of the quests that exclude each other", function()
             assert.are_same({{about = 1, isSplit = true}}, GetLabels({{1, 2}, {1, 3}}, {{2, 3}}))
+        end)
+
+        it("should not say it for quests of different races, where the character decides", function()
+            races[2], races[3] = "Tauren", "NightElf"
+
+            assert.are_same({}, GetLabels({{1, 2}, {1, 3}}, {{2, 3}}))
+        end)
+
+        it("should still say it for the quests of one race that exclude each other beside one of another race", function()
+            races[2], races[3], races[4] = "Tauren", "Tauren", "NightElf"
+            local units = JourneyChainLayout.GetUnits(CreateGraph({{1, 2}, {1, 3}, {1, 4}}, {{2, 3, 4}}), quests)
+
+            local isSplit = {}
+            for _, unit in ipairs(units) do isSplit[unit.key] = unit.inputs[1] and unit.inputs[1].split ~= nil or false end
+            assert.are_same({false, true, true, false}, isSplit)
         end)
 
         it("should not offer a choice between versions of one quest", function()

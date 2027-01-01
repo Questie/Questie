@@ -58,14 +58,18 @@ end
 ---Icons for what kind of quest it is and who can do it, the most important one first.
 ---@param isRow boolean? The versions of a quest only show what tells them apart: who can do them
 ---@return (string|table)[] pictures
----@return boolean hasMark Whether the first one is the mark of the quest type
+---@return number typeCount How many of them, from the first one, say what kind of quest it is
 local function _GetPictures(questId, status, isRow)
     local pictures = {}
     local mark = QuestieEvent.IsEventQuest(questId) and Questie.icons.eventquest or JourneyQuestCategories.GetStartIcon(questId)
-    -- The strip already starts with the mark of a quest that can be done now
-    local hasMark = not isRow and mark ~= Questie.icons.available and not (status == "available" or status == "ready" or status == "active")
-    if hasMark then pictures[1] = mark end
-    if not isRow and QuestieDB.IsRaidQuest(questId) then pictures[#pictures + 1] = {atlas = "questlog-questtypeicon-raid"} end
+    if not isRow then
+        -- The strip already starts with the mark of a quest that can be done now. Dungeons and raids have a swirl instead of a mark.
+        local isInStrip = status == "available" or status == "ready" or status == "active"
+        if not isInStrip and mark ~= Questie.icons.available and mark ~= Questie.icons.dungeonquest then pictures[1] = mark end
+        if QuestieDB.IsDungeonQuest(questId) then pictures[#pictures + 1] = JourneyIcon.DUNGEON end
+        if QuestieDB.IsRaidQuest(questId) then pictures[#pictures + 1] = JourneyIcon.RAID end
+    end
+    local typeCount = #pictures
 
     local restricted = {}
     local classes = QuestieDB.QueryQuestSingle(questId, "requiredClasses") or 0
@@ -89,7 +93,7 @@ local function _GetPictures(questId, status, isRow)
     end
     local skill = not isRow and QuestieDB.QueryQuestSingle(questId, "requiredSkill")
     if skill then pictures[#pictures + 1] = QuestieProfessions.GetProfessionIcon(skill[1]) end
-    return pictures, hasMark
+    return pictures, typeCount
 end
 
 local function _SetStatusIcon(icon, questId, status, y)
@@ -270,7 +274,7 @@ function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact)
     local hasIcon = not rowIndex or status ~= JourneyChainStatus.Get(unit.lead)
     if hasIcon then _SetStatusIcon(card.icon, questId, status, isLine and -14 or -12) else card.icon:Hide() end
 
-    local pictures, hasMark = _GetPictures(questId, status, rowIndex ~= nil)
+    local pictures, typeCount = _GetPictures(questId, status, rowIndex ~= nil)
     local countText = unit.folded and unit.foldedDone .. " of " .. unit.foldedCount or #unit.ids > 1 and "any 1 of " .. #unit.ids or ""
     card.count:SetText(countText)
     card.count:SetShown(not rowIndex)
@@ -281,9 +285,12 @@ function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact)
     card.state:SetTextColor(look.text[1], look.text[2], look.text[3])
     card.state:SetAlpha(isFaded and 0.6 or 1)
     local function GetSpace() return width - 36 - #pictures * PICTURE_STEP - countWidth end
-    -- For a long text: drop the mark of the quest type, then the label of the requirement, then cut the text off
+    -- For a long text: drop the icons of the quest type, then the label of the requirement, then cut the text off
     if not isLine and card.state:GetStringWidth() > GetSpace() then
-        if hasMark then table.remove(pictures, 1) end
+        while typeCount > 0 and card.state:GetStringWidth() > GetSpace() do
+            table.remove(pictures, 1)
+            typeCount = typeCount - 1
+        end
         if card.state:GetStringWidth() > GetSpace() and shortReason then card.state:SetText(shortReason) end
         if card.state:GetStringWidth() > GetSpace() then card.state:SetWidth(GetSpace()) end
     end

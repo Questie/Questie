@@ -67,6 +67,7 @@ local LONG_ROW = 5
 ---@field GetName fun(questId: QuestId): string
 ---@field GetExclusives fun(questId: QuestId): QuestId[]
 ---@field GetRank fun(questId: QuestId): number Lower for quests that should come first
+---@field CanOfferBoth fun(questId: QuestId, otherId: QuestId): boolean Whether there can be a character who is offered both
 
 ---@class JourneyChainLayout.Segment
 ---@field x1 number
@@ -78,7 +79,7 @@ local LONG_ROW = 5
 ---@field links {from: QuestId, to: QuestId, need: JourneyChainLayout.Need?}[] Leads of the units this line connects
 ---@field fade boolean? Leaves a stem
 ---@field arrow boolean?
----@field continuesStart boolean? Another segment goes on in the same direction
+---@field continuesStart boolean? Another segment goes on in the same direction, or it starts at a card
 ---@field continuesEnd boolean?
 
 ---What a line needs to say, on it or beside it.
@@ -188,14 +189,20 @@ local function _ConnectInputs(unit, units, unitByNode)
     unit.required, unit.choice, unit.optional = count.required, count.choice, count.optional
 end
 
----Marks quests after the same quest that exclude each other. Versions of one quest do too, but they share a unit.
+---Marks quests after the same quest that exclude each other, so the player can only do one. Not if there is nothing to choose: versions
+---of one quest share a unit, and for quests of different races or classes the character decides.
 ---@param graph JourneyChainDiagram.Graph
 ---@param unitByNode table<JourneyChainDiagram.Node, JourneyChainLayout.Unit>
-local function _MarkSplits(graph, unitByNode)
+---@param quests JourneyChainLayout.Quests
+local function _MarkSplits(graph, unitByNode, quests)
     local function Mark(source, targets)
         local split = {}
         for _, target in ipairs(targets) do
-            for _, input in ipairs(unitByNode[target] and unitByNode[target].inputs or {}) do
+            local unit, hasAlternative = unitByNode[target], false
+            for _, other in ipairs(targets) do
+                hasAlternative = hasAlternative or (unitByNode[other] ~= unit and quests.CanOfferBoth(target.id, other.id))
+            end
+            for _, input in ipairs(unit and hasAlternative and unit.inputs or {}) do
                 if input.unit == source then input.split = split end
             end
         end
@@ -258,7 +265,7 @@ function JourneyChainLayout.GetUnits(graph, quests)
         end
     end
     for _, unit in ipairs(units) do _ConnectInputs(unit, units, unitByNode) end
-    _MarkSplits(graph, unitByNode)
+    _MarkSplits(graph, unitByNode, quests)
     return units, unitByQuest
 end
 
@@ -1012,7 +1019,7 @@ local function _MergeShared(segments)
                 local continues = previous and previous.group == group and previous.high == low
                 if continues then previous.continuesEnd = true end
                 result[#result + 1] = {
-                    group = group, high = high, continuesStart = continues,
+                    group = group, high = high, continuesStart = continues or (index == 2 and first.continuesStart),
                     x1 = group.isVertical and first.x1 or low, x2 = group.isVertical and first.x1 or high,
                     y1 = group.isVertical and low or first.y1, y2 = group.isVertical and high or first.y1,
                     role = first.role, kind = kind, links = links,
@@ -1062,6 +1069,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
                 if hop.isShared then barRole, barShares = "stem", edge.from end
                 local barKind = hop.isSplit and "choice" or kind
                 Add(from.x, startY, from.x, hop.fork.y, barRole, hop.isSplit and "required" or kind, links, barShares)
+                    .continuesStart = not from.isPoint
                 Add(from.x, hop.fork.y, hop.x, hop.fork.y, barRole, barKind, links, barShares)
                 startY = hop.fork.y
                 if not isJoined then kind = barKind end
@@ -1074,6 +1082,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             else
                 down = Add(hop.x, startY, hop.x, endY, role, kind, links, role == "stem" and shares or nil)
                 down.fade = hop.isShared and role ~= "stem"
+                down.continuesStart = not hop.fork and not from.isPoint
             end
             down.arrow = hasArrow and not hop.join
             previous = down.x1 and not hop.join and down or nil

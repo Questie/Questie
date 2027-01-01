@@ -11,6 +11,8 @@ local JourneyChainLayout = QuestieLoader:ImportModule("JourneyChainLayout")
 local JourneyChainLine = QuestieLoader:ImportModule("JourneyChainLine")
 ---@type JourneyChainStatus
 local JourneyChainStatus = QuestieLoader:ImportModule("JourneyChainStatus")
+---@type LibQuestieDB
+local LibQuestieDB = QuestieLoader:ImportModule("LibQuestieDB")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieOptionsUtils
@@ -20,13 +22,14 @@ local QuestieOptionsWindow = QuestieLoader:ImportModule("QuestieOptionsWindow")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
-local max, min, abs = math.max, math.min, math.abs
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local tremove = table.remove
 local GREEN, GOLD, GRAY = JourneyChainLine.GREEN, JourneyChainLine.GOLD, JourneyChainLine.GRAY
 
 local PADDING, FOOTER_HEIGHT = 30, 38
 -- The distance is from a line to a label beside it
 local LABEL_HEIGHT, LABEL_DISTANCE = 18, 12
+local LABEL_FILL, LABEL_TEXT, LABEL_BORDER = {0.07, 0.05, 0.03}, {0.85, 0.8, 0.69}, {0.42, 0.36, 0.27}
 -- Large enough for most chains, so that the window never has to change its size
 local WIDTH, HEIGHT, MIN_WIDTH, MIN_HEIGHT, MAX_SCREEN_PART = 1050, 680, 560, 320, 0.9
 -- Above the frame of the chain. Quests that come out of a branch or go into it are below the others.
@@ -45,6 +48,9 @@ local HOVERED_SIZE, SELECTED_SIZE, HIGHLIGHT_ALPHA, HIGHLIGHT_SPEED = 1, 0.5, 0.
 -- gap, the player is done with it. Chains go from top to bottom, so the next card is further away up and down than sideways.
 local LINGER_SECONDS, FAR_X, FAR_Y = 0.25, 30, 70
 
+local CLASS_BITS = {}
+for classId = 1, 13 do CLASS_BITS[classId] = 2 ^ (classId - 1) end
+
 ---Something in the chain that keeps its identity while the chain changes, so it can move from its old to its new place.
 ---@class JourneyChainView.Item
 ---@field id string
@@ -53,6 +59,7 @@ local LINGER_SECONDS, FAR_X, FAR_Y = 0.25, 30, 70
 ---@field line JourneyChainLine.Line?
 ---@field unit JourneyChainLayout.Unit? Of a card or label
 ---@field links {from: QuestId, to: QuestId}[]? Of a line
+---@field borderColor number[]? Of a label
 ---@field place number[] Where it is now: x and y in turn, twice for a line
 ---@field from number[] Where it was when it started to move
 ---@field to number[]
@@ -81,7 +88,25 @@ local lingerSeconds, moveSeconds
 -- The quests shown for collapsed branches that aren't done completely
 local unfinishedLeads = {}
 
+---@param mask number? 0 or nil for everyone
+---@param otherMask number?
+---@param bits table<number, number>
+---@return boolean
+local function _HasSharedBit(mask, otherMask, bits)
+    if (mask or 0) == 0 or (otherMask or 0) == 0 then return true end
+    for _, value in pairs(bits) do
+        -- Race masks are too large for the bit library
+        if floor(mask / value) % 2 == 1 and floor(otherMask / value) % 2 == 1 then return true end
+    end
+    return false
+end
+
 local quests = {
+    CanOfferBoth = function(questId, otherId)
+        local Get = QuestieDB.QueryQuestSingle
+        return _HasSharedBit(Get(questId, "requiredRaces"), Get(otherId, "requiredRaces"), LibQuestieDB.Enum.raceMaskById)
+            and _HasSharedBit(Get(questId, "requiredClasses"), Get(otherId, "requiredClasses"), CLASS_BITS)
+    end,
     GetName = function(questId) return QuestieDB.QueryQuestSingle(questId, "name") end,
     GetExclusives = function(questId) return QuestieDB.QueryQuestSingle(questId, "exclusiveTo") or {} end,
     GetRank = function(questId) return JourneyChainStatus.GetRank((JourneyChainStatus.Get(questId))) end,
@@ -136,9 +161,9 @@ end
 local function _GetLabelText(label)
     if label.isJoin then return _GetJoinText(label.unit) end
     if label.isOptional then return "Optional" end
-    local need = label.need == "active" and "While in your log" or label.need == "accepted" and "Once accepted"
+    local need = label.need == "active" and "While in quest log" or label.need == "accepted" and "Once accepted"
     if not label.isSplit then return need end
-    return need and "Choose one, " .. need:lower() or "Choose one"
+    return need and "Only one, " .. need:lower() or "Only one"
 end
 
 --------------------------------------------------------------- Items ---------------------------------------------------------------
@@ -157,11 +182,19 @@ end
 
 ---@param item JourneyChainView.Item
 local function _ShowAlpha(item)
-    local alpha = item.light * item.presence
     if item.type == "line" then
-        JourneyChainLine.SetAlpha(item.line, alpha)
+        JourneyChainLine.SetLight(item.line, item.light, item.presence)
+    elseif item.type == "label" then
+        -- Stays opaque, or the line below it would be visible
+        local frame = item.frame
+        local red, green, blue = JourneyChainLine.Dim(item.borderColor, item.light)
+        frame.border:SetColorTexture(red, green, blue, 1)
+        red, green, blue = JourneyChainLine.Dim(LABEL_FILL, item.light)
+        frame.fill:SetColorTexture(red, green, blue, 1)
+        frame.text:SetTextColor(JourneyChainLine.Dim(LABEL_TEXT, item.light))
+        frame:SetAlpha(item.presence)
     else
-        item.frame:SetAlpha(alpha)
+        item.frame:SetAlpha(item.light * item.presence)
     end
 end
 
@@ -533,7 +566,7 @@ local function _CreateWindow()
     window.dragBar:HookScript("OnMouseUp", function() _Pan(panX, panY) end) -- The window can be between two pixels now
     window.canvas = CreateFrame("Frame", nil, window.view)
     window.canvas:SetSize(1, 1)
-    JourneyChainLine.Initialize(window.canvas)
+    JourneyChainLine.Initialize(window.canvas, {QuestieOptionsWindow.GetBackgroundColor()})
 
     local compact = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
     compact:SetSize(24, 24)
@@ -620,12 +653,10 @@ function JourneyChainView.CreateLabel()
     frame.border = frame:CreateTexture(nil, "BACKGROUND")
     frame.border:SetAllPoints()
     frame.fill = frame:CreateTexture(nil, "BORDER")
-    frame.fill:SetColorTexture(0.07, 0.05, 0.03, 1)
     QuestieOptionsUtils.DisableSnapping(frame.border)
     QuestieOptionsUtils.DisableSnapping(frame.fill)
     frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.text:SetPoint("CENTER")
-    frame.text:SetTextColor(0.85, 0.8, 0.69)
     return frame
 end
 
@@ -678,9 +709,8 @@ local function _UseLabel(label)
         isMet = status == "completed" or (label.need ~= nil and (status == "active" or status == "ready"))
     end
     local frame = item.frame
-    local border = isMet and GREEN or {0.42, 0.36, 0.27}
     item.unit = unit
-    frame.border:SetColorTexture(border[1], border[2], border[3], 1)
+    item.borderColor = isMet and GREEN or LABEL_BORDER
     frame.text:SetText(_GetLabelText(label))
     local pixel = JourneyChainLine.UpdatePixelSize()
     frame.fill:SetPoint("TOPLEFT", pixel, -pixel)
