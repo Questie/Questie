@@ -54,7 +54,7 @@ describe("JourneyChainLayout", function()
         local labels = {}
         for _, label in ipairs(Place((JourneyChainLayout.GetUnits(CreateGraph(edges, choices), quests))).labels) do
             table.insert(labels, {
-                about = label.unit.lead, need = label.need, isSplit = label.isSplit or nil, isJoin = label.isJoin, isOptional = label.isOptional or nil,
+                about = label.units[1].lead, need = label.need, isSplit = label.isSplit or nil, isJoin = label.isJoin, isOptional = label.isOptional or nil,
             })
         end
         return labels
@@ -121,6 +121,106 @@ describe("JourneyChainLayout", function()
         end
 
         assert.are_same({[2] = "choice", [3] = "choice", [4] = "required", [5] = "required"}, kinds)
+    end)
+
+    describe("lines", function()
+        ---@return number count Of the places where a line runs across another one that has nothing to do with it
+        local function CountCrossings(segments)
+            local count = 0
+            for _, flat in ipairs(segments) do
+                for _, steep in ipairs(segments) do
+                    local isAcross = flat.y1 == flat.y2 and steep.x1 == steep.x2
+                        and steep.x1 > math.min(flat.x1, flat.x2) and steep.x1 < math.max(flat.x1, flat.x2)
+                        and flat.y1 > steep.y1 and flat.y1 < steep.y2
+                    local isSameLine = flat.junction == steep.junction and (flat.junction or flat.links[1].from == steep.links[1].from)
+                    if isAcross and not isSameLine then count = count + 1 end
+                end
+            end
+            return count
+        end
+
+        ---@return string[] connections Every pair of quests that is connected by lines, like "1>2"
+        local function GetConnections(segments)
+            local connections, seen = {}, {}
+            for _, segment in ipairs(segments) do
+                for _, link in ipairs(segment.links) do
+                    local name = link.from .. ">" .. link.to
+                    if not seen[name] then table.insert(connections, name) end
+                    seen[name] = true
+                end
+            end
+            table.sort(connections)
+            return connections
+        end
+
+        -- The Mithril Order: 1 leads to 2, 3 and 4, which are all needed for 5. Only 2 also leads to 6, and on to three more quests
+        -- that are needed for the last one.
+        local MITHRIL_ORDER = {
+            {1, 2}, {1, 3}, {1, 4}, {2, 5}, {3, 5}, {4, 5}, {2, 6}, {6, 7}, {6, 8}, {6, 9}, {7, 10}, {8, 10}, {9, 10},
+        }
+
+        it("should not cross when a quest needed by another one also leads somewhere else", function()
+            local result = Place((JourneyChainLayout.GetUnits(CreateGraph(MITHRIL_ORDER), quests)))
+
+            assert.are.equal(0, CountCrossings(result.segments))
+            assert.are_same(
+                {"1>2", "1>3", "1>4", "2>5", "2>6", "3>5", "4>5", "6>7", "6>8", "6>9", "7>10", "8>10", "9>10"},
+                GetConnections(result.segments)
+            )
+        end)
+
+        it("should be straight from the start of the chain to the middle quest, and on to the one that needs all", function()
+            local units, unitByQuest = JourneyChainLayout.GetUnits(CreateGraph(MITHRIL_ORDER), quests)
+            Place(units)
+
+            assert.are.equal(unitByQuest[3].x, unitByQuest[1].x)
+            assert.are.equal(unitByQuest[3].x, unitByQuest[5].x)
+        end)
+
+        it("should meet in one join for quests that need the same, and lead from each to each", function()
+            local result = Place((JourneyChainLayout.GetUnits(CreateGraph({{1, 3}, {2, 3}, {1, 4}, {2, 4}}), quests)))
+
+            local joined = {}
+            for _, label in ipairs(result.labels) do joined[#joined + 1] = JourneyChainLayout.GetKeys(label.units) end
+            assert.are_same({{3, 4}}, joined)
+            assert.are.equal(0, CountCrossings(result.segments))
+            assert.are_same({"1>3", "1>4", "2>3", "2>4"}, GetConnections(result.segments))
+        end)
+
+        it("should leave a gap where a line has to run across another one", function()
+            -- Bartleby the Drunk: 1, 2 and 3 share a join for 4, 5 and 6. They are also needed for 7, which is further down, since 5
+            -- leads to it. So their lines run across the one that leaves the join for 4 and 6.
+            local edges = {{5, 7, "breadcrumb"}, {7, 8}, {4, 9}, {9, 10}, {10, 11}, {6, 12}, {12, 13}}
+            for source = 1, 3 do
+                for _, target in ipairs({4, 5, 6, 7}) do table.insert(edges, {source, target}) end
+            end
+            local result = Place((JourneyChainLayout.GetUnits(CreateGraph(edges), quests)))
+
+            local gapCount = 0
+            for _, segment in ipairs(result.segments) do
+                for _, other in ipairs(result.segments) do
+                    local isInLine = segment.x1 == segment.x2 and other.x1 == other.x2 and segment.x1 == other.x1
+                    if isInLine and other.y1 - segment.y2 == 10 then gapCount = gapCount + 1 end
+                end
+            end
+            assert.is_true(gapCount > 0)
+            assert.are.equal(0, CountCrossings(result.segments))
+        end)
+
+        it("should keep a join for each quest if one of them only needs to be accepted", function()
+            local result = Place((JourneyChainLayout.GetUnits(CreateGraph({{1, 3}, {2, 3}, {1, 4}, {2, 4, "startsWith"}}), quests)))
+
+            assert.are.equal(2, #result.labels)
+        end)
+
+        it("should still say that only one quest can be done if a line also leads to a join", function()
+            -- 1 leads to either 3 or 4, and is needed for 5 together with 2
+            local graph = CreateGraph({{1, 3}, {1, 4}, {1, 5}, {2, 5}}, {{3, 4}})
+            local isSaid = false
+            for _, label in ipairs(Place((JourneyChainLayout.GetUnits(graph, quests))).labels) do isSaid = isSaid or label.isSplit end
+
+            assert.is_true(isSaid)
+        end)
     end)
 
     describe("Collapse", function()

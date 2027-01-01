@@ -12,6 +12,10 @@ local CHAINS = {
     {questId = 1119, text = "Zanzil (only one)"},
     {questId = 253, text = "Bride (while in quest log)"},
     {questId = 1560, text = "Tooga (once accepted)"},
+    {questId = 2760, text = "Mithril Order (centered)"},
+    {questId = 1639, text = "Bartleby (line gaps)"},
+    {questId = 98340, text = "Cat Spirit (race decides)"},
+    {questId = 9233, text = "Omarion (not a rank)"},
 }
 
 local holder
@@ -28,7 +32,7 @@ function JourneyChainTestButtons.Show(window, canShow, openChain)
     for _, chain in ipairs(CHAINS) do
         if canShow(chain.questId) then
             local button = CreateFrame("Button", nil, holder, "UIPanelButtonTemplate")
-            button:SetSize(160, 24)
+            button:SetSize(176, 24)
             button:SetPoint("TOPLEFT", 0, y)
             button:SetText(chain.text)
             button:SetScript("OnClick", function() openChain(chain.questId) end)

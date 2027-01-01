@@ -283,9 +283,20 @@ always there, open or in a collapsed branch, so there is no hidden part to look 
 5. **Lines.** Forks run in the upper part of the space between two rows, joins in the lower part. Lines that would overlap get
    their own lane.
 
+Four rules keep the lines easy to follow:
+
+- **Quests that need the same share one join.** The lines meet once, with one label, and split again below it. With a join for
+  each quest their lines would cross. This alone removed nearly all crossings on Classic and Forever.
+- **Lines branch off at the height of their join.** If a quest leads to a join and also straight down, its line goes straight down
+  and leaves it for the join there. With a fork above the join, it would run across its neighbors.
+- **Unrelated lines that still cross** leave a small gap in the vertical one. Two chains on Classic and Forever need this.
+- **The start and the end of a chain are centered** on the quests next to them, if there is room.
+
+![The Mithril Order](journey-chain/mithril-order.png)
+
 An offline test placed every chain of all six versions, both whole and with different branches
 collapsed. No cards overlap, no
-quest is lost and no line runs through a card.
+quest is lost, no line runs through a card and no unrelated lines cross without a gap.
 
 ![Two joins that share a quest](journey-chain/two-joins.png)
 
@@ -314,14 +325,14 @@ over 64 quests, counted for the Alliance and all classes:
 | | Chains over 64 quests | Longest | Slowest to place |
 |---|---|---|---|
 | Classic | 3 | 94 | Under 20 ms |
-| Forever | 4 | 73 | Under 20 ms |
-| TBC | 5 | 190 | Under 30 ms |
-| Wrath | 12 | 190 | Under 50 ms |
-| Cataclysm | 29 | 235 | Under 50 ms |
-| Mists | 33 | 1,035 | Under 300 ms |
+| Forever | 4 | 73 | Under 25 ms |
+| TBC | 5 | 190 | Under 100 ms |
+| Wrath | 12 | 190 | Under 100 ms |
+| Cataclysm | 29 | 235 | Under 100 ms |
+| Mists | 33 | 1,035 | About 500 ms |
 
 In the Forever client, opening takes 8 ms for Welcome to the Jungle and 31 ms for Camping 101, drawing included. **Drawing the
-largest Mists chains is not tested in a client.** Whole, the largest one is about 38,000 units wide, so it needs its
+largest Mists chains is not tested in a client.** Whole, the largest one is about 33,000 units wide, so it needs its
 branches collapsed.
 
 ## Colors
@@ -355,10 +366,14 @@ grey makes red titles harder to read: red has a contrast of 4.9 on the fill abov
 
 ## Check before merging
 
-- The change to one faction seems to stop identical prerequisites from sharing a junction. In an offline test of Camping 101
-  (97921), ten extra junctions with the same quests appeared.
-- The drawing was only tested in the Forever client at one UI scale. Check the lines and the highlight in the other clients
-  and at other scales.
+- **Check it in the Mists client before releasing.** Nothing of it has run there, and Mists has by far the largest chains:
+  - Open 29547 and 29611. Each has over 1,000 quests, and placing them takes about half a second offline. In the client the game
+    stands still for that long, and drawing comes on top. If that is too much, place them in a coroutine with the ThreadLib, or
+    bring back a limit.
+  - Chains with 300 or more cards weren't checked for crossing lines.
+  - Try collapsing, hovering and scrolling in one of them.
+- The drawing was only tested in the Forever client at one UI scale. Check the lines and the glow in the other clients and at other
+  scales.
 
 ## The prototype
 

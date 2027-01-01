@@ -27,7 +27,11 @@ local STACK_OFFSET, LABELED_STACK_OFFSET = 14, 54
 local SPLIT_LABEL_WIDTH = 90
 -- From the middle of that label to the first card of the stack
 local STACK_LABEL_DISTANCE = 23
+-- On both sides of a line that crosses another one
+local CROSSING_GAP = 5
 local MAX_STACK_COLUMNS = 4
+-- A shared join is a label with lines into and out of it, so it needs less space than a card
+local JUNCTION_WIDTH, JUNCTION_NECK, JUNCTION_FORK_OFFSET, LABELED_JUNCTION_FORK_OFFSET = 100, 18, 6, 24
 -- A plain row of this many quests before the selected one can collapse
 local LONG_ROW = 5
 
@@ -77,6 +81,8 @@ local LONG_ROW = 5
 ---@field role "stem"|"branch"|"leg"|"neck" Shared line below a quest, line to one quest, line into a join, line out of a join
 ---@field kind JourneyChainLayout.Kind
 ---@field links {from: QuestId, to: QuestId, need: JourneyChainLayout.Need?}[] Leads of the units this line connects
+---@field junction JourneyChainLayout.Junction? The shared join it comes out of
+---@field needed number? How many of the quests it comes from are needed, for a line out of a shared join
 ---@field fade boolean? Leaves a stem
 ---@field arrow boolean?
 ---@field continuesStart boolean? Another segment goes on in the same direction, or it starts at a card
@@ -85,7 +91,7 @@ local LONG_ROW = 5
 ---What a line needs to say, on it or beside it.
 ---@class JourneyChainLayout.Label
 ---@field id string
----@field unit JourneyChainLayout.Unit The one it is about
+---@field units JourneyChainLayout.Unit[] The ones it is about: several if they share a join
 ---@field x number
 ---@field y number Its center
 ---@field isBeside boolean? Starts beside x, instead of having its center there
@@ -95,11 +101,12 @@ local LONG_ROW = 5
 ---@field isSplit boolean? Only one of the quests below can be done
 ---@field need JourneyChainLayout.Need?
 
-local function _AddUnique(list, value)
+
+local function _Contains(list, value)
     for _, existing in ipairs(list) do
-        if existing == value then return end
+        if existing == value then return true end
     end
-    list[#list + 1] = value
+    return false
 end
 
 ---@param unit JourneyChainLayout.Unit
@@ -125,7 +132,10 @@ end
 
 local function _GetSortedNames(nodes, quests)
     local names = {}
-    for _, node in ipairs(nodes) do _AddUnique(names, tostring(quests.GetName(node.id))) end
+    for _, node in ipairs(nodes) do
+        local name = tostring(quests.GetName(node.id))
+        if not _Contains(names, name) then names[#names + 1] = name end
+    end
     table.sort(names)
     return table.concat(names, "|")
 end
@@ -413,6 +423,99 @@ function JourneyChainLayout.Collapse(units, branches, collapsed)
     return result
 end
 
+------------------------------------------------------------ Shared joins ------------------------------------------------------------
+
+---Where several quests need exactly the same quests, the lines meet in one join and split again below it. With a join for each of them,
+---their lines would cross.
+---@class JourneyChainLayout.Junction
+---@field isJunction boolean
+---@field targets JourneyChainLayout.Unit[]
+---@field before JourneyChainLayout.Input[]
+---@field after JourneyChainLayout.Unit[]
+---@field needed number How many of the quests above are needed
+
+---@param unit JourneyChainLayout.Unit
+---@return string? requirements The same for units that need the same. Nil with less than two of them.
+local function _GetRequirements(unit)
+    if #unit.inputs < 2 then return end
+    local parts = {}
+    for index, input in ipairs(unit.inputs) do parts[index] = input.unit.key .. input.kind .. tostring(input.need) end
+    table.sort(parts)
+    return unit.choices .. ":" .. table.concat(parts, ",")
+end
+
+---Sets what comes before and after each unit in the layout, which is a junction instead of the quests themselves where they share one.
+---@param units JourneyChainLayout.Unit[]
+---@return table[] nodes The units and the junctions
+local function _ShareJoins(units)
+    local groups, byRequirements, nodes = {}, {}, {}
+    for index, unit in ipairs(units) do
+        nodes[index] = unit
+        unit.before, unit.after = unit.inputs, unit.outputs
+        local requirements = _GetRequirements(unit)
+        if requirements then
+            if not byRequirements[requirements] then
+                byRequirements[requirements] = {}
+                groups[#groups + 1] = byRequirements[requirements]
+            end
+            tinsert(byRequirements[requirements], unit)
+        end
+    end
+    for _, targets in ipairs(groups) do
+        if #targets > 1 then
+            local first = targets[1]
+            local junction = {
+                isJunction = true, key = first.key, targets = targets, before = first.inputs, after = targets,
+                width = JUNCTION_WIDTH, height = 0, needed = max(1, first.required + first.choices),
+            }
+            nodes[#nodes + 1] = junction
+            local split = first.inputs[1].split
+            for _, target in ipairs(targets) do
+                if target.inputs[1].split ~= split then split = nil end
+            end
+            for _, target in ipairs(targets) do target.before = {{unit = junction, kind = "required", split = split}} end
+            for _, input in ipairs(first.inputs) do
+                local after = {junction}
+                for _, unit in ipairs(input.unit.after) do
+                    if not _Contains(targets, unit) then after[#after + 1] = unit end
+                end
+                input.unit.after = after
+            end
+        end
+    end
+    return nodes
+end
+
+---@param node table
+---@return JourneyChainLayout.Unit[] units The quests whose lines leave a node
+local function _GetSources(node)
+    if node.isJunction then
+        local sources = {}
+        for index, input in ipairs(node.before) do sources[index] = input.unit end
+        return sources
+    end
+    return node.above and node.stack or {node}
+end
+
+---@param node table
+---@return JourneyChainLayout.Unit[] units The quests that lines into a node lead to
+local function _GetTargets(node)
+    return node.isJunction and node.targets or node.stack or {node}
+end
+
+---@param sources JourneyChainLayout.Unit[]
+---@param targets JourneyChainLayout.Unit[]
+---@param need JourneyChainLayout.Need? If it isn't different for each target in a stack
+local function _LinkAll(sources, targets, need)
+    local links = {}
+    for _, source in ipairs(sources) do
+        for _, target in ipairs(targets) do
+            links[#links + 1] = {from = source.lead, to = target.lead, need = need or (target.inStack and target.before[1].need) or nil}
+        end
+    end
+    return links
+end
+
 --------------------------------------------------------------- Stacks --------------------------------------------------------------
 
 ---@return number columns As many as wanted, if there is room for them
@@ -443,9 +546,9 @@ end
 
 ---@return any value Of the only input of each unit, if it is the same for all of them
 local function _GetShared(units, field)
-    local value = units[1].inputs[1][field]
+    local value = units[1].before[1][field]
     for _, unit in ipairs(units) do
-        if unit.inputs[1][field] ~= value then return end
+        if unit.before[1][field] ~= value then return end
     end
     return value
 end
@@ -453,14 +556,14 @@ end
 ---Three or more quests that lead nowhere stack below the quest they need, instead of all standing beside each other.
 local function _StackEndings(unit, quests, maxWidth)
     local endings, splitSizes = {}, {}
-    for _, output in ipairs(unit.outputs) do
-        for _, input in ipairs(output.inputs) do
+    for _, output in ipairs(unit.after) do
+        for _, input in ipairs(output.before) do
             if input.unit == unit and input.split then splitSizes[input.split] = (splitSizes[input.split] or 0) + 1 end
         end
     end
-    for _, output in ipairs(unit.outputs) do
-        local input = output.inputs[1]
-        if #output.outputs == 0 and #output.inputs == 1 and input.kind ~= "optional" and not output.folded
+    for _, output in ipairs(unit.after) do
+        local input = output.before[1]
+        if #output.after == 0 and #output.before == 1 and input.kind ~= "optional" and not output.folded
             and not (input.split and splitSizes[input.split] <= 3) then -- A small choice is clearer side by side
             endings[#endings + 1] = output
         end
@@ -475,24 +578,24 @@ local function _StackEndings(unit, quests, maxWidth)
     end)
     local total = 0
     for _, ending in ipairs(endings) do total = total + ending.height + STACK_GAP end
-    local isWholeRow = #endings == #unit.outputs
+    local isWholeRow = #endings == #unit.after
     local columns = _LimitColumns(endings, floor(total / (isWholeRow and 420 or 640)) + 1, maxWidth)
     local width, height = _FillColumns(endings, columns, STACK_INSET)
     unit.stackBelow = {
         stack = endings, columns = columns, columnWidth = width + CARD_GAP, owner = unit, up = {}, down = {},
         width = columns * width + (columns - 1) * CARD_GAP + STACK_INSET, height = height,
-        inputs = {{unit = unit, kind = "required"}},
+        before = {{unit = unit, kind = "required"}},
         need = _GetShared(endings, "need"), split = _GetShared(endings, "split"),
     }
 end
 
 ---Five or more quests that are only needed for one other quest stack above it.
 local function _StackStarts(unit, maxWidth)
-    if #unit.inputs < 5 then return end
+    if #unit.before < 5 then return end
     local starts = {}
-    for _, input in ipairs(unit.inputs) do
+    for _, input in ipairs(unit.before) do
         local source = input.unit
-        if #source.inputs > 0 or #source.outputs > 1 or source.folded or source.inStack then return end
+        if #source.before > 0 or #source.after > 1 or source.folded or source.inStack then return end
         starts[#starts + 1] = source
     end
     table.sort(starts, function(a, b) return a.key < b.key end)
@@ -501,7 +604,7 @@ local function _StackStarts(unit, maxWidth)
     unit.stackAbove = {
         stack = starts, columns = columns, columnWidth = width + CARD_GAP, owner = unit, up = {}, down = {}, above = true,
         width = columns * width + (columns - 1) * CARD_GAP + STACK_INSET, height = height + 12,
-        inputs = {}, kind = unit.inputs[1].kind,
+        before = {}, kind = unit.before[1].kind,
     }
 end
 
@@ -516,7 +619,7 @@ local function _AssignRows(units)
         if unit.row then return unit.row end
         unit.row = 1
         local row = unit.stackAbove and 2 or 1
-        for _, input in ipairs(unit.inputs) do
+        for _, input in ipairs(unit.before) do
             if not input.unit.inStack then row = max(row, GetRow(input.unit) + 1) end
         end
         unit.row = row
@@ -532,9 +635,9 @@ local function _AssignRows(units)
     end
     -- A quest that starts the chain goes right above the quest it leads to
     for _, unit in ipairs(units) do
-        if not unit.inStack and #unit.inputs == 0 and not unit.stackBelow then
+        if not unit.inStack and #unit.before == 0 and not unit.stackBelow then
             local row = huge
-            for _, output in ipairs(unit.outputs) do row = min(row, output.row) end
+            for _, output in ipairs(unit.after) do row = min(row, output.row) end
             if row ~= huge then unit.row = max(1, row - 1) end
         end
     end
@@ -569,7 +672,7 @@ local function _Connect(nodes, rowCount)
     end
     for index = 1, #nodes do
         local node = nodes[index]
-        for _, input in ipairs(node.inputs) do
+        for _, input in ipairs(node.before) do
             if not input.unit.inStack then AddEdge(input.unit, node, input) end
         end
         if node.stackAbove then AddEdge(node.stackAbove, node, {kind = node.stackAbove.kind}) end
@@ -799,6 +902,48 @@ local function _AlignColumns(rows)
     end
 end
 
+---Puts the start of the chain in the middle above the quests it leads to, and the end in the middle below those it needs. Quests in a
+---plain row move together, so they stay in line. Nothing moves if there is no room.
+---@param rows table[][]
+local function _CenterEnds(rows)
+    local function GetMiddle(nodes)
+        local xs = {}
+        for index, node in ipairs(nodes) do xs[index] = node.x end
+        table.sort(xs)
+        -- The line to the middle one of an odd number is straight
+        return #xs % 2 == 1 and xs[(#xs + 1) / 2] or (xs[1] + xs[#xs]) / 2
+    end
+    local function HasRoom(node, x)
+        local left, right = rows[node.row][node.index - 1], rows[node.row][node.index + 1]
+        return (not left or x - left.x >= _GetDistance(left, node)) and (not right or right.x - x >= _GetDistance(node, right))
+    end
+    ---@param side "up"|"down" Where the quests are that it is centered on
+    ---@param otherSide "up"|"down"
+    local function Center(node, side, otherSide)
+        local members, last = {node}, node
+        while #last[otherSide] == 1 and #last[otherSide][1][side] == 1 do
+            last = last[otherSide][1]
+            members[#members + 1] = last
+        end
+        if #last[otherSide] > 0 then return end
+        local x = GetMiddle(node[side])
+        for _, member in ipairs(members) do
+            if not HasRoom(member, x) then return end
+        end
+        for _, member in ipairs(members) do member.x = x end
+    end
+    for index = #rows, 1, -1 do
+        for _, node in ipairs(rows[index]) do
+            if #node.up > 1 then Center(node, "up", "down") end
+        end
+    end
+    for _, row in ipairs(rows) do
+        for _, node in ipairs(row) do
+            if #node.down > 1 then Center(node, "down", "up") end
+        end
+    end
+end
+
 --------------------------------------------------------------- Lines ---------------------------------------------------------------
 
 ---Where a line enters a node
@@ -835,6 +980,17 @@ local function _FindForkLabels(node, list, bar)
     bar.hasLabel = #bar.labels > 0
 end
 
+---@param node table
+---@param hop table One of several that leave the node
+---@param joining table[] All hops into the join it leads to
+---@return boolean wouldCross Whether it would cross another line into the same join on its way from the fork of the node
+local function _WouldCrossItsJoin(node, hop, joining)
+    for _, other in ipairs(joining) do
+        if other ~= hop and (other.from.x - node.x) * (other.from.x - hop.x) < 0 then return true end
+    end
+    return false
+end
+
 ---Splits the edges into hops of one row, and gives every fork and join a bar in the gap between the rows. Forks run in the upper part
 ---of a gap and joins in the lower part.
 ---@return table[] hops
@@ -861,7 +1017,7 @@ local function _RouteLines(edges, rowCount)
         end
     end
     local function AddBar(bars, node, list)
-        local bar = {low = node.x, high = node.x}
+        local bar = {low = node.x, high = node.x, node = node}
         for _, hop in ipairs(list) do bar.low, bar.high = min(bar.low, hop.x), max(bar.high, hop.x) end
         bars[#bars + 1] = bar
         return bar
@@ -876,7 +1032,7 @@ local function _RouteLines(edges, rowCount)
     end
     for _, list in ipairs(leaving) do
         local node, only = list.node, #list == 1 and list[1]
-        if only and node.stackBelow == only.to then
+        if only and node.stackBelow == only.to and not node.isJunction then
             only.isBracket = true -- The lines beside the stack start at the card itself
             if only.to.columns == 1 then
                 only.to.x = max(only.to.x, node.x - node.width / 2 + 5 + only.to.width / 2 - 3) -- Below the card, not beside it
@@ -884,9 +1040,35 @@ local function _RouteLines(edges, rowCount)
         elseif only and (only.isJoined or floor(only.x + 0.5) == floor(node.x + 0.5)) then
             only.x = node.x
         else
-            local bar = AddBar(gaps[node.row].forks, node, list)
-            for _, hop in ipairs(list) do hop.fork, hop.isShared = bar, #list > 1 end
-            _FindForkLabels(node, list, bar)
+            -- If one line goes straight down, the others leave it for their join at the height of that join. So does a line that would
+            -- cross others into its join. Not if the player has to choose, since that is said on the fork.
+            local forked, straight, direct = {}, {}, {}
+            local goesOn, hasSplit = false, false
+            for _, hop in ipairs(list) do
+                goesOn = goesOn or (not hop.isJoined and floor(hop.x + 0.5) == floor(node.x + 0.5))
+                hasSplit = hasSplit or hop.edge.split ~= nil
+            end
+            for _, hop in ipairs(list) do
+                if hop.isJoined and not hasSplit and (goesOn or _WouldCrossItsJoin(node, hop, arriving[hop.to])) then
+                    hop.x = node.x
+                    direct[#direct + 1] = hop
+                end
+            end
+            for _, hop in ipairs(list) do
+                hop.isShared = #list > 1
+                if #direct > 0 and not hop.isJoined and floor(hop.x + 0.5) == floor(node.x + 0.5) then
+                    straight[#straight + 1] = hop
+                elseif not _Contains(direct, hop) then
+                    forked[#forked + 1] = hop
+                end
+            end
+            if #forked > 0 then
+                local bar = AddBar(gaps[node.row].forks, node, forked)
+                for _, hop in ipairs(forked) do hop.fork = bar end
+                _FindForkLabels(node, forked, bar)
+            end
+            for _, hop in ipairs(direct) do hop.leavesAt = {hop} end
+            for _, hop in ipairs(straight) do hop.leavesAt = direct end
         end
     end
     for _, list in ipairs(arriving) do
@@ -897,7 +1079,7 @@ local function _RouteLines(edges, rowCount)
     end
     for _, list in ipairs(arriving) do
         local node, hop = list.node, list[1]
-        local isLabeled = #list == 1 and not node.isPoint and not node.stack
+        local isLabeled = #list == 1 and not node.isPoint and not node.stack and not hop.edge.from.above
             and (hop.edge.kind == "optional" or (hop.edge.need and not hop.isNeedSaid))
         if isLabeled then hop.isLabeled, gaps[node.row - 1].hasLabel = true, true end
     end
@@ -941,8 +1123,9 @@ local function _SetHeights(rows, gaps)
                 end
             end
         end
-        local height = 0
+        local height, hasCard = 0, false
         for _, node in ipairs(row) do
+            hasCard = hasCard or not (node.isPoint or node.isJunction)
             local offset = (node.need or node.split) and LABELED_STACK_OFFSET or STACK_OFFSET
             node.y = node.isRaised and node.owner.y + node.owner.height + offset or y
             if node.stack and not node.above then
@@ -960,9 +1143,15 @@ local function _SetHeights(rows, gaps)
             if _IsCrossed(stack, gap) then gap.y = max(gap.y, stack.y + stack.height) end
         end
         local forkLanes, joinLanes = _AssignLanes(gap.forks), _AssignLanes(gap.joins)
-        local forkOffset, lineLength, forkNeck = FORK_OFFSET, ROW_GAP, FORK_NECK
+        local forkOffset, lineLength, forkNeck = hasCard and FORK_OFFSET or JUNCTION_FORK_OFFSET, ROW_GAP, FORK_NECK
         for _, bar in ipairs(gap.forks) do
-            if bar.hasLabel then forkOffset, forkNeck = LABELED_FORK_OFFSET, LABELED_FORK_NECK end
+            if bar.hasLabel then
+                forkOffset, forkNeck = hasCard and LABELED_FORK_OFFSET or LABELED_JUNCTION_FORK_OFFSET, LABELED_FORK_NECK
+            end
+        end
+        local joinNeck = JUNCTION_NECK
+        for _, bar in ipairs(gap.joins) do
+            if not bar.node.isJunction then joinNeck = JOIN_NECK end
         end
         if gap.hasLabel then lineLength, forkNeck = LABELED_LINE, LABELED_LINE end
         local forkEnd = forkLanes > 0 and forkOffset + (forkLanes - 1) * FORK_LANE or 0
@@ -971,9 +1160,10 @@ local function _SetHeights(rows, gaps)
         for _, bar in ipairs(gap.joins) do bar.y = gap.y + forkEnd + JOIN_OFFSET + (bar.lane - 1) * JOIN_LANE end
         -- A stack below its own quest starts right there, unless a line passes in between
         for _, stack in ipairs(rows[rowIndex + 1] or {}) do
-            stack.isRaised = stack.stack and not stack.above and stack.columns == 1 and not _IsCrossed(stack, gap)
+            stack.isRaised = stack.stack and not stack.above and stack.columns == 1 and not stack.owner.isJunction
+                and not _IsCrossed(stack, gap)
         end
-        y = gap.y + max(lineLength, forkLanes > 0 and forkEnd + forkNeck or 0, joinLanes > 0 and joinEnd + JOIN_NECK or 0)
+        y = gap.y + max(lineLength, forkLanes > 0 and forkEnd + forkNeck or 0, joinLanes > 0 and joinEnd + joinNeck or 0)
     end
 end
 
@@ -1023,6 +1213,7 @@ local function _MergeShared(segments)
                     x1 = group.isVertical and first.x1 or low, x2 = group.isVertical and first.x1 or high,
                     y1 = group.isVertical and low or first.y1, y2 = group.isVertical and high or first.y1,
                     role = first.role, kind = kind, links = links,
+                    junction = first.junction, needed = first.needed,
                 }
             end
         end
@@ -1030,24 +1221,54 @@ local function _MergeShared(segments)
     return result
 end
 
-local function _GetLinks(edge)
-    local links = {}
-    local sources, targets = edge.from.above and edge.from.stack or {edge.from}, edge.to.stack or {edge.to}
-    for _, source in ipairs(sources) do
-        for _, target in ipairs(targets) do
-            links[#links + 1] = {from = source.lead, to = target.lead, need = edge.to.stack and target.inputs[1].need or edge.need}
+---Where two lines cross that have nothing to do with each other, the vertical one gets a small gap. Otherwise they look connected.
+---@param segments JourneyChainLayout.Segment[]
+---@return JourneyChainLayout.Segment[] segments
+local function _CutCrossings(segments)
+    local result, verticals, horizontals = {}, {}, {}
+    for _, segment in ipairs(segments) do tinsert(abs(segment.x1 - segment.x2) < 0.5 and verticals or horizontals, segment) end
+    local function HaveSameSource(a, b)
+        -- A line out of a shared join isn't the line of one of the quests above it anymore
+        if a.junction or b.junction then return a.junction == b.junction end
+        local isSource = {}
+        for _, link in ipairs(a.links) do isSource[link.from] = true end
+        for _, link in ipairs(b.links) do
+            if isSource[link.from] then return true end
         end
+        return false
     end
-    return links
+
+    table.sort(horizontals, function(a, b) return a.y1 < b.y1 end)
+    for _, horizontal in ipairs(horizontals) do result[#result + 1] = horizontal end
+    for _, vertical in ipairs(verticals) do
+        local piece = vertical
+        for _, horizontal in ipairs(horizontals) do
+            local y = horizontal.y1
+            if y + CROSSING_GAP >= piece.y2 then break end
+            if y - CROSSING_GAP > piece.y1 and vertical.x1 > min(horizontal.x1, horizontal.x2) + 1
+                and vertical.x1 < max(horizontal.x1, horizontal.x2) - 1 and not HaveSameSource(vertical, horizontal) then
+                local rest = {}
+                for key, value in pairs(piece) do rest[key] = value end
+                piece.y2, piece.arrow, piece.continuesEnd = y - CROSSING_GAP, nil, true
+                rest.y1, rest.fade, rest.continuesStart = y + CROSSING_GAP, nil, true
+                result[#result + 1] = piece
+                piece = rest
+            end
+        end
+        result[#result + 1] = piece
+    end
+    return result
 end
 
 ---@return JourneyChainLayout.Segment[] segments
 ---@return table[] labels
 local function _GetSegments(nodes, hops, gaps, arriving, leaving)
     local segments, labels = {}, {}
-    local function Add(x1, y1, x2, y2, role, kind, links, shares)
+    ---@param junction JourneyChainLayout.Junction? The shared join that the line comes out of
+    local function Add(x1, y1, x2, y2, role, kind, links, shares, junction)
         if abs(x1 - x2) < 0.5 and abs(y1 - y2) < 0.5 then return {} end
         local segment = {x1 = x1, y1 = y1, x2 = x2, y2 = y2, role = role, kind = kind, links = links, shares = shares}
+        segment.junction, segment.needed = junction, junction and junction.needed
         segments[#segments + 1] = segment
         return segment
     end
@@ -1055,22 +1276,27 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
     local previous, previousEdge
     for _, hop in ipairs(hops) do
         local edge, from, to = hop.edge, hop.from, hop.to
+        for _, direct in ipairs(hop.leavesAt or {}) do
+            if not hop.fork or direct.join.y > hop.fork.y then hop.fork = direct.join end
+        end
         if edge ~= previousEdge then previous, previousEdge = nil, edge end
-        local kind, links, startY = edge.kind, _GetLinks(edge), from.y + from.height
-        local isJoined, hasArrow = #arriving[edge.to] > 1, to == edge.to and not to.stack
+        local kind, startY = edge.kind, from.y + from.height
+        local links = _LinkAll(_GetSources(edge.from), _GetTargets(edge.to), edge.need)
+        local junction = edge.from.isJunction and edge.from or edge.from.above and edge.to.isJunction and edge.to or nil
+        local isJoined, hasArrow = #arriving[edge.to] > 1, to == edge.to and not to.stack and not to.isJunction
         -- A stack has several quests, so the line to it says that its own quest is done, and not what the first of the stack is
-        local role = isJoined and "leg" or edge.to.stack and "stem" or edge.from.above and "neck" or "branch"
+        local role = isJoined and "leg" or (edge.to.stack or edge.to.isJunction) and "stem" or edge.from.above and "neck" or "branch"
         local shares = role == "leg" and edge.to or role == "stem" and edge.from or nil
-        if role == "neck" then kind = "required" end
+        if edge.from.above then kind = "required" end
         local endY = hop.join and hop.join.y or to.y
         if not hop.isBracket then
             if hop.fork then
                 local barRole, barShares = role, shares
                 if hop.isShared then barRole, barShares = "stem", edge.from end
                 local barKind = hop.isSplit and "choice" or kind
-                Add(from.x, startY, from.x, hop.fork.y, barRole, hop.isSplit and "required" or kind, links, barShares)
+                Add(from.x, startY, from.x, hop.fork.y, barRole, hop.isSplit and "required" or kind, links, barShares, junction)
                     .continuesStart = not from.isPoint
-                Add(from.x, hop.fork.y, hop.x, hop.fork.y, barRole, barKind, links, barShares)
+                Add(from.x, hop.fork.y, hop.x, hop.fork.y, barRole, barKind, links, barShares, junction)
                 startY = hop.fork.y
                 if not isJoined then kind = barKind end
             end
@@ -1080,7 +1306,7 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
                 down = previous
                 down.y2 = endY
             else
-                down = Add(hop.x, startY, hop.x, endY, role, kind, links, role == "stem" and shares or nil)
+                down = Add(hop.x, startY, hop.x, endY, role, kind, links, role == "stem" and shares or nil, junction)
                 down.fade = hop.isShared and role ~= "stem"
                 down.continuesStart = not hop.fork and not from.isPoint
             end
@@ -1093,14 +1319,19 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
     for _, list in ipairs(arriving) do
         local node, first = list.node, list[1]
         if #list > 1 then
-            local links = {}
-            for _, input in ipairs(node.inputs) do links[#links + 1] = {from = input.unit.lead, to = node.lead} end
-            Add(node.x, first.join.y, node.x, node.y, "neck", "required", links).arrow = true
-            labels[#labels + 1] = {id = "join" .. node.key, unit = node, x = node.x, y = first.join.y, isJoin = true}
+            local targets, sources = _GetTargets(node), {}
+            for index, input in ipairs(node.before) do sources[index] = input.unit end
+            if node.isJunction then
+                -- Goes on into the lines to the quests that share this join
+                Add(node.x, first.join.y, node.x, node.y, "stem", "required", _LinkAll(sources, targets), node, node).continuesEnd = true
+            else
+                Add(node.x, first.join.y, node.x, node.y, "neck", "required", _LinkAll(sources, targets)).arrow = true
+            end
+            labels[#labels + 1] = {id = "join" .. node.key, units = targets, x = node.x, y = first.join.y, isJoin = true}
         elseif first.isLabeled then
             local top = first.fork and first.fork.y or gaps[node.row - 1].y
             labels[#labels + 1] = {
-                id = "line" .. node.key, unit = node, x = node.x, y = (top + node.y) / 2 - 4, isBeside = true,
+                id = "line" .. node.key, units = {node}, x = node.x, y = (top + node.y) / 2 - 4, isBeside = true,
                 isOptional = first.edge.kind == "optional", need = first.edge.need,
             }
         end
@@ -1116,7 +1347,8 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             end
             previousX = x
             labels[#labels + 1] = {
-                id = "fork" .. list.node.key .. "-" .. index, unit = list.node, x = x, y = bar.y, isLeaving = true,
+                id = "fork" .. list.node.key .. "-" .. index, units = _GetTargets(list.node), x = x, y = bar.y,
+                isLeaving = not list.node.isJunction,
                 isSplit = label.isSplit, need = label.need,
             }
         end
@@ -1127,12 +1359,12 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             local barY = node.y + node.height
             for _, member in ipairs(node.stack) do
                 local lineX = member.x + node.columnWidth - CARD_GAP - member.width / 2 + STACK_GAP
-                local links, y = {{from = member.lead, to = node.owner.lead}}, member.y + STACK_LINE_Y
+                local links, y = _LinkAll({member}, _GetTargets(node.owner)), member.y + STACK_LINE_Y
                 Add(member.x + member.width / 2, y, lineX, y, "leg", node.kind, links)
                 Add(lineX, y, lineX, barY, "leg", node.kind, links, node)
                 Add(lineX, barY, node.x, barY, "leg", node.kind, links, node)
             end
-            labels[#labels + 1] = {id = "join" .. node.owner.key, unit = node.owner, x = node.x, y = barY, isJoin = true}
+            labels[#labels + 1] = {id = "join" .. node.owner.key, units = _GetTargets(node.owner), x = node.x, y = barY, isJoin = true}
         elseif node.stack then
             local owner, startX, isBracket = node.owner, _GetEntryX(node), arriving[node][1].isBracket
             local topY, ownerY = node.y - 12, owner.y + owner.height
@@ -1140,26 +1372,27 @@ local function _GetSegments(nodes, hops, gaps, arriving, leaving)
             if node.need or node.split then
                 local isBeside = node.columns == 1
                 labels[#labels + 1] = {
-                    id = "stack" .. owner.key, unit = owner, need = node.need, isSplit = node.split ~= nil, isBeside = isBeside, isLeaving = true,
+                    id = "stack" .. owner.key, units = _GetTargets(owner), need = node.need, isSplit = node.split ~= nil, isBeside = isBeside,
+                    isLeaving = not owner.isJunction,
                     x = isBeside and startX or owner.x, y = isBeside and node.y - STACK_LABEL_DISTANCE or topY,
                 }
             end
             local kind = node.split and "choice" or "required"
             for _, member in ipairs(node.stack) do
                 local lineX, y = startX + member.column * node.columnWidth, member.y + STACK_LINE_Y
-                local links = {{from = owner.lead, to = member.lead, need = member.inputs[1].need}}
+                local links, junction = _LinkAll(_GetSources(owner), {member}), owner.isJunction and owner or nil
                 if isBracket and node.columns > 1 then
-                    Add(owner.x, ownerY, owner.x, topY, "stem", "required", links, node)
-                    Add(owner.x, topY, lineX, topY, "stem", kind, links, node)
+                    Add(owner.x, ownerY, owner.x, topY, "stem", "required", links, node, junction)
+                    Add(owner.x, topY, lineX, topY, "stem", kind, links, node, junction)
                 else
-                    Add(startX, topY, lineX, topY, "stem", kind, links, node)
+                    Add(startX, topY, lineX, topY, "stem", kind, links, node, junction)
                 end
-                Add(lineX, topY, lineX, y, "stem", kind, links, node)
-                Add(lineX, y, member.x - member.width / 2, y, "branch", kind, links)
+                Add(lineX, topY, lineX, y, "stem", kind, links, node, junction)
+                Add(lineX, y, member.x - member.width / 2, y, "branch", kind, links, nil, junction)
             end
         end
     end
-    return _MergeShared(segments), labels
+    return _CutCrossings(_MergeShared(segments)), labels
 end
 
 ---------------------------------------------------------------- All ----------------------------------------------------------------
@@ -1169,16 +1402,18 @@ end
 ---@param maxWidth number Stacks don't get wider than this. The whole chain still can.
 ---@return {segments: JourneyChainLayout.Segment[], labels: JourneyChainLayout.Label[], width: number, height: number}
 function JourneyChainLayout.Place(units, quests, maxWidth)
-    for _, unit in ipairs(units) do
-        unit.up, unit.down, unit.row, unit.inStack, unit.stackBelow, unit.stackAbove = {}, {}, nil, nil, nil, nil
+    local unstacked = _ShareJoins(units)
+    for _, node in ipairs(unstacked) do
+        node.up, node.down, node.row, node.inStack, node.stackBelow, node.stackAbove = {}, {}, nil, nil, nil, nil
     end
-    for _, unit in ipairs(units) do _StackEndings(unit, quests, maxWidth) end
-    for _, unit in ipairs(units) do _StackStarts(unit, maxWidth) end
+    for _, node in ipairs(unstacked) do _StackEndings(node, quests, maxWidth) end
+    for _, node in ipairs(unstacked) do _StackStarts(node, maxWidth) end
 
-    local nodes, rowCount = _AssignRows(units)
+    local nodes, rowCount = _AssignRows(unstacked)
     local edges = _Connect(nodes, rowCount)
     local rows = _OrderRows(nodes, rowCount)
     _AlignColumns(rows)
+    _CenterEnds(rows)
     local hops, gaps, arriving, leaving = _RouteLines(edges, rowCount)
     _SetHeights(rows, gaps)
 

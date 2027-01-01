@@ -57,7 +57,8 @@ for classId = 1, 13 do CLASS_BITS[classId] = 2 ^ (classId - 1) end
 ---@field type "card"|"line"|"label"
 ---@field frame Frame? Of a card or label
 ---@field line JourneyChainLine.Line?
----@field unit JourneyChainLayout.Unit? Of a card or label
+---@field unit JourneyChainLayout.Unit? Of a card
+---@field units JourneyChainLayout.Unit[]? Of a label
 ---@field links {from: QuestId, to: QuestId}[]? Of a line
 ---@field borderColor number[]? Of a label
 ---@field place number[] Where it is now: x and y in turn, twice for a line
@@ -122,17 +123,21 @@ end
 ---The color of a line that several quests share, from the quests it comes from.
 ---@param segment JourneyChainLayout.Segment
 local function _GetSourceColor(segment)
-    local doneCount, activeCount = 0, 0
+    local doneCount, activeCount, sourceCount, seen = 0, 0, 0, {}
     for _, link in ipairs(segment.links) do
-        local status = JourneyChainStatus.Get(link.from)
-        if status == "completed" and not unfinishedLeads[link.from] then
-            doneCount = doneCount + 1
-        elseif link.need and (status == "active" or status == "ready") then
-            activeCount = activeCount + 1 -- Being in the quest log is enough
+        if not seen[link.from] then
+            seen[link.from] = true
+            sourceCount = sourceCount + 1
+            local status = JourneyChainStatus.Get(link.from)
+            if status == "completed" and not unfinishedLeads[link.from] then
+                doneCount = doneCount + 1
+            elseif link.need and (status == "active" or status == "ready") then
+                activeCount = activeCount + 1 -- Being in the quest log is enough
+            end
         end
     end
-    -- Where lines into a join run together, a choice only needs one of them. Those out of a quest all have the same source.
-    local needed = segment.role == "leg" and segment.kind ~= "required" and 1 or #segment.links
+    -- Where lines into a join run together, a choice only needs one of them
+    local needed = segment.needed or (segment.role == "leg" and segment.kind ~= "required" and 1) or sourceCount
     if doneCount >= needed then return GREEN end
     return doneCount + activeCount >= needed and GOLD or GRAY
 end
@@ -159,7 +164,7 @@ end
 ---@param label JourneyChainLayout.Label
 ---@return string
 local function _GetLabelText(label)
-    if label.isJoin then return _GetJoinText(label.unit) end
+    if label.isJoin then return _GetJoinText(label.units[1]) end
     if label.isOptional then return "Optional" end
     local need = label.need == "active" and "While in quest log" or label.need == "accepted" and "Once accepted"
     if not label.isSplit then return need end
@@ -247,6 +252,8 @@ local function _UpdateLight()
         local target = hovered and DIMMED or 1
         if hovered and item.unit then
             target = light[item.unit.lead] or DIMMED
+        elseif hovered and item.units then
+            for _, unit in ipairs(item.units) do target = max(target, light[unit.lead] or DIMMED) end
         elseif hovered then
             -- A line is as bright as the darker one of its ends, or of the brightest pair if it leads to several quests
             for _, link in ipairs(item.links) do target = max(target, min(light[link.from] or 0, light[link.to] or 0)) end
@@ -702,14 +709,14 @@ end
 
 ---@param label JourneyChainLayout.Label
 local function _UseLabel(label)
-    local item, unit = _UseItem("label:" .. label.id, "label"), label.unit
-    local status = JourneyChainStatus.Get(unit.lead)
-    local isMet = _GetTargetColor(unit.lead) ~= GRAY
+    local item, isMet = _UseItem("label:" .. label.id, "label"), false
+    for _, unit in ipairs(label.units) do isMet = isMet or _GetTargetColor(unit.lead) ~= GRAY end
     if label.isLeaving then
+        local status = JourneyChainStatus.Get(label.units[1].lead)
         isMet = status == "completed" or (label.need ~= nil and (status == "active" or status == "ready"))
     end
     local frame = item.frame
-    item.unit = unit
+    item.units = label.units
     item.borderColor = isMet and GREEN or LABEL_BORDER
     frame.text:SetText(_GetLabelText(label))
     local pixel = JourneyChainLine.UpdatePixelSize()
