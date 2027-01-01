@@ -51,6 +51,12 @@ describe("JourneyIcon", function()
         assert.are_not_same(COLORFUL, texture.vertexColor)
     end
 
+    ---@param expected number[] As given to SetTexCoord
+    local function AssertShowsPart(expected)
+        assert.are.equal(#expected, #texture.texCoord)
+        for index, value in ipairs(expected) do assert.is_near(value, texture.texCoord[index], 0.001) end
+    end
+
     it("should show a texture in its own colors", function()
         JourneyIcon.Set(texture, CHECKMARK)
 
@@ -116,9 +122,9 @@ describe("JourneyIcon", function()
         _G.C_GameRules = {AccountHasSDEnabled = function() return true end}
         JourneyIcon.SetPicture(texture, JourneyIcon.GetRacePicture(6, "Tauren"))
         assert.are.equal("Interface\\Icons\\Achievement_Character_tauren_Male", texture:GetTexture())
-        assert.are_same({1, 0, 1, 1, 0, 0, 0, 1}, texture.texCoord)
+        AssertShowsPart({0.93, 0.07, 0.93, 0.93, 0.07, 0.07, 0.07, 0.93})
         JourneyIcon.SetPicture(texture, JourneyIcon.GetRacePicture(4, "NightElf"))
-        assert.are_same({0, 1, 0, 1}, texture.texCoord)
+        AssertShowsPart({0.07, 0.93, 0.07, 0.93})
     end)
 
     it("prefers an explicit SD race atlas over the default HD atlas", function()
@@ -237,6 +243,16 @@ describe("JourneyIcon", function()
         JourneyIcon.Set(texture, CHECKMARK)
 
         assert.are_same({0, 1, 0, 1}, texture.texCoord)
+    end)
+
+    it("should cut off the frame that is part of Blizzard's icons, but nothing of other images", function()
+        JourneyIcon.SetPicture(texture, "Interface\\Icons\\trade_engineering")
+        AssertShowsPart({0.07, 0.93, 0.07, 0.93})
+
+        for _, file in ipairs({AVAILABLE, "Interface\\AddOns\\Questie\\Icons\\Journey\\dungeon.png", 136243}) do
+            JourneyIcon.SetPicture(texture, file)
+            AssertShowsPart({0, 1, 0, 1})
+        end
     end)
 
     it("should show Blizzard's plus and minus where the client has them, and those of the tracker elsewhere", function()

@@ -14,6 +14,8 @@ local EXPANDED_ATLAS, COLLAPSED_ATLAS = "common-button-dropdown-open", "common-b
 -- Those of the tracker, which every supported client has (checked in the files of each build)
 local EXPANDED_TEXTURE = "Interface\\Buttons\\UI-MinusButton-Up"
 local COLLAPSED_TEXTURE = "Interface\\Buttons\\UI-PlusButton-Up"
+-- The icons of spells, items and professions have a gray frame in the image. This much of each side cuts it off.
+local FRAMED_ICONS, FRAME = "Interface\\Icons\\", 0.07
 
 ---An icon from one of Blizzard's atlases, shown in gray.
 ---@class JourneyIcon.GrayAtlas
@@ -177,8 +179,10 @@ function JourneyIcon.SetPicture(texture, picture)
         -- SetAtlas supports resetTexCoords in all supported clients' SimpleTextureBaseAPI.
         texture:SetAtlas(descriptor.atlas, false, nil, true)
     else
-        texture:SetTexture(descriptor and descriptor.texture or picture)
-        texture:SetTexCoord(0, 1, 0, 1)
+        local file = descriptor and descriptor.texture or picture
+        local cut = type(file) == "string" and file:sub(1, #FRAMED_ICONS) == FRAMED_ICONS and FRAME or 0
+        texture:SetTexture(file)
+        texture:SetTexCoord(cut, 1 - cut, cut, 1 - cut)
     end
     if descriptor and descriptor.flip then
         -- Swap left and right corners inside the selected atlas region.
