@@ -1,5 +1,7 @@
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine");
+---@type BreadcrumbQuests
+local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
 ---@type QuestieOptionsDefaults
 local QuestieOptionsDefaults = QuestieLoader:ImportModule("QuestieOptionsDefaults");
 ---@type QuestieOptionsUtils
@@ -192,6 +194,7 @@ function QuestieOptionsEngine.tabs.general:Initialize()
                                 get = function() return Questie.db.profile.questAnnounceIncompleteBreadcrumb; end,
                                 set = function(info, value)
                                     Questie.db.profile.questAnnounceIncompleteBreadcrumb = value
+                                    if value then BreadcrumbQuests.ScheduleLinkIndexWarmup() end
                                     Questie.Debug(Questie.DEBUG_DEVELOP, "Quest announce incomplete breadcrumb changed to:", value)
                                 end,
                             },

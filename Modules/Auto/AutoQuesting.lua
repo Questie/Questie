@@ -7,57 +7,123 @@ local AutoQuesting = QuestieLoader:CreateModule("AutoQuesting")
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
----@type QuestieLib
-local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
----@type QuestiePlayer
-local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
----@type QuestieLink
-local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+---@type BreadcrumbQuests
+local BreadcrumbQuests = QuestieLoader:ImportModule("BreadcrumbQuests")
+---@type DailyQuests
+local DailyQuests = QuestieLoader:ImportModule("DailyQuests")
 
 local _StartStoppedTalkingTimer, _AllQuestWindowsClosed, _IsAllowedNPC, _IsQuestAllowedToAccept, _IsQuestAllowedToTurnIn, _IsGossipQuestTrivial, _IsDungeonOrRaidQuest
 
 local shouldRunAuto = true
-local indexedQuestPointers
-local questsByTurnIn = {}
 
---- The database stores the relationship on the quest that becomes unavailable.
---- Build the reverse lookup on first use and rebuild if Questie refreshes its quest IDs.
-local function _GetQuestsLockedByTurnIn(questId)
-    local questPointers = QuestieDB.QuestPointers
-    if questPointers ~= indexedQuestPointers then
-        indexedQuestPointers = questPointers
-        questsByTurnIn = {}
-        for protectedId in pairs(questPointers or {}) do
-            local turnInId = QuestieDB.QueryQuestSingle(protectedId, "availableUntilCompleted")
-            if turnInId and turnInId > 0 and protectedId ~= turnInId then
-                questsByTurnIn[turnInId] = questsByTurnIn[turnInId] or {}
-                table.insert(questsByTurnIn[turnInId], protectedId)
+local function _GetPendingRequirement(questId, state, turnInId, ignoredActiveBlocker)
+    local visiting, reachable = {}, {}
+    -- This is a per-candidate search on the reward event. Treat unproven routes
+    -- conservatively rather than scanning an unbounded prerequisite graph here.
+    local remaining = 128
+    local function CanFinish(id)
+        if state.completed[id] or reachable[id] then return true end
+        -- The reward being guarded cannot itself be part of the route to the
+        -- quest it would lock. A prerequisite cycle is also no route.
+        if id == turnInId or visiting[id] or remaining == 0 then return false end
+        if state.active[id] then return true end
+        if not QuestieDB.QuestPointers[id] then return false end
+        remaining = remaining - 1
+        visiting[id] = true
+        local pending
+        local probe = setmetatable({}, {__index = state})
+        -- A logged breadcrumb can be turned in before attempting its target.
+        probe.canFinishActiveBreadcrumb = function(lead)
+            return lead ~= turnInId and not visiting[lead]
+        end
+        probe.canFinishPrerequisites = function(ids, allOf)
+            for _, prerequisite in ipairs(ids) do
+                local required = math.abs(prerequisite)
+                local met = state.completed[required]
+                local options = allOf and prerequisite > 0 and QuestieDB.QueryQuestSingle(required, "exclusiveTo") or {}
+                for _, alternative in ipairs(options) do met = met or state.completed[alternative] end
+                local finishable
+                if not met then
+                    if CanFinish(required) then finishable = required end
+                    if not finishable then
+                        for _, alternative in ipairs(options) do
+                            if CanFinish(alternative) then
+                                finishable = alternative
+                                break
+                            end
+                        end
+                    end
+                end
+                if not allOf and (met or finishable) then
+                    pending = pending or finishable
+                    return true
+                end
+                if allOf and not (met or finishable) then return false end
+                pending = pending or finishable
             end
+            return allOf
+        end
+        local doable = BreadcrumbQuests.CanProtectNow(id, probe, ignoredActiveBlocker)
+        visiting[id] = nil
+        if doable then
+            reachable[id] = true
+            return true, pending
+        end
+        return false
+    end
+
+    local canFinish, pending = CanFinish(questId)
+    return canFinish and pending or nil
+end
+
+-- Checked Blizzard_TrainerUI on Forever 1.60.1, Era, Anniversary, Titan,
+-- Cata 4.4.2 and Mists. All buy by service index. Only Forever supplies
+-- the tooltip API used here and returns availability in the second slot.
+local function _ProtectTraining(index)
+    local name, status = GetTrainerServiceInfo(index)
+    if status ~= "available" then return false end
+    local tooltip = C_TooltipInfo.GetTrainerService(index)
+    local spellId = tooltip and tooltip.type == Enum.TooltipDataType.Spell and tooltip.id or nil
+    local candidates, learnedSpellId = BreadcrumbQuests.GetTrainingLocks(spellId, name)
+    if not candidates then return false end
+
+    local state = BreadcrumbQuests.GetProtectionState()
+    for id in pairs(candidates) do
+        if BreadcrumbQuests.CanProtectNow(id, state) or _GetPendingRequirement(id, state) then
+            local label = C_Spell.GetSpellLink(learnedSpellId) or name
+                or C_Spell.GetSpellName(learnedSpellId) or tostring(learnedSpellId)
+            Questie:Print(l10n("Automatically prevented learning %s because it would make %s unavailable.",
+                label, BreadcrumbQuests.GetQuestLabel(id)))
+            return true
         end
     end
-    return questsByTurnIn[questId]
+    return false
 end
 
-local function _GetProtectedQuestName(questId)
-    if QuestieDB.IsRepeatable(questId) or QuestieDB.IsDailyQuest(questId) or QuestieDB.IsWeeklyQuest(questId)
-        or QuestieCompat.GetQuestLogIndexByID(questId) > 0 or QuestieCompat.IsQuestFlaggedCompleted(questId)
-        or not QuestieDB.IsDoable(questId, false, true) then
-        return
-    end
+-- A post-hook runs after the purchase. Guard the shared call while the
+-- trainer is open so Train All can continue buying unrelated services.
+local previousBuyer, guardedBuyer
 
-    local playerLevel = QuestiePlayer.GetPlayerLevel()
-    local _, minLevel, maxLevel = QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
-    if (minLevel and playerLevel < minLevel) or (maxLevel and maxLevel > 0 and playerLevel > maxLevel) then
-        return
+function AutoQuesting.OnTrainerShow()
+    if guardedBuyer or not Questie.db.profile.autoAccept.abandonBreadcrumbFollowup then return end
+    -- Keep the original callable even if another addon caches our wrapper.
+    local buy = BuyTrainerService
+    guardedBuyer = function(index, ...)
+        if Questie.db.profile.autoAccept.abandonBreadcrumbFollowup and _ProtectTraining(index) then return end
+        return buy(index, ...)
     end
-
-    return QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
+    previousBuyer = buy
+    _G.BuyTrainerService = guardedBuyer
 end
 
-local function _GetQuestLabel(questId, fallback)
-    return QuestieLink:GetQuestHyperLink(questId) or fallback or tostring(questId)
+function AutoQuesting.OnTrainerClosed()
+    -- Never replace a newer wrapper installed by another addon.
+    if BuyTrainerService == guardedBuyer then
+        _G.BuyTrainerService = previousBuyer
+        previousBuyer, guardedBuyer = nil, nil
+    end
 end
 
 local function _ProtectQuestTurnIn()
@@ -66,31 +132,111 @@ local function _ProtectQuestTurnIn()
         return false
     end
 
-    local candidates = _GetQuestsLockedByTurnIn(questId)
-    if not candidates then
+    local turnInLocks = BreadcrumbQuests.GetRewardLocks(questId)
+    local state = BreadcrumbQuests.GetProtectionState()
+    -- A logged quest may have been adopted on startup without running acceptance protection.
+    local acceptanceLocks = {}
+    local breadcrumbs = BreadcrumbQuests.GetBreadcrumbIds(questId, true)
+    local exclusiveLocks = BreadcrumbQuests.GetOneWayLockedQuestIds(questId, nil, state)
+    for _, candidates in ipairs({breadcrumbs, exclusiveLocks}) do
+        for _, candidate in ipairs(candidates) do acceptanceLocks[candidate] = true end
+    end
+    local protectedIds = {}
+    for candidate in pairs(acceptanceLocks) do protectedIds[candidate] = true end
+    for candidate in pairs(turnInLocks or {}) do
+        if not BreadcrumbQuests.IsReplacedAtTurnIn(questId, candidate, state) then protectedIds[candidate] = true end
+    end
+    local markerLocks = {}
+    local marker = DailyQuests.GetTurnInMarker(questId)
+    if marker and not state.completed[marker] then
+        for _, candidate in ipairs(BreadcrumbQuests.GetOneWayLockedQuestIds(marker, nil, state)) do
+            protectedIds[candidate] = true
+            markerLocks[candidate] = true
+        end
+    end
+
+    local inLog = state.active[questId]
+    local protectedNames, readyCandidates, requiresAbandon, abandonCandidates = {}, {}, {}, {}
+    local pendingRequirements = {}
+    for candidate in pairs(protectedIds) do
+        if BreadcrumbQuests.CanProtectNow(candidate, state) then
+            table.insert(protectedNames, BreadcrumbQuests.GetQuestLabel(candidate))
+            table.insert(readyCandidates, candidate)
+        else
+            local canAbandon = inLog and acceptanceLocks[candidate]
+            if canAbandon and BreadcrumbQuests.CanProtectNow(candidate, state, questId) then
+                table.insert(requiresAbandon, BreadcrumbQuests.GetQuestLabel(candidate))
+                table.insert(abandonCandidates, candidate)
+            elseif acceptanceLocks[candidate] or markerLocks[candidate] then
+                local pending = _GetPendingRequirement(candidate, state, questId)
+                if not pending and canAbandon then
+                    pending = _GetPendingRequirement(candidate, state, questId, questId)
+                    if pending then
+                        table.insert(requiresAbandon, BreadcrumbQuests.GetQuestLabel(candidate))
+                        table.insert(abandonCandidates, candidate)
+                    end
+                end
+                if pending then pendingRequirements[candidate] = pending end
+            end
+        end
+    end
+    if #protectedNames == 0 and #requiresAbandon == 0 and not next(pendingRequirements) then
         return false
     end
 
-    local turnInName = QuestieDB.QueryQuestSingle(questId, "name") or tostring(questId)
-    local turnInLabel = _GetQuestLabel(questId, turnInName)
-    local protectedNames = {}
-    for _, candidate in ipairs(candidates) do
-        local name = _GetProtectedQuestName(candidate)
-        if name then
-            table.insert(protectedNames, _GetQuestLabel(candidate, name))
-        end
-    end
-    if #protectedNames == 0 then
-        return false
-    end
-    table.sort(protectedNames)
+    local turnInLabel = BreadcrumbQuests.GetQuestLabel(questId)
 
     -- Close the reward interaction itself, so the player cannot click through the warning.
     -- Classic Era, Anniversary, Titan and MoP handle QUEST_FINISHED by hiding the quest frame.
     TaintWatch.Note("CloseQuest")
     CloseQuest()
-    Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
-        turnInLabel, table.concat(protectedNames, ", ")))
+    if #protectedNames > 0 then
+        table.sort(protectedNames)
+        local names = table.concat(protectedNames, ", ")
+        local shape = BreadcrumbQuests.GetChoiceShape(readyCandidates)
+        if shape == "choice" then
+            Questie:Print(l10n("Automatically prevented turning in quest %s. Accept one of these quests first: %s.", turnInLabel, names))
+        elseif shape == "mixed" then
+            Questie:Print(l10n("Automatically prevented turning in quest %s because it would close these quest routes: %s.", turnInLabel, names))
+        else
+            Questie:Print(l10n("Automatically prevented turning in quest %s because it would make these quests unavailable: %s. Accept them first.",
+                turnInLabel, names))
+        end
+    end
+    if #requiresAbandon > 0 then
+        table.sort(requiresAbandon)
+        local names = table.concat(requiresAbandon, ", ")
+        if BreadcrumbQuests.GetChoiceShape(abandonCandidates) == "independent" then
+            Questie:Print(l10n("Abandon %s first to make these quests available again: %s.", turnInLabel, names))
+        else
+            Questie:Print(l10n("Abandon %s first to reopen these quest routes: %s.", turnInLabel, names))
+        end
+    end
+    local pendingCandidates = {}
+    for candidate in pairs(pendingRequirements) do pendingCandidates[#pendingCandidates + 1] = candidate end
+    table.sort(pendingCandidates)
+    local alternatives = {}
+    for index, candidate in ipairs(pendingCandidates) do
+        local prerequisite = pendingRequirements[candidate]
+        for otherIndex = index + 1, #pendingCandidates do
+            local other = pendingCandidates[otherIndex]
+            if BreadcrumbQuests.GetChoiceShape({candidate, other}) == "choice"
+                or BreadcrumbQuests.GetChoiceShape({prerequisite, pendingRequirements[other]}) == "choice" then
+                alternatives[candidate], alternatives[other] = true, true
+            end
+        end
+    end
+    for _, candidate in ipairs(pendingCandidates) do
+        local prerequisite = pendingRequirements[candidate]
+        local prerequisiteLabel = BreadcrumbQuests.GetQuestLabel(prerequisite)
+        local candidateLabel = BreadcrumbQuests.GetQuestLabel(candidate)
+        if alternatives[candidate] then
+            Questie:Print(l10n("One option before turning in %s is to complete %s to unlock %s.",
+                turnInLabel, prerequisiteLabel, candidateLabel))
+        else
+            Questie:Print(l10n("Complete %s to unlock %s before turning in %s.", prerequisiteLabel, candidateLabel, turnInLabel))
+        end
+    end
     return true
 end
 

@@ -77,6 +77,7 @@ describe("QuestieInit", function()
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.PreloadEntityData = _Record("QuestieDB.PreloadEntityData")
         QuestieDB.Initialize = _Record("QuestieDB.Initialize")
+        QuestieLoader:ImportModule("BreadcrumbQuests").WarmLinkIndexes = _Record("BreadcrumbQuests.WarmLinkIndexes")
 
         local Townsfolk = QuestieLoader:ImportModule("Townsfolk")
         Townsfolk.Initialize = _Record("Townsfolk.Initialize")
@@ -123,6 +124,7 @@ describe("QuestieInit", function()
                 "l10n.PublishLocaleOverrideEntityNames",
                 "QuestieCorrections.Initialize",
                 "QuestieDB.Initialize",
+                "BreadcrumbQuests.WarmLinkIndexes",
                 "Townsfolk.Initialize",
                 "Townsfolk:BuildCharacterTownsfolk",
                 "QuestieEvent.Initialize",

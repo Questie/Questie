@@ -200,6 +200,10 @@ function EventHandler:RegisterLateEvents()
         AutoQuesting.OnGossipClosed()
     end)
     Questie:RegisterEvent("QUEST_COMPLETE", AutoQuesting.OnQuestComplete) -- When complete window shows
+    if Questie.IsForever then
+        Questie:RegisterEvent("TRAINER_SHOW", AutoQuesting.OnTrainerShow)
+        Questie:RegisterEvent("TRAINER_CLOSED", AutoQuesting.OnTrainerClosed)
+    end
     Questie:RegisterEvent("QUEST_REMOVED", function(_, questId) QuestEventHandler.QuestRemoved(questId) end)
     Questie:RegisterEvent("QUEST_TURNED_IN", function(_, questId, xpReward, moneyReward) QuestEventHandler.QuestTurnedIn(questId, xpReward, moneyReward) end)
     Questie:RegisterEvent("QUEST_LOG_UPDATE", function()
