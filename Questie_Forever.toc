@@ -175,6 +175,7 @@ Modules\QuestLinks\Link.lua
 # Tooltips
 Modules\Tooltips\Forever.lua
 Modules\Tooltips\SecretUnitTooltipCache.lua
+Modules\Tooltips\DropAttempts.lua
 Modules\Tooltips\Tooltip.lua
 Modules\Tooltips\SecretUnitTooltip.lua
 Modules\Tooltips\TooltipLayout.lua
