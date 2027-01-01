@@ -295,6 +295,23 @@ Collapsing turns the branch into one card with a plus, and changes nothing else.
 **A chain opens whole if it fits in the window.** Otherwise it opens like after "Collapse others". Every quest is
 always there, open or in a collapsed branch, so there is no hidden part to look for.
 
+## Moving around
+
+It works like an online map:
+
+- **The mouse wheel zooms**, towards what is under the mouse. 100% is the largest. The smallest is where the whole chain fits. So the
+  player gets to another part of the chain by zooming out, and in again there.
+- **Dragging moves the chain**, also when it starts on a card. It only counts as a click if the mouse moved less than 4 pixels.
+- **There is no wall at the edge of the chain.** The outermost cards can be moved to the middle of the window, so every card can be
+  looked at comfortably. They can't be moved past it, so the chain never gets lost.
+- **The percentage in the footer** shows everything with a click, and goes back to the selected quest with another one.
+
+![Camping 101, zoomed out](journey-chain/zoomed-out.png)
+
+Zooming only scales the frame that holds the chain. Lines, edges and cards are put on whole pixels again in every frame, so they stay
+sharp at every size. That takes about 1.4 ms with 63 cards and labels. Small text is a bit wider than in full size, so a long name can
+end in "..." when zoomed out. Everything is measured in full size, so the chain never changes while zooming.
+
 ## Layout
 
 - Show only the player's faction, as the PR does now.
@@ -401,7 +418,6 @@ grey makes red titles harder to read: red has a contrast of 4.9 on the fill abov
 
 ## Still open
 
-- **Zoom.** A chain larger than the screen scrolls now. Zooming out may be nicer for the largest ones.
 - **Showing only one version of a quest.** Each profession in Camping 101 would be one small card instead of four rows. It is much shorter, but it
   hides quests, so it needs the team to agree first.
 
@@ -413,7 +429,7 @@ grey makes red titles harder to read: red has a contrast of 4.9 on the fill abov
     bring back a limit.
   - In a few very large chains from TBC on, two unrelated lines can end at the same spot and look connected.
   - "While in quest log" isn't shown where such a line leads into a join with others. 21 quests each on Cata and MoP have that.
-  - Try collapsing, hovering and scrolling in one of them.
+  - Try collapsing, hovering, dragging and zooming in one of them. Every card is placed again in every frame of a zoom.
 - The drawing was only tested in the Forever client at one UI scale. Check the lines and the glow in the other clients and at other
   scales.
 
@@ -427,6 +443,7 @@ It is in the addon and opens for any quest with the chain button in Journey.
 | `JourneyChainPlaces.lua` | Who to go to for a quest, and what to call its versions |
 | `JourneyChainTooltip.lua` | The tooltip of a quest |
 | `JourneyChainLayout.lua` | Where cards and lines go. Makes no game calls. |
+| `JourneyChainCamera.lua` | Which part of the chain is in the window, and how large. Makes no game calls. |
 | `JourneyChainCard.lua` | Draws one card |
 | `JourneyChainLine.lua` | Draws one line |
 | `JourneyChainView.lua` | The window, mouse, light and movement |

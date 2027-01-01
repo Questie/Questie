@@ -267,10 +267,8 @@ function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact, 
     versionName = versionName and "|cffcfccc4" .. versionName .. "|r"
     local isLine = rowIndex ~= nil or (isCompact and not unit.folded and #unit.ids == 1 and (status == "completed" or status == "unobtainable"))
     local isFaded = status == "unobtainable"
-    card:SetWidth(JourneyChainLine.Round(width))
     card.fill:SetColorTexture(look.fill[1], look.fill[2], look.fill[3], 1)
     for _, edge in ipairs(card.edges) do edge:SetColorTexture(look.border[1], look.border[2], look.border[3], 1) end
-    _SetEdgeSize(card.edges, card, JourneyChainLine.UpdatePixelSize())
     card.strip:SetColorTexture(look.strip[1], look.strip[2], look.strip[3], 1)
     card.strip:SetShown(not isLine)
     card.state:SetShown(not isLine)
@@ -333,6 +331,9 @@ function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact, 
     card.title:SetAlpha(isFaded and 0.6 or 1)
 
     local height = JourneyChainLine.Round(isLine and LINE_HEIGHT or TITLE_Y + ceil(card.title:GetStringHeight()) + 9)
+    -- Small text is a bit wider when the chain is zoomed out. It gets some more room then, but not another line, which wouldn't fit.
+    if card.title:GetStringHeight() < 1.5 * select(2, card.title:GetFont()) then card.title:SetMaxLines(1) end
+    card.title:SetWidth(card.title:GetWidth() + (isLine and 4 or 7))
     local hasVersion = versionName ~= nil and not rowIndex
     card.version:SetShown(hasVersion)
     card.versionEdge:SetShown(hasVersion)
@@ -344,16 +345,32 @@ function JourneyChainCard.Fill(card, unit, questId, title, rowIndex, isCompact, 
         card.version:SetWidth(width - x - 6)
         card.version:SetText(versionName)
         card.version:SetAlpha(isFaded and 0.6 or 1)
-        local thickness = JourneyChainLine.UpdatePixelSize()
         card.versionEdge:SetColorTexture(look.border[1], look.border[2], look.border[3], 1)
         card.versionEdge:SetPoint("TOPLEFT", 0, -height)
         card.versionEdge:SetPoint("TOPRIGHT", 0, -height)
-        card.versionEdge:SetHeight(thickness)
         height = height + JourneyChainLine.Round(LINE_HEIGHT)
     end
-    card:SetHeight(height)
     card:Show()
     return height
+end
+
+---Puts a card on whole pixels of the screen. Has to be called again after the zoom changed.
+---@param card Button
+---@param x number
+---@param y number Downwards
+---@param width number
+---@param height number
+function JourneyChainCard.Place(card, x, y, width, height)
+    local Round = JourneyChainLine.Round
+    local pixel, left, top = JourneyChainLine.GetPixelSize(), Round(x), Round(y)
+    card:SetPoint("TOPLEFT", left, -top)
+    -- The edges of two rows are on top of each other
+    card:SetSize(Round(x + width) - left, Round(y + height) - top + (card.isAboveRow and pixel or 0))
+    if card.pixel ~= pixel then
+        card.pixel = pixel
+        _SetEdgeSize(card.edges, card, pixel)
+        card.versionEdge:SetHeight(pixel)
+    end
 end
 
 return JourneyChainCard

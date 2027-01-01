@@ -47,12 +47,17 @@ function JourneyChainLine.Initialize(frame, backgroundColor)
     topGradient, bottomGradient = CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 1)
 end
 
----Has to be called before drawing, since the UI scale can change.
+---Has to be called before drawing, since the UI scale and the zoom can change.
 ---@return number pixel
 function JourneyChainLine.UpdatePixelSize()
     pixel = PixelUtil.GetNearestPixelSize(1, parent:GetEffectiveScale(), 1)
-    -- An even number of pixels, so a line is equally wide on both sides of its center
-    linePixels = max(2, floor(2 / pixel + 0.5))
+    -- At least two pixels in full size, so a line is equally wide on both sides of its center
+    linePixels = max(parent:GetScale() > 0.99 and 2 or 1, floor(2 / pixel + 0.5))
+    return pixel
+end
+
+---@return number pixel
+function JourneyChainLine.GetPixelSize()
     return pixel
 end
 
