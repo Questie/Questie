@@ -13,6 +13,7 @@ describe("l10n", function()
     before_each(function()
         mock = LoadQuestieDBMock()
         originalGetLocale = _G.GetLocale
+        _G.GetLocale = function() return "enUS" end
         _G.QUESTIE_LOCALES_OVERRIDE = nil
         Questie.db.global.questieLocaleDiff = false
         Questie.db.global.questieLocale = nil
@@ -40,6 +41,7 @@ describe("l10n", function()
         l10n.InitializeUILocale()
 
         assert.are_same("frFR", l10n:GetUILocale())
+        assert.are_same("enUS", l10n.GetEntityLocale())
     end)
 
     it("keeps the configured UI locale while registering external UI translations", function()
@@ -59,6 +61,7 @@ describe("l10n", function()
         l10n.InitializeUILocale()
 
         assert.are_same("frFR", l10n:GetUILocale())
+        assert.are_same("enUS", l10n.GetEntityLocale())
         assert.are_same("Configured string", l10n("Questie string"))
         assert.are_same("External string", l10n.translations["Questie string"].zzZZ)
     end)
@@ -117,7 +120,7 @@ describe("l10n", function()
                 }
 
                 l10n.InitializeUILocale()
-                LibQuestieDB.l10n.SetLocale(l10n:GetUILocale())
+                LibQuestieDB.l10n.SetLocale(l10n.GetEntityLocale())
                 l10n.PublishLocaleOverrideEntityNames()
 
                 assert.are_same("Klaue von Scharfkralle", LibQuestieDB.Item.Get(5, "name"))
@@ -140,7 +143,7 @@ describe("l10n", function()
             }
 
             l10n.InitializeUILocale()
-            LibQuestieDB.l10n.SetLocale(l10n:GetUILocale())
+            LibQuestieDB.l10n.SetLocale(l10n.GetEntityLocale())
             l10n.PublishLocaleOverrideEntityNames()
 
             assert.are_same("Sharptalon's Claw", LibQuestieDB.Item.Get(5, "name"))
@@ -159,7 +162,7 @@ describe("l10n", function()
             }
 
             l10n.InitializeUILocale()
-            LibQuestieDB.l10n.SetLocale(l10n:GetUILocale())
+            LibQuestieDB.l10n.SetLocale(l10n.GetEntityLocale())
             l10n.PublishLocaleOverrideEntityNames()
 
             assert.are_same("Sharptalon's Claw", LibQuestieDB.Item.Get(5, "name"))
@@ -185,9 +188,11 @@ describe("l10n", function()
         end)
 
         it("bypasses English external entity overrides", function()
+            _G.GetLocale = function() return "deDE" end
             _G.QUESTIE_LOCALES_OVERRIDE = {locale = "enUS", translations = {}, itemLookup = {[5] = "Override"}}
             LibQuestieDB.l10n.SetCorrection = function() error("English must not be published") end
             l10n.InitializeUILocale()
+            assert.are_same("deDE", l10n.GetEntityLocale())
             l10n.PublishLocaleOverrideEntityNames()
             assert.are_same("Sharptalon's Claw", LibQuestieDB.Item.Get(5, "name"))
         end)
@@ -232,7 +237,7 @@ describe("l10n", function()
             }
 
             l10n.InitializeUILocale()
-            LibQuestieDB.l10n.SetLocale(l10n:GetUILocale())
+            LibQuestieDB.l10n.SetLocale(l10n.GetEntityLocale())
             l10n.PublishLocaleOverrideEntityNames()
 
             assert.are_same({"Bringt die Klaue."}, LibQuestieDB.Quest.Get(2, "objectivesText"))

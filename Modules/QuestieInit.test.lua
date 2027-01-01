@@ -7,18 +7,23 @@ describe("QuestieInit", function()
     local QuestieInit
     ---@type QuestieDBMock
     local mock
+    ---@type l10n
+    local l10n
 
     ---@type string[]
     local callOrder
     local originalGetMetadata, originalGetBuildInfo
+    local originalGetLocale, originalOverride, originalGlobal
     local QuestieStatus
     local originalStarted, originalReady, originalProvider, originalProfile, originalIsSoD
 
     ---@param name string
+    ---@param run? fun()
     ---@return fun(): nil
-    local function _Record(name)
+    local function _Record(name, run)
         return function()
             table.insert(callOrder, name)
+            if run then run() end
         end
     end
 
@@ -38,6 +43,10 @@ describe("QuestieInit", function()
     before_each(function()
         originalStarted, originalReady = Questie.started, Questie.API.isReady
         originalProvider, originalProfile, originalIsSoD = LibQuestieDB, Questie.db.profile, Questie.IsSoD
+        originalGetLocale, originalOverride, originalGlobal = GetLocale, QUESTIE_LOCALES_OVERRIDE, Questie.db.global
+        _G.GetLocale = function() return "deDE" end
+        _G.QUESTIE_LOCALES_OVERRIDE = nil
+        Questie.db.global = {}
         Questie.db.profile = WithIdSettings({})
         dofile("Modules/Status/QuestieStatus.lua")
         QuestieStatus = QuestieLoader:ImportModule("QuestieStatus")
@@ -58,10 +67,9 @@ describe("QuestieInit", function()
         Questie.db.profile.showObjectIDs.tooltip = false
 
         dofile("Localization/l10n.lua")
-        local l10n = QuestieLoader:ImportModule("l10n")
-        l10n.InitializeUILocale = _Record("l10n.InitializeUILocale")
-        l10n.PublishLocaleOverrideEntityNames = _Record("l10n.PublishLocaleOverrideEntityNames")
-        l10n.GetUILocale = function() return "deDE" end
+        l10n = QuestieLoader:ImportModule("l10n")
+        l10n.InitializeUILocale = _Record("l10n.InitializeUILocale", l10n.InitializeUILocale)
+        l10n.PublishLocaleOverrideEntityNames = _Record("l10n.PublishLocaleOverrideEntityNames", l10n.PublishLocaleOverrideEntityNames)
 
         -- The provider locale forward goes through the mock, so the recorded order proves it
         -- lands between the UI locale and the policy writes.
@@ -96,6 +104,7 @@ describe("QuestieInit", function()
     after_each(function()
         C_AddOns.GetAddOnMetadata = originalGetMetadata
         _G.GetBuildInfo = originalGetBuildInfo
+        _G.GetLocale, _G.QUESTIE_LOCALES_OVERRIDE, Questie.db.global = originalGetLocale, originalOverride, originalGlobal
         Questie.started, Questie.API.isReady = originalStarted, originalReady
         _G.LibQuestieDB, Questie.db.profile, Questie.IsSoD = originalProvider, originalProfile, originalIsSoD
     end)
@@ -129,10 +138,38 @@ describe("QuestieInit", function()
             }, callOrder)
         end)
 
-        it("forwards the effective locale to the provider exactly once", function()
+        it("selects the client locale once in automatic mode", function()
             _RunStage(1)
 
+            assert.are_same("deDE", l10n:GetUILocale())
             assert.are_same({"deDE"}, mock.setLocaleCalls)
+        end)
+
+        it("keeps German object names searchable when the UI is set to French", function()
+            Questie.db.global.questieLocaleDiff = true
+            Questie.db.global.questieLocale = "frFR"
+            local name = mock.lib.Meta.ObjectMeta.objectKeys.name
+            mock.SetBaseRow("Object", 31, {[name] = "Old Lion Statue"})
+            mock.lib.l10n.SetCorrection("German", "deDE", "Object", "Names", {[31] = {[name] = "Alte Löwenstatue"}})
+
+            _RunStage(1)
+
+            assert.are_same("frFR", l10n:GetUILocale())
+            assert.are_same({31}, mock.lib.Object.IdsByName("Alte Löwenstatue"))
+            assert.are_same({"deDE"}, mock.setLocaleCalls)
+        end)
+
+        it("uses the active external language for entity translations and falls back to English", function()
+            _G.QUESTIE_LOCALES_OVERRIDE = {locale = "ukUA", translations = {}, objectLookup = {[31] = "Стара статуя лева"}}
+            local name = mock.lib.Meta.ObjectMeta.objectKeys.name
+            mock.SetBaseRow("Object", 31, {[name] = "Old Lion Statue"})
+            mock.SetBaseRow("Object", 1617, {[name] = "Silverleaf"})
+
+            _RunStage(1)
+
+            assert.are_same({"ukUA"}, mock.setLocaleCalls)
+            assert.are_same({31}, mock.lib.Object.IdsByName("Стара статуя лева"))
+            assert.are_same("Silverleaf", mock.lib.Object.Get(1617, "name"))
         end)
 
         it("uses the TOC requirement instead of a hardcoded contract", function()

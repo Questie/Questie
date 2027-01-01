@@ -80,10 +80,14 @@ together; contract-2 providers fail the version check, while the updated provide
 older contract-1 and contract-2 consumers. Provider conversion supplies extended Forever faction masks,
 so Questie's membership check no longer widens legacy `77`/`178` subsets.
 
-Questie forwards the effective UI locale through `LibQuestieDB.l10n.SetLocale`. External entity
-lookups are adapted into localization slots under owner `QuestieLocalesOverride`, rather than
-ordinary entity corrections. Their format, replacement, withdrawal, and custom-locale behavior
-are specified in [ADR 0003](adr/0003-external-locale-addons-through-provider-corrections.md).
+**Select UI Locale** controls Questie's own strings. Questie passes the game client's
+locale to `LibQuestieDB.l10n.SetLocale` so hovered object names match the provider's
+name index. For example, a French UI on a German client still looks up `Alte Löwenstatue`.
+
+If the active UI locale matches a non-English external translation addon, Questie selects
+that locale for entities too. The addon can supply names under `QuestieLocalesOverride`.
+Missing custom translations fall back to corrected English. See
+[ADR 0003](adr/0003-external-locale-addons-through-provider-corrections.md).
 
 ## Questie-owned corrections
 

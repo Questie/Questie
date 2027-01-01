@@ -148,6 +148,25 @@ function l10n:GetUILocale()
     return locale
 end
 
+---English always uses the provider's base data.
+---@return string?
+local function _GetEntityOverrideLocale()
+    local override = QUESTIE_LOCALES_OVERRIDE
+    if override and override.locale ~= "enUS" then
+        return override.locale
+    end
+end
+
+---Object tooltips look up the name displayed by the game. Only a selected
+---external translation addon can supply entity names in a different language.
+---@return string
+function l10n.GetEntityLocale()
+    if locale == _GetEntityOverrideLocale() then
+        return locale
+    end
+    return GetLocale()
+end
+
 ---Publishes external entity translations after the provider contract gate.
 ---
 ---Runs at login before QuestieDB binds anything, so the rows go straight to the provider with
@@ -177,12 +196,8 @@ function l10n.PublishLocaleOverrideEntityNames()
         return nil
     end
 
-    local override = QUESTIE_LOCALES_OVERRIDE
     local Meta, Set = LibQuestieDB.Meta, LibQuestieDB.l10n.SetCorrection
-    local overridingLocale = override and override.locale
-    if overridingLocale == "enUS" then
-        overridingLocale = nil
-    end
+    local overridingLocale = _GetEntityOverrideLocale()
 
     -- Withdraw only this adapter's slots when the addon disappears or changes locale.
     if publishedLocale and publishedLocale ~= overridingLocale then
@@ -194,6 +209,7 @@ function l10n.PublishLocaleOverrideEntityNames()
     if not overridingLocale then
         return
     end
+    local override = QUESTIE_LOCALES_OVERRIDE
 
     -- Items: `[itemId] = name`
     local itemKeys, itemExists = Meta.ItemMeta.itemKeys, LibQuestieDB.Item.Exists

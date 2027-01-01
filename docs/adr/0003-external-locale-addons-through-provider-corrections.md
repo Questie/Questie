@@ -10,8 +10,13 @@ custom languages, so the external lookups are their source of translated entity 
 Questie keeps reading the upstream global unchanged, so one translation-addon build serves upstream
 Questie and this branch. `l10n.InitializeUILocale` handles only UI locale selection and strings.
 During Login Initialization, Questie requires QuestieDB Contract Version 2 and checks that
-`LibQuestieDB.l10n.SetCorrection` exists. It then forwards the effective UI locale and calls
+`LibQuestieDB.l10n.SetCorrection` exists. It then forwards `l10n.GetEntityLocale()` and calls
 `l10n.PublishLocaleOverrideEntityNames` before Questie initializes its entity projections.
+
+**Update 2026-12-26.** Built-in UI choices leave the entity locale on the game client's
+language. QuestieDB loads built-in translations for that client, and object tooltips
+search the index using the name WoW displays. An active non-English external locale
+remains selectable for entity translations, whether picked automatically or explicitly.
 
 The publisher converts each lookup to rows keyed by QuestieDB's numeric entity field indexes. It
 writes one slot per entity type through `LibQuestieDB.l10n.SetCorrection` under owner
