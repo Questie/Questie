@@ -41,6 +41,8 @@ describe("QuestieEvent", function()
 
         dofile("Database/Corrections/Holidays/QuestieEvent.lua")
         QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
+        -- Load selects Lunar Festival dates using the system year, which can add announcements on mocked dates.
+        QuestieEvent.lunarFestival = {DEFAULT = {}, TITAN = {}}
         QuestieEvent.eventQuests = {} -- This is done on top level in QuestieEvent.lua
         QuestieEvent.activeQuests = {} -- This is done on top level in QuestieEvent.lua
         dofile("Database/Corrections/Holidays/quests/DarkmoonFaire.lua")
@@ -777,7 +779,6 @@ describe("QuestieEvent", function()
         before_each(function()
             Expansions.Current = Expansions.Tbc
 
-            QuestieEvent.lunarFestival = {DEFAULT = {}, TITAN = {}}
             -- Clear corrections so tests fully control eventDates without expansion overrides
             QuestieEvent.eventDateCorrections = {TBC = {}}
         end)
