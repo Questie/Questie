@@ -22,6 +22,8 @@ local GroupEventHandler = QuestieLoader:ImportModule("GroupEventHandler")
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type QuestieProfessions
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type ProfessionStations
@@ -622,6 +624,9 @@ function _EventHandler:PlayerRegenDisabled()
     if JourneyWindow.IsShown() then
         journeyHiddenByCombat = true
         JourneyWindow.Hide()
+    else
+        -- The tracker can open the diagram while Journey is closed.
+        JourneyChainDiagram.Hide()
     end
 
     -- The settings panel can be shown in combat, but some of its options

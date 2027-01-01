@@ -44,10 +44,17 @@ describe("CompletedQuests", function()
         it("should add every quest the game completed, and remove it from the map", function()
             Questie.db.char.complete[CALL_OF_EARTH] = true
             completedByTheGame = {[CALL_OF_EARTH] = true, [CALL_OF_EARTH_TAUREN] = true, [CALL_OF_EARTH_TROLL] = true}
+            local notify = spy.new(function()
+                assert.is_true(Questie.db.char.complete[CALL_OF_EARTH_TAUREN])
+                assert.is_true(Questie.db.char.complete[CALL_OF_EARTH_TROLL])
+            end)
+            CompletedQuests.Initialize(notify)
 
+            CompletedQuests.Update()
             CompletedQuests.Update()
 
             assert.are_same({[CALL_OF_EARTH] = true, [CALL_OF_EARTH_TAUREN] = true, [CALL_OF_EARTH_TROLL] = true}, Questie.db.char.complete)
+            assert.spy(notify).was.called(1)
             assert.spy(AvailableQuests.CalculateAndDrawAll).was.called(1)
             -- Not the others, e.g. a daily quest that its giver offers again
             assert.are_same({[CALL_OF_EARTH_TAUREN] = true, [CALL_OF_EARTH_TROLL] = true}, removedFromMap)

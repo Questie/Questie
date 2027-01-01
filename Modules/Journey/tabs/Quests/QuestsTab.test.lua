@@ -69,6 +69,7 @@ describe("The Quests tab", function()
             return -sortIds
         end})
         QuestieLoader:ImportModule("QuestieDB").GetQuest = function(id) return {Id = id} end
+        QuestieLoader:ImportModule("JourneyChainDiagram").Hide = function() end
         QuestieLoader:ImportModule("JourneyQuestDetails").GetRows = function(quest) return {{type = "text", text = "Quest " .. quest.Id}} end
         QuestieLoader:ImportModule("JourneyEntityDetails").GetRows = function(kind, id) return {{type = "text", text = kind .. " " .. id}} end
         QuestieLoader:ImportModule("JourneyLinks").TryInsertIntoChat = function() end

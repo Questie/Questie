@@ -122,6 +122,52 @@ describe("QuestieQuestBlacklist", function()
         assert.is_falsy(QuestieQuestBlacklist:Load()[1374])
     end)
 
+    it("keeps the reasons for phase-gated and superseded Forever quests separate", function()
+        Questie.IsSoM = false
+        Questie.IsAnniversaryEra, Questie.IsAnniversaryHardcore = false, false
+        Questie.IsForever = true
+        local hidden, phaseHidden, replacements = QuestieQuestBlacklist:Load()
+
+        assert.is_nil(replacements[8938])
+        assert.are.same({[1374] = 93128, [1380] = 96222, [1381] = 96222, [9032] = 8960}, replacements)
+        assert.is_true(hidden[8938])
+        assert.is_falsy(hidden[84172])
+        assert.is_nil(phaseHidden[8938])
+        for _, id in ipairs({6822, 8556}) do
+            assert.is_true(hidden[id])
+            assert.is_true(phaseHidden[id])
+        end
+    end)
+
+    it("retains the original blacklist policy for every mapped legacy quest", function()
+        local expansions = QuestieLoader:ImportModule("Expansions")
+        local current, wasForever = expansions.Current, Questie.IsForever
+        Questie.IsSoM = false
+        Questie.IsAnniversaryEra, Questie.IsAnniversaryHardcore = false, false
+        expansions.Current, Questie.IsForever = expansions.Era, false
+        local era, _, eraReplacements = QuestieQuestBlacklist:Load()
+        Questie.IsForever = true
+        local forever, phaseHidden = QuestieQuestBlacklist:Load()
+        expansions.Current, Questie.IsForever = expansions.Cata, false
+        local cata, _, cataReplacements = QuestieQuestBlacklist:Load()
+        expansions.Current, Questie.IsForever = current, wasForever
+
+        assert.are.same({}, eraReplacements)
+        assert.are.same({}, cataReplacements)
+        for _, id in ipairs({
+            1374, 1380, 1381, 8905, 8906, 8907, 8908, 8909, 8910, 8911, 8912, 8913, 8914, 8915,
+            8916, 8917, 8918, 8919, 8920, 8926, 8927, 8931, 8932, 8933, 8934, 8935, 8936, 8937,
+            8938, 8939, 8940, 8941, 8942, 8943, 8944, 8951, 8952, 8953, 8954, 8955, 8956, 8957,
+            8958, 8959, 8999, 9000, 9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010,
+            9011, 9012, 9013, 9014, 9016, 9017, 9018, 9019, 9020, 9021, 9022, 9032,
+        }) do
+            assert.is_false(era[id], "Era quest " .. id)
+            assert.is_true(forever[id], "Forever quest " .. id)
+            assert.is_true(cata[id], "Cataclysm quest " .. id)
+            assert.is_nil(phaseHidden[id], "Phase flag for superseded quest " .. id)
+        end
+    end)
+
     it("should hide the classic Khan Hratha quests on Forever only", function()
         Questie.IsForever = true
         local foreverBlacklist = QuestieQuestBlacklist:Load()

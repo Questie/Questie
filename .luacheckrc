@@ -40,6 +40,7 @@ ignore = {
 read_globals = {
     "C_EventUtils.IsEventValid",
     "C_RestrictedActions.GetAddOnRestrictionState",
+    "PixelUtil.GetNearestPixelSize",
 }
 globals = {
     "----> GlobalAPI",

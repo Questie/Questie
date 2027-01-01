@@ -10,6 +10,12 @@ local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 
 local UPDATE_DELAY = 1 -- seconds
 local updateTimer
+local onUpdated
+
+---@param callback fun()
+function CompletedQuests.Initialize(callback)
+    onUpdated = callback
+end
 
 ---@param questId QuestId
 ---@return boolean
@@ -37,6 +43,7 @@ function CompletedQuests.Update()
     end
 
     if hasNewQuest then
+        if onUpdated then onUpdated() end
         AvailableQuests.CalculateAndDrawAll()
     end
 end

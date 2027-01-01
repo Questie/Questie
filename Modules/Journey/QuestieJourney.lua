@@ -18,6 +18,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type CompletedQuests
 local CompletedQuests = QuestieLoader:ImportModule("CompletedQuests")
 ---@type QuestieJourneyFactions
@@ -66,6 +68,7 @@ local function checkForCharacterRecreation()
 end
 
 function QuestieJourney:Initialize()
+    CompletedQuests.Initialize(JourneyChainDiagram.RefreshQuestState)
     local continents = {}
     for id, name in pairs(l10n.continentLookup) do
         if not (questCategoryKeys.OUTLAND == id and Expansions.Current < Expansions.Tbc) and
@@ -206,6 +209,7 @@ function QuestieJourney:PlayerLevelUp(level)
     }
 
     _AddEntry(entry)
+    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:AcceptQuest(questId)
@@ -220,6 +224,7 @@ function QuestieJourney:AcceptQuest(questId)
     }
 
     _AddEntry(entry)
+    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:AbandonQuest(questId)
@@ -249,6 +254,7 @@ function QuestieJourney:AbandonQuest(questId)
 
         _AddEntry(entry)
     end
+    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:CompleteQuest(questId)
@@ -263,4 +269,5 @@ function QuestieJourney:CompleteQuest(questId)
     }
 
     _AddEntry(entry)
+    JourneyChainDiagram.RefreshQuestState(questId)
 end

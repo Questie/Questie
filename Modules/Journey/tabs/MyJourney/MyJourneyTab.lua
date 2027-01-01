@@ -117,7 +117,7 @@ end
 local _ShowDetails
 
 ---The same each time, as the details wait for items to load with it (see JourneyNameColors)
-local function _ShowDetailsAgain()
+function _QuestieJourney.myJourney.ShowDetailsAgain()
     _ShowDetails(true)
 end
 
@@ -127,7 +127,7 @@ function _ShowDetails(keepsScrollPosition)
     if selectedEntry and selectedEntry.Event == "Level" then
         rows = _GetLevelRows(selectedEntry)
     elseif selectedEntry and selectedEntry.Event == "Quest" and QuestieDB.QuestPointers[selectedEntry.Quest] then
-        rows = JourneyQuestDetails.GetRows(QuestieDB.GetQuest(selectedEntry.Quest), _ShowDetailsAgain)
+        rows = JourneyQuestDetails.GetRows(QuestieDB.GetQuest(selectedEntry.Quest), _QuestieJourney.myJourney.ShowDetailsAgain)
     elseif selectedEntry then
         rows = _QuestieJourney.myJourney.GetEntryRows(selectedEntry)
     end

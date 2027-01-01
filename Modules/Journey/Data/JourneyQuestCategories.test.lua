@@ -192,6 +192,25 @@ describe("JourneyQuestCategories", function()
         _G.C_QuestLog.IsOnQuest = originalIsOnQuest
     end)
 
+    describe("IsUnavailable", function()
+        it("includes missing requirements and blocked quests, even when they are omitted from the list", function()
+            for _, state in ipairs({"NO_PREQUESTSINGLE", "EXCLUSIVE_COMPLETED", "WRONG_RACE", "WRONG_CLASS", "BLACKLISTED"}) do
+                SetState(state)
+                assert.is_true(JourneyQuestCategories.IsUnavailable(ORDINARY_QUEST), state)
+            end
+        end)
+
+        it("excludes available, logged, completed, and repeatable quests", function()
+            for _, state in ipairs({"AVAILABLE", "QUEST_LOG", "COMPLETED"}) do
+                SetState(state)
+                assert.is_false(JourneyQuestCategories.IsUnavailable(ORDINARY_QUEST), state)
+            end
+            repeatableQuests[ORDINARY_QUEST] = true
+            SetState("AVAILABLE")
+            assert.is_false(JourneyQuestCategories.IsUnavailable(ORDINARY_QUEST))
+        end)
+    end)
+
     describe("Get", function()
         it("should have a category in this test for every reason there is", function()
             for state in pairs(QuestieDB.DoableStates) do

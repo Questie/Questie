@@ -88,6 +88,24 @@ describe("TrackerLine untrack click", function()
         _G.IsShiftKeyDown = function() return true end
     end
 
+    it("opens the clicked quest's diagram with the configured shortcut", function()
+        local open = spy.new(function() end)
+        TrackerLine.Initialize(open)
+        Questie.db.profile.trackerbindShowChainDiagram = "altleft"
+        Questie.db.profile.trackerbindSetTomTom = "ctrlleft"
+        local line = TrackerLine.New(1, {}, nil, function() end, function() end, function() end)
+        line.Quest = {Id = 783}
+        line:SetOnClick("quest")
+        _HoldControl()
+
+        line.scripts.OnClick(line, "LeftButton")
+        assert.spy(open).was.not_called()
+        _G.IsControlKeyDown = function() return false end
+        _G.IsAltKeyDown = function() return true end
+        line.scripts.OnClick(line, "LeftButton")
+        assert.spy(open).was.called_with(783)
+    end)
+
     it("should highlight the quest while hovering a button in front of the title", function()
         local onEnter, onLeave = spy.new(function() end), spy.new(function() end)
         local line = TrackerLine.New(1, {}, nil, onEnter, onLeave, function() end)

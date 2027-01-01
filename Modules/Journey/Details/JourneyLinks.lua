@@ -75,7 +75,8 @@ end
 ---@param kind JourneyKind
 ---@param id number
 ---@param note string? What the entry of a list couldn't show next to its name, like the zone of something the search found
-function JourneyLinks.FillTooltip(kind, id, note)
+---@param canClick boolean? Whether to add the prompt for opening the linked entry. Defaults to true.
+function JourneyLinks.FillTooltip(kind, id, note, canClick)
     if kind == "quest" then
         _FillQuestTooltip(id)
     elseif kind == "item" then
@@ -89,7 +90,9 @@ function JourneyLinks.FillTooltip(kind, id, note)
     if note then
         GameTooltip:AddLine(note, 0.7, 0.7, 0.7, true)
     end
-    GameTooltip:AddLine("\n" .. l10n("Click to show"))
+    if canClick ~= false then
+        GameTooltip:AddLine("\n" .. l10n("Click to show"))
+    end
 end
 
 ---Makes a row lead to something.

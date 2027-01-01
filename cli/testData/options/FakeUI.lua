@@ -547,9 +547,12 @@ function FakeUI.Install()
 
     -- Textures and models
     -- An atlas is a part of an image, which a texture that is set afterwards would be cropped to as well
-    function methods:SetAtlas(atlas, useAtlasSize)
+    function methods:SetAtlas(atlas, useAtlasSize, _, resetTexCoords)
         AssertIsTexture(self)
-        self.atlas, self.texCoord = atlas, "the part that is the atlas"
+        if atlas ~= self.atlas or resetTexCoords then
+            self.texCoord = "the part that is the atlas"
+        end
+        self.atlas = atlas
         if useAtlasSize then self:SetSize(64, 64) end
     end
     function methods:SetTexture(texture)
@@ -559,6 +562,17 @@ function FakeUI.Install()
     function methods:SetTexCoord(...)
         AssertIsTexture(self)
         self.texCoord = {...}
+    end
+    function methods:GetTexCoord()
+        AssertIsTexture(self)
+        if type(self.texCoord) == "table" then
+            if #self.texCoord == 8 then return unpack(self.texCoord) end
+            local left, right, top, bottom = unpack(self.texCoord)
+            return left, top, left, bottom, right, top, right, bottom
+        end
+        local atlas = self.atlas and ui.atlases and ui.atlases[self.atlas]
+        if atlas and atlas.texCoord then return unpack(atlas.texCoord) end
+        return 0, 0, 0, 1, 1, 0, 1, 1
     end
     function methods:GetTexture() return self.texture end
     -- The texture of a button while it isn't pushed or disabled
