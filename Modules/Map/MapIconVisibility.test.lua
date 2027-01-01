@@ -310,6 +310,145 @@ describe("MapIconVisibility", function()
             end
         end
 
+        describe("group members", function()
+            local roster, raid, instance, shape, fills, borders, originals
+            local globals = {
+                "IsInGroup", "IsInRaid", "IsInInstance", "GetNumGroupMembers", "GetMinimapShape",
+                "UnitExists", "UnitIsConnected", "UnitIsUnit", "UnitClass", "RAID_CLASS_COLORS",
+            }
+
+            before_each(function()
+                originals, fills, borders = {}, {}, {}
+                for _, key in ipairs(globals) do originals[key] = _G[key] end
+                roster, raid, instance, shape = {{north = 110, west = 185}}, false, false, "ROUND"
+                local function _Member(unit)
+                    return roster[tonumber(unit:match("%d+$"))]
+                end
+                _G.IsInGroup = function() return #roster > 0 end
+                _G.IsInRaid = function() return raid end
+                _G.IsInInstance = function() return instance end
+                _G.GetNumGroupMembers = function() return raid and #roster or #roster + 1 end
+                _G.GetMinimapShape = function() return shape end
+                _G.UnitExists = function(unit) return _Member(unit) ~= nil end
+                _G.UnitIsConnected = function(unit) return not _Member(unit).offline end
+                _G.UnitIsUnit = function(unit, other) return other == "player" and _Member(unit).player == true end
+                _G.UnitClass = function(unit) return "Mage", _Member(unit).class or "MAGE" end
+                _G.RAID_CLASS_COLORS = {MAGE = {r = 0.2, g = 0.6, b = 1}, ROGUE = {r = 1, g = 0.9, b = 0.4}}
+                _G.UnitPosition = function(unit)
+                    if unit == "player" then return playerNorth, 200, 0, 1 end
+                    local member = _Member(unit)
+                    return member.north, member.west, 0, member.map or 1
+                end
+
+                MapIconVisibility.SetMinimapTrackingEnabled(true)
+                local createTexture = arrow.CreateTexture
+                arrow.CreateTexture = function(self, name, layer)
+                    local texture = createTexture(self, name, layer)
+                    table.insert(layer == "ARTWORK" and fills or borders, texture)
+                    texture.visible = true
+                    texture.Show = function(t) t.visible = true end
+                    texture.Hide = function(t) t.visible = false end
+                    texture.SetVertexColor = function(t, r, g, b) t.color = {r, g, b} end
+                    texture.ClearAllPoints = function(t) t.anchor = nil end
+                    texture.SetPoint = function(t, _, anchor, _, x, y) t.anchor, t.x, t.y = anchor, x, y end
+                    return texture
+                end
+            end)
+
+            after_each(function()
+                for _, key in ipairs(globals) do _G[key] = originals[key] end
+            end)
+
+            local function _CheckCount(expected)
+                _Tick(1)
+                local count = 0
+                for i, fill in ipairs(fills) do
+                    assert.are_equal(borders[i].visible, fill.visible)
+                    if fill.visible then
+                        assert.are_equal(borders[i], fill.anchor)
+                        assert.are_equal(Minimap, borders[i].anchor)
+                        count = count + 1
+                    end
+                end
+                assert.are_equal(expected, count)
+            end
+
+            it("projects class dots onto the minimap as it rotates and zooms", function()
+                finishLogin()
+                _CheckCount(1)
+                assert.are_same({0.2, 0.6, 1}, fills[1].color)
+                assert.are_same({30, 16}, {borders[1].x, borders[1].y})
+                _G.GetCVar = function() return "1" end
+                _G.GetPlayerFacing = function() return math.pi / 2 end
+                radius = 100
+                _CheckCount(1)
+                assert.is_true(math.abs(borders[1].x - 10) < 0.001)
+                assert.is_true(math.abs(borders[1].y + 12) < 0.001)
+            end)
+
+            it("clips round corners and skips disconnected, unavailable and other-instance members", function()
+                roster = {{north = 140, west = 160}, {offline = true, north = 101, west = 199},
+                    {north = 101, west = 199, map = 2}, {north = 100}}
+                finishLogin()
+                _CheckCount(0)
+                shape = "SQUARE"
+                _CheckCount(1)
+                local secret = {}
+                _G.issecretvalue = function(value) return value == secret end
+                roster[1].north = secret
+                _CheckCount(0)
+            end)
+
+            it("excludes the player in a full raid and clears stale dots as members leave", function()
+                raid = true
+                for i = 1, 40 do roster[i] = {north = 100, west = 200 - i, player = i == 17} end
+                finishLogin()
+                _CheckCount(39)
+                _CheckCount(39)
+                assert.are_equal(39, #fills)
+                roster = {roster[17], {north = 108, west = 182, class = "ROGUE"}}
+                dispatch("GROUP_ROSTER_UPDATE")
+                _CheckCount(1)
+                assert.are_same({1, 0.9, 0.4}, fills[1].color)
+                roster, raid = {}, false
+                dispatch("GROUP_ROSTER_UPDATE")
+                _CheckCount(0)
+            end)
+
+            it("restores native icons in grouped instances without changing the quest filters", function()
+                dispatch("PLAYER_ENTERING_WORLD")
+                finishLogin()
+                _CheckCount(1)
+                instance = true
+                dispatch("PLAYER_ENTERING_WORLD")
+                assert.are_equal(1.25, iconScale)
+                assert.is_false(arrow:IsVisible())
+                assert.are_same({[65536] = false, [64] = true, [2097152] = false}, active)
+                instance = false
+                dispatch("PLAYER_ENTERING_WORLD")
+                assert.are_equal(0, iconScale)
+                assert.is_true(arrow:IsVisible())
+                _CheckCount(1)
+                assert.spy(C_Minimap.SetTracking).was.called(2)
+            end)
+
+            it("defers the native handoff when joining a group in combat inside an instance", function()
+                instance, roster = true, {}
+                dispatch("PLAYER_ENTERING_WORLD")
+                finishLogin()
+                roster, inCombat = {{north = 102, west = 199}}, true
+                dispatch("GROUP_ROSTER_UPDATE")
+                assert.are_equal(0, iconScale)
+                inCombat = false
+                dispatch("PLAYER_REGEN_ENABLED")
+                assert.are_equal(1.25, iconScale)
+                roster = {}
+                dispatch("GROUP_ROSTER_UPDATE")
+                assert.are_equal(0, iconScale)
+                assert.spy(C_Minimap.SetTracking).was.called(2)
+            end)
+        end)
+
         it("shows a ping received between world entry and the first update", function()
             MapIconVisibility.SetMinimapTrackingEnabled(true)
             dispatch("PLAYER_ENTERING_WORLD")

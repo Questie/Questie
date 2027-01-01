@@ -158,7 +158,7 @@ local iconOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
-    ["Hide all Blizzard minimap icons, including gathering and party markers."] = {
+    ["Hide Blizzard icons, including gathering nodes. Questie shows nearby party and raid members."] = {
         ["enUS"] = true,
         ["deDE"] = false,
         ["esES"] = false,
@@ -170,7 +170,7 @@ local iconOptionsLocales = {
         ["zhCN"] = false,
         ["zhTW"] = false,
     },
-    ["Questie supplies the player arrow. Turn this off to restore Blizzard's icons. The world map is unchanged."] = {
+    ["Questie draws the player arrow, pings and nearby group members. In a group inside an instance, Blizzard draws the icons."] = {
         ["enUS"] = true,
         ["deDE"] = false,
         ["esES"] = false,

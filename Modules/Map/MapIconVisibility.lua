@@ -33,6 +33,7 @@ local suppressed = {}
 local trackingFrame
 local trackingEnabled = false
 local enteredWorld = false
+local nativeGroup = false
 
 -- On Forever an ordinary offer (e.g. Guard Jameson, quest 98233) can survive both
 -- filters. Only Forever's MinimapFrameAPIDocumentation lists SetIconScale (checked
@@ -51,6 +52,105 @@ local function _GetIconScale()
     if percent and percent > 0 then return percent / 100 end
 end
 
+local function _Number(n)
+    if (not issecretvalue or not issecretvalue(n)) and type(n) == "number" and n == n and math.abs(n) < math.huge then
+        return n
+    end
+end
+
+-- OpenMap leaves nearby units to the widget. Anchor these to the arrow so
+-- they follow its visibility when the widget is moved aside for a panned view.
+local function _SetupGroupDisplay(owner)
+    if not (C_Minimap and C_Minimap.GetViewRadius) then return end
+    local dots, visible, elapsed = {}, 0, 0
+
+    local function _Trim(count)
+        for i = count + 1, visible do
+            dots[i].border:Hide()
+            dots[i].fill:Hide()
+        end
+        visible = count
+    end
+
+    local function _Place(i, unit, x, y, size)
+        local dot = dots[i]
+        if not dot then
+            dot = {border = owner:CreateTexture(nil, "BACKGROUND"), fill = owner:CreateTexture(nil, "ARTWORK")}
+            dots[i] = dot
+            dot.border:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+            dot.border:SetVertexColor(0.05, 0.05, 0.05)
+            dot.fill:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+            dot.fill:SetPoint("CENTER", dot.border, "CENTER")
+        end
+        if dot.size ~= size then
+            dot.border:SetSize(size + 2, size + 2)
+            dot.fill:SetSize(size, size)
+            dot.size = size
+        end
+        if dot.x ~= x or dot.y ~= y then
+            dot.border:ClearAllPoints()
+            dot.border:SetPoint("CENTER", Minimap, "CENTER", x, y)
+            dot.x, dot.y = x, y
+        end
+        local _, class = UnitClass(unit)
+        local color = (not issecretvalue or not issecretvalue(class)) and RAID_CLASS_COLORS[class]
+        if dot.color ~= color or not dot.colored then
+            if color then dot.fill:SetVertexColor(color.r, color.g, color.b)
+            else dot.fill:SetVertexColor(0.35, 0.8, 1) end
+            dot.color, dot.colored = color, true
+        end
+        if i > visible then
+            dot.border:Show()
+            dot.fill:Show()
+        end
+    end
+
+    local function _DrawMembers()
+        if not IsInGroup() or IsInInstance() then return 0 end
+        local radius = _Number(C_Minimap.GetViewRadius())
+        local north, west, _, instance = UnitPosition("player")
+        if not (radius and radius > 0 and _Number(north) and _Number(west) and _Number(instance)) then return 0 end
+        local halfW, halfH = Minimap:GetWidth() / 2, Minimap:GetHeight() / 2
+        if halfW < 5 or halfH < 5 then return 0 end
+        local square = _G.GetMinimapShape and _G.GetMinimapShape() == "SQUARE"
+        local angle = 0
+        if GetCVar("rotateMinimap") == "1" then
+            angle = _Number(GetPlayerFacing())
+            if not angle then return 0 end
+        end
+        local cos, sin = math.cos(angle), math.sin(angle)
+        local raid, members = IsInRaid(), GetNumGroupMembers()
+        local count = 0
+        local size = (raid and 7 or 9) * owner:GetWidth() / 26
+        for i = 1, raid and members or members - 1 do
+            local unit = (raid and "raid" or "party") .. i
+            if UnitExists(unit) and UnitIsConnected(unit) and not UnitIsUnit(unit, "player") then
+                local n, w, _, zone = UnitPosition(unit)
+                if _Number(zone) == instance and _Number(n) and _Number(w) then
+                    -- UnitPosition reports north, west. Match HereBeDragons' rotating minimap axes.
+                    local east, up = west - w, n - north
+                    local x, y = (east * cos + up * sin) / radius, (up * cos - east * sin) / radius
+                    if math.abs(x) <= 1 and math.abs(y) <= 1 and (square or x * x + y * y <= 1) then
+                        count = count + 1
+                        _Place(count, unit, x * halfW, y * halfH, size)
+                    end
+                end
+            end
+        end
+        return count
+    end
+
+    local function _Update(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < 0.1 then return end
+        elapsed = 0
+        _Trim(_DrawMembers())
+    end
+    owner:HookScript("OnUpdate", _Update)
+    owner:HookScript("OnShow", function() _Update(owner, 0.1) end)
+    owner:HookScript("OnHide", function() _Trim(0) end)
+end
+
 -- Forever hides the ping along with the other native icons. Its event isn't
 -- available to addons. Observe only the public position while our arrow is shown.
 local function _SetupPingDisplay(owner)
@@ -58,12 +158,6 @@ local function _SetupPingDisplay(owner)
     local ping, ring, age
     local lastX, lastY, lastRadius, lastFacing, lastA, lastB, lastInstance, lastSpeed
     local interval = 0
-
-    local function _Number(n)
-        if (not issecretvalue or not issecretvalue(n)) and type(n) == "number" and n == n and math.abs(n) < math.huge then
-            return n
-        end
-    end
 
     local function _Reset()
         lastX, age, interval = nil, nil, 0
@@ -178,6 +272,7 @@ local function _CreatePlayerArrow()
     end
     frame:SetScript("OnUpdate", _UpdateFacing)
     frame:SetScript("OnShow", function() _UpdateFacing(frame, 1) end)
+    _SetupGroupDisplay(frame)
     _SetupPingDisplay(frame)
     return frame
 end
@@ -185,6 +280,12 @@ end
 local function _ShouldHide()
     return trackingEnabled and (enteredWorld or Questie.API.isReady) and Questie.started ~= false
         and Questie.db.profile.hideBlizzardMinimapQuests and MapIconVisibility.IsMinimapShown() or false
+end
+
+-- Forever can withhold unit positions in instances. Restore the native layer
+-- for grouped players there, keeping the two quest tracking filters suppressed.
+local function _NeedsNativeGroup()
+    return IsInGroup() and IsInInstance() or false
 end
 
 -- Remember changes made by Edit Mode or other addons. Never change the scale
@@ -195,7 +296,7 @@ local function _OnIconScaleChanged(_, scale)
     nativeScale, externalScale, ownsScale = scale, true, false
     -- Keep the arrow and its active ping through a positive scale refresh.
     -- A subsequent zero belongs to the other writer and cancels our handoff.
-    if scale == 0 or not _ShouldHide() then
+    if scale == 0 or nativeGroup or not _ShouldHide() then
         if playerArrow then playerArrow:Hide() end
         return
     end
@@ -277,7 +378,8 @@ local function _Sync()
         return
     end
     local hide = _ShouldHide()
-    _SetNativeIconsHidden(hide)
+    nativeGroup = _NeedsNativeGroup()
+    _SetNativeIconsHidden(hide and not nativeGroup)
     if Questie.API.isReady or next(suppressed) then _SetQuestFiltersHidden(hide) end
 end
 
@@ -312,9 +414,10 @@ function MapIconVisibility.SetMinimapTrackingEnabled(enabled)
             if event == "PLAYER_LOGOUT" then
                 MapIconVisibility.SetMinimapTrackingEnabled(false)
             elseif event == "PLAYER_ENTERING_WORLD" then
-                self:UnregisterEvent(event)
                 enteredWorld = true
                 _SyncStartup()
+            elseif event == "GROUP_ROSTER_UPDATE" then
+                if enteredWorld and nativeGroup ~= _NeedsNativeGroup() then _Sync() end
             else
                 self:UnregisterEvent(event)
                 _Sync()
@@ -322,9 +425,9 @@ function MapIconVisibility.SetMinimapTrackingEnabled(enabled)
         end)
     end
     trackingFrame:RegisterEvent("PLAYER_LOGOUT")
-    if not enteredWorld then
-        trackingFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-    elseif not Questie.API.isReady then
+    trackingFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    trackingFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+    if enteredWorld and not Questie.API.isReady then
         _Sync()
     end
     -- Let other minimap addons finish their login-time tracking setup first.
