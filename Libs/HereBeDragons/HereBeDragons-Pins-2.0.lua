@@ -484,6 +484,10 @@ local transformsByMap = {}
 ---@type table<UiMapId, {minX: number, minY: number, maxX: number, maxY: number}>
 local viewportsByMap = {}
 local DEFAULT_VIEWPORT = {minX = 0, minY = 0, maxX = 1, maxY = 1}
+-- Spawns no zone map covers are stored on their continent. The Hive'Regal crystal lies 1.8% below Silithus.
+local ZONE_EDGE_MARGIN = 0.02
+-- The canvas clips its children, so an icon centred exactly on the edge would lose half its texture.
+local ZONE_EDGE_INSET = 0.015
 
 local lastUiMapId, lastHideContinents
 worldmapProvider.forceUpdate = false
@@ -553,6 +557,25 @@ local function _ProjectIcon(icon, data, uiMapID, hideContinents)
     return HBD:GetZoneCoordinatesFromWorldInstance(data.x, data.y, data.instanceID, uiMapID, true)
 end
 
+---Move a continent spawn lying just outside the displayed zone just inside its edge, so the zone map still shows a marker.
+---Zone spawns keep being clipped, otherwise neighbouring zones would leak markers along the shared border.
+---@param data HBDWorldMapRegistration
+---@param mapId UiMapId @Destination map using the default 0–1 viewport.
+---@param x number @Normalized horizontal coordinate from the left.
+---@param y number @Normalized vertical coordinate from the top.
+---@return number x
+---@return number y
+local function _SnapToZoneEdge(data, mapId, x, y)
+    local source, destination = HBD.mapData[data.uiMapID], HBD.mapData[mapId]
+    if not source or source.mapType ~= Enum.UIMapType.Continent then return x, y end
+    if not destination or destination.mapType ~= Enum.UIMapType.Zone then return x, y end
+
+    local edgeX, edgeY = math.min(1, math.max(0, x)), math.min(1, math.max(0, y))
+    if x == edgeX and y == edgeY then return x, y end
+    if math.abs(x - edgeX) > ZONE_EDGE_MARGIN or math.abs(y - edgeY) > ZONE_EDGE_MARGIN then return x, y end
+    return math.min(1 - ZONE_EDGE_INSET, math.max(ZONE_EDGE_INSET, x)), math.min(1 - ZONE_EDGE_INSET, math.max(ZONE_EDGE_INSET, y))
+end
+
 ---Keep at most one placement per button. Re-registering it can move it to a different zone or off the current map.
 ---@param icon IconFrame
 ---@param data HBDWorldMapRegistration
@@ -561,7 +584,13 @@ end
 ---@return boolean? @True when the button just joined the layer.
 local function _UpdateIcon(icon, data, mapId, hideContinents)
     local x, y = _ProjectIcon(icon, data, mapId, hideContinents)
-    local bounds = viewportsByMap[mapId] or DEFAULT_VIEWPORT
+    local bounds = viewportsByMap[mapId]
+    if not bounds then
+        bounds = DEFAULT_VIEWPORT
+        if x and y and data.uiMapID then
+            x, y = _SnapToZoneEdge(data, mapId, x, y)
+        end
+    end
     if not (x and y and x >= bounds.minX and x <= bounds.maxX and y >= bounds.minY and y <= bounds.maxY) then
         worldmapProvider:RemovePinByIcon(icon)
         return

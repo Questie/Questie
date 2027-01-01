@@ -130,6 +130,59 @@ describe("HereBeDragons-Pins world map", function()
             end
         end)
 
+        describe("continent spawns just outside a zone map", function()
+            local hbd
+
+            ---Project straight to the given point on every map.
+            local function PlaceAt(sourceMap, x, y)
+                hbd.GetZoneCoordinatesFromWorldInstance = function() return x, y end
+                local icon = CreateMapIcon()
+                pins:AddWorldMapIconMap(Questie, icon, sourceMap, 0.44404, 0.861, HBD_PINS_WORLDMAP_SHOW_WORLD)
+                return icon
+            end
+
+            before_each(function()
+                hbd = QuestieLoader:ImportModule("HBD")
+                hbd.mapData = {
+                    [1] = {mapType = Enum.UIMapType.Zone},
+                    [2] = {mapType = Enum.UIMapType.Zone},
+                    [3] = {mapType = Enum.UIMapType.Continent},
+                }
+            end)
+
+            it("shows the Hive'Regal crystal just inside the bottom edge of Silithus", function()
+                local icon = PlaceAt(3, 0.52, 1.0181)
+
+                assert.is_true(IsPlaced(icon))
+                assert.are.same({520, -591}, {icon.offsetX, icon.offsetY})
+            end)
+
+            it("keeps clipping spawns further out", function()
+                assert.is_false(IsPlaced(PlaceAt(3, 0.52, 1.03)))
+                assert.is_false(IsPlaced(PlaceAt(3, -0.03, 1.01)))
+            end)
+
+            it("keeps clipping spawns of a neighbouring zone", function()
+                assert.is_false(IsPlaced(PlaceAt(2, 0.52, 1.0181)))
+            end)
+
+            it("does not move spawns inside the zone", function()
+                local icon = PlaceAt(3, 0.25, 0.5)
+                assert.are.same({250, -300}, {icon.offsetX, icon.offsetY})
+
+                icon = PlaceAt(3, 0.25, 1)
+                assert.are.same({250, -600}, {icon.offsetX, icon.offsetY})
+            end)
+
+            it("respects a viewport set by a map addon", function()
+                map.mapId = 2 -- Changing the displayed map would queue a refresh.
+                pins.SetWorldMapViewport(1, 0, 0, 1, 1)
+                map.mapId = 1
+
+                assert.is_false(IsPlaced(PlaceAt(3, 0.52, 1.0181)))
+            end)
+        end)
+
         describe("registration between refreshes", function()
             local originalHide
 
