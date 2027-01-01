@@ -140,12 +140,146 @@ describe("TrackerItemButton", function()
             assert.spy(cooldown.SetCooldown).was.called_with(cooldown, 10, 30, 1)
         end)
 
-        it("should update the charges when BAG_UPDATE fires", function()
+        it("should update the charges when BAG_UPDATE_DELAYED fires", function()
             itemCount = 5
 
-            button:OnEvent("BAG_UPDATE")
+            button:OnEvent("BAG_UPDATE_DELAYED")
 
             assert.is_equal(5, button.charges)
+        end)
+    end)
+
+    describe("range updates", function()
+        local originalUnitExists, originalUnitIsFriend, originalIsItemInRange
+        local hasTarget, inRange
+
+        before_each(function()
+            originalUnitExists = _G.UnitExists
+            originalUnitIsFriend = _G.UnitIsFriend
+            originalIsItemInRange = _G.C_Item.IsItemInRange
+            hasTarget = false
+            inRange = true
+            _G.UnitExists = function() return hasTarget end
+            _G.UnitIsFriend = function() return false end
+            _G.C_Item.IsItemInRange = function() return inRange end
+            dofile("Modules/Tracker/LinePool/TrackerItemButton.lua")
+            TrackerItemButton = QuestieLoader:ImportModule("TrackerItemButton")
+        end)
+
+        after_each(function()
+            _G.UnitExists = originalUnitExists
+            _G.UnitIsFriend = originalUnitIsFriend
+            _G.C_Item.IsItemInRange = originalIsItemInRange
+        end)
+
+        it("runs a single shared range ticker only while a button is shown and a target exists", function()
+            local button = TrackerItemButton.New("RangeBtn")
+            button.RegisterEvent = spy.new(function() end)
+            button.UnregisterEvent = spy.new(function() end)
+            button:SetItem(123, 1, 15, true)
+
+            -- No target: OnShow should not create or show a range ticker frame.
+            button:OnShow()
+            assert.spy(button.RegisterEvent).was.called_with(button, "BAG_UPDATE_DELAYED")
+            assert.is_equal(2, #CreateFrame.mockedFrames)
+
+            -- Target acquired: shared ticker frame is created and shown.
+            hasTarget = true
+            button:OnEvent("PLAYER_TARGET_CHANGED")
+            assert.is_equal(3, #CreateFrame.mockedFrames)
+            local rangeFrame = CreateFrame.mockedFrames[3]
+            assert.is_true(rangeFrame:IsVisible())
+            assert.is_not_nil(rangeFrame.scripts["OnUpdate"])
+
+            -- Target cleared: shared ticker frame hides.
+            hasTarget = false
+            button:OnEvent("PLAYER_TARGET_CHANGED")
+            assert.is_false(rangeFrame:IsVisible())
+
+            -- Re-target then hide button: shared ticker frame hides.
+            hasTarget = true
+            button:OnEvent("PLAYER_TARGET_CHANGED")
+            assert.is_true(rangeFrame:IsVisible())
+            button:OnHide()
+            assert.spy(button.UnregisterEvent).was.called_with(button, "BAG_UPDATE_DELAYED")
+            assert.is_false(rangeFrame:IsVisible())
+        end)
+
+        it("only updates range indicator color and visibility when range state changes", function()
+            local button = TrackerItemButton.New("RangeCacheBtn")
+            button:SetItem(123, 1, 15, true)
+            button.range.SetVertexColor = spy.new(function() end)
+            button.range.Show = spy.new(function() end)
+            hasTarget = true
+
+            button:OnUpdate(0.01)
+            button:OnUpdate(0.31)
+            button:OnUpdate(0.31)
+            assert.spy(button.range.SetVertexColor).was.called(1)
+            assert.spy(button.range.Show).was.called(1)
+
+            inRange = false
+            button:OnUpdate(0.31)
+            assert.spy(button.range.SetVertexColor).was.called(2)
+            assert.spy(button.range.Show).was.called(2)
+
+            -- Target change resets cached range state.
+            button:OnEvent("PLAYER_TARGET_CHANGED")
+            button:OnUpdate(0.01)
+            assert.spy(button.range.SetVertexColor).was.called(3)
+            assert.spy(button.range.Show).was.called(3)
+        end)
+
+        it("dispatches shared OnUpdate to active buttons with one UnitExists check per tick and skips hidden buttons", function()
+            local button1 = TrackerItemButton.New("SharedBtn1")
+            local button2 = TrackerItemButton.New("SharedBtn2")
+            for _, button in ipairs({button1, button2}) do
+                button.RegisterEvent = function() end
+                button.UnregisterEvent = function() end
+                button:SetItem(123, 1, 15, true)
+                button.range.SetVertexColor = spy.new(function() end)
+                button.range.Show = spy.new(function() end)
+                button:OnShow()
+            end
+
+            hasTarget = true
+            button1:OnEvent("PLAYER_TARGET_CHANGED")
+            button2:OnEvent("PLAYER_TARGET_CHANGED")
+            local rangeFrame = CreateFrame.mockedFrames[#CreateFrame.mockedFrames]
+            assert.is_true(rangeFrame:IsVisible())
+
+            local unitExistsSpy = spy.new(function() return hasTarget end)
+            _G.UnitExists = unitExistsSpy
+
+            -- Single shared OnUpdate tick checks UnitExists("target") once and updates both active buttons.
+            rangeFrame.scripts["OnUpdate"](rangeFrame, 0.01)
+            assert.spy(unitExistsSpy).was.called(1)
+            assert.spy(unitExistsSpy).was.called_with("target")
+            assert.spy(button1.range.SetVertexColor).was.called(1)
+            assert.spy(button1.range.Show).was.called(1)
+            assert.spy(button2.range.SetVertexColor).was.called(1)
+            assert.spy(button2.range.Show).was.called(1)
+
+            -- Hiding button1 removes it from further ticks; button2 still updates with a single UnitExists check.
+            button1:OnHide()
+            inRange = false
+            unitExistsSpy:clear()
+            rangeFrame.scripts["OnUpdate"](rangeFrame, 0.31)
+            assert.spy(unitExistsSpy).was.called(1)
+            assert.spy(unitExistsSpy).was.called_with("target")
+            assert.spy(button1.range.SetVertexColor).was.called(1)
+            assert.spy(button1.range.Show).was.called(1)
+            assert.spy(button2.range.SetVertexColor).was.called(2)
+            assert.spy(button2.range.Show).was.called(2)
+
+            -- If target disappears before PLAYER_TARGET_CHANGED, the shared ticker hides itself.
+            hasTarget = false
+            inRange = true
+            unitExistsSpy:clear()
+            rangeFrame.scripts["OnUpdate"](rangeFrame, 0.31)
+            assert.spy(unitExistsSpy).was.called(1)
+            assert.is_false(rangeFrame:IsVisible())
+            assert.spy(button2.range.SetVertexColor).was.called(2)
         end)
     end)
 
