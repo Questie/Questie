@@ -8,11 +8,22 @@ local _QuestieNameplate = {}
 local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
 
 local activeGUIDs = {}
+local activeTokens = {}
 local npFrames = {}
 local npUnusedFrames = {}
 local npFramesCount = 0
 
 local activeTargetFrame
+
+---@param guid string
+local function _ReleaseGUID(guid)
+    local previousToken = activeGUIDs[guid]
+    if previousToken and activeTokens[previousToken] == guid then
+        activeTokens[previousToken] = nil
+    end
+    activeGUIDs[guid] = nil
+    _QuestieNameplate.RemoveFrame(guid)
+end
 
 
 ---@param token string
@@ -23,33 +34,53 @@ function QuestieNameplate:NameplateCreated(token)
         return
     end
 
+    local previousGUID = activeTokens[token]
+    local unitGUID = UnitGUID(token)
+
+    if previousGUID and previousGUID ~= unitGUID then
+        _ReleaseGUID(previousGUID)
+        previousGUID = nil
+    end
+
     -- to avoid memory issues
     if npFramesCount >= 300 then
         return
     end
 
-    local unitGUID = UnitGUID(token)
     local unitName, _ = UnitName(token)
 
     if (not unitGUID) or (not unitName) then
+        if previousGUID then
+            _ReleaseGUID(previousGUID)
+        end
         return
     end
 
     local unitType, _, _, _, _, _, _ = strsplit("-", unitGUID)
     if unitType ~= "Creature" and unitType ~= "Vehicle" then
         -- We only draw name plates on NPCs/creatures and Vehicles (oddness with Chillmaw being a Vehicle?!?!) and skip players, pets, etc
+        if previousGUID then
+            _ReleaseGUID(previousGUID)
+        end
         return
     end
 
     local icon = QuestieNameplate.GetIcon(unitGUID)
 
     if icon then
+        local previousToken = activeGUIDs[unitGUID]
+        if previousToken and previousToken ~= token then
+            _ReleaseGUID(unitGUID)
+        end
         activeGUIDs[unitGUID] = token
+        activeTokens[token] = unitGUID
 
         local f = _QuestieNameplate.GetFrame(unitGUID)
         f.Icon:SetTexture(icon)
         f.lastIcon = icon -- this is used to prevent updating the texture when it's already what it needs to be
         f:Show()
+    elseif activeGUIDs[unitGUID] then
+        _ReleaseGUID(unitGUID)
     end
 end
 
@@ -58,11 +89,9 @@ function QuestieNameplate:NameplateDestroyed(token)
     Questie.Debug(Questie.DEBUG_SPAM, "[QuestieNameplate:NameplateDestroyed]")
 
     -- The removed unit's GUID may be missing or restricted. Clean up the identity we recorded at creation.
-    for guid, activeToken in pairs(activeGUIDs) do
-        if activeToken == token then
-            activeGUIDs[guid] = nil
-            _QuestieNameplate.RemoveFrame(guid)
-        end
+    local guid = activeTokens[token]
+    if guid then
+        _ReleaseGUID(guid)
     end
 end
 
@@ -83,8 +112,7 @@ function QuestieNameplate:UpdateNameplate()
                 end
             else
                 -- tooltip removed but we still have the frame active, remove it
-                activeGUIDs[guid] = nil
-                _QuestieNameplate.RemoveFrame(guid)
+                _ReleaseGUID(guid)
             end
         end
     end
@@ -140,8 +168,7 @@ end
 
 function QuestieNameplate:HideCurrentFrames()
     for guid, _ in pairs(activeGUIDs) do
-        activeGUIDs[guid] = nil
-        _QuestieNameplate.RemoveFrame(guid)
+        _ReleaseGUID(guid)
     end
 end
 
@@ -248,6 +275,7 @@ function _QuestieNameplate.GetFrame(guid)
     frame:SetHeight(16 * iconScale)
     frame:EnableMouse(false)
     frame:SetParent(parent)
+    frame:ClearAllPoints()
     frame:SetPoint("LEFT", Questie.db.profile.nameplateX, Questie.db.profile.nameplateY)
 
     npFrames[guid] = frame
