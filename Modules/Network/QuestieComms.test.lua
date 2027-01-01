@@ -5,9 +5,12 @@ describe("QuestieComms", function()
     local QuestieComms
     ---@type QuestiePartyObjectives
     local QuestiePartyObjectives
+    ---@type CommsVisibility
+    local CommsVisibility
     ---@type QuestieSerializer
     local QuestieSerializer
     local originalQuestieSerializerDeserialize
+    local originalDebugEnabled
 
     local playerName = "OtherPlayer-FancyRealm"
     local isPlayerInGroup
@@ -49,11 +52,18 @@ describe("QuestieComms", function()
         _G.UnitInRaid = function() return false end
         _G.UnitName = function() return "LocalPlayer" end
         _G.GetTime = function() return currentTime end
+        _G.floor = math.floor
+        _G.tremove = table.remove
+        _G.UnitAffectingCombat = function() return false end
 
         QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
         QuestiePartyObjectives.ScheduleUpdate = spy.new(function() end)
+        CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
+        CommsVisibility.ScheduleSnapshot = spy.new(function() end)
         QuestieSerializer = QuestieLoader:ImportModule("QuestieSerializer")
         originalQuestieSerializerDeserialize = QuestieSerializer.Deserialize
+        originalDebugEnabled = Questie.db.profile.debugEnabled
+        Questie.db.profile.debugEnabled = true
 
         dofile("Modules/Network/QuestieComms.lua")
         QuestieComms = QuestieLoader:ImportModule("QuestieComms")
@@ -68,6 +78,7 @@ describe("QuestieComms", function()
 
     after_each(function()
         QuestieSerializer.Deserialize = originalQuestieSerializerDeserialize
+        Questie.db.profile.debugEnabled = originalDebugEnabled
     end)
 
     describe("remote group quests", function()
@@ -255,6 +266,91 @@ describe("QuestieComms", function()
             end
 
             assert.are_equal(2, deserializeCalls)
+        end)
+
+        it("should ignore QC_ID_REQUEST_FULL_QUESTLIST from players outside the group on non-group transports", function()
+            local broadcastSpy = spy.new(function() end)
+            QuestieComms.private.BroadcastQuestLog = broadcastSpy
+            QuestieSerializer.Deserialize = function()
+                return {
+                    ver = "1.0.0",
+                    msgVer = 5.0,
+                    msgId = QuestieComms.private.QC_ID_REQUEST_FULL_QUESTLIST,
+                }
+            end
+            isPlayerInGroup = false
+
+            for _, distribution in ipairs({"GUILD", "CHANNEL", "YELL"}) do
+                QuestieComms.private:OnCommReceived_unsafe("payload", distribution, playerName)
+            end
+
+            assert.spy(broadcastSpy).was.not_called()
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.not_called()
+        end)
+
+        it("should ignore QC_ID_REQUEST_FULL_QUESTLIST sent over non-group transports even from a group member", function()
+            local broadcastSpy = spy.new(function() end)
+            QuestieComms.private.BroadcastQuestLog = broadcastSpy
+            QuestieSerializer.Deserialize = function()
+                return {
+                    ver = "1.0.0",
+                    msgVer = 5.0,
+                    msgId = QuestieComms.private.QC_ID_REQUEST_FULL_QUESTLIST,
+                }
+            end
+
+            for _, distribution in ipairs({"GUILD", "CHANNEL", "YELL"}) do
+                QuestieComms.private:OnCommReceived_unsafe("payload", distribution, playerName)
+            end
+
+            assert.spy(broadcastSpy).was.not_called()
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.not_called()
+        end)
+
+        it("should answer QC_ID_REQUEST_FULL_QUESTLIST from a group member over a group transport", function()
+            local broadcastSpy = spy.new(function() end)
+            QuestieComms.private.BroadcastQuestLog = broadcastSpy
+            QuestieSerializer.Deserialize = function()
+                return {
+                    ver = "1.0.0",
+                    msgVer = 5.0,
+                    msgId = QuestieComms.private.QC_ID_REQUEST_FULL_QUESTLIST,
+                }
+            end
+
+            QuestieComms.private:OnCommReceived_unsafe("payload", "PARTY", playerName)
+
+            assert.spy(broadcastSpy).was.called_with(
+                QuestieComms.private,
+                "QC_ID_BROADCAST_FULL_QUESTLIST",
+                "WHISPER",
+                playerName
+            )
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.called_with(
+                CommsVisibility,
+                "QC_ID_REQUEST_FULL_QUESTLIST"
+            )
+        end)
+    end)
+
+    describe("BroadcastQuestLog", function()
+        it("should not queue or send a WHISPER quest log to a player outside the group", function()
+            local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+            local originalGetGroupType = QuestiePlayer.GetGroupType
+            local getGroupTypeSpy = spy.new(function() return "party" end)
+            QuestiePlayer.GetGroupType = getGroupTypeSpy
+            isPlayerInGroup = false
+
+            QuestieComms.private._isBroadcasting = true
+            QuestieComms.private._nextBroadcastData = {}
+            QuestieComms.private:BroadcastQuestLog("QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", playerName)
+            assert.are_equal(0, #QuestieComms.private._nextBroadcastData)
+
+            QuestieComms.private._isBroadcasting = false
+            QuestieComms.private:BroadcastQuestLog("QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", playerName)
+            assert.spy(getGroupTypeSpy).was.not_called()
+
+            QuestiePlayer.GetGroupType = originalGetGroupType
         end)
     end)
 end)

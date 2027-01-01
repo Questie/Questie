@@ -367,6 +367,15 @@ _QuestieComms._isBroadcasting = false
 _QuestieComms._nextBroadcastData = {}
 
 function _QuestieComms:BroadcastQuestLog(eventName, sendMode, targetPlayer) -- broadcast quest update to group or raid
+    if sendMode == _QuestieComms.QC_WRITE_WHISPER and (not targetPlayer or not QuestieComms:CheckInGroup(targetPlayer)) then
+        if not _QuestieComms._isBroadcasting then
+            local nextBroadcast = tremove(_QuestieComms._nextBroadcastData, 1)
+            if nextBroadcast then
+                _QuestieComms:BroadcastQuestLog(unpack(nextBroadcast))
+            end
+        end
+        return
+    end
     if _QuestieComms._isBroadcasting then
         tinsert(_QuestieComms._nextBroadcastData, {eventName, sendMode, targetPlayer})
         return
@@ -614,7 +623,10 @@ _QuestieComms.packets = {
         end,
         read = function(self)
             Questie.Debug(Questie.DEBUG_INFO, "[QuestieComms] Received: QC_ID_REQUEST_FULL_QUESTLIST")
-            if GetUnitName("Player", true) ~= self.playerName then
+            if GetUnitName("Player", true) ~= self.playerName
+                and groupMessageDistributions[self.distribution]
+                and QuestieComms:CheckInGroup(self.playerName)
+            then
                 _QuestieComms:BroadcastQuestLog("QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", self.playerName)
                 -- Full quest-log requests are also the reload/join convergence point for the
                 -- QuestieV1 side-channel. Send visibility separately so remoteQuestLogs stays
@@ -707,6 +719,7 @@ function _QuestieComms:OnCommReceived_unsafe(message, distribution, sender)
                 end
 
                 decompressedData.playerName = sender;
+                decompressedData.distribution = distribution;
                 Questie.Debug(Questie.DEBUG_DEVELOP, "Executing message ID: ", decompressedData.msgId, "From: ", sender, "MessageVersion:",
                     decompressedData.msgVer)
 
