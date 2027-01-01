@@ -282,6 +282,43 @@ describe("WaypointMinimap", function()
         assert.spy(renderer.Draw).was.not_called()
     end)
 
+    it("hides views and ends hover only once across repeated frames inside an instance, and restores outdoors", function()
+        local path = Path({{x = 950, y = 1000}, {x = 960, y = 1000}})
+        local layer = Layer()
+        layer:Update()
+        local view = layer.entries[path.route].view
+        assert.is_true(view.shown)
+
+        local getMinimapView = spy.on(QuestieLoader:ImportModule("HBDPins"), "GetMinimapView")
+        WaypointHover.Set:clear()
+
+        -- Enter an instance: player world position becomes nil.
+        player = {nil, nil, nil}
+        for _ = 1, 5 do
+            layer:Update()
+        end
+
+        assert.is_false(view.shown)
+        assert.spy(WaypointHover.Set).was.called(1)
+        assert.spy(WaypointHover.Set).was.called_with("minimap", nil)
+        assert.spy(getMinimapView).was.not_called()
+
+        -- Leave the instance: views are shown again.
+        player = {1000, 1000, 0}
+        layer:Update()
+        assert.is_true(view.shown)
+        assert.spy(getMinimapView).was.called(1)
+
+        -- Re-enter an instance: views hide once again.
+        WaypointHover.Set:clear()
+        player = {nil, nil, nil}
+        layer:Update()
+        layer:Update()
+        assert.is_false(view.shown)
+        assert.spy(WaypointHover.Set).was.called(1)
+        assert.spy(WaypointHover.Set).was.called_with("minimap", nil)
+    end)
+
     describe("hover", function()
         -- The cursor where HereBeDragons would draw an icon for the world point, moved right by dx
         -- minimap units. The minimap's center is at 500, 500; the cursor is in pixels, at the UI scale.

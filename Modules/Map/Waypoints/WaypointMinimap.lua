@@ -194,6 +194,7 @@ end
 ---@field cursorX number? Cursor at the last hover check, in projected units; nil off the minimap.
 ---@field cursorY number?
 ---@field hoverStale boolean The targets changed since the last hover check.
+---@field hidden boolean Views are already hidden; avoids repeating cleanup every frame inside instances.
 local Layer = {}
 Layer.__index = Layer
 
@@ -206,17 +207,19 @@ local function _IsSecret(...)
     return false
 end
 
+local publishSet = {}
+
 ---@param layer WaypointMinimapLayer
 ---@param views WaypointView[]
 local function _Publish(layer, views)
-    local show = {}
-    for _, view in ipairs(views) do show[view] = true end
+    for _, view in ipairs(views) do publishSet[view] = true end
     for _, view in ipairs(layer.shown) do
-        if not show[view] then view:Hide() end
+        if not publishSet[view] then view:Hide() end
     end
     for _, view in ipairs(views) do
         if not view:IsShown() then view:Show() end
     end
+    wipe(publishSet)
     layer.shown = views
 end
 
@@ -332,8 +335,13 @@ end
 ---Hides every view until the player has a position to draw around again.
 ---@param layer WaypointMinimapLayer
 local function _HideAll(layer)
-    _Publish(layer, {})
-    layer.targets = {}
+    if layer.hidden then return end
+    layer.hidden = true
+    for _, view in ipairs(layer.shown) do
+        view:Hide()
+    end
+    wipe(layer.shown)
+    wipe(layer.targets)
     _EndHover(layer)
     layer.stale = true
     layer.playerX, layer.playerY = nil, nil
@@ -354,9 +362,13 @@ function Layer:Update()
 
     -- Inside instances, and while values are restricted, there is no position to draw around.
     local x, y, instanceId = HBD:GetPlayerWorldPosition()
+    if _IsSecret(x, y) or not x or not y then
+        _HideAll(self)
+        return
+    end
     local radius, rotating = HBDPins:GetMinimapView()
     local facing = rotating and GetPlayerFacing() or nil
-    if _IsSecret(x, y, radius, facing) or not x or not y or not radius or radius <= 0 or (rotating and not facing) then
+    if _IsSecret(radius, facing) or not radius or radius <= 0 or (rotating and not facing) then
         _HideAll(self)
         return
     end
@@ -367,6 +379,7 @@ function Layer:Update()
         _HideAll(self)
         return
     end
+    self.hidden = false
     -- Project again for a new zoom, size, instance or facing, or once the player drifted too far.
     local projection = self.projection
     if not projection or projection.instanceId ~= instanceId or projection.radius ~= radius or projection.facing ~= facing
@@ -422,7 +435,7 @@ function Layer:Clear()
     self.entries, self.paths, self.shown, self.targets, self.projection = {}, {}, {}, {}, nil
     self.playerX, self.playerY = nil, nil
     _EndHover(self)
-    self.dirty, self.stale = true, true
+    self.dirty, self.stale, self.hidden = true, true, true
     self.renderer:Clear()
 end
 
@@ -456,7 +469,7 @@ function WaypointMinimap.New(minimap)
 
     local layer = setmetatable({minimap = minimap, root = root, container = container,
         renderer = WaypointRenderer.New(container, {mask, playerMask}),
-        entries = {}, paths = {}, shown = {}, targets = {}, dirty = true, stale = true}, Layer)
+        entries = {}, paths = {}, shown = {}, targets = {}, dirty = true, stale = true, hidden = false}, Layer)
     -- A failure stops drawing until the next change rather than repeating every frame.
     root:SetScript("OnUpdate", function()
         local updated, err = pcall(layer.Update, layer)
