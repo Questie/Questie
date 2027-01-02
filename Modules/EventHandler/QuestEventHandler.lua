@@ -322,7 +322,6 @@ function _QuestEventHandler:HandleQuestAccepted(questId, isRetry)
     questLog[questId].state = QUEST_LOG_STATES.QUEST_ACCEPTED
     QuestieQuest:SetObjectivesDirty(questId)
 
-    QuestieJourney:AcceptQuest(questId)
     if isRetry then
         QuestieTracker.QueueUpdate()
     end
@@ -340,6 +339,9 @@ function _QuestEventHandler:HandleQuestAccepted(questId, isRetry)
             ImmersionFrame:Hide()
         end
     end
+
+    -- Journey needs the updated acceptance when refreshing quests that depend on it.
+    QuestieJourney:AcceptQuest(questId)
 
     -- The local player now has this quest, so stop drawing it as a party member's objective.
     QuestiePartyObjectives:ScheduleUpdate(questId)

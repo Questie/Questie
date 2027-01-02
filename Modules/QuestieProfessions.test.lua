@@ -14,6 +14,12 @@ describe("QuestieProfessions", function()
         "ExpandSkillHeader", "GetNumSkillLines", "GetSkillLineInfo", "C_SkillInfo",
     }
 
+    it("knows the icon of a profession", function()
+        local engineering = QuestieProfessions.professionKeys.ENGINEERING
+        assert.are.equal("Interface\\Icons\\trade_engineering", QuestieProfessions.GetProfessionIcon(engineering))
+        assert.is_nil(QuestieProfessions.GetProfessionIcon(-1))
+    end)
+
     before_each(function()
         savedGlobals = {}
         for _, name in ipairs(globalNames) do

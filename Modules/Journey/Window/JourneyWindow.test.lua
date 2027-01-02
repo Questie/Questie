@@ -300,6 +300,16 @@ describe("JourneyWindow", function()
     end)
 
     describe("closing", function()
+        it("should tell who opened something with it, also when something else hides the window", function()
+            local onHidden = spy.new(function() end)
+            JourneyWindow.Initialize(onHidden, function() end)
+            JourneyWindow.Show()
+            FindWindow():Hide()
+            JourneyWindow.Show()
+            JourneyWindow.Hide()
+            assert.spy(onHidden).was.called(2)
+        end)
+
         it("should be noticed when the window is hidden by something else, like the Escape key", function()
             JourneyWindow.Show()
             assert.are_same({"QuestieJourneyFrame"}, UISpecialFrames)
@@ -381,6 +391,16 @@ describe("JourneyWindow", function()
             ClickTab("history")
 
             assert.is_true(title:IsShown())
+        end)
+
+        it("should pass it on while it is closed too, as the quest chain can be open without the Journey", function()
+            local onRefreshed = spy.new(function() end)
+            JourneyWindow.Initialize(function() end, onRefreshed)
+
+            JourneyWindow.Refresh()
+
+            assert.is_false(JourneyWindow.IsShown())
+            assert.spy(onRefreshed).was.called(1)
         end)
 
         it("should say so when the user switched to it or opened the window on it, but not when it is only refreshed", function()

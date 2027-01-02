@@ -12,6 +12,8 @@ local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
+---@type TrackerShortcuts
+local TrackerShortcuts = QuestieLoader:ImportModule("TrackerShortcuts")
 -------------------------
 --Import Questie modules.
 -------------------------
@@ -92,6 +94,7 @@ function TrackerHeaderFrame.Initialize(baseFrame, OnTrackedQuestClick)
             Questie:Colorize(l10n("Ctrl + Left Click + Hold"), "lightBlue"),
             Questie:Colorize(l10n("Drag while Locked"), "white")
         )
+        TrackerShortcuts.AddChainShortcutTooltip(GameTooltip)
 
         GameTooltip:Show()
 

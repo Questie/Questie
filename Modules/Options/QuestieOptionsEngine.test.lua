@@ -1073,6 +1073,7 @@ describe("QuestieOptionsEngine", function()
             trackerUtils.IsVoiceOverLoaded = function() return false end
             trackerUtils.IsSpokenLoaded = function() return false end
             trackerUtils.IsTomTomAvailable = function() return false end
+            dofile("Modules/Tracker/TrackerShortcuts.lua")
             QuestieLoader:ImportModule("QuestiePopup").Dialogs = {}
             -- The tracker tab offers to reverse only the sorts that can be, and the order behind the bar only with one
             dofile("Modules/Tracker/Sorter/QuestSort.lua")

@@ -458,6 +458,7 @@ describe("EventHandler event dispatch", function()
 
     describe("combat", function()
         local isJourneyShown, savedTracker, savedTimer
+        local chainDiagram, savedHideChainDiagram
 
         before_each(function()
             isJourneyShown = true
@@ -465,6 +466,9 @@ describe("EventHandler event dispatch", function()
             JourneyWindow.IsShown = function() return isJourneyShown end
             JourneyWindow.Hide = function() isJourneyShown = false end
             JourneyWindow.ShowAgain = function() isJourneyShown = true end
+            chainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
+            savedHideChainDiagram = chainDiagram.Hide
+            chainDiagram.Hide = spy.new(function() end)
             savedTracker = {HandleCombatStarted = QuestieTracker.HandleCombatStarted, HandleCombatEnded = QuestieTracker.HandleCombatEnded}
             QuestieTracker.HandleCombatStarted, QuestieTracker.HandleCombatEnded = function() end, function() end
             savedTimer = _G.C_Timer
@@ -473,6 +477,7 @@ describe("EventHandler event dispatch", function()
 
         after_each(function()
             QuestieTracker.HandleCombatStarted, QuestieTracker.HandleCombatEnded = savedTracker.HandleCombatStarted, savedTracker.HandleCombatEnded
+            chainDiagram.Hide = savedHideChainDiagram
             _G.C_Timer = savedTimer
         end)
 
@@ -491,6 +496,13 @@ describe("EventHandler event dispatch", function()
             callbacks.PLAYER_REGEN_ENABLED()
 
             assert.is_false(isJourneyShown)
+        end)
+
+        it("closes a tracker diagram when combat starts with Journey closed", function()
+            isJourneyShown = false
+
+            callbacks.PLAYER_REGEN_DISABLED()
+            assert.spy(chainDiagram.Hide).was.called(1)
         end)
 
         it("doesn't open the Journey after a later fight, once it was closed", function()

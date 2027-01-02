@@ -33,6 +33,8 @@ local JourneyQuestCategories = QuestieLoader:ImportModule("JourneyQuestCategorie
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type JourneyDetails
 local JourneyDetails = QuestieLoader:ImportModule("JourneyDetails")
+---@type JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type JourneyEntityDetails
 local JourneyEntityDetails = QuestieLoader:ImportModule("JourneyEntityDetails")
 ---@type JourneyNameColors
@@ -47,6 +49,8 @@ local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
 local JourneyRawData = QuestieLoader:ImportModule("JourneyRawData")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type QuestieJourney
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 ---@type JourneyFactions
 local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
 ---@type ManualNotes
@@ -229,9 +233,9 @@ local function _GetRequiredProfessions(quest)
     return professions
 end
 
----@param quest Quest
+---@param questId QuestId
 ---@return QuestId[]
-local function _GetNextInChain(quest)
+local function _GetNextInChain(questId)
     local questIds, visited = {}, {}
 
     local function GetNext(questId)
@@ -242,7 +246,7 @@ local function _GetNextInChain(quest)
         return nextId
     end
 
-    local nextId = GetNext(quest.Id)
+    local nextId = GetNext(questId)
     -- Ends before a quest that isn't in the database, which couldn't be shown or opened
     while nextId and nextId > 0 and not visited[nextId] and not QuestieCorrections.hiddenQuests[nextId]
         and QuestieDB.QuestPointers[nextId] do
@@ -253,11 +257,10 @@ local function _GetNextInChain(quest)
     return questIds
 end
 
----@param quest Quest
+---@param questId QuestId
 ---@return QuestId[] questIds Those before the quest that lead to it, first one first
-local function _GetPreviousInChain(quest)
-    local questIds, visited = {}, {[quest.Id] = true}
-    local questId = quest.Id
+local function _GetPreviousInChain(questId)
+    local questIds, visited = {}, {[questId] = true}
     while #questIds < 30 do
         local previousId = JourneyQuestCategories.ChoosePrerequisite(JourneyPrerequisites.GetOneOf(questId))
         if not previousId or visited[previousId] then
@@ -268,6 +271,20 @@ local function _GetPreviousInChain(quest)
         questId = previousId
     end
     return questIds
+end
+
+---@param questId QuestId
+---@return JourneyChainView.Step
+local function _GetDiagramStep(questId)
+    return {
+        text = QuestieLib:GetColoredQuestName(questId, true, false, Questie.db.profile.showQuestIDs.journey),
+        onClick = function()
+            if JourneyWindow.IsShown() or QuestieJourney.OpenTab("quests") then
+                JourneyWindow.OpenLink("quest", questId)
+            end
+        end,
+        hideJourney = JourneyWindow.Hide,
+    }
 end
 
 ---@param questId QuestId
@@ -286,6 +303,14 @@ local function _GetStep(questId, isCurrent)
         return row
     end
     return JourneyLinks.Link(row, "quest", questId)
+end
+
+---@param questId QuestId
+---@param previous QuestId[]?
+---@param following QuestId[]?
+function JourneyQuestDetails.OpenChainDiagram(questId, previous, following)
+    if not JourneyChainDiagram.CanShow(questId) then return end
+    JourneyChainDiagram.Show(questId, previous or _GetPreviousInChain(questId), following or _GetNextInChain(questId), _GetDiagramStep)
 end
 
 ---@class JourneyPerson
@@ -636,19 +661,6 @@ local function _AddRequirement(rows, label, value, isMet)
     end
 end
 
----Like the reputation bar shows it: the standing, and how far into it. A friendship has ranks of its own, which aren't supported
----yet, so it is the reputation as it is.
----@param factionId FactionId
----@param reputation number
----@return string
-local function _GetReputationText(factionId, reputation)
-    if JourneyFactions.IsFriendship(factionId) then
-        return BreakUpLargeNumbers(reputation)
-    end
-    local standing = JourneyFactions.GetStandingAt(reputation)
-    return standing.value > 0 and standing.name .. " + " .. BreakUpLargeNumbers(standing.value) or standing.name
-end
-
 ---@param questId QuestId
 ---@return JourneyDetails.Row
 local function _GetRequiredQuestStep(questId)
@@ -660,6 +672,7 @@ end
 ---What the player needs for the quest, as QuestieDB.IsDoableVerbose checks it. The quests first, as they are needed most often.
 ---@param quest Quest
 ---@return JourneyDetails.Row[]
+---@return boolean hasQuestPrerequisites
 local function _GetRequirements(quest)
     local _, _, _, requirements = QuestieDB.IsDoableVerbose(quest.Id, false, false, true)
     ---@type table<string, QuestieDB.Requirement>
@@ -668,7 +681,8 @@ local function _GetRequirements(quest)
 
     -- The quests show whether the player finished them. Each of them, without those the player can't do (JourneyPrerequisites).
     local rows = {}
-    for _, id in ipairs(JourneyPrerequisites.GetAllOf(quest.Id)) do table.insert(rows, _GetRequiredQuestStep(id)) end
+    local allOf = JourneyPrerequisites.GetAllOf(quest.Id)
+    for _, id in ipairs(allOf) do table.insert(rows, _GetRequiredQuestStep(id)) end
     local oneOf = JourneyPrerequisites.GetOneOf(quest.Id)
     if #oneOf > 1 then
         table.insert(rows, {type = "text", text = Questie:Colorize(l10n("One of these quests"), JourneyDetails.LABEL_COLOR)})
@@ -703,11 +717,11 @@ local function _GetRequirements(quest)
     local minRep, maxRep = required.requiredMinRep, required.requiredMaxRep
     if minRep then
         _AddRequirement(rows, QuestieReputation.GetFactionName(minRep.value[1]) or tostring(minRep.value[1]),
-            _GetReputationText(minRep.value[1], minRep.value[2]), minRep.isMet)
+            JourneyFactions.GetReputationText(minRep.value[1], minRep.value[2]), minRep.isMet)
     end
     if maxRep then
         _AddRequirement(rows, QuestieReputation.GetFactionName(maxRep.value[1]) or tostring(maxRep.value[1]),
-            l10n("below %s", _GetReputationText(maxRep.value[1], maxRep.value[2])), maxRep.isMet)
+            l10n("below %s", JourneyFactions.GetReputationText(maxRep.value[1], maxRep.value[2])), maxRep.isMet)
     end
 
     local spell = required.requiredSpell
@@ -725,7 +739,7 @@ local function _GetRequirements(quest)
     if classes then
         _AddRequirement(rows, l10n("Class"), QuestieLib:GetClassString(classes.value), classes.isMet)
     end
-    return rows
+    return rows, #allOf + #oneOf > 0
 end
 
 ---Why a quest is unavailable is said by its requirements
@@ -790,7 +804,8 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     JourneyDetails.AddSection(rows, l10n("Where"), who)
 
     -- The quests are also in the chain, but there it isn't said that the quest needs them
-    JourneyDetails.AddSection(rows, l10n("Requirements"), _GetRequirements(quest))
+    local requirements, hasQuestPrerequisites = _GetRequirements(quest)
+    JourneyDetails.AddSection(rows, l10n("Requirements"), requirements)
 
     -- Optional quests that lead here. Each faction often has its own. Unlike prerequisites, none of them may fit.
     local breadcrumbIds = {}
@@ -803,13 +818,21 @@ function JourneyQuestDetails.GetRows(quest, onChanged)
     end
     JourneyDetails.AddSection(rows, l10n("Breadcrumb Quests"), breadcrumbs)
 
-    local previous, following = _GetPreviousInChain(quest), _GetNextInChain(quest)
-    if #previous + #following > 0 then
+    local previous, following = _GetPreviousInChain(quest.Id), _GetNextInChain(quest.Id)
+    if #previous + #following + #breadcrumbs > 0 or hasQuestPrerequisites or JourneyChainDiagram.HasRelatedQuest(quest.Id) then
         local chain = {}
         for _, id in ipairs(previous) do table.insert(chain, _GetStep(id)) end
         table.insert(chain, _GetStep(quest.Id, true))
         for _, id in ipairs(following) do table.insert(chain, _GetStep(id)) end
-        table.insert(rows, {type = "caption", text = l10n("Chain") .. Questie:Colorize("   " .. (#previous + 1) .. " / " .. #chain, "gray")})
+        local onShowChain
+        if JourneyChainDiagram.CanShow(quest.Id) then
+            onShowChain = function() JourneyQuestDetails.OpenChainDiagram(quest.Id, previous, following) end
+        end
+        table.insert(rows, {
+            type = "caption",
+            text = l10n("Chain") .. Questie:Colorize("   " .. (#previous + 1) .. " / " .. #chain, "gray"),
+            onShowChain = onShowChain,
+        })
         for _, row in ipairs(chain) do table.insert(rows, row) end
     end
 

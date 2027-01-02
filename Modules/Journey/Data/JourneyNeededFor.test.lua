@@ -8,18 +8,27 @@ describe("JourneyNeededFor", function()
     ---@type table<ItemId, table>
     local items
     local function NoYield() end
+    local wasForever, corrections
 
     before_each(function()
+        wasForever = Questie.IsForever
+        Questie.IsForever = false
+        dofile("Modules/Libs/QuestieLib.lua")
         quests, items = {}, {}
         local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
         QuestieDB.QuestPointers = quests
         QuestieDB.QueryQuestSingle = function(questId, field) return quests[questId][field] end
+        QuestieDB.GetNextQuestInChain = function(questId) return quests[questId].nextQuestInChain end
         QuestieDB.QueryItemSingle = function(itemId, field) return items[itemId] and items[itemId][field] end
-        QuestieLoader:ImportModule("QuestieCorrections").questItemBlacklist = {}
+        corrections = QuestieLoader:ImportModule("QuestieCorrections")
+        corrections.questItemBlacklist, corrections.hiddenQuests, corrections.phaseHiddenQuests = {}, {}, {}
+        corrections.questReplacements = {}
 
         dofile("Modules/Journey/Data/JourneyNeededFor.lua")
         JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
     end)
+
+    after_each(function() Questie.IsForever = wasForever end)
 
     ---The order is up to Lua
     ---@param ids number[]
@@ -148,8 +157,162 @@ describe("JourneyNeededFor", function()
 
     end)
 
+    describe("GetDependentQuestIds", function()
+        it("indexes the current rows and resolves legacy prerequisite IDs on Forever", function()
+            Questie.IsForever = true
+            corrections.hiddenQuests[8938] = true
+            quests[8938] = {preQuestSingle = {1}, name = "Una compensación justa", objectives = {[3] = {{16680}, {16676}}}}
+            quests[84172] = {preQuestSingle = {1}, name = "Just Compensation", objectives = {[3] = {{16680}, {16676}}}}
+            quests[8930] = {preQuestGroup = {-8938}}
+            JourneyNeededFor.BuildChains(NoYield)
+
+            assert.are_same({8930}, JourneyNeededFor.GetDependentQuestIds(84172))
+            assert.are_same({}, JourneyNeededFor.GetDependentQuestIds(8938))
+            assert.are_same({84172}, JourneyNeededFor.GetDependentQuestIds(1))
+        end)
+
+        it("requires one matching step and excludes permanent, phase and map visibility false positives", function()
+            Questie.IsForever = true
+            local function Step()
+                return {
+                    nextQuestInChain = 99, requiredClasses = 4, requiredRaces = 2, zoneOrSort = 12,
+                    requiredSkill = {202, 100}, requiredLevel = 10, requiredMinRep = {1, 3000}, objectives = {{{34}}},
+                }
+            end
+            quests[99], quests[10], quests[11] = {}, Step(), Step()
+            corrections.hiddenQuests[10] = true
+            for _, key in ipairs({"requiredClasses", "requiredRaces", "requiredSkill", "requiredLevel", "requiredMinRep", "zoneOrSort", "objectives", "nextQuestInChain"}) do
+                quests[11] = Step()
+                quests[11][key] = nil
+                JourneyNeededFor.BuildChains(NoYield)
+                assert.are.equal(10, JourneyNeededFor.ResolveQuestId(10), key)
+            end
+            quests[10].objectives, quests[11].objectives = {{}}, {{}}
+            quests[11].nextQuestInChain = 99
+            JourneyNeededFor.BuildChains(NoYield)
+            assert.are.equal(10, JourneyNeededFor.ResolveQuestId(10))
+            quests[10], quests[11], quests[12] = Step(), Step(), Step()
+            JourneyNeededFor.BuildChains(NoYield)
+            assert.are.equal(10, JourneyNeededFor.ResolveQuestId(10))
+            corrections.hiddenQuests[12] = true
+            JourneyNeededFor.BuildChains(NoYield)
+            assert.are.equal(11, JourneyNeededFor.ResolveQuestId(10))
+            corrections.phaseHiddenQuests[10] = true
+            JourneyNeededFor.BuildChains(NoYield)
+            assert.are.equal(10, JourneyNeededFor.ResolveQuestId(10))
+            corrections.phaseHiddenQuests[10], corrections.hiddenQuests[10] = nil, "HIDE_ON_MAP"
+            JourneyNeededFor.BuildChains(NoYield)
+            assert.are.equal(10, JourneyNeededFor.ResolveQuestId(10))
+        end)
+
+        it("uses explicit rewrites only when their destination exists and treats it as authoritative", function()
+            Questie.IsForever = true
+            corrections.questReplacements = {[20] = 40, [21] = 40, [22] = 41}
+            quests[20], quests[21], quests[40] = {preQuestSingle = {1}}, {}, {}
+            -- A missing destination must not silently redirect to a similar quest.
+            corrections.hiddenQuests[22] = true
+            quests[22] = {nextQuestInChain = 42, objectives = {{{34}}}}
+            quests[23] = {nextQuestInChain = 42, objectives = {{{34}}}}
+            quests[42] = {preQuestSingle = {20, 21}, parentQuest = 20, breadcrumbs = {21}}
+            JourneyNeededFor.BuildChains(NoYield)
+            assert.are.same({}, JourneyNeededFor.GetDependentQuestIds(1))
+            assert.are.same({42}, JourneyNeededFor.GetDependentQuestIds(40))
+            assert.are.same({40}, JourneyNeededFor.GetQuestHierarchyIds(42, "parent"))
+            assert.are.same({40}, JourneyNeededFor.GetBreadcrumbInputs(42))
+            assert.are.equal(22, JourneyNeededFor.ResolveQuestId(22))
+            Questie.IsForever = false
+            JourneyNeededFor.BuildChains(NoYield)
+            assert.are.equal(20, JourneyNeededFor.ResolveQuestId(20))
+        end)
+
+        it("indexes both prerequisite fields, including exact IDs and possible group substitutions", function()
+            quests[10], quests[11] = {exclusiveTo = {11}}, {exclusiveTo = {10}}
+            quests[100] = {preQuestGroup = {10}, preQuestSingle = {10}}
+            quests[101] = {preQuestGroup = {-10}}
+
+            JourneyNeededFor.BuildChains(NoYield)
+
+            assert.are_same({100, 101}, JourneyNeededFor.GetDependentQuestIds(10))
+            assert.are_same({100}, JourneyNeededFor.GetDependentQuestIds(11))
+            assert.are_same({}, JourneyNeededFor.GetDependentQuestIds(101))
+        end)
+
+        it("opens from the tracker without reading objectives and reuses the chain index when Journey opens", function()
+            quests[10] = {}
+            quests[100] = {preQuestSingle = {10}, objectives = {{{299}}}}
+            local db = QuestieLoader:ImportModule("QuestieDB")
+            local read = spy.on(db, "QueryQuestSingle")
+            local jobs = {}
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) table.insert(jobs, job) end
+            local ready = spy.new(NoYield)
+            JourneyNeededFor.WhenChainsBuilt(ready)
+            JourneyNeededFor.WhenChainsBuilt(ready)
+            assert.are.equal(1, #jobs)
+            jobs[1](NoYield)
+            assert.spy(ready).was.called(2)
+            assert.are.same({100}, JourneyNeededFor.GetDependentQuestIds(10))
+            assert.spy(read).was_not.called_with(100, "objectives")
+            assert.are.equal(1, #jobs)
+
+            JourneyNeededFor.Start(NoYield)
+            assert.are.equal(2, #jobs)
+            jobs[2](NoYield)
+            assert.are.same({100}, JourneyNeededFor.GetQuestIds("npc", 299))
+            assert.are.equal(2, #jobs)
+        end)
+
+        it("notifies a diagram opened before the index is ready", function()
+            local work
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) work = job end
+            quests[10], quests[100] = {}, {preQuestSingle = {10}}
+            local found
+            JourneyNeededFor.Start(NoYield)
+            JourneyNeededFor.WhenChainsBuilt(function() found = JourneyNeededFor.GetDependentQuestIds(10) end)
+
+            assert.is_nil(found)
+            work(NoYield)
+            assert.are_same({100}, found)
+            local ready = spy.new(NoYield)
+            JourneyNeededFor.WhenChainsBuilt(ready)
+            assert.spy(ready).was.called_with()
+        end)
+    end)
+
+    describe("GetQuestHierarchyIds", function()
+        it("indexes both directions from either field and deduplicates reciprocal declarations", function()
+            quests[10] = {childQuests = {11, 12}}
+            quests[11] = {parentQuest = 10}
+            quests[12] = {}
+            quests[13] = {parentQuest = 10}
+            quests[14] = {parentQuest = 0}
+
+            JourneyNeededFor.BuildChains(NoYield)
+
+            assert.are_same({11, 12, 13}, JourneyNeededFor.GetQuestHierarchyIds(10, "child"))
+            for _, id in ipairs({11, 12, 13}) do
+                assert.are_same({10}, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))
+            end
+            assert.are_same({}, JourneyNeededFor.GetQuestHierarchyIds(14, "parent"))
+        end)
+    end)
+
     -- The first time the Journey is opened
     describe("Start", function()
+        it("reports failed refreshes without skipping later diagram requests", function()
+            local work, reported, notified = nil, {}, 0
+            QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, job) work = job end
+            local original = CallErrorHandler
+            _G.CallErrorHandler = function(message) table.insert(reported, message) end
+            JourneyNeededFor.WhenChainsBuilt(function() error("details", 0) end)
+            JourneyNeededFor.WhenChainsBuilt(function() error("diagram", 0) end)
+            JourneyNeededFor.WhenChainsBuilt(function() notified = notified + 1 end)
+
+            work(NoYield)
+            _G.CallErrorHandler = original
+            assert.are_same({"details", "diagram"}, reported)
+            assert.are.equal(1, notified)
+        end)
+
         it("should build it in a thread the first time, and say so once it is built", function()
             local threads, knownWhenSaid = {}, {}
             QuestieLoader:ImportModule("JourneyThread").StartInBackground = function(_, work) table.insert(threads, work) end
@@ -162,6 +325,9 @@ describe("JourneyNeededFor", function()
             assert.are_same({}, JourneyNeededFor.GetQuestIds("item", 725))
 
             threads[1](NoYield)
+            assert.are.equal(2, #threads)
+            assert.are.same({}, knownWhenSaid)
+            threads[2](NoYield)
 
             assert.are_same({{102}}, knownWhenSaid)
         end)

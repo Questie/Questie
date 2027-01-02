@@ -1,5 +1,6 @@
 dofile("setupTests.lua")
 
+local match = require("luassert.match")
 local LoadQuestieDBMock = dofile("test/QuestieDBMock.lua")
 
 describe("JourneyQuestDetails", function()
@@ -16,6 +17,7 @@ describe("JourneyQuestDetails", function()
     }
     local originalStrings, originalLibQuestieDB = {}, nil
     local questFields, hidden, opened, itemsWaitedFor, unmet, originalCSpell, originalBreakUp
+    local diagram
     local questFrames, flashedQuests, nearestSpawnZone, nearestStarterZone
     ---@type table<QuestId, {category: JourneyQuestCategory, reason: string?, stateName: string?}> What the quests are
     local categories
@@ -61,6 +63,7 @@ describe("JourneyQuestDetails", function()
         QuestieLoader:ImportModule("QuestXP").GetQuestLogRewardXP = function() return 0 end
         -- Every requirement of the quest's fields, like QuestieDB has them. Those are met unless a test says otherwise.
         unmet = {}
+        QuestieLoader:ImportModule("QuestiePlayer").HasRequiredClass = function() return not unmet.requiredClasses end
         QuestieDB.IsDoableVerbose = function(id, _, _, withRequirements)
             if not withRequirements then
                 return "Unavailable: Level too low", true, 0
@@ -104,18 +107,13 @@ describe("JourneyQuestDetails", function()
         _G.C_Spell = {GetSpellName = function(id) return id == 3365 and "Opening" or nil end}
         local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
         QuestieReputation.GetFactionName = function(id) return ({[72] = "Stormwind", [87] = "Bloodsail Buccaneers"})[id] end
-        -- The standings are tested with JourneyFactions. Of these, the Tillers are a friendship.
+        -- The standings are tested with JourneyFactions
         local JourneyFactions = QuestieLoader:ImportModule("JourneyFactions")
-        JourneyFactions.GetStandingAt = function(reputation)
-            local name, start = "Unfriendly", -3000
-            if reputation >= 3000 then
-                name, start = "Friendly", 3000
-            elseif reputation >= 0 then
-                name, start = "Neutral", 0
-            end
-            return {name = name, value = reputation - start}
-        end
-        JourneyFactions.IsFriendship = function(id) return id == 1272 end
+        local reputationTexts = {
+            ["72 3000"] = "Friendly", ["72 4500"] = "Friendly + 1,500", ["87 -3000"] = "Unfriendly", ["87 500"] = "Neutral + 500",
+            ["404 3000"] = "Friendly", ["1272 4500"] = "4,500",
+        }
+        JourneyFactions.GetReputationText = function(id, reputation) return reputationTexts[id .. " " .. reputation] end
         originalBreakUp = _G.BreakUpLargeNumbers
         _G.BreakUpLargeNumbers = function(number)
             return ({[1500] = "1,500", [4500] = "4,500"})[number] or tostring(number)
@@ -172,6 +170,10 @@ describe("JourneyQuestDetails", function()
         JourneyQuestCategories.GetShortDate = function() return "Nov 27" end
         JourneyQuestCategories.GetStatus = function(id) return "status of " .. id end
         dofile("Modules/Journey/Details/JourneyEntityDetails.lua")
+        diagram = QuestieLoader:ImportModule("JourneyChainDiagram")
+        diagram.HasRelatedQuest = function() return false end
+        diagram.CanShow = function() return true end
+        diagram.Show = spy.new(function() end)
         dofile("Modules/Journey/Details/JourneyQuestDetails.lua")
         JourneyQuestDetails = QuestieLoader:ImportModule("JourneyQuestDetails")
         JourneyIcon = QuestieLoader:ImportModule("JourneyIcon")
@@ -680,6 +682,85 @@ describe("JourneyQuestDetails", function()
     end)
 
     describe("related quests", function()
+        it("opens the diagram with the quest's previous and following steps", function()
+            questFields[93036].preQuestSingle = {92517}
+            questFields[94568] = {preQuestSingle = {93036}}
+            QuestieDB.GetNextQuestInChain = function(id) return id == 93036 and 94568 or nil end
+            QuestieDB.QuestPointers[94568] = true
+
+            JourneyQuestDetails.OpenChainDiagram(93036)
+
+            assert.spy(diagram.Show).was.called_with(93036, {92517}, {94568}, match.is_function())
+            assert.are_same({}, opened)
+        end)
+
+        it("skips a direct request for a quest unavailable to the diagram", function()
+            diagram.CanShow = function() return false end
+            JourneyQuestDetails.OpenChainDiagram(404404)
+            assert.spy(diagram.Show).was.not_called()
+        end)
+
+        it("keeps the chain text without an action when the diagram cannot open", function()
+            questFields[93036].preQuestSingle = {92517}
+            diagram.CanShow = function() return false end
+            local rows = GetRows()
+            assert.are_same({"Quest 92517", "Quest 93036"}, Section(rows, "Chain"))
+            for _, row in ipairs(rows) do
+                assert.is_nil(row.onShowChain)
+                if row.isCurrent then assert.is_nil(row.showTooltip) end
+            end
+        end)
+
+        it("opens the diagram when the index supplies the only relationship", function()
+            diagram.HasRelatedQuest = function(id) return id == 93036 end
+            local rows = GetRows()
+            assert.are_same({"Quest 93036"}, Section(rows, "Chain"))
+            for _, row in ipairs(rows) do
+                if row.onShowChain then row.onShowChain() end
+            end
+            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function())
+        end)
+
+        it("opens a quest of the diagram in the Journey, if the Journey can be opened", function()
+            local canOpen = false
+            local journey = QuestieLoader:ImportModule("QuestieJourney")
+            journey.OpenTab = spy.new(function() return canOpen end)
+            local journeyWindow = QuestieLoader:ImportModule("JourneyWindow")
+            journeyWindow.IsShown = function() return false end
+            JourneyQuestDetails.OpenChainDiagram(93036, {}, {})
+            local makeStep = diagram.Show.calls[1].vals[4]
+            local current, other = makeStep(93036), makeStep(92517)
+
+            current.onClick()
+            assert.spy(journey.OpenTab).was.called_with("quests")
+            assert.are.same({}, opened)
+
+            canOpen = true
+            current.onClick()
+            journeyWindow.IsShown = function() return true end
+            other.onClick()
+            assert.spy(journey.OpenTab).was.called(2)
+            assert.spy(diagram.Show).was.called(1)
+            assert.are.same({{"quest", 93036}, {"quest", 92517}}, opened)
+        end)
+
+        it("should open the diagram for a quest with only an incoming breadcrumb", function()
+            questFields[93036].breadcrumbs = {92517}
+            diagram.Show = spy.new(function(id, previous, following, makeStep)
+                assert.are.equal(93036, id)
+                assert.are.same({}, previous)
+                assert.are.same({}, following)
+                assert.are.equal("Quest 92517", makeStep(92517).text)
+            end)
+            local caption
+            for _, row in ipairs(GetRows()) do
+                if row.onShowChain then caption = row end
+            end
+            assert.is_not_nil(caption)
+            caption.onShowChain()
+            assert.spy(diagram.Show).was.called(1)
+        end)
+
         it("should lead to the quest before it in its chain", function()
             questFields[93036].preQuestSingle = {92517}
             local rows = GetRows()

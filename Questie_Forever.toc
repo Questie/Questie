@@ -283,6 +283,17 @@ Modules\Journey\Details\QuestieJourneyUtils.lua
 Modules\Journey\Data\QuestieJourneyFactions.lua
 Modules\Journey\tabs\MyJourney\History.lua
 Modules\Journey\tabs\MyJourney\QuestieJourneyShare.lua
+Modules\Journey\Details\JourneyChainStatus.lua
+Modules\Journey\Details\JourneyChainPlaces.lua
+Modules\Journey\Details\JourneyChainTooltip.lua
+Modules\Journey\Details\JourneyChainLayout.lua
+Modules\Journey\Details\JourneyChainCamera.lua
+Modules\Journey\Details\JourneyChainLine.lua
+Modules\Journey\Details\JourneyChainCard.lua
+Modules\Journey\Details\JourneyChainFooter.lua
+Modules\Journey\Details\JourneyChainView.lua
+Modules\Journey\Details\JourneyChainTestButtons.lua
+Modules\Journey\Details\JourneyChainDiagram.lua
 Modules\Journey\Details\JourneyQuestDetails.lua
 Modules\Journey\tabs\MyJourney\Note.lua
 Modules\Journey\tabs\MyJourney\MyJourney.lua

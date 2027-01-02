@@ -46,6 +46,14 @@ local function _AddResizeGrip(window, minWidth, minHeight, onResized)
     end)
 end
 
+---@return number red
+---@return number green
+---@return number blue
+function QuestieOptionsWindow.GetBackgroundColor()
+    if Questie.IsForever then return 30 / 255, 23 / 255, 18 / 255 end
+    return 0.16, 0.145, 0.133
+end
+
 ---@class QuestieWindowSettings
 ---@field name string Global name of the window, which also lets the Escape key close it
 ---@field title string
@@ -118,10 +126,12 @@ function QuestieOptionsWindow.Create(settings)
     local portrait = window.PortraitContainer.portrait
     if Questie.IsForever then
         if portrait then portrait:SetTexCoord(0.16, 0.86, 0.17, 0.87) end
-        if window.Bg then window.Bg:SetColorTexture(30 / 255, 23 / 255, 18 / 255, 0.96) end
     else
         if portrait then portrait:SetTexCoord(0.21, 0.815, 0.21, 0.815) end
-        if window.Bg then window.Bg:SetColorTexture(0.16, 0.145, 0.133, 0.96) end
+    end
+    if window.Bg then
+        local red, green, blue = QuestieOptionsWindow.GetBackgroundColor()
+        window.Bg:SetColorTexture(red, green, blue, 0.96)
     end
     QuestieOptionsUtils.DisableSnapping(portrait)
 

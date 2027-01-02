@@ -23,17 +23,17 @@ local GLOBALS = {
     "GameFontHighlightSmall", "C_Timer", "GetTime", "GetTimePreciseSec", "PlaySound", "SOUNDKIT", "IsMouseButtonDown",
     "strtrim", "print", "LibStub", "debugstack", "wipe", "OKAY", "Menu", "strsplit", "CreateScrollBoxListLinearView",
     "CreateDataProvider", "CreateIndexRangeDataProvider", "ScrollBoxConstants", "GetCursorPosition", "SetCursor", "C_Texture",
-    "GetCurrentKeyBoardFocus", "CreateColor", "BreakUpLargeNumbers",
+    "GetCurrentKeyBoardFocus", "CreateColor", "BreakUpLargeNumbers", "PixelUtil",
 }
 
 -- Art and setup calls that have no behavior worth simulating
 local NO_OP_METHODS = {
-    "AddMaskTexture", "ClearAllPoints", "RegisterForClicks", "SetAutoFocus",
-    "SetBlendMode", "SetCheckedTexture", "SetClampedToScreen", "SetColorTexture", "SetDisabledCheckedTexture",
+    "AddMaskTexture", "ClearAllPoints", "EnableMouseWheel", "RegisterForClicks", "SetAutoFocus",
+    "SetBlendMode", "SetCheckedTexture", "SetClampedToScreen", "SetClipsChildren", "SetColorTexture", "SetDisabledCheckedTexture",
     "SetDisabledTexture", "SetDrawLayer", "SetFixedWidth", "SetFontHeight", "SetFontString",
-    "SetHighlightAtlas", "SetHighlightTexture", "SetHorizTile", "SetJustifyH", "SetJustifyV",
-    "SetMaxLetters", "SetMovable", "SetPortraitTextureRaw", "SetPushedTexture",
-    "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetTitle", "SetWordWrap",
+    "SetHighlightAtlas", "SetHighlightTexture", "SetHitRectInsets", "SetHorizTile", "SetJustifyH", "SetJustifyV",
+    "SetMaxLetters", "SetMotionScriptsWhileDisabled", "SetMovable", "SetPortraitTextureRaw", "SetPushedTexture",
+    "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetTextureSliceMargins", "SetTextureSliceMode", "SetWordWrap",
     "StartMoving", "SetPortraitZoom", "SetGradient",
 }
 
@@ -324,6 +324,11 @@ function FakeUI.Install()
     function methods:GetWidth() return self.width end
     function methods:GetHeight() return self.height end
     function methods:GetSize() return self.width, self.height end
+    -- As if every frame was in the bottom left corner of the screen
+    function methods:GetLeft() return 0 end
+    function methods:GetBottom() return 0 end
+    function methods:GetRight() return self.width end
+    function methods:GetTop() return self.height end
     -- A frame only has one of each point, so setting it again moves it
     function methods:SetPoint(...)
         local point = {...}
@@ -353,6 +358,8 @@ function FakeUI.Install()
     function methods:StopMovingOrSizing() self.isSizing = false end
 
     function methods:GetEffectiveScale() return self.effectiveScale or 1 end
+    function methods:SetScale(scale) self.scale = scale end
+    function methods:GetScale() return self.scale or 1 end
     function methods:SetFrameStrata(strata) self.frameStrata = strata end
     function methods:GetFrameStrata() return self.frameStrata end
     function methods:SetFrameLevel(level) self.frameLevel = level end
@@ -380,8 +387,10 @@ function FakeUI.Install()
             local width = #line * CHARACTER_WIDTH
             lines = lines + (self.maxTextWidth and math.max(1, math.ceil(width / self.maxTextWidth)) or 1)
         end
+        lines = math.min(lines, self.maxLines or lines)
         return lines * (LINE_HEIGHTS[self.fontObject] or DEFAULT_LINE_HEIGHT)
     end
+    function methods:SetMaxLines(maxLines) self.maxLines = maxLines end
     function methods:IsMouseOver() return self.mouseOver == true end
     function methods:IsMouseMotionFocus() return ui.mouseFocus == self end
 
@@ -404,6 +413,7 @@ function FakeUI.Install()
         end
     end
     function methods:GetText() return self.text end
+    function methods:SetTitle(title) self.title = title end
     function methods:AddLine(text) self.lines = self.lines or {}; table.insert(self.lines, text) end
     -- A line with a text at the left and one at the right, which can be numbers like in the real one
     function methods:AddDoubleLine(left, right) self:AddLine({tostring(left), tostring(right)}) end
@@ -547,9 +557,12 @@ function FakeUI.Install()
 
     -- Textures and models
     -- An atlas is a part of an image, which a texture that is set afterwards would be cropped to as well
-    function methods:SetAtlas(atlas, useAtlasSize)
+    function methods:SetAtlas(atlas, useAtlasSize, _, resetTexCoords)
         AssertIsTexture(self)
-        self.atlas, self.texCoord = atlas, "the part that is the atlas"
+        if atlas ~= self.atlas or resetTexCoords then
+            self.texCoord = "the part that is the atlas"
+        end
+        self.atlas = atlas
         if useAtlasSize then self:SetSize(64, 64) end
     end
     function methods:SetTexture(texture)
@@ -559,6 +572,17 @@ function FakeUI.Install()
     function methods:SetTexCoord(...)
         AssertIsTexture(self)
         self.texCoord = {...}
+    end
+    function methods:GetTexCoord()
+        AssertIsTexture(self)
+        if type(self.texCoord) == "table" then
+            if #self.texCoord == 8 then return unpack(self.texCoord) end
+            local left, right, top, bottom = unpack(self.texCoord)
+            return left, top, left, bottom, right, top, right, bottom
+        end
+        local atlas = self.atlas and ui.atlases and ui.atlases[self.atlas]
+        if atlas and atlas.texCoord then return unpack(atlas.texCoord) end
+        return 0, 0, 0, 1, 1, 0, 1, 1
     end
     function methods:GetTexture() return self.texture end
     -- The texture of a button while it isn't pushed or disabled
@@ -680,11 +704,14 @@ function FakeUI.Install()
         return {
             r = r, g = g, b = b, a = a,
             GetRGB = function(color) return color.r, color.g, color.b end,
+            SetRGBA = function(color, ...) color.r, color.g, color.b, color.a = ... end,
             WrapTextInColorCode = function(color, text)
                 return ("|cff%.2x%.2x%.2x%s|r"):format(Byte(color.r), Byte(color.g), Byte(color.b), text)
             end,
         }
     end
+    -- As if one unit was one pixel of the screen
+    _G.PixelUtil = {GetNearestPixelSize = function(size) return size end}
     ui.knownNpcs = {}
     ui.modelLoadSeconds = 0
     _G.NineSliceUtil = {ApplyLayoutByName = function() end}

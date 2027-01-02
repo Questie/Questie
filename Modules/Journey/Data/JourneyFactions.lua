@@ -93,6 +93,19 @@ function JourneyFactions.IsMet(factionId)
     return QuestieReputation:GetPlayerReputations()[factionId] ~= nil
 end
 
+---Like the reputation bar shows it: the standing, and how far into it. A friendship has ranks of its own, which aren't supported
+---yet, so it is the reputation as it is.
+---@param factionId FactionId
+---@param reputation number
+---@return string
+function JourneyFactions.GetReputationText(factionId, reputation)
+    if JourneyFactions.IsFriendship(factionId) then
+        return BreakUpLargeNumbers(reputation)
+    end
+    local standing = JourneyFactions.GetStandingAt(reputation)
+    return standing.value > 0 and standing.name .. " + " .. BreakUpLargeNumbers(standing.value) or standing.name
+end
+
 ---@param standing JourneyFactions.Standing
 ---@return string
 function JourneyFactions.GetStandingText(standing)

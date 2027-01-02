@@ -11,6 +11,7 @@ describe("WaypointHover", function()
         return {
             data = data,
             IsVisible = function() return true end,
+            ShowHoverTooltip = spy.new(function() end),
             scripts = {OnEnter = spy.new(function() end), OnLeave = spy.new(function() end), OnClick = spy.new(function() end)},
             GetScript = function(self, name) return self.scripts[name] end,
         }
@@ -67,6 +68,7 @@ describe("WaypointHover", function()
         AssertListedOnMinimap()
         assert.spy(QuestieWaypoints.SetHighlighted).was.called_with(data, true, "path")
         assert.spy(icon.scripts.OnEnter).was.not_called()
+        assert.spy(icon.ShowHoverTooltip).was.not_called()
 
         WaypointHover.Set("minimap", nil)
         AssertReleased(_G.Minimap, minimapTooltip)
@@ -129,6 +131,8 @@ describe("WaypointHover", function()
         local icon = Icon(data)
         WaypointHover.Set("map", {data = data}, icon)
         tooltipOwner = {}
+        assert.spy(icon.ShowHoverTooltip).was.called_with(icon)
+        assert.spy(icon.scripts.OnEnter).was.not_called()
 
         WaypointHover.Set("map", nil)
 

@@ -41,10 +41,9 @@ local function _Enter(path, icon)
         MapIconTooltip.ShowForIcons(Minimap, QuestieWaypoints.MinimapIcons(path), MapIconTooltip.MinimapTooltip())
         return
     end
-    local onEnter = ownIcon and icon:IsVisible() and icon:GetScript("OnEnter")
-    if onEnter then
+    if ownIcon and icon:IsVisible() then
         enteredIcon = icon
-        onEnter(icon)
+        icon:ShowHoverTooltip()
     else
         QuestieWaypoints.SetHighlighted(path.data, true, "path")
     end

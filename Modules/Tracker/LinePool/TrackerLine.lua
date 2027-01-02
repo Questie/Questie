@@ -61,6 +61,14 @@ local LSM30 = LibStub("LibSharedMedia-3.0")
 
 local _SetMode, _OnClickQuest, _OnClickAchieve, _OnClickRecipe, _OnClickBar
 
+---@type fun(questId: QuestId)
+local openChainDiagram
+
+---@param onOpenChainDiagram fun(questId: QuestId)
+function TrackerLine.Initialize(onOpenChainDiagram)
+    openChainDiagram = onOpenChainDiagram
+end
+
 local lineMarginLeft = 10
 
 -- Hovering a quest objective previews it on the maps: its icons grow, its quest goes in the spotlight,
@@ -324,6 +332,9 @@ _OnClickQuest = function(self, button)
         end
     elseif TrackerShortcuts.Matches("trackerbindOpenQuestLog", button) then
         TrackerUtils:ShowQuestLog(self.Quest)
+    elseif TrackerShortcuts.Matches("trackerbindShowChainDiagram", button) then
+        TrackerQuestTooltip.Hide(self)
+        openChainDiagram(self.Quest.Id)
     elseif button == "RightButton" then
         local menu = TrackerMenu:GetMenuForQuest(self.Quest)
         QuestieMenuBuilder.Show(menu)

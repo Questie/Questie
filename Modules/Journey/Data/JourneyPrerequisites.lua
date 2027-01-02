@@ -25,7 +25,7 @@ end
 
 ---@param requiredRaces number? @Race mask, nil or 0 for all races
 ---@return string? faction @"Alliance" or "Horde", nil when both or neither of the factions' races are required
-local function _GetOnlyFaction(requiredRaces)
+function JourneyPrerequisites.GetOnlyFaction(requiredRaces)
     if not requiredRaces then
         return nil
     end
@@ -44,7 +44,7 @@ end
 ---@param questIds QuestId[]
 ---@return QuestId[]
 function JourneyPrerequisites.GetForFaction(requiredRaces, questIds)
-    local otherFaction = OTHER_FACTION[_GetOnlyFaction(requiredRaces) or QuestiePlayer.faction]
+    local otherFaction = OTHER_FACTION[JourneyPrerequisites.GetOnlyFaction(requiredRaces) or QuestiePlayer.faction]
     if not otherFaction then
         -- Neutral Pandaren can still become either
         return questIds
@@ -52,7 +52,7 @@ function JourneyPrerequisites.GetForFaction(requiredRaces, questIds)
 
     local shown = {}
     for _, questId in ipairs(questIds) do
-        if _GetOnlyFaction(QuestieDB.QueryQuestSingle(questId, "requiredRaces")) ~= otherFaction then
+        if JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(questId, "requiredRaces")) ~= otherFaction then
             shown[#shown + 1] = questId
         end
     end
@@ -74,16 +74,27 @@ end
 ---The quests of which a quest requires one to be finished, without those only the other faction has access to, and without
 ---those that aren't in the database, which couldn't be shown or opened. Those are left out first, so that GetShown still
 ---shows the others when it would leave out every one of them.
+---The diagram gets those of both factions for a shared quest, and shows those of the faction it is about.
 ---@param questId QuestId
+---@param showBothFactions boolean?
+---@param resolveId (fun(id: QuestId): QuestId)?
 ---@return QuestId[]
-function JourneyPrerequisites.GetOneOf(questId)
-    local inDatabase = {}
-    for _, id in ipairs(QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}) do
-        if QuestieDB.QuestPointers[id] then
+---@return boolean hasRequirement Whether it requires one at all, also if that one isn't in the database
+function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
+    local required = QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}
+    local inDatabase, seen = {}, {}
+    for _, id in ipairs(required) do
+        if resolveId then id = resolveId(id) end
+        if QuestieDB.QuestPointers[id] and not seen[id] then
             table.insert(inDatabase, id)
+            seen[id] = true
         end
     end
-    return JourneyPrerequisites.GetShown(QuestieDB.QueryQuestSingle(questId, "requiredRaces"), inDatabase)
+    local races = QuestieDB.QueryQuestSingle(questId, "requiredRaces")
+    if showBothFactions and not JourneyPrerequisites.GetOnlyFaction(races) then
+        return inDatabase, #required > 0
+    end
+    return JourneyPrerequisites.GetShown(races, inDatabase), #required > 0
 end
 
 ---The quests of which a quest requires all to be finished, without those that aren't in the database. QuestieDB accepts one

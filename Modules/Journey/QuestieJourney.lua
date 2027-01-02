@@ -18,6 +18,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local Expansions = QuestieLoader:ImportModule("Expansions")
 ---@type JourneyWindow
 local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+---@type JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type CompletedQuests
 local CompletedQuests = QuestieLoader:ImportModule("CompletedQuests")
 ---@type QuestieJourneyFactions
@@ -66,6 +68,8 @@ local function checkForCharacterRecreation()
 end
 
 function QuestieJourney:Initialize()
+    -- The chain can also be open without the Journey
+    JourneyWindow.Initialize(JourneyChainDiagram.Hide, JourneyChainDiagram.RefreshQuestState)
     local continents = {}
     for id, name in pairs(l10n.continentLookup) do
         if not (questCategoryKeys.OUTLAND == id and Expansions.Current < Expansions.Tbc) and
@@ -248,6 +252,8 @@ function QuestieJourney:AbandonQuest(questId)
         }
 
         _AddEntry(entry)
+    else
+        JourneyWindow.Refresh()
     end
 end
 
@@ -263,4 +269,6 @@ function QuestieJourney:CompleteQuest(questId)
     }
 
     _AddEntry(entry)
+    -- Refreshing the Journey did this too, but not for which quest
+    JourneyChainDiagram.RefreshQuestState(questId)
 end

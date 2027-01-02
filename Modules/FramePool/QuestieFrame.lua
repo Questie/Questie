@@ -26,11 +26,33 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
 ---@type QuestieCombatQueue
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+---@type TrackerShortcuts
+local TrackerShortcuts = QuestieLoader:ImportModule("TrackerShortcuts")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 
 ---@type HBDPins
 local HBDPins = QuestieLoader:ImportModule("HBDPins")
+
+local openChainDiagram
+
+---@param onOpenChainDiagram fun(questId: QuestId)
+function QuestieFrame.Initialize(onOpenChainDiagram)
+    openChainDiagram = onOpenChainDiagram
+end
+
+local function _IsChainDiagramClick(frame, button)
+    return Questie.db.profile.trackerEnabled and openChainDiagram and frame.data and frame.data.QuestData
+        and TrackerShortcuts.Matches("trackerbindShowChainDiagram", button)
+end
+
+local function _StopWatchingRightShortcut(frame)
+    if frame.watchingRightShortcut then
+        frame.watchingRightShortcut = nil
+        frame:UnregisterEvent("MODIFIER_STATE_CHANGED")
+        QuestieFrame.EnsureRightClickPassThrough(frame)
+    end
+end
 
 ---@alias StarterType "itemFromMonster"|"itemFromObject"|"Object"
 
@@ -135,6 +157,8 @@ function QuestieFrame.CreateIconFrame(frameId)
     ---@field _pictureWidth number? The grown picture's width last fitted; nil while the picture fills the frame.
     ---@field _loaded boolean? The draw queue added it to HereBeDragons; until then it is on no map.
     ---@field _hidden_by_flash boolean? Hidden while the tracker's Show on Map flashes another objective.
+    ---@field watchingRightShortcut boolean?
+    ---@field ShowHoverTooltip fun(self: IconFrame)
     local newFrame = CreateFrame("Button", "QuestieFrame" .. frameId)
     newFrame.frameId = frameId
 
@@ -195,11 +219,13 @@ function QuestieFrame.CreateIconFrame(frameId)
     newFrame.glowTexture = glowTexture
     newFrame.overlayTexture = overlayTexture
 
+    newFrame.ShowHoverTooltip = _QuestieFrame.ShowHoverTooltip
     newFrame:SetScript("OnEnter", _QuestieFrame.OnEnter)
-    newFrame:SetScript("OnLeave", _QuestieFrame.OnLeave) --Script Exit Tooltip
+    newFrame:SetScript("OnLeave", _QuestieFrame.OnLeave)
+    newFrame:SetScript("OnEvent", QuestieFrame.EnsureRightClickPassThrough)
     -- A grown picture has a size of its own, so it follows every resize, such as a flash's pulse.
     newFrame:SetScript("OnSizeChanged", _QuestieFrame.GlowUpdate)
-    newFrame:RegisterForClicks("LeftButtonUp")
+    newFrame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     QuestieFrame.EnsureRightClickPassThrough(newFrame)
     newFrame:SetScript("OnClick", _QuestieFrame.OnClick);
 
@@ -236,10 +262,20 @@ function QuestieFrame.ApplyHoverHighlights(icon)
     IconHighlight.StartHover(icon)
 end
 
----The icon's OnEnter. An icon faded out to nothing is not there to hover: it starts no hover and
----shows no tooltip.
+-- Only a real mouse enter should capture the Journey shortcut. Hovering a patrol
+-- path shares the icon's tooltip and highlights without taking its mouse clicks.
 ---@param self IconFrame
 function _QuestieFrame.OnEnter(self)
+    if self.data and self.data.QuestData then
+        self.watchingRightShortcut = true
+        self:RegisterEvent("MODIFIER_STATE_CHANGED")
+        QuestieFrame.EnsureRightClickPassThrough(self)
+    end
+    _QuestieFrame.ShowHoverTooltip(self)
+end
+
+---@param self IconFrame
+function _QuestieFrame.ShowHoverTooltip(self)
     if select(4, self.texture:GetVertexColor()) == 0 then return end
     self.hoverData = self.data
     QuestieFrame.ApplyHoverHighlights(self)
@@ -248,6 +284,7 @@ end
 
 ---@param self IconFrame
 function _QuestieFrame.OnLeave(self)
+    _StopWatchingRightShortcut(self)
     if WorldMapTooltip then
         WorldMapTooltip:Hide()
         WorldMapTooltip._rebuild = nil
@@ -289,11 +326,13 @@ function _QuestieFrame.SetVertexColor(self, r, g, b, a)
     end
 end
 
--- Right clicks fall through to the map, so Blizzard zooms out/pings securely without causing taints.
--- SetPassThroughButtons is blocked in combat, so frames acquired then retry once combat ends.
+-- Unbound right clicks fall through so Blizzard zooms out or pings securely.
+-- SimpleScriptRegionAPI lists variadic buttons on Era, Anniversary, Titan, Cata, Mists and Forever.
+-- Changes during combat wait until the lockdown ends.
 ---@param frame IconFrame
 function QuestieFrame.EnsureRightClickPassThrough(frame)
-    if frame:ShouldButtonPassThrough("RightButton") then
+    local passThrough = not (frame.watchingRightShortcut and _IsChainDiagramClick(frame, "RightButton"))
+    if (not not frame:ShouldButtonPassThrough("RightButton")) == passThrough then
         return
     end
     if InCombatLockdown() then
@@ -302,7 +341,11 @@ function QuestieFrame.EnsureRightClickPassThrough(frame)
         end
         return
     end
-    frame:SetPassThroughButtons("RightButton")
+    if passThrough then
+        frame:SetPassThroughButtons("RightButton")
+    else
+        frame:SetPassThroughButtons()
+    end
 end
 
 ---@param frame IconFrame
@@ -314,18 +357,23 @@ end
 ---@param self IconFrame
 function _QuestieFrame.OnClick(self, button)
     local uiMapId = self.UiMapID
+    if uiMapId and _IsChainDiagramClick(self, button) and not TrackerShortcuts.IsLinkClick(button) then
+        openChainDiagram(self.data.Id)
+        return
+    end
+    -- All other pin actions are left-click actions, even if lockdown deferred
+    -- restoring right-button pass-through after the diagram modifier changed.
+    if button ~= "LeftButton" then return end
 
     if uiMapId and WorldMapFrame:IsShown() and (not IsModifierKeyDown()) and (not self.miniMapIcon) then
-        if button == "LeftButton" then
-            if uiMapId ~= WorldMapFrame:GetMapID() then
-                QuestieCompat.OpenWorldMap(uiMapId)
-            else
-                _Emit("Click", self)
-            end
+        if uiMapId ~= WorldMapFrame:GetMapID() then
+            QuestieCompat.OpenWorldMap(uiMapId)
+        else
+            _Emit("Click", self)
         end
     else
         -- This will work in either the WorldMapFrame or the MiniMapFrame as long as there is an icon
-        if uiMapId and button == "LeftButton" then
+        if uiMapId then
             local frameData = self.data
             if ChatEdit_GetActiveWindow() and frameData.QuestData then
                 ChatEdit_InsertLink(QuestieLink.GetQuestLinkStringById(frameData.Id))
@@ -444,6 +492,7 @@ end
 
 ---@param self IconFrame
 function _QuestieFrame.BaseOnHide(self)
+    _StopWatchingRightShortcut(self)
     self.glowTexture:Hide()
     _Emit("NativeVisibilityChanged", self)
 end
@@ -565,6 +614,7 @@ function _QuestieFrame.Unload(self)
     end
     self._needsUnload = nil
     self._loaded = nil
+    _StopWatchingRightShortcut(self)
 
     self:SetScript("OnShow", nil)
     self:SetScript("OnHide", nil)

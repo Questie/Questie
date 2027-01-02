@@ -21,7 +21,8 @@ describe("WaypointMap", function()
         return {
             data = data,
             IsVisible = function() return true end,
-            scripts = {OnEnter = spy.new(function() end), OnLeave = spy.new(function() end), OnClick = spy.new(function() end)},
+            ShowHoverTooltip = spy.new(function() end),
+            scripts = {OnLeave = spy.new(function() end), OnClick = spy.new(function() end)},
             GetScript = function(self, name) return self.scripts[name] end,
         }
     end
@@ -234,7 +235,7 @@ describe("WaypointMap", function()
         it("opens the owner's tooltip near the line, and closes it on leaving", function()
             -- 2.5 canvas units below the line, inside the 3-unit hover reach.
             assert.is_true(Hover(0.5, 0.505))
-            assert.spy(path.owner.scripts.OnEnter).was.called_with(path.owner)
+            assert.spy(path.owner.ShowHoverTooltip).was.called_with(path.owner)
 
             tooltipOwner = path.owner
             assert.is_false(Hover(0.5, 0.6))
@@ -273,7 +274,7 @@ describe("WaypointMap", function()
             Hover(0.5, 0.505)
             Hover(0.5, 0.605)
 
-            assert.spy(path.owner.scripts.OnEnter).was.called(1)
+            assert.spy(path.owner.ShowHoverTooltip).was.called(1)
             assert.spy(path.owner.scripts.OnLeave).was.not_called()
         end)
 
@@ -281,7 +282,7 @@ describe("WaypointMap", function()
             path.owner.IsVisible = function() return false end
             Hover(0.5, 0.505)
 
-            assert.spy(path.owner.scripts.OnEnter).was.not_called()
+            assert.spy(path.owner.ShowHoverTooltip).was.not_called()
             assert.spy(QuestieWaypoints.SetHighlighted).was.called_with(path.data, true, "path")
 
             layers.paths.Hover(nil)
@@ -306,7 +307,7 @@ describe("WaypointMap", function()
             -- The map switched, but the driver has not drawn for it yet.
             mapId = 2
             assert.is_false(Hover(0.5, 0.505))
-            assert.spy(path.owner.scripts.OnEnter).was.not_called()
+            assert.spy(path.owner.ShowHoverTooltip).was.not_called()
         end)
 
         it("keeps its reach on screen while zooming", function()

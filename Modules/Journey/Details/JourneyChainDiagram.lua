@@ -1,0 +1,721 @@
+---@class JourneyChainDiagram
+local JourneyChainDiagram = QuestieLoader:CreateModule("JourneyChainDiagram")
+---@type QuestieDB
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+---@type QuestiePlayer
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+---@type QuestieCorrections
+local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
+---@type QuestieQuestBlacklist
+local QuestieQuestBlacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
+---@type JourneyChainTestButtons
+local JourneyChainTestButtons = QuestieLoader:ImportModule("JourneyChainTestButtons")
+---@type JourneyChainView
+local JourneyChainView = QuestieLoader:ImportModule("JourneyChainView")
+---@type JourneyPrerequisites
+local JourneyPrerequisites = QuestieLoader:ImportModule("JourneyPrerequisites")
+---@type JourneyNeededFor
+local JourneyNeededFor = QuestieLoader:ImportModule("JourneyNeededFor")
+---@type JourneyThread
+local JourneyThread = QuestieLoader:ImportModule("JourneyThread")
+---@type l10n
+local l10n = QuestieLoader:ImportModule("l10n")
+
+---@class JourneyChainDiagram.Edge
+---@field from JourneyChainDiagram.Node
+---@field to JourneyChainDiagram.Node
+---@field kind "next"|"required"|"breadcrumb"|"parent"|"startsWith"
+---@field exclusiveFork {quests: JourneyChainDiagram.Node[]}? The quests after `from` of which only one can be done, if `to` is one
+
+---@class JourneyChainDiagram.Node
+---@field id QuestId? Only quest nodes have an ID
+---@field operator ("AND"|"OR"|"XOR")? Only junctions have an operator
+---@field incoming JourneyChainDiagram.Edge[]
+---@field outgoing JourneyChainDiagram.Edge[]
+---@field requiredFaction string?
+---@field nextId QuestId? The quest its giver offers next, in the chain or not
+---@field junctionKey string? Junctions with the same key require the same quests
+
+---@class JourneyChainDiagram.Graph
+---@field nodes JourneyChainDiagram.Node[]
+---@field edges JourneyChainDiagram.Edge[]
+---@field byId table<QuestId, JourneyChainDiagram.Node>
+---@field missingRequirements boolean? Whether a quest needs one that can't be shown
+
+-- The chain that was asked for last, until the Journey closes
+local viewRequest
+
+---Journey can open a quest by ID even when Questie's visibility rules hide it.
+---@param id QuestId
+---@return boolean
+function JourneyChainDiagram.CanShow(id)
+    return not not QuestieDB.QuestPointers[JourneyNeededFor.ResolveQuestId(id)]
+end
+
+local function _GetSelectedClassMask(id)
+    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
+    -- When inspecting a quest for another class, follow that class's chain.
+    if classes and classes ~= 0 and not QuestiePlayer.HasRequiredClass(classes) then
+        return classes
+    end
+end
+
+local function _MatchesClass(id, selectedClassMask)
+    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
+    if not classes or classes == 0 then return true end
+    if selectedClassMask then return bit.band(classes, selectedClassMask) ~= 0 end
+    return QuestiePlayer.HasRequiredClass(classes)
+end
+
+local function _IncludeHiddenQuests(selectedId)
+    local hidden = QuestieCorrections.hiddenQuests[selectedId]
+    -- When inspecting a hidden quest, its prerequisites and follow-ups may be hidden too.
+    return hidden and hidden ~= QuestieQuestBlacklist.HIDE_ON_MAP and not QuestieCorrections.phaseHiddenQuests[selectedId]
+end
+
+local function _QuestFaction(id)
+    return JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
+end
+
+---The diagram shows one faction. The quest decides which, if only one faction can do it.
+---@return string? faction nil for a neutral player, who can still become either
+local function _GetViewedFaction(currentId)
+    return _QuestFaction(currentId) or QuestiePlayer.faction
+end
+
+local function _MatchesViewedFaction(id, viewedFaction)
+    if viewedFaction ~= "Alliance" and viewedFaction ~= "Horde" then return true end
+    local faction = _QuestFaction(id)
+    return not faction or faction == viewedFaction
+end
+
+local function _CanIncludeQuest(id, includeHidden, selectedClassMask, viewedFaction)
+    return id and JourneyChainDiagram.CanShow(id)
+        and _MatchesViewedFaction(id, viewedFaction)
+        and (includeHidden or not QuestieCorrections.hiddenQuests[id] or QuestieCorrections.phaseHiddenQuests[id])
+        and _MatchesClass(id, selectedClassMask)
+end
+
+local function _CanIncludeRequirement(id, includeHidden, viewedFaction)
+    local hidden = QuestieCorrections.hiddenQuests[id]
+    return JourneyChainDiagram.CanShow(id)
+        and _MatchesViewedFaction(id, viewedFaction)
+        and (includeHidden or not hidden or hidden == QuestieQuestBlacklist.HIDE_ON_MAP or QuestieCorrections.phaseHiddenQuests[id])
+end
+
+-- A quest can unlock an optional introduction to a separate quest category
+-- while its own chain continues elsewhere. Positive zone IDs are locations,
+-- so travelling between zones does not by itself start a new storyline.
+local function _IsSeparateUnlock(sourceId, leadId)
+    local category = QuestieDB.QueryQuestSingle(leadId, "zoneOrSort")
+    if not category or category >= 0 or category == QuestieDB.QueryQuestSingle(sourceId, "zoneOrSort") then return false end
+    local continuation = JourneyNeededFor.GetNextQuest(sourceId)
+    if not continuation or continuation == leadId then return false end
+    local destinations = JourneyNeededFor.GetBreadcrumbFollowUpIds(leadId)
+    local destination = destinations[1]
+    return #destinations == 1 and destination ~= continuation and destination ~= sourceId
+        and QuestieDB.QuestPointers[destination] and QuestieDB.QueryQuestSingle(destination, "zoneOrSort") == category
+end
+
+local function _CanReach(from, to, visited)
+    if from == to then return true end
+    if visited[from] then return false end
+    visited[from] = true
+    for _, edge in ipairs(from.outgoing) do
+        if _CanReach(edge.to, to, visited) then return true end
+    end
+    return false
+end
+
+local function _Connect(graph, from, to, kind)
+    for _, edge in ipairs(from.outgoing) do
+        -- The explicit parent relationship can coexist with an existing prerequisite.
+        if edge.to == to and ((kind ~= "parent" and kind ~= "startsWith") or edge.kind == kind) then return end
+    end
+    -- Some quests lead back to an earlier one
+    if _CanReach(to, from, {}) then return end
+    local edge = {from = from, to = to, kind = kind}
+    from.outgoing[#from.outgoing + 1] = edge
+    to.incoming[#to.incoming + 1] = edge
+    graph.edges[#graph.edges + 1] = edge
+end
+
+local function _Contains(ids, wanted)
+    for _, id in ipairs(ids) do
+        if id == wanted then return true end
+    end
+    return false
+end
+
+local function _ForRelatedFaction(id, candidates)
+    if #candidates == 0 then return candidates end
+    local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
+    -- A shared quest can connect to a separate branch for each faction.
+    if not JourneyPrerequisites.GetOnlyFaction(races) then
+        return candidates
+    end
+    return JourneyPrerequisites.GetForFaction(races, candidates)
+end
+
+local function _GroupMemberChoices(signedId)
+    local id = JourneyNeededFor.ResolveQuestId(math.abs(signedId))
+    local choices = {id}
+    if signedId > 0 then
+        for _, alternative in ipairs(QuestieDB.QueryQuestSingle(id, "exclusiveTo") or {}) do
+            alternative = JourneyNeededFor.ResolveQuestId(alternative)
+            if not _Contains(choices, alternative) then choices[#choices + 1] = alternative end
+        end
+    end
+    return choices
+end
+
+local function _FollowsPrerequisite(dependent, prerequisite)
+    if _IsSeparateUnlock(prerequisite, dependent) then return false end
+    if _Contains(JourneyPrerequisites.GetOneOf(dependent, true, JourneyNeededFor.ResolveQuestId), prerequisite) then return true end
+    for _, member in ipairs(QuestieDB.QueryQuestSingle(dependent, "preQuestGroup") or {}) do
+        if _Contains(_GroupMemberChoices(member), prerequisite) then return true end
+    end
+    return false
+end
+
+local function _GetBreadcrumbInputs(id)
+    return _ForRelatedFaction(id, JourneyNeededFor.GetBreadcrumbInputs(id))
+end
+
+---@param id QuestId
+---@return boolean
+function JourneyChainDiagram.HasRelatedQuest(id)
+    id = JourneyNeededFor.ResolveQuestId(id)
+    if not JourneyChainDiagram.CanShow(id) then return false end
+    local selectedClassMask = _GetSelectedClassMask(id)
+    local includeHidden = _IncludeHiddenQuests(id)
+    local viewedFaction = _GetViewedFaction(id)
+    local function CanShowRelated(related)
+        return related ~= id and _CanIncludeQuest(related, includeHidden, selectedClassMask, viewedFaction)
+    end
+
+    local nextId = JourneyNeededFor.GetNextQuest(id)
+    if CanShowRelated(nextId) then return true end
+    local start = JourneyNeededFor.GetAvailableStartingWith(id)
+    if start and start ~= id and _MatchesViewedFaction(start, viewedFaction) then return true end
+    for _, followUp in ipairs(_ForRelatedFaction(id, JourneyNeededFor.GetAvailableStartingWithFollowUps(id))) do
+        if CanShowRelated(followUp) then return true end
+    end
+    -- Keep the diagram available when its only relationship is a hidden requirement.
+    for _, prerequisite in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestSingle") or {}) do
+        local resolved = JourneyNeededFor.ResolveQuestId(prerequisite)
+        if resolved ~= id and _MatchesViewedFaction(resolved, viewedFaction) then return true end
+    end
+    for _, member in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestGroup") or {}) do
+        for _, candidate in ipairs(_GroupMemberChoices(member)) do
+            if candidate ~= id and _MatchesViewedFaction(candidate, viewedFaction) then return true end
+        end
+    end
+    for _, breadcrumb in ipairs(_GetBreadcrumbInputs(id)) do
+        if CanShowRelated(breadcrumb) then return true end
+    end
+    for _, parent in ipairs(_ForRelatedFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do
+        if CanShowRelated(parent) then return true end
+    end
+    for _, child in ipairs(_ForRelatedFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "child"))) do
+        if CanShowRelated(child) then return true end
+    end
+    for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
+        if CanShowRelated(predecessor) then return true end
+    end
+    for _, followUp in ipairs(_ForRelatedFaction(id, JourneyNeededFor.GetBreadcrumbFollowUpIds(id))) do
+        if CanShowRelated(followUp) and _Contains(_GetBreadcrumbInputs(followUp), id) then return true end
+    end
+    for _, dependent in ipairs(_ForRelatedFaction(id, JourneyNeededFor.GetDependentQuestIds(id))) do
+        if CanShowRelated(dependent) and _FollowsPrerequisite(dependent, id) then return true end
+    end
+    return false
+end
+
+local function _AreOppositeFactions(first, second)
+    return first and second and first ~= second
+end
+
+local function _AreMutuallyExclusive(quests)
+    if #quests < 2 then return false end
+    for _, quest in ipairs(quests) do
+        local exclusiveTo = QuestieDB.QueryQuestSingle(quest.id, "exclusiveTo") or {}
+        for _, other in ipairs(quests) do
+            if quest ~= other and not _AreOppositeFactions(quest.requiredFaction, other.requiredFaction)
+                and not _Contains(exclusiveTo, other.id) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+local function _GetOperator(sources, operator)
+    return operator == "OR" and _AreMutuallyExclusive(sources) and "XOR" or operator
+end
+
+local function _GetExclusiveGroups(quests, considerFaction)
+    if #quests < 2 then return {} end
+    local exclusions, groups, groupsByKey = {}, {}, {}
+    for _, quest in ipairs(quests) do
+        exclusions[quest.id] = QuestieDB.QueryQuestSingle(quest.id, "exclusiveTo") or {}
+    end
+    for _, quest in ipairs(quests) do
+        local ids = {quest.id}
+        for _, other in ipairs(quests) do
+            if quest ~= other and ((considerFaction and _AreOppositeFactions(quest.requiredFaction, other.requiredFaction))
+                or (_Contains(exclusions[quest.id], other.id) and _Contains(exclusions[other.id], quest.id))) then
+                ids[#ids + 1] = other.id
+            end
+        end
+        if #ids > 1 then
+            table.sort(ids)
+            local key = table.concat(ids, ",")
+            local group = groupsByKey[key]
+            if not group then
+                group = {size = #ids, quests = {}}
+                groupsByKey[key] = group
+                groups[#groups + 1] = group
+            end
+            group.quests[#group.quests + 1] = quest
+        end
+    end
+    -- Identical sets form disjoint groups whose members all exclude one another.
+    for index = #groups, 1, -1 do
+        if #groups[index].quests ~= groups[index].size then table.remove(groups, index) end
+    end
+    return groups
+end
+
+local function _ConnectChildren(graph, parent, children)
+    local destinationByChild = {}
+    for _, group in ipairs(_GetExclusiveGroups(children)) do
+        local junction = {operator = "XOR", incoming = {}, outgoing = {}}
+        graph.nodes[#graph.nodes + 1] = junction
+        _Connect(graph, parent, junction, "parent")
+        for _, child in ipairs(group.quests) do destinationByChild[child] = junction end
+    end
+    for _, child in ipairs(children) do
+        _Connect(graph, destinationByChild[child] or parent, child, "parent")
+    end
+end
+
+local function _MarkExclusiveFollowUps(quest)
+    if #quest.outgoing < 2 then return end
+    local edges, targets = {}, {}
+    for _, edge in ipairs(quest.outgoing) do
+        if edge.kind == "required" and edge.to.id then
+            edges[#edges + 1], targets[#targets + 1] = edge, edge.to
+        end
+    end
+    for _, group in ipairs(_GetExclusiveGroups(targets, true)) do
+        for _, edge in ipairs(edges) do
+            if _Contains(group.quests, edge.to) then edge.exclusiveFork = group end
+        end
+    end
+end
+
+local function _KeepSelectedComponent(graph, quests, selected)
+    local connected, pending = {[selected] = true}, {selected}
+    for _, node in ipairs(pending) do
+        for _, edge in ipairs(node.incoming) do
+            if not connected[edge.from] then
+                connected[edge.from] = true
+                pending[#pending + 1] = edge.from
+            end
+        end
+        for _, edge in ipairs(node.outgoing) do
+            if not connected[edge.to] then
+                connected[edge.to] = true
+                pending[#pending + 1] = edge.to
+            end
+        end
+    end
+    if #pending == #graph.nodes then return quests end
+    local keptQuests, keptNodes, keptEdges = {}, {}, {}
+    for _, quest in ipairs(quests) do
+        if connected[quest] then
+            keptQuests[#keptQuests + 1] = quest
+        else
+            graph.byId[quest.id] = nil
+        end
+    end
+    for _, node in ipairs(graph.nodes) do
+        if connected[node] then keptNodes[#keptNodes + 1] = node end
+    end
+    for _, edge in ipairs(graph.edges) do
+        if connected[edge.from] then keptEdges[#keptEdges + 1] = edge end
+    end
+    graph.nodes, graph.edges = keptNodes, keptEdges
+    return keptQuests
+end
+
+---Show the selected quest's chain, including branches from its prerequisites.
+---@param currentId QuestId
+---@param previous QuestId[]
+---@param following QuestId[]
+---@return JourneyChainDiagram.Graph
+function JourneyChainDiagram.Build(currentId, previous, following)
+    local graph = {nodes = {}, edges = {}, byId = {}}
+    local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
+    if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
+    if not JourneyChainDiagram.CanShow(currentId) then return graph end
+    local quests, explicit, junctions = {}, {}, {}
+    local selectedClassMask = _GetSelectedClassMask(currentId)
+    local includeHidden = _IncludeHiddenQuests(currentId)
+    local viewedFaction = _GetViewedFaction(currentId)
+    local unlockOnly = {}
+
+    local function CanFollowUp(id)
+        return _CanIncludeQuest(id, includeHidden, selectedClassMask, viewedFaction)
+    end
+
+    local function CanIncludeRequirement(id)
+        return _CanIncludeRequirement(id, includeHidden, viewedFaction)
+    end
+
+    local function AddQuest(id, required)
+        if graph.byId[id] then return graph.byId[id] end
+        if id == currentId then
+            if not JourneyChainDiagram.CanShow(id) then return end
+        elseif required then
+            if not CanIncludeRequirement(id) then return end
+        elseif not CanFollowUp(id) then
+            return
+        end
+        local node = {
+            id = id, incoming = {}, outgoing = {}, requiredFaction = _QuestFaction(id), nextId = JourneyNeededFor.GetNextQuest(id),
+        }
+        quests[#quests + 1] = node
+        graph.nodes[#graph.nodes + 1] = node
+        graph.byId[id] = node
+        return node
+    end
+
+    local function GetSourceCandidates(ids, kind, allOf)
+        local visible, matching = {}, {}
+        for _, id in ipairs(ids) do
+            if kind == "required" then
+                if CanIncludeRequirement(id) then
+                    visible[#visible + 1] = id
+                    if not allOf and _MatchesClass(id, selectedClassMask) then matching[#matching + 1] = id end
+                end
+            elseif CanFollowUp(id) then
+                visible[#visible + 1] = id
+            end
+        end
+        return #matching > 0 and matching or visible
+    end
+
+    local function GetRequiredGroup(id)
+        local ids, clauses, hasSubstitutes = {}, {}, false
+        for _, member in ipairs(QuestieDB.QueryQuestSingle(id, "preQuestGroup") or {}) do
+            local choices = _GroupMemberChoices(member)
+            if not _Contains(ids, choices[1]) then ids[#ids + 1] = choices[1] end
+            clauses[#clauses + 1] = choices
+            hasSubstitutes = hasSubstitutes or #choices > 1
+        end
+        return ids, clauses, hasSubstitutes
+    end
+
+    local function GetClauseCandidates(id, choices)
+        local candidates = _ForRelatedFaction(id, choices)
+        return GetSourceCandidates(#candidates > 0 and candidates or choices, "required")
+    end
+
+    ---Adds a quest together with those it needs, before others that follow the same quest. The order matters for quests that lead to each
+    ---other in a loop, like those of the Argent Tournament: it decides which connection closes the loop, and that one is left out.
+    local function AddWithInputs(id)
+        if graph.byId[id] then return graph.byId[id] end
+        local target = AddQuest(id)
+        if not target then return end
+
+        local function AddAll(ids, required)
+            for _, source in ipairs(ids) do AddQuest(source, required) end
+        end
+        local ids, clauses, hasSubstitutes = GetRequiredGroup(id)
+        local groupMembers = {}
+        if hasSubstitutes then
+            for _, choices in ipairs(clauses) do
+                AddAll(GetClauseCandidates(id, choices), true)
+                for _, choice in ipairs(choices) do groupMembers[choice] = true end
+            end
+        else
+            local candidates = GetSourceCandidates(ids, "required", true)
+            AddAll(candidates, true)
+            for _, member in ipairs(candidates) do groupMembers[member] = true end
+        end
+        local alternatives = JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)
+        local covered = false
+        for _, alternative in ipairs(alternatives) do covered = covered or groupMembers[alternative] end
+        if not covered then AddAll(GetSourceCandidates(alternatives, "required"), true) end
+        AddAll(GetSourceCandidates(_GetBreadcrumbInputs(id), "breadcrumb"))
+        local start = JourneyNeededFor.GetAvailableStartingWith(id)
+        if start then AddQuest(start, true) end
+        return target
+    end
+
+    local function AddFollowUps(quest)
+        -- Keep the prerequisites of an independent introduction visible without
+        -- expanding their other follow-ups into the selected storyline.
+        if unlockOnly[quest.id] then return end
+        if CanFollowUp(quest.nextId) then AddWithInputs(quest.nextId) end
+        for _, followUp in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetAvailableStartingWithFollowUps(quest.id))) do
+            if CanFollowUp(followUp) then AddWithInputs(followUp) end
+        end
+        -- This pass only discovers quests. Each target adds its own incoming edges, even if several
+        -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
+        for _, dependent in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id))) do
+            if not graph.byId[dependent] and CanFollowUp(dependent) and _FollowsPrerequisite(dependent, quest.id) then
+                AddWithInputs(dependent)
+            end
+        end
+        for _, child in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetQuestHierarchyIds(quest.id, "child"))) do
+            if CanFollowUp(child) then AddWithInputs(child) end
+        end
+        for _, followUp in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetBreadcrumbFollowUpIds(quest.id))) do
+            if CanFollowUp(followUp) and _Contains(_GetBreadcrumbInputs(followUp), quest.id) then AddWithInputs(followUp) end
+        end
+    end
+
+    local function CollectSources(candidates, target, seen, kind)
+        local sources = {}
+        for _, id in ipairs(candidates) do
+            if not seen[id] then
+                local source = AddQuest(id, kind == "required")
+                if source and source ~= target and not _CanReach(target, source, {}) then
+                    if id ~= currentId and (unlockOnly[target.id] or (kind == "required" and _IsSeparateUnlock(id, target.id))) then
+                        unlockOnly[id] = true
+                    end
+                    sources[#sources + 1] = source
+                    seen[id] = true
+                end
+            end
+        end
+        return sources, #sources == #candidates
+    end
+
+    local function GetJunction(sources, target, operator, kind, complete, declaredClauses)
+        local key
+        if complete then
+            local inputs = {}
+            for _, source in ipairs(sources) do
+                inputs[#inputs + 1] = source.junctionKey or tostring(source.id)
+            end
+            table.sort(inputs)
+            -- Nested choices contribute their whole expression as a single AND
+            -- input. Sorting makes data order irrelevant without flattening clauses.
+            key = kind .. operator .. "(" .. table.concat(inputs, ",") .. ")"
+            if declaredClauses then
+                -- Filters can make different requirements look identical. Use
+                -- the declared clauses as well when a valid substitute was
+                -- hidden, so only equivalent requirements reuse the bar.
+                local declared = {}
+                for _, clause in ipairs(declaredClauses) do
+                    local ids = {unpack(clause)}
+                    table.sort(ids)
+                    declared[#declared + 1] = table.concat(ids, ",")
+                end
+                table.sort(declared)
+                key = key .. "[" .. table.concat(declared, ";") .. "]"
+            end
+            local shared = junctions[key]
+            if shared then
+                if not _CanReach(target, shared, {}) then return shared end
+                -- Do not replace the reusable expression with a cycle-pruned copy.
+                key = nil
+            end
+        end
+        local node = {operator = operator, incoming = {}, outgoing = {}, junctionKey = key}
+        graph.nodes[#graph.nodes + 1] = node
+        if key then junctions[key] = node end
+        for _, source in ipairs(sources) do _Connect(graph, source, node, kind) end
+        return node
+    end
+
+    ---@return number sourceCount How many of them are in the diagram
+    local function AddRequirements(ids, target, operator, seen, edgeKind)
+        local kind = edgeKind or "required"
+        local allOf = operator == "AND"
+        local sources, complete = CollectSources(GetSourceCandidates(ids, kind, allOf), target, seen, kind)
+        if allOf and #sources < #ids then
+            graph.missingRequirements = true
+            complete = false
+        end
+        if #sources > 1 then
+            operator = _GetOperator(sources, operator)
+            local destination = GetJunction(sources, target, operator, kind, complete and #sources == #ids)
+            _Connect(graph, destination, target, kind)
+        elseif sources[1] then
+            _Connect(graph, sources[1], target, kind)
+        end
+        return #sources
+    end
+
+    local function AddRequiredGroup(target, seen)
+        local ids, clauses, hasSubstitutes = GetRequiredGroup(target.id)
+        if not hasSubstitutes then
+            AddRequirements(ids, target, "AND", seen)
+            return
+        end
+
+        local candidatesByClause = {}
+        for index, choices in ipairs(clauses) do
+            candidatesByClause[index] = GetClauseCandidates(target.id, choices)
+            for _, id in ipairs(choices) do seen[id] = true end
+        end
+
+        local clausesWithSources, complete, filtered = {}, true, false
+        for index, choices in ipairs(clauses) do
+            -- A quest may fulfill several clauses. Deduplicate within each clause only.
+            local sources, clauseComplete = CollectSources(candidatesByClause[index], target, {}, "required")
+            clauseComplete = clauseComplete and #sources > 0
+            complete = complete and clauseComplete
+            local filteredChoices = #candidatesByClause[index] < #choices
+            filtered = filtered or filteredChoices
+            if #sources > 0 then
+                clausesWithSources[#clausesWithSources + 1] = {
+                    sources = sources, complete = clauseComplete, declared = filteredChoices and {choices} or nil,
+                }
+            else
+                graph.missingRequirements = true
+            end
+        end
+        local inputs, seenInputs = {}, {}
+        for _, clause in ipairs(clausesWithSources) do
+            local sources = clause.sources
+            local input
+            if #sources == 1 then
+                input = sources[1]
+            else
+                input = GetJunction(sources, target, _GetOperator(sources, "OR"), "required", clause.complete, clause.declared)
+                complete = complete and input.junctionKey ~= nil
+            end
+            if not seenInputs[input] then
+                inputs[#inputs + 1] = input
+                seenInputs[input] = true
+            end
+        end
+        local input = inputs[1]
+        if #inputs > 1 then input = GetJunction(inputs, target, "AND", "required", complete, filtered and clauses or nil) end
+        if input then _Connect(graph, input, target, "required") end
+    end
+
+    local function AddIncoming(target)
+        local id = target.id
+        local seen = {}
+        explicit[id] = seen
+        AddRequiredGroup(target, seen)
+        local alternatives, hasRequirement = JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)
+        local covered = false
+        for _, alternative in ipairs(alternatives) do
+            if seen[alternative] then covered = true end
+        end
+        if not covered then
+            local sourceCount = AddRequirements(alternatives, target, "OR", seen)
+            -- A required choice needs one visible source. Optional breadcrumbs can disappear.
+            if hasRequirement and sourceCount == 0 then graph.missingRequirements = true end
+        end
+        AddRequirements(_GetBreadcrumbInputs(id), target, "OR", seen, "breadcrumb")
+        local start = JourneyNeededFor.GetAvailableStartingWith(id)
+        if start and start ~= id then
+            local source = AddQuest(start, true)
+            if source then
+                _Connect(graph, source, target, "startsWith")
+            else
+                graph.missingRequirements = true
+            end
+            seen[start] = true
+        end
+        for _, parent in ipairs(_ForRelatedFaction(id, JourneyNeededFor.GetQuestHierarchyIds(id, "parent"))) do AddQuest(parent) end
+        for _, predecessor in ipairs(JourneyNeededFor.GetChainPredecessorIds(id)) do
+            AddQuest(predecessor)
+        end
+    end
+
+    local selected = AddQuest(currentId)
+    AddIncoming(selected)
+    local previousId = currentId
+    for _, id in ipairs(following) do
+        id = JourneyNeededFor.ResolveQuestId(id)
+        if not CanFollowUp(id) or _IsSeparateUnlock(previousId, id) or not AddWithInputs(id) then break end
+        previousId = id
+    end
+    for index = #previous, 1, -1 do
+        if not AddWithInputs(JourneyNeededFor.ResolveQuestId(previous[index])) then break end
+    end
+
+    -- Expand prerequisites before siblings, especially at the selected quest.
+    for _, target in ipairs(quests) do
+        if target ~= selected then AddIncoming(target) end
+        AddFollowUps(target)
+    end
+
+    for _, from in ipairs(quests) do
+        local children = {}
+        for _, child in ipairs(JourneyNeededFor.GetQuestHierarchyIds(from.id, "child")) do
+            local to = graph.byId[child]
+            if to then
+                if not _CanReach(to, from, {}) then
+                    children[#children + 1] = to
+                    explicit[child][from.id] = true
+                end
+            end
+        end
+        _ConnectChildren(graph, from, children)
+    end
+
+    local function ConnectForward(from, targetId, kind)
+        local to = graph.byId[targetId]
+        if to and not explicit[to.id][from.id] then
+            _Connect(graph, from, to, kind)
+        end
+    end
+    for _, from in ipairs(quests) do
+        ConnectForward(from, from.nextId, "next")
+    end
+    -- A filtered seed or a suppressed cyclic/incomplete relationship can leave
+    -- provisional nodes with no path to the selection.
+    quests = _KeepSelectedComponent(graph, quests, selected)
+    for _, quest in ipairs(quests) do _MarkExclusiveFollowUps(quest) end
+
+    return graph
+end
+
+---A changed quest can unlock or block others.
+---@param turnedInQuestId QuestId? A turn-in can arrive before the game removes the quest from the log.
+function JourneyChainDiagram.RefreshQuestState(turnedInQuestId)
+    JourneyChainView.Refresh(turnedInQuestId)
+end
+
+function JourneyChainDiagram.Hide()
+    viewRequest = nil
+    JourneyChainView.Hide()
+end
+
+---@param currentId QuestId
+---@param previous QuestId[]
+---@param following QuestId[]
+---@param makeStep fun(questId: QuestId): JourneyChainView.Step
+function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
+    if not JourneyChainDiagram.CanShow(currentId) then return end
+    if JourneyThread.IsInCombat() then
+        Questie:Print(l10n("Can't open the quest chain diagram while in combat."))
+        return
+    end
+    local request = {}
+    viewRequest = request
+    JourneyNeededFor.WhenChainsBuilt(function()
+        -- That can take a few seconds. The player can have closed everything, or opened another chain.
+        if viewRequest ~= request or JourneyThread.IsInCombat() then return end
+        local graph = JourneyChainDiagram.Build(currentId, previous, following)
+        local questId = JourneyNeededFor.ResolveQuestId(currentId) -- Another quest can have replaced it
+        if not graph.byId[questId] then return end
+        JourneyChainView.Show(graph, questId, makeStep)
+        JourneyChainTestButtons.Show(_G.QuestieJourneyChainViewFrame, JourneyChainDiagram.CanShow, function(testId)
+            JourneyChainDiagram.Show(testId, {}, {}, makeStep)
+        end)
+    end)
+end
+
+return JourneyChainDiagram
