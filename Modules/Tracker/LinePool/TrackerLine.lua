@@ -242,7 +242,7 @@ _OnClickQuest = function(self, button)
     end
 
     if TrackerShortcuts.IsLinkClick(button) then
-        ChatEdit_InsertLink(TrackerData.GetQuestLink(self.Quest))
+        QuestieCompat.InsertChatLink(TrackerData.GetQuestLink(self.Quest))
     -- Without TomTom its shortcut is hidden in the options and does nothing, so it must not take the click from another shortcut.
     elseif TrackerUtils.IsTomTomAvailable() and TrackerShortcuts.Matches("trackerbindSetTomTom", button) then
         TrackerUtils.SetQuestTomTomTarget(self.Quest.Id, self.Quest.enrichment)
@@ -276,7 +276,7 @@ _OnClickAchieve = function(self, button)
     end
 
     if TrackerShortcuts.IsLinkClick(button) then
-        ChatEdit_InsertLink(GetAchievementLink(self.Quest.Id))
+        QuestieCompat.InsertChatLink(GetAchievementLink(self.Quest.Id))
     elseif TrackerShortcuts.Matches("trackerbindUntrack", button) then
         if AchievementTracking.IsTracked(self.Quest.Id) then
             AchievementTracking.Untrack(self.Quest.Id)
@@ -323,7 +323,7 @@ _OnClickRecipe = function(self, button)
     end
 
     if TrackerShortcuts.IsLinkClick(button) then
-        ChatEdit_InsertLink(TrackerRecipes.GetLink(self.Recipe.Id))
+        QuestieCompat.InsertChatLink(TrackerRecipes.GetLink(self.Recipe.Id))
     elseif TrackerShortcuts.Matches("trackerbindUntrack", button) then
         TrackerRecipes.Untrack(self.Recipe.Id)
     elseif TrackerShortcuts.Matches("trackerbindOpenQuestLog", button) then

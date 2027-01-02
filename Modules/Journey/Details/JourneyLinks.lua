@@ -145,7 +145,7 @@ end
 ---@param questId QuestId
 function JourneyLinks.TryInsertIntoChat(questId)
     if IsModifiedClick("CHATLINK") and ChatEdit_GetActiveWindow() then
-        ChatEdit_InsertLink(QuestieLink.GetQuestLinkStringById(questId))
+        QuestieCompat.InsertChatLink(QuestieLink.GetQuestLinkStringById(questId))
     end
 end
 

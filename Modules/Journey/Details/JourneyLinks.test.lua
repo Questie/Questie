@@ -6,19 +6,18 @@ describe("JourneyLinks", function()
     ---@type JourneyLinks
     local JourneyLinks
     local ui
-    local originalQuestie, originalIsModifiedClick, originalGetActiveWindow, originalInsertLink, originalUnitLevel
+    local originalQuestie, originalIsModifiedClick, originalGetActiveWindow, originalUnitLevel
     local opened, insertedLinks
     local QuestieDB, JourneyQuestCategories
 
     before_each(function()
         ui = FakeUI.Install()
         originalQuestie, originalIsModifiedClick = _G.Questie, _G.IsModifiedClick
-        originalGetActiveWindow, originalInsertLink = _G.ChatEdit_GetActiveWindow, _G.ChatEdit_InsertLink
+        originalGetActiveWindow = _G.ChatEdit_GetActiveWindow
         originalUnitLevel = _G.TOOLTIP_UNIT_LEVEL
         _G.Questie = {db = {profile = WithIdSettings({})}}
         _G.TOOLTIP_UNIT_LEVEL = "Level %s"
         opened, insertedLinks = {}, {}
-        _G.ChatEdit_InsertLink = function(link) table.insert(insertedLinks, link) end
 
         dofile("Modules/Libs/QuestieLoader.lua")
         dofile("Localization/l10n.lua")
@@ -34,6 +33,7 @@ describe("JourneyLinks", function()
             return (showLevel and "[5] " or "") .. "Quest " .. id .. (showState and "" or " without its state")
         end
         QuestieLoader:ImportModule("QuestieLink").GetQuestLinkStringById = function(id) return "link to " .. id end
+        QuestieLoader:ImportModule("QuestieCompat").InsertChatLink = function(link) table.insert(insertedLinks, link) end
         QuestieLoader:ImportModule("WrappedText").TextWrap = function(_, line) return {line} end
         QuestieLoader:ImportModule("JourneyWindow").OpenLink = function(kind, id) table.insert(opened, {kind, id}) end
         -- The colors of names are tested with JourneyNameColors, and the status of a quest with JourneyQuestCategories
@@ -61,7 +61,7 @@ describe("JourneyLinks", function()
 
     after_each(function()
         _G.Questie, _G.IsModifiedClick = originalQuestie, originalIsModifiedClick
-        _G.ChatEdit_GetActiveWindow, _G.ChatEdit_InsertLink = originalGetActiveWindow, originalInsertLink
+        _G.ChatEdit_GetActiveWindow = originalGetActiveWindow
         _G.TOOLTIP_UNIT_LEVEL = originalUnitLevel
         ui.Restore()
     end)

@@ -743,6 +743,78 @@ describe("QuestieCompat.SendPlayerChat", function()
     end)
 end)
 
+describe("QuestieCompat chat links", function()
+    ---@type QuestieCompat
+    local QuestieCompat
+    local originals
+    local activeWindow
+
+    before_each(function()
+        originals = {
+            C_ChatInfo = _G.C_ChatInfo, getActiveWindow = _G.ChatEdit_GetActiveWindow,
+            insertLink = _G.ChatEdit_InsertLink, openChat = _G.ChatFrame_OpenChat, print = Questie.Print,
+        }
+        activeWindow = nil
+        _G.C_ChatInfo = {InChatMessagingLockdown = function() return false end}
+        _G.ChatEdit_GetActiveWindow = function() return activeWindow end
+        _G.ChatEdit_InsertLink = spy.new(function() end)
+        _G.ChatFrame_OpenChat = spy.new(function() end)
+        Questie.Print = spy.new(function() end)
+
+        dofile("Localization/l10n.lua")
+        dofile("Modules/QuestieCompat.lua")
+        QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+    end)
+
+    after_each(function()
+        _G.C_ChatInfo, _G.ChatEdit_GetActiveWindow = originals.C_ChatInfo, originals.getActiveWindow
+        _G.ChatEdit_InsertLink, _G.ChatFrame_OpenChat = originals.insertLink, originals.openChat
+        Questie.Print = originals.print
+    end)
+
+    it("inserts a link into the active chat box", function()
+        activeWindow = {}
+
+        QuestieCompat.InsertChatLink("[Wolves]", true)
+
+        assert.spy(ChatEdit_InsertLink).was.called_with("[Wolves]")
+        assert.spy(ChatFrame_OpenChat).was.not_called()
+        assert.spy(Questie.Print).was.not_called()
+    end)
+
+    it("opens the chat box with the link only when asked to", function()
+        QuestieCompat.InsertChatLink("[Wolves]")
+        assert.spy(ChatFrame_OpenChat).was.not_called()
+
+        QuestieCompat.InsertChatLink("[Wolves]", true)
+        assert.spy(ChatFrame_OpenChat).was.called(1)
+        assert.spy(ChatFrame_OpenChat).was.called_with("[Wolves]")
+    end)
+
+    it("leaves the chat box alone and says why during chat lockdown", function()
+        _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        activeWindow = {}
+        QuestieCompat.InsertChatLink("[Wolves]", true)
+        activeWindow = nil
+        QuestieCompat.InsertChatLink("[Wolves]", true)
+
+        assert.spy(ChatEdit_InsertLink).was.not_called()
+        assert.spy(ChatFrame_OpenChat).was.not_called()
+        assert.spy(Questie.Print).was.called(2)
+        assert.spy(Questie.Print).was.called_with(Questie, "Chat is currently restricted.")
+    end)
+
+    it("inserts links on clients without the lockdown query", function()
+        activeWindow = {}
+        _G.C_ChatInfo = nil
+        QuestieCompat.InsertChatLink("[Wolves]")
+        _G.C_ChatInfo = {}
+        QuestieCompat.InsertChatLink("[Wolves]")
+
+        assert.spy(ChatEdit_InsertLink).was.called(2)
+    end)
+end)
+
 describe("QuestieCompat shared API selection", function()
     local QuestieCompat
     local originals

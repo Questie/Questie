@@ -89,6 +89,26 @@ describe("QuestieFrame", function()
             "Are you sure you want to hide the quest 'Quest 123'?\nIf this quest isn't actually available, please report it to us!", nil, 123)
     end)
 
+    it("should link the clicked quest while the chat box is active", function()
+        local QuestieCompat = QuestieLoader:ImportModule("QuestieCompat")
+        local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
+        local originalInsert, originalGetLink = QuestieCompat.InsertChatLink, QuestieLink.GetQuestLinkStringById
+        local originalGetActiveWindow = _G.ChatEdit_GetActiveWindow
+        QuestieCompat.InsertChatLink = spy.new(function() end)
+        QuestieLink.GetQuestLinkStringById = function(id) return "link to " .. id end
+        _G.WorldMapFrame = {IsShown = function() return false end}
+        _G.ChatEdit_GetActiveWindow = function() return {} end
+        _G.IsControlKeyDown = function() return false end
+        QuestieFrameInstance.UiMapID = 1
+        QuestieFrameInstance.data.QuestData = {}
+
+        QuestieFrame.private.OnClick(QuestieFrameInstance, "LeftButton")
+
+        assert.spy(QuestieCompat.InsertChatLink).was.called_with("link to 123")
+        QuestieCompat.InsertChatLink, QuestieLink.GetQuestLinkStringById = originalInsert, originalGetLink
+        _G.ChatEdit_GetActiveWindow = originalGetActiveWindow
+    end)
+
     it("should not change the world map on right click", function()
         local originalWorldMapFrame, originalIsModifierKeyDown, originalIsControlKeyDown = _G.WorldMapFrame, _G.IsModifierKeyDown, _G.IsControlKeyDown
         _G.WorldMapFrame = {

@@ -241,7 +241,7 @@ function _QuestieFrame.OnClick(self, button)
         if uiMapId and button == "LeftButton" then
             local frameData = self.data
             if ChatEdit_GetActiveWindow() and frameData.QuestData then
-                ChatEdit_InsertLink(QuestieLink.GetQuestLinkStringById(frameData.Id))
+                QuestieCompat.InsertChatLink(QuestieLink.GetQuestLinkStringById(frameData.Id))
             else
                 if frameData.Type == "available" and IsShiftKeyDown() then
                     local questName = QuestieLib:GetColoredQuestName(frameData.Id, Questie.db.profile.enableTooltipsQuestLevel, false, Questie.db.profile.showQuestIDs.tooltip)

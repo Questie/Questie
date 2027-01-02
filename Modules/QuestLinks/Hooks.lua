@@ -48,7 +48,7 @@ function Hooks:HookQuestLogTitle()
             if questLevel == -1 then
                 questLevel = QuestiePlayer.GetPlayerLevel()
             end
-            ChatEdit_InsertLink(QuestieLink.BuildAnyChannelLink(questId, questTitle, questLevel))
+            QuestieCompat.InsertChatLink(QuestieLink.BuildAnyChannelLink(questId, questTitle, questLevel))
         else
             -- only call if we actually want to fix this quest (normal quests already call AQW_insert)
             if Questie.db.profile.trackerEnabled and QuestieCompat.GetNumQuestLeaderBoards(questLogLineIndex) == 0 and (not QuestieCompat.IsQuestWatched(questLogLineIndex)) then

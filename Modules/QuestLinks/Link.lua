@@ -611,7 +611,7 @@ local function HandleHyperlinkClick(link, text, button)
 
             local questLink = QuestieLink.GetQuestLinkStringById(questId)
             local activeWindow = ChatEdit_GetActiveWindow()
-            if questLink and activeWindow then
+            if questLink and activeWindow and (not QuestieCompat.IsChatLinkBlocked()) then
                 local msg = activeWindow:GetText()
                 if msg then
                     -- Blizzard already inserted the clicked link text, so remove only that copy
@@ -622,7 +622,7 @@ local function HandleHyperlinkClick(link, text, button)
                             activeWindow:SetText(string.sub(msg, 1, startIndex - 1) .. string.sub(msg, endIndex + 1))
                         end
                     end
-                    ChatEdit_InsertLink(questLink)
+                    QuestieCompat.InsertChatLink(questLink)
                 end
             end
         end

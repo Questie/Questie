@@ -18,8 +18,7 @@ describe("JourneyItemDetails", function()
         ui = FakeUI.Install()
         originalQuestie = _G.Questie
         originals = {}
-        for _, name in ipairs({"ChatEdit_GetActiveWindow", "ChatEdit_InsertLink", "ChatFrame_OpenChat", "IsShiftKeyDown",
-            "IsControlKeyDown", "DressUpItemLink"}) do
+        for _, name in ipairs({"IsShiftKeyDown", "IsControlKeyDown", "DressUpItemLink"}) do
             originals[name] = {value = _G[name]} -- Also those that don't exist, which are removed again
         end
         _G.Questie = {
@@ -490,14 +489,13 @@ describe("JourneyItemDetails", function()
     end)
 
     describe("clicking its icon", function()
-        local inserted, openedChat, dressedUp
+        local insertChatLink, dressedUp
 
         before_each(function()
-            inserted, openedChat, dressedUp = nil, nil, nil
+            dressedUp = nil
+            insertChatLink = spy.new(function() end)
+            QuestieLoader:ImportModule("QuestieCompat").InsertChatLink = insertChatLink
             _G.IsShiftKeyDown, _G.IsControlKeyDown = function() return false end, function() return false end
-            _G.ChatEdit_GetActiveWindow = function() return nil end
-            _G.ChatEdit_InsertLink = function(link) inserted = link or "nothing" end
-            _G.ChatFrame_OpenChat = function(text) openedChat = text or "nothing" end
             _G.DressUpItemLink = function(link) dressedUp = link or "nothing" end
         end)
 
@@ -508,22 +506,14 @@ describe("JourneyItemDetails", function()
             return row
         end
 
-        it("should put its link into the chat that is typed in", function()
-            _G.IsShiftKeyDown = function() return true end
-            _G.ChatEdit_GetActiveWindow = function() return {} end
-
-            Icon().onClick()
-
-            assert.are_same({"[Gnoll Paw]"}, {inserted, openedChat, dressedUp})
-        end)
-
-        it("should open the chat with its link", function()
+        it("should put its link into the chat, and open the chat for that if needed", function()
             _G.IsShiftKeyDown = function() return true end
 
             Icon().onClick()
 
-            assert.is_nil(inserted)
-            assert.are.equal("[Gnoll Paw]", openedChat)
+            assert.spy(insertChatLink).was.called(1)
+            assert.spy(insertChatLink).was.called_with("[Gnoll Paw]", true)
+            assert.is_nil(dressedUp)
         end)
 
         it("should try it on", function()
@@ -540,13 +530,15 @@ describe("JourneyItemDetails", function()
 
             Icon().onClick()
 
-            assert.are_same({}, {inserted, openedChat, dressedUp})
+            assert.spy(insertChatLink).was.not_called()
+            assert.is_nil(dressedUp)
         end)
 
         it("should do nothing without a key", function()
             Icon().onClick()
 
-            assert.are_same({}, {inserted, openedChat, dressedUp})
+            assert.spy(insertChatLink).was.not_called()
+            assert.is_nil(dressedUp)
         end)
     end)
 end)
