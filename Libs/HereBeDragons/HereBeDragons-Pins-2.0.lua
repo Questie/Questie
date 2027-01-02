@@ -145,6 +145,7 @@ local indoors = GetCVar("minimapZoom")+0 == pins.Minimap:GetZoom() and "outdoor"
 local minimapPinCount, queueFullUpdate = 0, false
 local minimapScale, minimapShape, mapRadius, minimapWidth, minimapHeight, mapSin, mapCos
 local lastZoom, lastFacing, lastXY, lastYY
+local lastFullXY, lastFullYY, lastFullInstanceID
 
 local function drawMinimapPin(pin, data)
     local xDist, yDist = lastXY - data.x, lastYY - data.y
@@ -241,6 +242,7 @@ local function UpdateMinimapPins(force)
             pin:Hide()
             activeMinimapPins[pin] = nil
         end
+        lastFullXY, lastFullYY, lastFullInstanceID = nil, nil, nil
         return
     end
 
@@ -250,7 +252,7 @@ local function UpdateMinimapPins(force)
         force = true
     end
 
-    if x ~= lastXY or y ~= lastYY or diffZoom or facing ~= lastFacing or force then
+    if x ~= lastFullXY or y ~= lastFullYY or instanceID ~= lastFullInstanceID or diffZoom or facing ~= lastFacing or force then
         -- minimap information
         minimapShape = GetMinimapShape and minimap_shapes[GetMinimapShape() or "ROUND"]
         minimapWidth = pins.Minimap:GetWidth() / 2
@@ -265,6 +267,7 @@ local function UpdateMinimapPins(force)
         lastZoom = zoom
         lastFacing = facing
         lastXY, lastYY = x, y
+        lastFullXY, lastFullYY, lastFullInstanceID = x, y, instanceID
 
         if rotateMinimap then
             mapSin = sin(facing)
