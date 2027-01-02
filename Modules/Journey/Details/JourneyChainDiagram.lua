@@ -40,12 +40,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@field nodes JourneyChainDiagram.Node[]
 ---@field edges JourneyChainDiagram.Edge[]
 ---@field byId table<QuestId, JourneyChainDiagram.Node>
----@field limited boolean? Whether quests were left out because there are too many
 ---@field missingRequirements boolean? Whether a quest needs one that can't be shown
 
-local MAX_QUESTS = 64
--- The new view shows whole chains, and only one faction in debug mode too. The longest chain, in MoP, has about a thousand quests.
-local VIEW_OPTIONS = {maxQuests = 2000, isOneFaction = true}
 -- The chain that was asked for last, until the Journey closes
 local viewRequest
 
@@ -81,9 +77,9 @@ local function _QuestFaction(id)
     return JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
 end
 
-local function _GetViewedFaction(currentId, isOneFaction)
-    if Questie.db.profile.debugEnabled and not isOneFaction then return nil end
-    -- Opening an opposite-faction quest in Journey follows that quest's faction through shared steps.
+---The diagram shows one faction. The quest decides which, if only one faction can do it.
+---@return string? faction nil for a neutral player, who can still become either
+local function _GetViewedFaction(currentId)
     return _QuestFaction(currentId) or QuestiePlayer.faction
 end
 
@@ -358,10 +354,8 @@ end
 ---@param currentId QuestId
 ---@param previous QuestId[]
 ---@param following QuestId[]
----@param options {maxQuests: number, isOneFaction: boolean}?
 ---@return JourneyChainDiagram.Graph
-function JourneyChainDiagram.Build(currentId, previous, following, options)
-    local maxQuests = options and options.maxQuests or MAX_QUESTS
+function JourneyChainDiagram.Build(currentId, previous, following)
     local graph = {nodes = {}, edges = {}, byId = {}}
     local resolvedId = JourneyNeededFor.ResolveQuestId(currentId)
     if resolvedId ~= currentId then currentId, previous, following = resolvedId, {}, {} end
@@ -369,7 +363,7 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
     local quests, explicit, junctions = {}, {}, {}
     local selectedClassMask = _GetSelectedClassMask(currentId)
     local includeHidden = _IncludeHiddenQuests(currentId)
-    local viewedFaction = _GetViewedFaction(currentId, options and options.isOneFaction)
+    local viewedFaction = _GetViewedFaction(currentId)
     local unlockOnly = {}
 
     local function CanFollowUp(id)
@@ -389,12 +383,9 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
         elseif not CanFollowUp(id) then
             return
         end
-        if #quests >= maxQuests then
-            graph.limited = true
-            return
-        end
-        local node = {id = id, incoming = {}, outgoing = {}, requiredFaction = _QuestFaction(id)}
-        node.nextId = JourneyNeededFor.GetNextQuest(id)
+        local node = {
+            id = id, incoming = {}, outgoing = {}, requiredFaction = _QuestFaction(id), nextId = JourneyNeededFor.GetNextQuest(id),
+        }
         quests[#quests + 1] = node
         graph.nodes[#graph.nodes + 1] = node
         graph.byId[id] = node
@@ -432,65 +423,39 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
         return GetSourceCandidates(#candidates > 0 and candidates or choices, "required")
     end
 
-    local function Fits(ids)
-        local count, seen = #quests, {}
-        for _, id in ipairs(ids) do
-            if not graph.byId[id] and not seen[id] then
-                seen[id] = true
-                count = count + 1
-                if count > maxQuests then
-                    graph.limited = true
-                    return false
-                end
-            end
-        end
-        return true
-    end
-
+    ---Adds a quest together with those it needs, before others that follow the same quest. The order matters for quests that lead to each
+    ---other in a loop, like those of the Argent Tournament: it decides which connection closes the loop, and that one is left out.
     local function AddWithInputs(id)
         if graph.byId[id] then return graph.byId[id] end
-        if not CanFollowUp(id) then return end
-        if #quests == maxQuests then
-            graph.limited = true
-            return
-        end
+        local target = AddQuest(id)
+        if not target then return end
 
-        -- Commit a target and the visible inputs of its relationships together.
-        -- Otherwise siblings can fill the budget before the target has a way to
-        -- connect to the quest that discovered it.
-        local admission, required = {id}, {}
-        local function Include(candidates, isRequired)
-            for _, source in ipairs(candidates) do
-                admission[#admission + 1] = source
-                if isRequired then required[source] = true end
-            end
+        local function AddAll(ids, required)
+            for _, source in ipairs(ids) do AddQuest(source, required) end
         end
-        local ids, clauses, nested = GetRequiredGroup(id)
+        local ids, clauses, hasSubstitutes = GetRequiredGroup(id)
         local groupMembers = {}
-        if nested then
+        if hasSubstitutes then
             for _, choices in ipairs(clauses) do
-                Include(GetClauseCandidates(id, choices), true)
+                AddAll(GetClauseCandidates(id, choices), true)
                 for _, choice in ipairs(choices) do groupMembers[choice] = true end
             end
         else
             local candidates = GetSourceCandidates(ids, "required", true)
-            Include(candidates, true)
+            AddAll(candidates, true)
             for _, member in ipairs(candidates) do groupMembers[member] = true end
         end
         local alternatives = JourneyPrerequisites.GetOneOf(id, true, JourneyNeededFor.ResolveQuestId)
         local covered = false
         for _, alternative in ipairs(alternatives) do covered = covered or groupMembers[alternative] end
-        if not covered then Include(GetSourceCandidates(alternatives, "required"), true) end
-        Include(GetSourceCandidates(_GetBreadcrumbInputs(id), "breadcrumb"))
+        if not covered then AddAll(GetSourceCandidates(alternatives, "required"), true) end
+        AddAll(GetSourceCandidates(_GetBreadcrumbInputs(id), "breadcrumb"))
         local start = JourneyNeededFor.GetAvailableStartingWith(id)
-        if start and CanIncludeRequirement(start) then Include({start}, true) end
-        if not Fits(admission) then return end
-        for _, questId in ipairs(admission) do AddQuest(questId, required[questId]) end
-        return graph.byId[id]
+        if start then AddQuest(start, true) end
+        return target
     end
 
     local function AddFollowUps(quest)
-        if graph.limited and #quests == maxQuests then return end
         -- Keep the prerequisites of an independent introduction visible without
         -- expanding their other follow-ups into the selected storyline.
         if unlockOnly[quest.id] then return end
@@ -502,7 +467,7 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
         -- siblings lead to it, so there is no need to resolve its prerequisites again for each sibling.
         for _, dependent in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetDependentQuestIds(quest.id))) do
             if not graph.byId[dependent] and CanFollowUp(dependent) and _FollowsPrerequisite(dependent, quest.id) then
-                if not AddWithInputs(dependent) and #quests == maxQuests then return end
+                AddWithInputs(dependent)
             end
         end
         for _, child in ipairs(_ForRelatedFaction(quest.id, JourneyNeededFor.GetQuestHierarchyIds(quest.id, "child"))) do
@@ -514,7 +479,6 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
     end
 
     local function CollectSources(candidates, target, seen, kind)
-        if not Fits(candidates) then return nil end
         local sources = {}
         for _, id in ipairs(candidates) do
             if not seen[id] then
@@ -569,16 +533,11 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
         return node
     end
 
-    ---@return number? sourceCount nil when they are left out because there are too many
+    ---@return number sourceCount How many of them are in the diagram
     local function AddRequirements(ids, target, operator, seen, edgeKind)
         local kind = edgeKind or "required"
         local allOf = operator == "AND"
         local sources, complete = CollectSources(GetSourceCandidates(ids, kind, allOf), target, seen, kind)
-        if not sources then
-            -- A next-quest hint cannot stand in for a capped prerequisite group.
-            for _, id in ipairs(ids) do seen[id] = true end
-            return
-        end
         if allOf and #sources < #ids then
             graph.missingRequirements = true
             complete = false
@@ -600,14 +559,11 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
             return
         end
 
-        local groupCandidates, candidatesByClause = {}, {}
+        local candidatesByClause = {}
         for index, choices in ipairs(clauses) do
-            local candidates = GetClauseCandidates(target.id, choices)
-            candidatesByClause[index] = candidates
-            for _, id in ipairs(candidates) do groupCandidates[#groupCandidates + 1] = id end
+            candidatesByClause[index] = GetClauseCandidates(target.id, choices)
             for _, id in ipairs(choices) do seen[id] = true end
         end
-        if not Fits(groupCandidates) then return end
 
         local clausesWithSources, complete, filtered = {}, true, false
         for index, choices in ipairs(clauses) do
@@ -657,8 +613,7 @@ function JourneyChainDiagram.Build(currentId, previous, following, options)
         end
         if not covered then
             local sourceCount = AddRequirements(alternatives, target, "OR", seen)
-            -- A required choice needs one visible source. Optional breadcrumbs
-            -- can disappear and a capped relationship already sets graph.limited.
+            -- A required choice needs one visible source. Optional breadcrumbs can disappear.
             if hasRequirement and sourceCount == 0 then graph.missingRequirements = true end
         end
         AddRequirements(_GetBreadcrumbInputs(id), target, "OR", seen, "breadcrumb")
@@ -753,10 +708,8 @@ function JourneyChainDiagram.Show(currentId, previous, following, makeStep)
     JourneyNeededFor.WhenChainsBuilt(function()
         -- That can take a few seconds. The player can have closed everything, or opened another chain.
         if viewRequest ~= request or JourneyThread.IsInCombat() then return end
-        -- The index also knows which quests replaced others
-        local questId = JourneyNeededFor.ResolveQuestId(currentId)
-        if questId ~= currentId then previous, following = {}, {} end
-        local graph = JourneyChainDiagram.Build(questId, previous, following, VIEW_OPTIONS)
+        local graph = JourneyChainDiagram.Build(currentId, previous, following)
+        local questId = JourneyNeededFor.ResolveQuestId(currentId) -- Another quest can have replaced it
         if not graph.byId[questId] then return end
         JourneyChainView.Show(graph, questId, makeStep)
         JourneyChainTestButtons.Show(_G.QuestieJourneyChainViewFrame, JourneyChainDiagram.CanShow, function(testId)

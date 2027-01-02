@@ -4,12 +4,10 @@ local ALLIANCE, HORDE = 4294967373, 8589934770
 
 describe("JourneyChainDiagram", function()
     local diagram, fields, db, hidden, neededFor, player, inCombat
-    local wasForever, wasDebug
+    local wasForever
 
     before_each(function()
         wasForever = Questie.IsForever
-        wasDebug = Questie.db.profile.debugEnabled
-        Questie.db.profile.debugEnabled = false
         Questie.IsForever = false
         _G.C_CharacterCreation = nil
         dofile("Modules/Libs/QuestieLoader.lua")
@@ -40,7 +38,6 @@ describe("JourneyChainDiagram", function()
 
     after_each(function()
         Questie.IsForever = wasForever
-        Questie.db.profile.debugEnabled = wasDebug
     end)
 
     local function LoadForeverBlacklist()
@@ -132,7 +129,7 @@ describe("JourneyChainDiagram", function()
         ---@return string text Like "1 + any(2 3), optional 4". The numbers are quests, and "1/2" are two versions of one.
         local function Describe(id)
             neededFor.BuildChains(function() end)
-            local _, unitByQuest = JourneyChainLayout.GetUnits(diagram.Build(id, {}, {}, {maxQuests = 2000, isOneFaction = true}), {
+            local _, unitByQuest = JourneyChainLayout.GetUnits(diagram.Build(id, {}, {}), {
                 GetName = function(questId) return fields[questId].name end,
                 GetExclusives = function(questId) return fields[questId].exclusiveTo or {} end,
                 GetRank = function() return 1 end,
@@ -397,30 +394,12 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
-    it("does not draw half of a capped AND or OR group as a single prerequisite", function()
-        for _, field in ipairs({"preQuestGroup", "preQuestSingle"}) do
-            local inputs = {}
-            fields[1] = {[field] = inputs}
-            for id = 2, 65 do
-                fields[id] = {nextQuestInChain = 1}
-                inputs[#inputs + 1] = id
-            end
-            local graph = diagram.Build(1, {2}, {})
-            assert.is_true(graph.limited)
-            assert.are.equal(1, #graph.nodes)
-            assert.are.equal(0, #graph.edges)
-            assert.are.equal(0, #graph.byId[1].incoming)
-        end
-    end)
-
-    it("reserves complete Great Outdoors alternatives before filling the quest budget with Camping follow-ups", function()
+    it("shows all quests of a long chain, like the more than 60 of Camping", function()
         local versions = {96101, 96102, 96103, 96104}
         for _, id in ipairs(versions) do fields[id] = {zoneOrSort = db.sortKeys.CAMPING} end
         for id = 96030, 96097 do
             fields[id] = {zoneOrSort = db.sortKeys.CAMPING, preQuestSingle = versions}
         end
-        -- The first dependent also requires a separate group that cannot fit,
-        -- so it must use none of the space available to the others.
         fields[96030].preQuestGroup = {}
         for id = 96400, 96463 do
             fields[id] = {}
@@ -428,29 +407,14 @@ describe("JourneyChainDiagram", function()
         end
         neededFor.BuildChains(function() end)
 
-        for _, selected in ipairs({96101, 96031}) do
+        for _, selected in ipairs({96101, 96031, 96463}) do
             local graph = diagram.Build(selected, {}, {})
-            assert.is_true(graph.limited)
-            assert.is_nil(graph.byId[96030])
-            assert.is_nil(graph.byId[96400])
+            for id in pairs(fields) do assert.is_not_nil(graph.byId[id], tostring(id)) end
             local choice = graph.byId[96031].incoming[1].from
             assert.are.equal("OR", choice.operator)
             assert.are.equal(#versions, #choice.incoming)
-            for _, id in ipairs(versions) do assert.is_not_nil(graph.byId[id]) end
-            local reachable, queue = {[graph.byId[selected]] = true}, {graph.byId[selected]}
-            for _, node in ipairs(queue) do
-                for _, edges in ipairs({node.incoming, node.outgoing}) do
-                    for _, edge in ipairs(edges) do
-                        local neighbor = edge.from == node and edge.to or edge.from
-                        if not reachable[neighbor] then
-                            reachable[neighbor] = true
-                            queue[#queue + 1] = neighbor
-                        end
-                    end
-                end
-            end
-            assert.are.equal(#graph.nodes, #queue)
-            assert.is_true(#choice.outgoing > 1)
+            assert.are.equal(64, #graph.byId[96030].incoming[1].from.incoming)
+            assert.is_nil(graph.missingRequirements)
         end
     end)
 
@@ -490,7 +454,7 @@ describe("JourneyChainDiagram", function()
         assert.are.equal(junction, graph.byId[5049].outgoing[1].to)
     end)
 
-    it("follows the selected faction through shared quests and shows both routes in debug mode", function()
+    it("follows the selected faction through shared quests and shows both to a neutral player", function()
         fields[1] = {nextQuestInChain = 3}
         fields[2] = {requiredRaces = HORDE, breadcrumbForQuestId = 1}
         fields[3] = {requiredRaces = ALLIANCE, parentQuest = 1}
@@ -516,29 +480,24 @@ describe("JourneyChainDiagram", function()
         AssertFaction(1, {1, 3, 5, 6, 8}, {2, 4, 7})
         AssertFaction(4, {1, 2, 4, 5, 7, 8}, {3, 6})
 
-        Questie.db.profile.debugEnabled = true
+        player.faction = nil
         AssertFaction(1, {1, 2, 3, 4, 5, 6, 7, 8}, {})
-        AssertFaction(4, {1, 2, 3, 4, 5, 6, 7, 8}, {})
+        AssertFaction(4, {1, 2, 4, 5, 7, 8}, {3, 6})
     end)
 
-    it("allows only one of both faction alternatives for The Mithril Order in debug mode", function()
-        Questie.db.profile.debugEnabled = true
+    it("lets a neutral player do only one of the versions that The Mithril Order has for each faction", function()
         fields[2757] = {requiredRaces = HORDE, nextQuestInChain = 2760}
         fields[2759] = {requiredRaces = ALLIANCE, nextQuestInChain = 2760}
         fields[2760] = {preQuestSingle = {2757, 2759}}
-        for faction, leadIn in pairs({Horde = 2757, Alliance = 2759}) do
-            player.faction = faction
-            for _, selected in ipairs({leadIn, 2760}) do
-                local graph = diagram.Build(selected, {}, {})
-                local junction = graph.byId[2760].incoming[1].from
-                assert.are.equal("XOR", junction.operator)
-                assert.are.equal(2, #junction.incoming)
-            end
-        end
+        player.faction = nil
+
+        local junction = diagram.Build(2760, {}, {}).byId[2760].incoming[1].from
+
+        assert.are.equal("XOR", junction.operator)
+        assert.are.equal(2, #junction.incoming)
     end)
 
-    it("allows only one quest of both factions throughout the visible Bodley chain in debug mode", function()
-        Questie.db.profile.debugEnabled = true
+    it("lets a neutral player do only one of the quests that the Bodley chain has for each faction", function()
         fields[8922] = {requiredRaces = ALLIANCE}
         fields[8923] = {requiredRaces = HORDE}
         fields[8921] = {preQuestSingle = {8922, 8923}}
@@ -560,48 +519,44 @@ describe("JourneyChainDiagram", function()
         player.HasRequiredClass = function(mask) return mask == 1024 end
         neededFor.BuildChains(function() end)
 
-        for _, faction in ipairs({"Alliance", "Horde"}) do
-            player.faction = faction
-            local graph = diagram.Build(8960, {}, {})
-            assert.is_nil(graph.byId[84194])
-            for _, id in ipairs({8921, 8945, 8960}) do
-                assert.are.equal("XOR", graph.byId[id].incoming[1].from.operator)
-            end
-            for _, id in ipairs({8928, 9015, 8996}) do
-                local group
-                for _, edge in ipairs(graph.byId[id].outgoing) do
-                    if edge.to.requiredFaction then
-                        assert.is_not_nil(edge.exclusiveFork)
-                        group = group or edge.exclusiveFork
-                        assert.are.equal(group, edge.exclusiveFork)
-                    else
-                        assert.is_nil(edge.exclusiveFork)
-                    end
+        player.faction = nil
+        local graph = diagram.Build(8960, {}, {})
+        assert.is_nil(graph.byId[84194])
+        for _, id in ipairs({8921, 8945, 8960}) do
+            assert.are.equal("XOR", graph.byId[id].incoming[1].from.operator)
+        end
+        for _, id in ipairs({8928, 9015, 8996}) do
+            local group
+            for _, edge in ipairs(graph.byId[id].outgoing) do
+                if edge.to.requiredFaction then
+                    assert.is_not_nil(edge.exclusiveFork)
+                    group = group or edge.exclusiveFork
+                    assert.are.equal(group, edge.exclusiveFork)
+                else
+                    assert.is_nil(edge.exclusiveFork)
                 end
             end
-            assert.is_nil(graph.byId[84195].incoming[1].exclusiveFork)
-            assert.is_nil(graph.byId[84203].incoming[1].exclusiveFork)
         end
+        assert.is_nil(graph.byId[84195].incoming[1].exclusiveFork)
+        assert.is_nil(graph.byId[84203].incoming[1].exclusiveFork)
     end)
 
-    it("shows both In Nightmares hand-ins from every quest on either faction", function()
-        Questie.db.profile.debugEnabled = true
+    it("shows the In Nightmares hand-in of the player's faction, or both to a neutral player", function()
         fields[3369] = {requiredRaces = HORDE, preQuestSingle = {6981}}
         fields[3370] = {requiredRaces = ALLIANCE, preQuestSingle = {6981}}
-        fields[6981] = {requiredRaces = 0}
-        for faction, nextId in pairs({Horde = 3369, Alliance = 3370}) do
-            player.faction = faction
-            fields[6981].nextQuestInChain = nextId
-            neededFor.BuildChains(function() end)
+        fields[6981] = {requiredRaces = 0, nextQuestInChain = 3369}
+        neededFor.BuildChains(function() end)
 
-            for _, selected in ipairs({6981, 3369, 3370}) do
-                local graph = diagram.Build(selected, {}, {})
-                assert.are.equal(3, #graph.nodes)
-                assert.are.equal(2, #graph.edges)
-                assert.are.equal(graph.byId[6981], graph.byId[3369].incoming[1].from)
-                assert.are.equal(graph.byId[6981], graph.byId[3370].incoming[1].from)
-            end
+        local function AssertHandIns(faction, handIns)
+            player.faction = faction
+            local graph = diagram.Build(6981, {}, {})
+            assert.are.equal(1 + #handIns, #graph.nodes)
+            assert.are.equal(#handIns, #graph.edges)
+            for _, id in ipairs(handIns) do assert.are.equal(graph.byId[6981], graph.byId[id].incoming[1].from) end
         end
+        AssertHandIns("Horde", {3369})
+        AssertHandIns("Alliance", {3370})
+        AssertHandIns(nil, {3369, 3370})
     end)
 
     it("groups mutually exclusive breadcrumbs as XOR", function()
@@ -775,6 +730,24 @@ describe("JourneyChainDiagram", function()
         assert.are.equal(graph.byId[2], graph.edges[1].from)
     end)
 
+    it("leaves a way to each valiant quest of the Argent Tournament, which lead to each other in a loop", function()
+        fields[13690], fields[13725] = {}, {}
+        fields[13593] = {preQuestSingle = {13725, 13724}}
+        fields[13718] = {preQuestSingle = {13593}}
+        fields[13699] = {preQuestSingle = {13718}}
+        fields[13705] = {preQuestSingle = {13699, 13725}}
+        fields[13716] = {preQuestSingle = {13690, 13705}}
+        fields[13724] = {preQuestSingle = {13716}}
+        neededFor.BuildChains(function() end)
+
+        local graph = diagram.Build(13593, {}, {})
+
+        for id, quest in pairs(fields) do
+            assert.are.equal(quest.preQuestSingle and 1 or 0, #graph.byId[id].incoming, tostring(id))
+        end
+        assert.is_nil(graph.missingRequirements)
+    end)
+
     it("keeps distinct forward targets and draws a shared destination only once as optional", function()
         fields[1] = {nextQuestInChain = 2, breadcrumbForQuestId = 3}
         fields[2], fields[3] = {}, {}
@@ -816,22 +789,19 @@ describe("JourneyChainDiagram", function()
         end
     end)
 
-    it("groups both faction breadcrumbs into one exclusive edge", function()
-        Questie.db.profile.debugEnabled = true
+    it("groups the breadcrumbs of both factions into one exclusive choice for a neutral player", function()
         fields[6607] = {breadcrumbs = {6609}}
         fields[6608] = {breadcrumbForQuestId = 6607, requiredRaces = HORDE}
         fields[6609] = {breadcrumbForQuestId = 6607, requiredRaces = ALLIANCE}
         neededFor.BuildChains(function() end)
-        for faction in pairs({Alliance = 6609, Horde = 6608}) do
-            player.faction = faction
-            local graph = diagram.Build(6607, {}, {})
-            assert.are.equal(4, #graph.nodes)
-            assert.are.equal(3, #graph.edges)
-            local junction = graph.byId[6607].incoming[1].from
-            assert.are.equal("XOR", junction.operator)
-            assert.are.equal(junction, graph.byId[6608].outgoing[1].to)
-            assert.are.equal(junction, graph.byId[6609].outgoing[1].to)
-        end
+        player.faction = nil
+        local graph = diagram.Build(6607, {}, {})
+        assert.are.equal(4, #graph.nodes)
+        assert.are.equal(3, #graph.edges)
+        local junction = graph.byId[6607].incoming[1].from
+        assert.are.equal("XOR", junction.operator)
+        assert.are.equal(junction, graph.byId[6608].outgoing[1].to)
+        assert.are.equal(junction, graph.byId[6609].outgoing[1].to)
     end)
 
     describe("Show", function()
