@@ -793,3 +793,176 @@ describe("HereBeDragons-Pins world map", function()
         end)
     end)
 end)
+
+describe("HereBeDragons-Pins minimap", function()
+    local globalNames = {"CreateFrame", "CreateFromMixins", "MapCanvasDataProviderMixin", "MapCanvasPinMixin",
+        "CreateUnsecuredRegionPoolInstance", "CreateFramePool", "Minimap", "GetCVar", "WorldMapFrame", "C_Minimap",
+        "WOW_PROJECT_ID", "C_AddOns", "GetMinimapShape", "GetPlayerFacing"}
+    local savedGlobals
+    local pins
+    local playerX, playerY, playerInstance
+    local updateScripts
+
+    local function NewIcon()
+        local icon = {shown = false, placements = 0}
+        function icon:SetParent(parent) self.parent = parent end
+        function icon:ClearAllPoints() end
+        function icon:SetPoint(_, _, _, x, y)
+            self.offsetX, self.offsetY = x, y
+            self.placements = self.placements + 1
+        end
+        function icon:Show() self.shown = true end
+        function icon:Hide() self.shown = false end
+        return icon
+    end
+
+    local function OnUpdate(elapsed)
+        updateScripts.OnUpdate(pins.updateFrame, elapsed)
+    end
+
+    local function OnEvent(event, ...)
+        updateScripts.OnEvent(pins.updateFrame, event, ...)
+    end
+
+    before_each(function()
+        savedGlobals = {}
+        for _, name in ipairs(globalNames) do
+            savedGlobals[name] = _G[name]
+        end
+
+        updateScripts = {}
+        _G.CreateFrame = function()
+            return {
+                SetScript = function(_, name, callback) updateScripts[name] = callback end,
+                UnregisterAllEvents = function() end,
+                RegisterEvent = function() end,
+            }
+        end
+        _G.CreateFromMixins = function(mixin)
+            local copy = {}
+            for k, v in pairs(mixin) do
+                copy[k] = v
+            end
+            return copy
+        end
+        _G.MapCanvasDataProviderMixin = {GetMap = function() return {} end}
+        _G.MapCanvasPinMixin = {}
+        _G.WOW_PROJECT_ID = WOW_PROJECT_CAMELOT
+        _G.C_AddOns = {GetAddOnEnableState = function() return 2 end}
+        _G.CreateUnsecuredRegionPoolInstance = nil
+        _G.CreateFramePool = function() return {} end
+        _G.C_Minimap = nil
+        _G.Minimap = {
+            GetZoom = function() return 0 end,
+            SetZoom = function() end,
+            GetScale = function() return 1 end,
+            GetWidth = function() return 100 end,
+            GetHeight = function() return 100 end,
+            IsVisible = function() return true end,
+        }
+        _G.GetCVar = function() return "0" end
+        _G.GetMinimapShape = nil
+        _G.GetPlayerFacing = nil
+        _G.WorldMapFrame = {
+            GetCanvas = function() return {} end,
+            pinPools = {},
+            AddDataProvider = function() end,
+        }
+
+        local hbd = QuestieLoader:ImportModule("HBD")
+        hbd.RegisterCallback = function() end
+        playerX, playerY, playerInstance = 1000, 1000, 0
+        hbd.GetPlayerWorldPosition = function() return playerX, playerY, playerInstance end
+        hbd.GetPlayerZone = function() return 1 end
+
+        dofile("Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua")
+        pins = QuestieLoader:ImportModule("HBDPins")
+        pins.worldmapProvider.RefreshAllData = function() end
+    end)
+
+    after_each(function()
+        for _, name in ipairs(globalNames) do
+            _G[name] = savedGlobals[name]
+        end
+    end)
+
+    it("draws icons that come into range after a loading screen without waiting for movement", function()
+        local oldIcon = NewIcon()
+        pins:AddMinimapIconWorld(Questie, oldIcon, 0, 1010, 1000)
+        OnUpdate(0.1)
+        assert.is_true(oldIcon.shown)
+
+        local newIcon = NewIcon()
+        pins:AddMinimapIconWorld(Questie, newIcon, 0, 5000, 5000)
+        OnUpdate(0.1)
+        assert.is_false(newIcon.shown)
+
+        OnEvent("PLAYER_ENTERING_WORLD")
+        playerX, playerY = 5000, 5000
+        OnUpdate(0.1)
+        OnUpdate(2)
+
+        assert.is_true(newIcon.shown)
+    end)
+
+    it("draws icons for the new instance when coordinates do not change", function()
+        local oldIcon = NewIcon()
+        pins:AddMinimapIconWorld(Questie, oldIcon, 0, 1010, 1000)
+        OnUpdate(0.1)
+
+        local newIcon = NewIcon()
+        pins:AddMinimapIconWorld(Questie, newIcon, 1, 1010, 1000)
+        OnUpdate(0.1)
+        assert.is_false(newIcon.shown)
+
+        playerInstance = 1
+        OnUpdate(0.1)
+        OnUpdate(2)
+
+        assert.is_true(newIcon.shown)
+        assert.is_false(oldIcon.shown)
+    end)
+
+    it("redraws icons after coordinates become unavailable and return unchanged", function()
+        local icon = NewIcon()
+        pins:AddMinimapIconWorld(Questie, icon, 0, 1010, 1000)
+        OnUpdate(0.1)
+        assert.is_true(icon.shown)
+
+        playerX, playerY = nil, nil
+        OnUpdate(2)
+        assert.is_false(icon.shown)
+
+        playerX, playerY = 1000, 1000
+        OnUpdate(2)
+
+        assert.is_true(icon.shown)
+    end)
+
+    it("still moves active icons as the player walks", function()
+        local icon = NewIcon()
+        pins:AddMinimapIconWorld(Questie, icon, 0, 1010, 1000)
+        OnUpdate(0.1)
+        local startX, startY = icon.offsetX, icon.offsetY
+
+        playerX, playerY = 1005, 1005
+        OnUpdate(0.1)
+
+        assert.are_not.equal(startX, icon.offsetX)
+        assert.are_not.equal(startY, icon.offsetY)
+    end)
+
+    it("draws icons added while standing still and keeps them on repeated updates", function()
+        local icon = NewIcon()
+        pins:AddMinimapIconWorld(Questie, icon, 0, 1010, 1000)
+        OnUpdate(0.1)
+        assert.is_true(icon.shown)
+        local placements = icon.placements
+
+        OnUpdate(2)
+        OnUpdate(2)
+
+        assert.is_true(icon.shown)
+        assert.are.equal(placements, icon.placements)
+    end)
+end)
