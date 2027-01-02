@@ -2,6 +2,79 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local trackerUILocales = {
+    -- Distant quests in the tracker
+    ["%s more"] = { -- Singular
+        ["enUS"] = true,
+        ["deDE"] = "%s mehr", -- AI 🤖
+        ["esES"] = "%s más", -- AI 🤖
+        ["esMX"] = "%s más", -- AI 🤖
+        ["frFR"] = "%s de plus", -- AI 🤖
+        ["koKR"] = "외 %s개", -- AI 🤖
+        ["ptBR"] = "Mais %s", -- AI 🤖
+        ["ruRU"] = "Ещё %s", -- AI 🤖
+        ["zhCN"] = "还有%s个", -- AI 🤖
+        ["zhTW"] = "還有%s個", -- AI 🤖
+    },
+    ["+%s more"] = { -- Plural
+        ["enUS"] = true,
+        ["deDE"] = "+%s weitere", -- AI 🤖
+        ["esES"] = "+%s más", -- AI 🤖
+        ["esMX"] = "+%s más", -- AI 🤖
+        ["frFR"] = "+%s de plus", -- AI 🤖
+        ["koKR"] = "+%s개", -- AI 🤖
+        ["ptBR"] = "+%s a mais", -- AI 🤖
+        ["ruRU"] = "Ещё %s", -- AI 🤖
+        ["zhCN"] = "+%s个任务", -- AI 🤖
+        ["zhTW"] = "+%s個任務", -- AI 🤖
+    },
+    ["Show fewer"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Weniger", -- AI 🤖
+        ["esES"] = "Ver menos", -- AI 🤖
+        ["esMX"] = "Ver menos", -- AI 🤖
+        ["frFR"] = "Voir moins", -- AI 🤖
+        ["koKR"] = "접기", -- AI 🤖
+        ["ptBR"] = "Ver menos", -- AI 🤖
+        ["ruRU"] = "Свернуть", -- AI 🤖
+        ["zhCN"] = "收起", -- AI 🤖
+        ["zhTW"] = "收合", -- AI 🤖
+    },
+    ["Distant quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Entfernte Quests", -- AI 🤖
+        ["esES"] = "Misiones lejanas", -- AI 🤖
+        ["esMX"] = "Misiones lejanas", -- AI 🤖
+        ["frFR"] = "Quêtes éloignées", -- AI 🤖
+        ["koKR"] = "먼 퀘스트", -- AI 🤖
+        ["ptBR"] = "Missões distantes", -- AI 🤖
+        ["ruRU"] = "Дальние задания", -- AI 🤖
+        ["zhCN"] = "远处任务", -- AI 🤖
+        ["zhTW"] = "遠處任務", -- AI 🤖
+    },
+    ["Click to show these quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Klicken, um diese Quests anzuzeigen", -- AI 🤖
+        ["esES"] = "Haz clic para mostrar estas misiones", -- AI 🤖
+        ["esMX"] = "Haz clic para mostrar estas misiones", -- AI 🤖
+        ["frFR"] = "Cliquez pour afficher ces quêtes", -- AI 🤖
+        ["koKR"] = "클릭하면 해당 퀘스트가 표시됩니다", -- AI 🤖
+        ["ptBR"] = "Clique para exibir estas missões", -- AI 🤖
+        ["ruRU"] = "Нажмите, чтобы показать эти задания", -- AI 🤖
+        ["zhCN"] = "点击显示这些任务", -- AI 🤖
+        ["zhTW"] = "點擊顯示這些任務", -- AI 🤖
+    },
+    ["Click to collapse distant quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Klicken, um entfernte Quests einzuklappen", -- AI 🤖
+        ["esES"] = "Haz clic para contraer las misiones lejanas", -- AI 🤖
+        ["esMX"] = "Haz clic para contraer las misiones lejanas", -- AI 🤖
+        ["frFR"] = "Cliquez pour replier les quêtes éloignées", -- AI 🤖
+        ["koKR"] = "클릭하면 먼 퀘스트 목록이 접힙니다", -- AI 🤖
+        ["ptBR"] = "Clique para recolher as missões distantes", -- AI 🤖
+        ["ruRU"] = "Нажмите, чтобы свернуть дальние задания", -- AI 🤖
+        ["zhCN"] = "点击收起远处任务", -- AI 🤖
+        ["zhTW"] = "點擊收合遠處任務", -- AI 🤖
+    },
     ["Questie Tracker"] = {
         ["enUS"] = true,
         ["deDE"] = "Aktive Quests",

@@ -40,6 +40,10 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local TrackerSuperTrack = QuestieLoader:ImportModule("TrackerSuperTrack")
 ---@type TaintWatch
 local TaintWatch = QuestieLoader:ImportModule("TaintWatch")
+---@type ZoneHistory
+local ZoneHistory = QuestieLoader:ImportModule("ZoneHistory")
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type QuestieReputation
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type QuestieNameplate
@@ -128,6 +132,24 @@ function EventHandler:RegisterLateEvents()
         -- Re-run it on resurrection so the tracker restores if the player released/left the
         -- instance while dead and only became alive again after already leaving it.
         QuestieTracker.HandleZoneChanged()
+        -- Zone history keeps the zone of death while the player is dead.
+        ZoneHistory.UpdatePlayerZone()
+    end)
+    Questie:RegisterEvent("PLAYER_UNGHOST", function()
+        ZoneHistory.UpdatePlayerZone()
+    end)
+    -- Zone history ignores the zones crossed on a flight, so it needs the landing. The event also fires after
+    -- stuns and fears, where the zone is unchanged and nothing happens.
+    Questie:RegisterEvent("PLAYER_CONTROL_GAINED", function()
+        ZoneHistory.UpdatePlayerZone()
+    end)
+    -- Record takeoff so even a flight within one zone resets the route.
+    -- Blizzard's own handler of this event tells a flight from a stun by UnitOnTaxi("player"), so the flag is set
+    -- by then: checked in Blizzard_UIParent/{Vanilla,TBC,Wrath,Cata,Mists}/UIParent.lua on classic_era 1.15.9,
+    -- classic_anniversary 2.5.6, classic_titan 3.80.2, classic 5.5.4, and Blizzard_Game/Shared/EventImplementation.lua
+    -- on forever 1.60.1.
+    Questie:RegisterEvent("PLAYER_CONTROL_LOST", function()
+        ZoneHistory.UpdatePlayerZone()
     end)
 
     -- Events to update a players professions and reputations
@@ -178,6 +200,7 @@ function EventHandler:RegisterLateEvents()
             questLogIndex = QuestieCompat.GetQuestLogIndexByID(questId)
         end
         TrackerSuperTrack.OnQuestAccepted(questId)
+        RelevanceSort.OnQuestAccepted(questId)
         QuestEventHandler.QuestAccepted(questLogIndex, questId)
     end)
     Questie:RegisterEvent("QUEST_DETAIL", function() -- When the quest is presented!
@@ -229,11 +252,17 @@ function EventHandler:RegisterLateEvents()
     end)
     Questie:RegisterEvent("LOADING_SCREEN_ENABLED", function()
         QuestLogCache.OnLoadingScreenEnabled()
+        ZoneHistory.OnLoadingScreenStarted()
+    end)
+    -- ZoneHistory compares the arrival with the position recorded before the loading screen.
+    Questie:RegisterEvent("LOADING_SCREEN_DISABLED", function()
+        ZoneHistory.OnLoadingScreenEnded()
     end)
 
     Questie:RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
         Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] ZONE_CHANGED_NEW_AREA")
         QuestieTracker.HandleZoneChanged()
+        ZoneHistory.UpdatePlayerZone()
     end)
 
     -- Pet Battle Events (MoP onwards)

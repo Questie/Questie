@@ -287,6 +287,14 @@ function TrackerData.GetColoredQuestName(displayQuest, showLevel, showState, sho
     return QuestieLib:PrintDifficultyColor(displayQuest.level, name, isRepeatable, isEvent, isPvP)
 end
 
+---The color of a quest's title in the tracker, e.g. for its dot on the bar of its group.
+---@param displayQuest TrackerQuest
+---@return {hex: string, r: number, g: number, b: number} color Shared, so not to be changed
+function TrackerData.GetQuestColor(displayQuest)
+    local isRepeatable, isEvent, isPvP = TrackerQuestieBehavior.GetTitleFlags(displayQuest)
+    return QuestieLib:GetQuestColor(displayQuest.level, isRepeatable, isEvent, isPvP)
+end
+
 ---Builds the any-channel quest link from the live name and level, so it works without a database title.
 ---@param displayQuest TrackerQuest
 ---@return string

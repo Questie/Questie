@@ -19,6 +19,8 @@ local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
 ---@type TrackerQuestTooltip
 local TrackerQuestTooltip = QuestieLoader:ImportModule("TrackerQuestTooltip")
 ---@type QuestMapHover
@@ -72,6 +74,16 @@ function TrackerLinePool.Initialize(questFrame)
     TrackerQuestLogButton.Initialize()
 end
 
+-- A resize or a collapsed tracker can release a line without a full pool reset.
+---@param line TrackerLineFrame
+local function _ClearLineMode(line)
+    if line.mode == "bar" then
+        TrackerBar.Hide(line)
+        line.barGroupName = nil
+    end
+    line.mode = nil
+end
+
 function TrackerLinePool.ResetLinesForChange()
     if TrackerBaseFrame.isSizing == true or TrackerBaseFrame.isMoving == true then
         Questie.Debug(Questie.DEBUG_SPAM, "[TrackerLinePool:ResetLinesForChange]")
@@ -88,7 +100,7 @@ function TrackerLinePool.ResetLinesForChange()
     linesByQuest = {} -- Reset to keep correct questId <-> line mapping
 
     for _, line in pairs(linePool) do
-        line.mode = nil
+        _ClearLineMode(line)
         line.Recipe = nil
         line.trackTimedQuest = nil
         line.label.activeTimer = nil
@@ -250,7 +262,7 @@ function TrackerLinePool.HideUnusedLines()
         local line = linePool[i]
         if line then -- Safe Guard to really concurrent triggers
             line:Hide()
-            line.mode = nil
+            _ClearLineMode(line)
             line.ZoneId = nil
             line.Quest = nil
             line.Recipe = nil
@@ -347,7 +359,8 @@ TrackerLinePool.OnHighlightEnter = function(self)
         local line = linePool[i]
         line:SetAlpha(0.5)
 
-        if (line.Quest ~= nil and line.Quest == self.Quest) or (line.Recipe ~= nil and line.Recipe == self.Recipe)
+        -- A line without a quest, like the bar of a group, stays bright itself
+        if line == self or (line.Quest ~= nil and line.Quest == self.Quest) or (line.Recipe ~= nil and line.Recipe == self.Recipe)
             or (line.expandZone ~= nil and self:GetParent().expandZone ~= nil and line.expandZone.zoneId == self:GetParent().expandZone.zoneId) then
             line:SetAlpha(1)
         end
@@ -398,6 +411,10 @@ function TrackerLinePool.RefreshHighlight()
                 TrackerLinePool.OnHighlightEnter(expandZone)
             else
                 TrackerLinePool.OnHighlightEnter(line)
+            end
+            -- A redraw resets bar colors even when the pointer never left the line.
+            if line.mode == "bar" then
+                TrackerBar.SetHovered(line, true)
             end
             if not _IsButtonHovered(line) then
                 TrackerQuestTooltip.Show(line)

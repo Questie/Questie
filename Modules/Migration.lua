@@ -404,6 +404,52 @@ local migrationFunctions = {
         profile.enableTooltipsItemID = nil
         profile.enableTooltipsSpellID = nil
     end,
+    [60] = function()
+        -- A profile switch can happen without reloading. Convert the saved sort in inactive profiles too.
+        ---@param profile table
+        local function _MigrateRelevance(profile)
+            local sort = profile.trackerZoneSort
+            if sort == "lazyScoreOpen" or sort == "lazyScoreBar" then
+                profile.trackerZoneSort = "relevance"
+                profile.trackerSummarizeDistantQuests = sort == "lazyScoreBar"
+            end
+            if profile.trackerLazyBehindBarOrder then
+                profile.trackerDistantQuestOrder = profile.trackerLazyBehindBarOrder
+                profile.trackerLazyBehindBarOrder = nil
+            end
+        end
+
+        _MigrateRelevance(Questie.db.profile)
+        for _, profile in pairs(Questie.db.profiles or {}) do
+            _MigrateRelevance(profile)
+        end
+    end,
+    [61] = function()
+        -- The divider now has its own length. Bring stored copies of the old row default up to full title width.
+        local tuning = Questie.db.profile.trackerRowsProto
+        if tuning and tuning.length == 0.7 then
+            tuning.length = 1
+        end
+    end,
+    [62] = function()
+        -- Reset tuning copied all defaults into the profile. Update each former default independently.
+        local tuning = Questie.db.profile.trackerRowsProto
+        if not tuning then return end
+
+        if tuning.expandedDividerPosition == "below" then tuning.expandedDividerPosition = "above" end
+        if tuning.offset == 17 then tuning.offset = 18 end
+        if tuning.headerOffset == 17 then tuning.headerOffset = -7 end
+    end,
+    [63] = function()
+        -- Only version 62 defaulted to opaque rows. Earlier profiles already used 75% and could have chosen 100%.
+        local profile = Questie.db.profile
+        local tuning = profile.trackerRowsProto
+        if profile.migrationVersion ~= 62 or not tuning then return end
+
+        if tuning.headerOffset == -8 then tuning.headerOffset = -7 end
+        if tuning.headerAlpha == 1 then tuning.headerAlpha = 0.8 end
+        if tuning.alpha == 1 then tuning.alpha = 0.75 end
+    end,
 }
 
 function Migration:Migrate()

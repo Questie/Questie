@@ -45,6 +45,7 @@ describe("QuestieTracker", function()
         QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
         QuestieCombatQueue.Queue = function(_, callback) callback() end
 
+        QuestieLoader:ImportModule("RelevanceSort").Initialize = spy.new(function() end)
         dofile("Modules/Tracker/TrackerLayout.lua")
         dofile("Modules/Tracker/QuestieTracker.lua")
         QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
@@ -574,8 +575,12 @@ describe("QuestieTracker", function()
         local startupUpdate, baseFrame, originalPetBattles
         local timeMock, combatMock, countMock, instanceMock, infoMock, screenMock
         local header, pool, revision, RecipeSection, ScenarioSection, AchievementSection, QuestSection, drawnSections
+        local questFrame, scrollChild, scrollFrame, physicalSize
 
         before_each(function()
+            physicalSize = _G.GetPhysicalScreenSize
+            Questie.db.profile.trackerQuestPadding = 4
+            _G.GetPhysicalScreenSize = function() return 2732, 1536 end
             now, inCombat = 0, false
             timeMock = stub(_G, "GetTime", function() return now end)
             combatMock = stub(_G, "InCombatLockdown", function() return inCombat end)
@@ -612,10 +617,27 @@ describe("QuestieTracker", function()
             end
             base.Update = function() end
             header = QuestieLoader:ImportModule("TrackerHeaderFrame")
-            header.Initialize = function() return {} end
+            header.Initialize = function()
+                local frame = CreateFrame("Frame")
+                frame:SetHeight(16)
+                return frame
+            end
             header.Update = function() assert.spy(TrackerData.Refresh).was.called(1) end
             local frame = QuestieLoader:ImportModule("TrackerQuestFrame")
-            frame.Initialize = function() return {} end
+            frame.Initialize = function()
+                questFrame = CreateFrame("Frame")
+                questFrame.RegisterEvent = spy.new(function() end)
+                scrollChild = CreateFrame("Frame")
+                questFrame.ScrollChildFrame = scrollChild
+                scrollFrame = {SetVerticalScroll = spy.new(function() end)}
+                ---@param script string
+                ---@param callback function
+                function scrollFrame:HookScript(script, callback)
+                    self[script] = callback
+                end
+                questFrame.ScrollFrame = scrollFrame
+                return questFrame
+            end
             frame.Update = function() end
             pool = QuestieLoader:ImportModule("TrackerLinePool")
             pool.Initialize = function() end
@@ -636,13 +658,15 @@ describe("QuestieTracker", function()
             QuestieLoader:ImportModule("TrackerFadeTicker").Initialize = function() end
             TrackerUtils.IsVoiceOverLoaded = function() return false end
             TrackerUtils.IsSpokenLoaded = function() return false end
-            TrackerUtils.GetSortedQuestIds = spy.new(function()
+            TrackerUtils.GetShownQuestGroups = spy.new(function()
                 assert.spy(TrackerData.Refresh).was.called(1)
                 return {}, {}
             end)
 
             dofile("Localization/l10n.lua")
             dofile("Modules/Tracker/TrackerLayout.lua")
+            dofile("Modules/Tracker/Relevance/Summary/BarAppearance.lua")
+            dofile("Modules/Tracker/Relevance/Summary/TrackerBar.lua")
             QuestieLoader:ImportModule("TrackerLayout").SetItemColumnShown = spy.new(function() end)
             dofile("Modules/Tracker/QuestieTracker.lua")
             QuestieTracker.started = false
@@ -660,11 +684,118 @@ describe("QuestieTracker", function()
             instanceMock:revert()
             infoMock:revert()
             screenMock:revert()
+            _G.GetPhysicalScreenSize = physicalSize
             Questie.db.profile.listAchievementsFirst = nil
             expansion.Current = originalExpansion
             _G.C_Timer, _G.DurabilityFrame = originalTimer, originalDurability
             _G.C_PetBattles = originalPetBattles
             _G.BINDING_NAME_QUESTIE_TOGGLE_TRACKER = originalBindingLabel
+        end)
+
+        it("lets a relevance zone change scroll the current tracker to the top", function()
+            local initialize = QuestieLoader:ImportModule("RelevanceSort").Initialize
+            local args = initialize.calls[#initialize.calls].vals
+            assert.are.equal(QuestieTracker.QueueUpdate, args[1])
+            args[2]()
+            assert.spy(scrollFrame.SetVerticalScroll).was.called_with(scrollFrame, 0)
+        end)
+
+        ---@param kind "rows"|"dots"
+        ---@param total number
+        ---@return TrackerLineFrame
+        local function _AddSummary(kind, total)
+            dofile("Modules/Tracker/LinePool/LineBuilder.lua")
+            QuestieLoader:ImportModule("TrackerLayout").UpdateWidth = function() end
+            local function _Region()
+                local region = CreateFrame("Frame")
+                ---@param text string
+                function region:SetText(text) self.text = text end
+                function region:GetStringHeight() return self.text == "" and 0 or 10 end
+                function region:GetUnboundedStringWidth() return #self.text * 5 end
+                function region:GetFont() return "font", 10, "" end
+                region:SetHeight(10)
+                return setmetatable(region, {__index = function() return function() end end})
+            end
+            local line = CreateFrame("Button")
+            pool.GetNextLine = function() return line end
+            line.label = _Region()
+            line.CreateTexture, line.CreateFontString = _Region, _Region
+            line.GetEffectiveScale = function() return 1 end
+            ---@param self table
+            ---@param mode string
+            line.SetMode = function(self, mode) self.mode = mode end
+            line.SetOnClick = function() end
+            line.expandZone, line.expandQuest, line.criteriaMark, line.playButton = _Region(), _Region(), _Region(), _Region()
+            local options = {kind = kind, key = "Duskwood", dividerPosition = "above", questIds = {}, questColors = {}, questNames = {}}
+            for i = 1, total do
+                options.questIds[i] = i
+                options.questColors[i] = {r = 1, g = 1, b = 0}
+                if i <= 10 then options.questNames[i] = "Quest " .. i end
+            end
+            return QuestieLoader:ImportModule("LineBuilder").AddBar(options)
+        end
+
+        it("realigns the visible dots on scroll until the line is returned to the pool", function()
+            ---@type TrackerBar
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local line = _AddSummary("dots", 3)
+            local alignDots = stub(bar, "AlignDots", function() end)
+            scrollFrame:OnVerticalScroll(0.25)
+            bar.Hide(line)
+            scrollFrame:OnVerticalScroll(0.75)
+
+            assert.spy(alignDots).was.called(1)
+            assert.spy(alignDots).was.called_with(match.is_ref(line), match.is_ref(scrollFrame))
+            assert.spy(QuestSection.Draw).was.not_called()
+            alignDots:revert()
+        end)
+
+        describe("last line sizing", function()
+            local screenHeight, line
+
+            before_each(function()
+                screenHeight = _G.GetScreenHeight
+                _G.GetScreenHeight = function() return 1000 end
+                Questie.db.profile.trackerHeightRatio = 0.5
+                Questie.db.profile.TrackerHeight = 0
+                Questie.db.profile.trackerHeaderEnabled = true
+                local first = CreateFrame("Frame")
+                first:SetHeight(20)
+                line = CreateFrame("Button")
+                pool.GetNextLine = function() return line end
+                pool.GetCurrentLine = pool.GetNextLine
+                pool.GetHighestIndex = function() return 2 end
+                pool.GetLine = function(i) return i == 1 and first or line end
+            end)
+
+            after_each(function()
+                _G.GetScreenHeight = screenHeight
+            end)
+
+            for _, case in ipairs({{total = 10, height = 117.5}, {total = 12, height = 127.5}}) do
+                it("preserves the full last bar and scroll extent with " .. case.total .. " distant quests", function()
+                    line = _AddSummary("rows", case.total)
+
+                    -- The button includes the right margin. The divider uses only the available title area.
+                    assert.are.equal(200, line:GetWidth())
+                    local titleMargin = QuestieLoader:ImportModule("TrackerLayout").GetMargins().quest
+                    assert.is_near(0.7 * (170 - titleMargin), line.bar.dividerInset + line.bar.divider[1]:GetWidth(), 1e-6)
+                    -- 13.5 units above the rows, 10 rows of 10, 4 padding, plus a 10-unit label only for overflow.
+                    assert.are.equal(case.height, line:GetHeight())
+                    QuestieTracker:UpdateHeight()
+                    assert.are.equal(case.height, line:GetHeight())
+                    assert.are.equal(20 + case.height, scrollChild:GetHeight())
+                end)
+            end
+
+            it("still trims a final text line and leaves room for descenders", function()
+                line.mode = "objective"
+                line.label = {GetStringHeight = function() return 10 end}
+                line:SetHeight(16)
+                QuestieTracker:UpdateHeight()
+                assert.are.equal(10, line:GetHeight())
+                assert.are.equal(33, scrollChild:GetHeight())
+            end)
         end)
 
         it("should draw quests and recipes outside scenarios before WotLK", function()
@@ -685,14 +816,14 @@ describe("QuestieTracker", function()
                 passedArguments = {...}
                 return true
             end
-            local sortedQuestIds, questDetails = {1}, {[1] = {}}
-            TrackerUtils.GetSortedQuestIds = function() return sortedQuestIds, questDetails end
+            local questGroups, questDetails = {{name = "Elwynn Forest", questIds = {1}}}, {[1] = {}}
+            TrackerUtils.GetShownQuestGroups = function() return questGroups, questDetails end
             now = 1
 
             QuestieTracker:Update()
             QuestSection.HasVisibleQuestItems = originalPredicate
 
-            assert.are_same({sortedQuestIds, questDetails}, passedArguments)
+            assert.are_same({questGroups, questDetails}, passedArguments)
             assert.spy(QuestieLoader:ImportModule("TrackerLayout").SetItemColumnShown).was.called_with(true)
         end)
 
@@ -731,7 +862,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(false)
-            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
+            assert.spy(TrackerUtils.GetShownQuestGroups).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -744,7 +875,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update()
 
             assert.spy(ScenarioSection.Draw).was.called_with(true)
-            assert.spy(TrackerUtils.GetSortedQuestIds).was.not_called()
+            assert.spy(TrackerUtils.GetShownQuestGroups).was.not_called()
             assert.spy(QuestSection.Draw).was.not_called()
             assert.spy(RecipeSection.Draw).was.not_called()
         end)
@@ -755,7 +886,7 @@ describe("QuestieTracker", function()
             QuestieTracker:Update() -- The throttled call does not rebuild the data again.
 
             assert.spy(TrackerData.Refresh).was.called(1)
-            assert.spy(TrackerUtils.GetSortedQuestIds).was.called(1)
+            assert.spy(TrackerUtils.GetShownQuestGroups).was.called(1)
         end)
 
         it("refreshes only the affected quest for combat-safe text updates", function()
@@ -783,7 +914,7 @@ describe("QuestieTracker", function()
             before_each(function()
                 layouts = 0
                 header.Update = function() end
-                TrackerUtils.GetSortedQuestIds = _CountLayouts
+                TrackerUtils.GetShownQuestGroups = _CountLayouts
                 -- Initialization at time zero throttles the first forced update. Finish it before testing conditional checks.
                 now = 1
                 startupUpdate()
@@ -797,6 +928,29 @@ describe("QuestieTracker", function()
                 assert.spy(TrackerData.Refresh).was.called(2)
                 assert.are.equal(1, layouts)
             end)
+
+            for _, event in ipairs({"UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED"}) do
+                it("leaves an ordinary tracker alone on " .. event, function()
+                    local queued = _CaptureCombatQueue()
+                    questFrame.scripts.OnEvent(questFrame, event)
+                    assert.are.equal(0, #queued)
+                end)
+
+                it("remeasures visible summaries on " .. event .. " after combat", function()
+                    _AddSummary("rows", 3)
+                    assert.spy(questFrame.RegisterEvent).was.called_with(match.is_ref(questFrame), event)
+                    local queued = _CaptureCombatQueue()
+                    now, inCombat = 2, true
+                    QuestieTracker.QueueUpdate(true)
+                    questFrame.scripts.OnEvent(questFrame, event)
+                    assert.are.equal(1, #queued)
+                    assert.are.equal(1, layouts)
+
+                    inCombat = false
+                    queued[1]()
+                    assert.are.equal(2, layouts)
+                end)
+            end
 
             local function _QueuePetBattleHide()
                 expansion.Current = expansion.MoP
@@ -964,11 +1118,11 @@ describe("QuestieTracker", function()
             end)
 
             it("retries a layout that failed partway", function()
-                TrackerUtils.GetSortedQuestIds = function() error("layout failed") end
+                TrackerUtils.GetShownQuestGroups = function() error("layout failed") end
                 revision = 1
                 now = 2
                 assert.has_error(function() QuestieTracker:Update(true) end)
-                TrackerUtils.GetSortedQuestIds = _CountLayouts
+                TrackerUtils.GetShownQuestGroups = _CountLayouts
                 now = 3
                 QuestieTracker:Update(true)
 
@@ -1011,7 +1165,7 @@ describe("QuestieTracker", function()
             before_each(function()
                 layouts = 0
                 header.Update = function() end
-                TrackerUtils.GetSortedQuestIds = function()
+                TrackerUtils.GetShownQuestGroups = function()
                     layouts = layouts + 1
                     return {}, {}
                 end
@@ -1159,7 +1313,7 @@ describe("QuestieTracker", function()
                 assert.spy(MapIconVisibility.ToggleQuestNotes).was.not_called()
 
                 ready, now = true, 1
-                TrackerUtils.GetSortedQuestIds = function() return {}, {} end
+                TrackerUtils.GetShownQuestGroups = function() return {}, {} end
                 QuestieTracker:Update()
 
                 assert.is_nil(original.HideIcons)
@@ -1173,7 +1327,7 @@ describe("QuestieTracker", function()
                         SpecialObjectives = {}, IsComplete = function() return 0 end}
                 end)
                 TrackerData.ContainsQuest = function() return true end
-                TrackerUtils.GetSortedQuestIds = function() return {}, {} end
+                TrackerUtils.GetShownQuestGroups = function() return {}, {} end
                 header.Update = function() end
                 Questie.db.char.TrackerFocus = 11
                 local initialized, err = coroutine.resume(coroutine.create(QuestieTracker.Initialize))
@@ -1197,7 +1351,7 @@ describe("QuestieTracker", function()
                     return {Id = 11, Objectives = {}, SpecialObjectives = {}, IsComplete = function() return 0 end}
                 end)
                 TrackerData.ContainsQuest = function() return true end
-                TrackerUtils.GetSortedQuestIds = function() return {}, {} end
+                TrackerUtils.GetShownQuestGroups = function() return {}, {} end
                 TrackerUtils.UnFocus = spy.new(function() Questie.db.char.TrackerFocus = nil end)
                 Questie.db.char.TrackerFocus = 11
 

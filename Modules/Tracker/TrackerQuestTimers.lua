@@ -51,6 +51,32 @@ function TrackerQuestTimers:ShowBlizzardTimer()
     end
 end
 
+---Refresh the current log before visibility and sorting, including quests that have no line yet.
+---Drawing a timed quest will attach its new line. Until then the previous line can belong to another quest.
+---@param quests table<QuestId, TrackerQuest>
+function TrackerQuestTimers.RefreshForLayout(quests)
+    if not next(quests) then return end
+    if not C_QuestLog.GetQuestTimers then
+        -- Legacy timers lack IDs. The individual lookup restores the quest-log selection.
+        for _, quest in pairs(quests) do
+            TrackerQuestTimers:UpdateAndGetRemainingTime(quest, nil, true)
+        end
+        return
+    end
+
+    for _, quest in pairs(quests) do
+        quest.trackTimedQuest = false
+    end
+    for _, active in ipairs(C_QuestLog.GetQuestTimers()) do
+        local quest = quests[active.questID]
+        if quest then
+            quest.trackTimedQuest = true
+            timer = nil
+            TrackerQuestTimers:HideBlizzardTimer()
+        end
+    end
+end
+
 ---@param quest table
 ---@param frame TrackerLineFrame|nil
 ---@param clear boolean

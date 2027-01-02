@@ -75,7 +75,35 @@ local function _GetDifficultyColor(level, questId)
     end
 end
 
----Colors text by difficulty unless event, PvP, or repeatable coloring applies, in that order.
+-- Quest types whose color goes before the difficulty's
+local questTypeColors = {
+    Event = {hex = "|cFF6ce314", r = 0.424, g = 0.890, b = 0.078}, -- Lime
+    PvP = {hex = "|cFFE35639", r = 0.890, g = 0.337, b = 0.224}, -- Maroon
+    Repeatable = {hex = "|cFF21CCE7", r = 0.129, g = 0.8, b = 0.906}, -- Blue
+}
+
+---The color of a quest's title: by difficulty unless event, PvP, or repeatable coloring applies, in that order.
+---@param level Level Fallback quest level; -1 uses the player's level.
+---@param isRepeatableQuest boolean?
+---@param isEventQuest boolean?
+---@param isPvPQuest boolean?
+---@param questId QuestId? Uses native difficulty on Forever when cached and supported; otherwise uses level.
+---@return {hex: string, r: number, g: number, b: number} color Shared, so not to be changed
+function QuestieLib:GetQuestColor(level, isRepeatableQuest, isEventQuest, isPvPQuest, questId)
+    if isEventQuest == true then
+        return questTypeColors.Event
+    end
+    if isPvPQuest == true then
+        return questTypeColors.PvP
+    end
+    if isRepeatableQuest == true then
+        return questTypeColors.Repeatable
+    end
+
+    return _GetDifficultyColor(level, questId)
+end
+
+---Colors text in the color of a quest's title (GetQuestColor).
 ---@param level Level Fallback quest level; -1 uses the player's level.
 ---@param text string
 ---@param isRepeatableQuest boolean?
@@ -84,17 +112,7 @@ end
 ---@param questId QuestId? Uses native difficulty on Forever when cached and supported; otherwise uses level.
 ---@return string
 function QuestieLib:PrintDifficultyColor(level, text, isRepeatableQuest, isEventQuest, isPvPQuest, questId)
-    if isEventQuest == true then
-        return "|cFF6ce314" .. text .. "|r" -- Lime
-    end
-    if isPvPQuest == true then
-        return "|cFFE35639" .. text .. "|r" -- Maroon
-    end
-    if isRepeatableQuest == true then
-        return "|cFF21CCE7" .. text .. "|r" -- Blue
-    end
-
-    return _GetDifficultyColor(level, questId).hex .. text .. "|r"
+    return QuestieLib:GetQuestColor(level, isRepeatableQuest, isEventQuest, isPvPQuest, questId).hex .. text .. "|r"
 end
 
 ---Returns difficulty RGB only; quest-type color overrides belong to PrintDifficultyColor.

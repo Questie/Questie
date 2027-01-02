@@ -64,6 +64,23 @@ describe("DistanceUtils", function()
             assert.spy(QuestieLib.Euclid).was.called_with(50, 50, 123, 456)
         end)
 
+        it("measures from a given position instead of where the player stands", function()
+            HBDMock.GetPlayerWorldPosition = spy.new(function()
+                return 50, 50, 1
+            end)
+            HBDMock.GetWorldCoordinatesFromZone = function()
+                return 123, 456, 1
+            end
+            QuestieLib.Euclid = spy.new(function() return 10 end)
+            ZoneDB.GetUiMapIdByAreaId = function() return 200 end
+
+            local _, _, distance = DistanceUtils.GetNearestSpawn({[1] = {{50, 50}}}, {x = 7, y = 8, instance = 1})
+
+            assert.is_equal(10, distance)
+            assert.spy(QuestieLib.Euclid).was.called_with(7, 8, 123, 456)
+            assert.spy(HBDMock.GetPlayerWorldPosition).was.not_called()
+        end)
+
         it("should compare dungeon location when spawn is in dungeon", function()
             HBDMock.GetPlayerWorldPosition = spy.new(function()
                 return 60, 60, 3
@@ -179,6 +196,15 @@ describe("DistanceUtils", function()
             assert.is_equal(2, bestSpawnZone)
             assert.is_equal("Objective 2", bestSpawnName)
             assert.is_equal(0, bestDistance)
+        end)
+
+        it("measures each spawn list from a given position", function()
+            local from = {x = 7, y = 8, instance = 1}
+            DistanceUtils.GetNearestSpawn = spy.new(function() return {50, 50}, 1, 10 end)
+
+            DistanceUtils.GetNearestObjective({{Name = "Wolf", Spawns = {[1] = {{50, 50}}}}}, from)
+
+            assert.spy(DistanceUtils.GetNearestSpawn).was.called_with({[1] = {{50, 50}}}, from)
         end)
 
         it("should handle nil objectiveSpawnList", function()
@@ -311,6 +337,18 @@ describe("DistanceUtils", function()
             assert.is_equal(0, bestDistance)
         end)
 
+        it("measures the NPCs and objects from a given position", function()
+            local from = {x = 7, y = 8, instance = 1}
+            QuestieDB.GetNPC = function() return {name = "Finisher", friendly = true, spawns = {[1] = {{10, 10}}}} end
+            QuestieDB.GetObject = function() return {name = "Chest", spawns = {[2] = {{20, 20}}}} end
+            DistanceUtils.GetNearestSpawn = spy.new(function() return {50, 50}, 1, 10 end)
+
+            DistanceUtils.GetNearestFinisherOrStarter({NPC = {123}, GameObject = {456}}, from)
+
+            assert.spy(DistanceUtils.GetNearestSpawn).was.called_with({[1] = {{10, 10}}}, from)
+            assert.spy(DistanceUtils.GetNearestSpawn).was.called_with({[2] = {{20, 20}}}, from)
+        end)
+
         it("should skip unfriendly NPCs", function()
             QuestieDB.GetNPC = function(_, id)
                 if id == 123 then
@@ -356,7 +394,7 @@ describe("DistanceUtils", function()
             local spawn = DistanceUtils.GetNearestSpawnForQuest(quest)
 
             assert.same({60, 60}, spawn)
-            assert.spy(DistanceUtils.GetNearestFinisherOrStarter).was.called_with(quest.Finisher)
+            assert.spy(DistanceUtils.GetNearestFinisherOrStarter).was.called_with(quest.Finisher, nil)
         end)
 
         it("does not route a failed quest to its finisher from a stale completion flag", function()
@@ -369,6 +407,25 @@ describe("DistanceUtils", function()
 
             assert.is_nil(DistanceUtils.GetNearestSpawnForQuest(quest))
             assert.spy(DistanceUtils.GetNearestFinisherOrStarter).was.not_called()
+        end)
+
+        it("passes a given position on to the finisher and to every objective", function()
+            local from = {x = 7, y = 8, instance = 1}
+            local complete = {IsComplete = function() return 1 end, Finisher = {NPC = {123}}}
+            local open = {
+                IsComplete = function() return 0 end,
+                Objectives = {{spawnList = {123}, Needed = 1, Collected = 0}},
+                SpecialObjectives = {{spawnList = {456}, Needed = 1, Collected = 0}},
+            }
+            DistanceUtils.GetNearestFinisherOrStarter = spy.new(function() end)
+            DistanceUtils.GetNearestObjective = spy.new(function() return {60, 60}, 2, "Objective", 100 end)
+
+            DistanceUtils.GetNearestSpawnForQuest(complete, from)
+            DistanceUtils.GetNearestSpawnForQuest(open, from)
+
+            assert.spy(DistanceUtils.GetNearestFinisherOrStarter).was.called_with(complete.Finisher, from)
+            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({123}, from)
+            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({456}, from)
         end)
 
         it("should return finisher when quest is complete", function()
@@ -412,7 +469,7 @@ describe("DistanceUtils", function()
             assert.is_equal("Objective", name)
             assert.is_equal(100, distance)
 
-            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({123})
+            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({123}, nil)
             assert.spy(DistanceUtils.GetNearestFinisherOrStarter).was.not_called()
         end)
 
@@ -437,7 +494,7 @@ describe("DistanceUtils", function()
             assert.is_equal("Objective", name)
             assert.is_equal(100, distance)
 
-            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({123})
+            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({123}, nil)
             assert.spy(DistanceUtils.GetNearestFinisherOrStarter).was.not_called()
         end)
 
@@ -463,8 +520,8 @@ describe("DistanceUtils", function()
             assert.is_equal("Objective", name)
             assert.is_equal(100, distance)
 
-            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({456})
-            assert.spy(DistanceUtils.GetNearestObjective).was.not_called_with({123})
+            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({456}, nil)
+            assert.spy(DistanceUtils.GetNearestObjective).was.not_called_with({123}, nil)
         end)
 
         it("should skip complete specialObjectives", function()
@@ -489,8 +546,8 @@ describe("DistanceUtils", function()
             assert.is_equal("Objective", name)
             assert.is_equal(100, distance)
 
-            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({456})
-            assert.spy(DistanceUtils.GetNearestObjective).was.not_called_with({123})
+            assert.spy(DistanceUtils.GetNearestObjective).was.called_with({456}, nil)
+            assert.spy(DistanceUtils.GetNearestObjective).was.not_called_with({123}, nil)
         end)
 
         it("should skip special objectives that do not have a spawnList yet", function()
