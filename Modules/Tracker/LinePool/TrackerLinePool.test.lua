@@ -1,4 +1,6 @@
 dofile("setupTests.lua")
+local match = require("luassert.match")
+local stub = require("luassert.stub")
 
 describe("TrackerLinePool", function()
     local TrackerLinePool
@@ -296,6 +298,30 @@ describe("TrackerLinePool", function()
             assert.are_same({1, 1, 0.5}, {lines[1].alpha, lines[2].alpha, lines[3].alpha})
         end)
 
+        it("restores the tint of a bar under the stationary pointer even with hover fading disabled", function()
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local original = bar.SetHovered
+            local tint = spy.new(function() end)
+            bar.SetHovered = tint
+            Questie.db.profile.trackerDisableHoverFade = true
+            lines[2].mode = "bar"
+            lines[2].mouseOver = true
+            TrackerLinePool.RefreshHighlight()
+            bar.SetHovered = original
+
+            assert.spy(tint).was.called_with(lines[2], true)
+            assert.spy(tint).was.called(1)
+        end)
+
+        it("should keep a hovered line without a quest, like the bar of a group, bright and dim the others", function()
+            lines[1].Quest, lines[3].Quest = {Id = 1}, {Id = 2}
+            lines[2].mouseOver = true
+
+            TrackerLinePool.RefreshHighlight()
+
+            assert.are_same({0.5, 1, 0.5}, {lines[1].alpha, lines[2].alpha, lines[3].alpha})
+        end)
+
         it("should remove a stale highlight when the mouse is over no line", function()
             lines[1].alpha, lines[2].alpha, lines[3].alpha = 0.5, 1, 0.5
 
@@ -327,6 +353,73 @@ describe("TrackerLinePool", function()
             TrackerLinePool.OnHighlightLeave()
 
             assert.spy(QuestMapHover.ClearQuest).was.called_with("Tracker")
+        end)
+    end)
+
+    describe("bar lines", function()
+        local lines, originalTrackerLineNew, originalItemButtonNew, originalQuestLog, originalTrackerEnabled
+
+        before_each(function()
+            lines = {}
+            local TrackerLine = QuestieLoader:ImportModule("TrackerLine")
+            local TrackerItemButton = QuestieLoader:ImportModule("TrackerItemButton")
+            originalTrackerLineNew, originalItemButtonNew, originalQuestLog = TrackerLine.New, TrackerItemButton.New, _G.C_QuestLog
+            originalTrackerEnabled = Questie.db.profile.trackerEnabled
+            TrackerLine.New = function()
+                local line = {
+                    label = {}, HookScript = function() end, Hide = function() end,
+                    expandZone = {}, expandQuest = {}, playButton = {Hide = function() end},
+                    criteriaMark = {SetCriteria = function() end, Hide = function() end},
+                }
+                lines[#lines + 1] = line
+                return line
+            end
+            TrackerItemButton.New = function() return {Hide = function() end} end
+            _G.C_QuestLog = {GetMaxNumQuestsCanAccept = function() return 1 end}
+            Questie.db.profile.trackerEnabled = true
+
+            dofile("Modules/Tracker/LinePool/TrackerLinePool.lua")
+            TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+            local co = coroutine.create(TrackerLinePool.Initialize)
+            while coroutine.status(co) ~= "dead" do
+                assert(coroutine.resume(co, {}))
+            end
+        end)
+
+        after_each(function()
+            QuestieLoader:ImportModule("TrackerLine").New = originalTrackerLineNew
+            QuestieLoader:ImportModule("TrackerItemButton").New = originalItemButtonNew
+            _G.C_QuestLog = originalQuestLog
+            Questie.db.profile.trackerEnabled = originalTrackerEnabled
+        end)
+
+        it("releases a summary when hiding unused lines without a new layout", function()
+            ---@type TrackerBar
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local hide = stub(bar, "Hide", function() end)
+            lines[1].mode, lines[1].barGroupName = "bar", "Duskwood"
+
+            TrackerLinePool.HideUnusedLines()
+
+            assert.spy(hide).was.called_with(match.is_ref(lines[1]))
+            assert.is_nil(lines[1].barGroupName)
+            hide:revert()
+        end)
+
+        it("releases only the active bars before their lines are reused", function()
+            ---@type TrackerBar
+            local bar = QuestieLoader:ImportModule("TrackerBar")
+            local hide = stub(bar, "Hide", function() end)
+            lines[1].mode, lines[2].mode = "quest", "bar"
+            lines[2].barGroupName = "Duskwood"
+
+            TrackerLinePool.ResetLinesForChange()
+            TrackerLinePool.ResetLinesForChange()
+
+            assert.spy(hide).was.called(1)
+            assert.spy(hide).was.called_with(match.is_ref(lines[2]))
+            assert.is_nil(lines[2].barGroupName)
+            hide:revert()
         end)
     end)
 

@@ -21,6 +21,8 @@ local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
+---@type TrackerCollapse
+local TrackerCollapse = QuestieLoader:ImportModule("TrackerCollapse")
 ---@type TrackerMapEligibility
 local TrackerMapEligibility = QuestieLoader:ImportModule("TrackerMapEligibility")
 ---@type QuestieCombatQueue
@@ -101,25 +103,13 @@ TrackerMenu.addTomTomOptionForObjective = function(menu, quest, objective)
 end
 
 TrackerMenu.minMaxQuestOption = function(menu, quest)
-    if Questie.db.char.collapsedQuests[quest.Id] then
-        tinsert(menu, {
-            text = l10n('Maximize Quest'),
-            func = function()
-                Questie.db.char.collapsedQuests[quest.Id] = false
-
-                QuestieTracker.QueueUpdate()
-            end
-        })
-    else
-        tinsert(menu, {
-            text = l10n('Minimize Quest'),
-            func = function()
-                Questie.db.char.collapsedQuests[quest.Id] = true
-
-                QuestieTracker.QueueUpdate()
-            end
-        })
-    end
+    tinsert(menu, {
+        text = TrackerCollapse.IsQuestCollapsed(quest.Id) and l10n('Maximize Quest') or l10n('Minimize Quest'),
+        func = function()
+            TrackerCollapse.ToggleQuest(quest.Id, TrackerUtils.GetQuestGroupName(quest))
+            QuestieTracker.QueueUpdate()
+        end
+    })
 end
 
 TrackerMenu.addShowHideObjectivesOption = function(menu, quest, objective)

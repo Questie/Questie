@@ -1,6 +1,9 @@
 ---@class QuestieOptionsDefaults
 local QuestieOptionsDefaults = QuestieLoader:CreateModule("QuestieOptionsDefaults");
 
+---@type BarAppearance
+local BarAppearance = QuestieLoader:ImportModule("BarAppearance")
+
 local Expansions = QuestieLoader:ImportModule("Expansions")
 
 function QuestieOptionsDefaults:Load()
@@ -129,6 +132,10 @@ function QuestieOptionsDefaults:Load()
             trackerZoneSortReversed = false,
             trackerQuestSort = "level",
             trackerQuestSortReversed = false,
+            trackerSummarizeDistantQuests = true,
+            trackerDistantQuestOrder = "level",
+            trackerDistantQuestStyle = "rows",
+            trackerRowsProto = BarAppearance.DEFAULTS,
             trackerbindSetTomTom = "ctrlleft",
             trackerbindOpenQuestLog = "left",
             trackerbindUntrack = "disabled",
@@ -266,6 +273,8 @@ function QuestieOptionsDefaults:Load()
             collapsedZones = {},
             minAllQuestsInZone = {},
             collapsedQuests = {},
+            -- Keep the per-character route under its original key across profile changes and reloads.
+            trackerLazyZones = {},
         },
         global = {
             questieLocale = "enUS",

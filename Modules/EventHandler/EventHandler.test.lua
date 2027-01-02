@@ -5,6 +5,9 @@ describe("EventHandler event dispatch", function()
     local savedGlobals
     local savedQuestieFields
     local originalQuestAccepted
+    ---@type RelevanceSort
+    local RelevanceSort
+    local originalRelevanceAccept
     local originalExpansion
     local callbacks
     local bucketEvents
@@ -19,6 +22,8 @@ describe("EventHandler event dispatch", function()
     local TrackerRecipes
     local PetFood
     local originalHideUnlearned
+    local ZoneHistory
+    local savedZoneHistoryFields
 
     before_each(function()
         savedGlobals = {
@@ -61,6 +66,9 @@ describe("EventHandler event dispatch", function()
         QuestieTracker.QueueUpdate = spy.new(function() end)
         originalQuestAccepted = QuestEventHandler.QuestAccepted
         QuestEventHandler.QuestAccepted = spy.new(function() end)
+        RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
+        originalRelevanceAccept = RelevanceSort.OnQuestAccepted
+        RelevanceSort.OnQuestAccepted = spy.new(function() end)
         Expansions = QuestieLoader:ImportModule("Expansions")
         originalExpansion = Expansions.Current
         Expansions.Current = Expansions.Era
@@ -81,6 +89,10 @@ describe("EventHandler event dispatch", function()
         TrackerRecipes.IsSupported = function() return false end
         PetFood = QuestieLoader:ImportModule("PetFood")
         PetFood.IsNeeded = function() return false end
+        ZoneHistory = QuestieLoader:ImportModule("ZoneHistory")
+        savedZoneHistoryFields = {Started = ZoneHistory.OnLoadingScreenStarted, Ended = ZoneHistory.OnLoadingScreenEnded}
+        ZoneHistory.OnLoadingScreenStarted = spy.new(function() end)
+        ZoneHistory.OnLoadingScreenEnded = spy.new(function() end)
 
         dofile("Modules/EventHandler/EventHandler.lua")
         QuestieLoader:ImportModule("EventHandler"):RegisterLateEvents()
@@ -99,16 +111,20 @@ describe("EventHandler event dispatch", function()
         Questie.ScheduleTimer = savedQuestieFields.ScheduleTimer
         QuestieTracker.QueueUpdate = originalQueueUpdate
         QuestEventHandler.QuestAccepted = originalQuestAccepted
+        RelevanceSort.OnQuestAccepted = originalRelevanceAccept
         Expansions.Current = originalExpansion
         QuestieProfessions.Update = savedSkillCallbacks.Update
         AvailableQuests.CalculateAndDrawAll = savedSkillCallbacks.CalculateAndDrawAll
         ProfessionStations.HideUnlearned = originalHideUnlearned
+        ZoneHistory.OnLoadingScreenStarted = savedZoneHistoryFields.Started
+        ZoneHistory.OnLoadingScreenEnded = savedZoneHistoryFields.Ended
     end)
 
     it("preserves Classic's explicit log index and quest ID", function()
         callbacks.QUEST_ACCEPTED("QUEST_ACCEPTED", 7, 783)
 
         assert.spy(QuestEventHandler.QuestAccepted).was.called_with(7, 783)
+        assert.spy(RelevanceSort.OnQuestAccepted).was.called_with(783)
         assert.spy(GetQuestLogIndexByID).was.not_called()
     end)
 
@@ -119,6 +135,7 @@ describe("EventHandler event dispatch", function()
 
         assert.spy(GetQuestLogIndexByID).was.called_with(783)
         assert.spy(QuestEventHandler.QuestAccepted).was.called_with(2, 783)
+        assert.spy(RelevanceSort.OnQuestAccepted).was.called_with(783)
     end)
 
     it("forwards CRITERIA_UPDATE to QuestEventHandler, which marks criteria-tree progress", function()
@@ -142,6 +159,30 @@ describe("EventHandler event dispatch", function()
 
         callbacks.LOADING_SCREEN_ENABLED("LOADING_SCREEN_ENABLED")
         assert.spy(QuestLogCache.OnLoadingScreenEnabled).was.called(2)
+        QuestLogCache.OnLoadingScreenEnabled = originalOnLoadingScreenEnabled
+    end)
+
+    it("lets the tracker's zone history notice a flight at take-off, when the player loses control", function()
+        local originalUpdatePlayerZone = ZoneHistory.UpdatePlayerZone
+        ZoneHistory.UpdatePlayerZone = spy.new(function() end)
+
+        callbacks.PLAYER_CONTROL_LOST("PLAYER_CONTROL_LOST")
+
+        assert.spy(ZoneHistory.UpdatePlayerZone).was.called(1)
+        ZoneHistory.UpdatePlayerZone = originalUpdatePlayerZone
+    end)
+
+    it("tells the tracker's zone history when a loading screen starts and ends, to notice a trip", function()
+        local QuestLogCache = QuestieLoader:ImportModule("QuestLogCache")
+        local originalOnLoadingScreenEnabled = QuestLogCache.OnLoadingScreenEnabled
+        QuestLogCache.OnLoadingScreenEnabled = function() end
+
+        callbacks.LOADING_SCREEN_ENABLED("LOADING_SCREEN_ENABLED")
+        assert.spy(ZoneHistory.OnLoadingScreenStarted).was.called(1)
+        assert.spy(ZoneHistory.OnLoadingScreenEnded).was.not_called()
+
+        callbacks.LOADING_SCREEN_DISABLED("LOADING_SCREEN_DISABLED")
+        assert.spy(ZoneHistory.OnLoadingScreenEnded).was.called(1)
         QuestLogCache.OnLoadingScreenEnabled = originalOnLoadingScreenEnabled
     end)
 

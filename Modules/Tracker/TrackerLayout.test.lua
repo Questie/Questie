@@ -50,6 +50,20 @@ describe("TrackerLayout", function()
         _G.GetScreenWidth = originalGetScreenWidth
     end)
 
+    it("resolves the title face, size and outline from the current profile", function()
+        local original = _G.LibStub
+        _G.LibStub = function()
+            return {Fetch = function(_, kind, name) return kind .. "/" .. name end}
+        end
+        dofile("Modules/Tracker/TrackerLayout.lua")
+        _G.LibStub = original
+
+        Questie.db.profile.trackerFontQuest = "Morpheus"
+        Questie.db.profile.trackerFontSizeQuest = 14
+        Questie.db.profile.trackerFontOutline = "OUTLINE"
+        assert.are.same({"font/Morpheus", 14, "OUTLINE"}, {TrackerLayout.GetQuestTitleFont()})
+    end)
+
     describe("GetMargins", function()
         local function _Margins(values)
             local margins = {left = 14, right = 30, buttonSize = 15, playButtonSize = 17, itemButtonSize = 24}

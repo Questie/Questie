@@ -48,6 +48,8 @@ describe("TrackerQuestTooltip", function()
             SetPoint = spy.new(function() end),
             SetText = spy.new(function(self) self.visible = true end),
             AddLine = spy.new(function() end),
+            ClearLines = spy.new(function() end),
+            AddDoubleLine = spy.new(function() end),
             Show = spy.new(function(self) self.visible = true end),
             Hide = spy.new(function(self) self.visible = false end),
             SetQuestPartyProgress = function(...) return setNativeProgress(...) end,
@@ -72,6 +74,7 @@ describe("TrackerQuestTooltip", function()
         QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
         QuestieTooltips.RegisterNativeQuestTooltip = spy.new(function() end)
         dofile("Modules/Tooltips/Forever.lua")
+        dofile("Modules/Tracker/Relevance/Summary/DistantQuestTooltip.lua")
         dofile("Modules/Tracker/TrackerQuestTooltip.lua")
         TrackerQuestTooltip = QuestieLoader:ImportModule("TrackerQuestTooltip")
     end)
@@ -86,6 +89,67 @@ describe("TrackerQuestTooltip", function()
         _G.CreateFrame, _G.C_TooltipInfo, _G.C_Timer = saved.CreateFrame, saved.C_TooltipInfo, saved.C_Timer
         _G.GameTooltip, _G.IsInGroup, Questie.IsForever = saved.GameTooltip, saved.IsInGroup, saved.IsForever
         Questie.db.profile.enableTooltips, Questie.db.profile.trackerEnabled = saved.enableTooltips, saved.trackerEnabled
+    end)
+
+    describe("distant quest summaries", function()
+        local line, relevance, zones
+
+        before_each(function()
+            relevance = QuestieLoader:ImportModule("QuestRelevance")
+            zones = QuestieLoader:ImportModule("ZoneDB")
+            saved.GetPlaces, saved.GetZoneName = relevance.GetPlaces, zones.GetZoneName
+            saved.GetScreenWidth, saved.icons = _G.GetScreenWidth, Questie.icons
+            _G.GetScreenWidth = function() return 1000 end
+            _G.IsInGroup = function() return false end
+            Questie.icons = {complete = "turn-in"}
+            line = _Line("bar")
+            line.Quest = nil
+            line.barGroupName = "Ironforge"
+            line.GetCenter = function() return 900, 300 end
+            line.bar = {kind = "rows", questIds = {8, 2}}
+            quests[8] = {Id = 8, places = {{405}}, source = "turnIn"}
+            quests[2] = {Id = 2, places = {{3}, {3, 10}}, source = "objectives"}
+            relevance.GetPlaces = spy.new(function(quest) return quest.places, quest.source end)
+            ---@param id AreaId
+            zones.GetZoneName = function(id) return ({[405] = "Desolace", [3] = "Badlands", [10] = "Duskwood"})[id] end
+        end)
+
+        after_each(function()
+            relevance.GetPlaces, zones.GetZoneName = saved.GetPlaces, saved.GetZoneName
+            _G.GetScreenWidth, Questie.icons = saved.GetScreenWidth, saved.icons
+        end)
+
+        it("lists quests in summary order with distinct destinations and marks the turn-in while solo", function()
+            TrackerQuestTooltip.Show(line)
+
+            assert.spy(tooltip.ClearLines).was.called(1)
+            assert.are.equal("Distant quests", tooltip.AddDoubleLine.calls[1].vals[2])
+            assert.are.equal("Ironforge", tooltip.AddDoubleLine.calls[1].vals[3])
+            assert.spy(tooltip.AddLine).was.called_with(match._, "Click to show these quests", 0.25, 1, 0.25)
+            assert.spy(tooltip.SetOwner).was.called_with(match._, match.is_ref(line), "ANCHOR_LEFT", -8, 0)
+            assert.are.equal("Quest 8", tooltip.AddDoubleLine.calls[2].vals[2])
+            assert.are.equal("|Tturn-in:0|t Desolace", tooltip.AddDoubleLine.calls[2].vals[3])
+            assert.are.equal("Quest 2", tooltip.AddDoubleLine.calls[3].vals[2])
+            assert.are.equal("Badlands, Duskwood", tooltip.AddDoubleLine.calls[3].vals[3])
+            assert.spy(C_Timer.NewTicker).was.not_called()
+            assert.spy(setNativeProgress).was.not_called()
+            assert.spy(getNativeProgress).was.not_called()
+            TrackerQuestTooltip.Hide(line)
+            assert.is_false(tooltip.visible)
+        end)
+
+        it("does not show stale summaries or override disabled tooltips", function()
+            Questie.db.profile.enableTooltips = false
+            TrackerQuestTooltip.Show(line)
+            Questie.db.profile.enableTooltips = true
+            line.mouseOver = false
+            TrackerQuestTooltip.Show(line)
+            line.mouseOver = true
+            line.bar.questIds = {99}
+            TrackerQuestTooltip.Show(line)
+            assert.spy(CreateFrame).was.not_called()
+            assert.spy(relevance.GetPlaces).was.not_called()
+        end)
     end)
 
     it("should do nothing without the native API namespace or function when the quest can not be shared", function()

@@ -6,7 +6,7 @@ describe("native tracker options", function()
     local QuestieOptionsEngine, tracker, compat, visibility, trackerUtils
     local isVoiceOverLoadedStub, isSpokenLoadedStub
 
-    -- Visibility is decided once when the tab is defined, so each case defines the tab after setting up the addons.
+    -- Addon checks use static visibility. Sort and debug controls recheck their conditions on the same tab.
     local function LoadTab()
         dofile("Modules/Options/NativeOptions/NativeOptionsTracker.lua")
         return QuestieOptionsEngine.tabs.tracker:Initialize().items
@@ -41,11 +41,14 @@ describe("native tracker options", function()
         trackerUtils.IsSpokenLoaded = trackerUtils.IsSpokenLoaded or function() end
         isVoiceOverLoadedStub = stub(trackerUtils, "IsVoiceOverLoaded", function() return false end)
         isSpokenLoadedStub = stub(trackerUtils, "IsSpokenLoaded", function() return false end)
+        dofile("Modules/Tracker/Relevance/Summary/BarAppearance.lua")
+        dofile("Modules/Options/NativeOptions/TrackerBarPrototype.lua")
         dofile("Modules/Tracker/TrackerShortcuts.lua")
         dofile("Localization/l10n.lua")
-        -- The sort panes ask the sorts which of their settings to show, also when a test lays them out
+        -- The sort panes use the real sort definitions to decide which controls to show.
         dofile("Modules/Tracker/Sorter/QuestSort.lua")
         dofile("Modules/Tracker/Sorter/ZoneSort.lua")
+        dofile("Modules/Tracker/Relevance/RelevanceSort.lua")
     end)
 
     after_each(function()
@@ -129,6 +132,67 @@ describe("native tracker options", function()
         assert.spy(tracker.Update).was.called_with(tracker)
     end)
 
+    it("offers compact rows by default and switches to horizontal dots without a reload", function()
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        local appearance = LoadTab().group_sorting.items.zoneSortPane.items.distantQuestStyle
+
+        assert.are.same({"rows", "dots"}, appearance.sortOrder)
+        assert.are.equal("rows", appearance.get())
+        for _, style in ipairs(appearance.sortOrder) do
+            assert.is_string(appearance.options()[style])
+        end
+        appearance.set("dots")
+        assert.are.equal("dots", Questie.db.profile.trackerDistantQuestStyle)
+        assert.spy(tracker.Update).was.called(1)
+    end)
+
+    it("offers summaries, appearance and ordering without enabling debug", function()
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        local tab = LoadTab()
+        local sorting = tab.group_sorting.items.zoneSortPane.items
+
+        assert.is_false(sorting.summarizeDistantQuests.shown())
+        sorting.zoneSort.set("relevance")
+
+        assert.is_true(sorting.summarizeDistantQuests.shown())
+        assert.is_true(sorting.summarizeDistantQuests.get())
+        assert.is_true(sorting.distantQuestStyle.shown())
+        assert.is_true(sorting.behindBarOrder.shown())
+        assert.is_false(tab.group_rows_prototype.shown())
+    end)
+
+    it("restores the selected style, order and tuning when summaries are re-enabled in debug", function()
+        dofile("Modules/Tracker/TrackerLayout.lua")
+        dofile("Modules/Options/QuestieOptionsDefaults.lua")
+        Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+        Questie.db.profile.debugEnabled = true
+        local tab = LoadTab()
+        local sorting = tab.group_sorting.items.zoneSortPane.items
+        local panel = tab.group_rows_prototype
+
+        assert.is_false(panel.shown())
+        sorting.zoneSort.set("relevance")
+        assert.is_true(panel.shown())
+        assert.are.equal(7.5, panel.items.firstRowGap.get())
+        sorting.distantQuestStyle.set("dots")
+        assert.are.equal(0, panel.items.firstRowGap.get())
+        sorting.behindBarOrder.set("questSort")
+        panel.items.firstRowGap.set(nil, 5)
+        sorting.summarizeDistantQuests.set(nil, false)
+        assert.is_false(panel.shown())
+        assert.is_true(sorting.summarizeDistantQuests.shown())
+        assert.is_false(sorting.distantQuestStyle.shown())
+        assert.is_false(sorting.behindBarOrder.shown())
+        assert.are.equal("relevance", sorting.zoneSort.get())
+        sorting.summarizeDistantQuests.set(nil, true)
+        assert.is_true(panel.shown())
+        assert.are.equal("dots", sorting.distantQuestStyle.get())
+        assert.are.equal("questSort", sorting.behindBarOrder.get())
+        assert.are.equal(5, panel.items.firstRowGap.get())
+    end)
+
     describe("tracker sorting", function()
         local fakeUI
 
@@ -183,8 +247,8 @@ describe("native tracker options", function()
             local items = _SortItems()
 
             -- The dropdown only shows options that are listed in sortOrder
-            assert.are.same({"none", "alphabetical", "level", "proximity"}, items.zoneSort.sortOrder)
-            assert.are.equal(4, _CountKeys(items.zoneSort.options()))
+            assert.are.same({"none", "alphabetical", "level", "proximity", "relevance"}, items.zoneSort.sortOrder)
+            assert.are.equal(5, _CountKeys(items.zoneSort.options()))
             for _, sortName in ipairs(items.zoneSort.sortOrder) do
                 assert.is_string(items.zoneSort.options()[sortName])
                 if sortName ~= "none" then
@@ -193,8 +257,8 @@ describe("native tracker options", function()
             end
             assert.is_nil(ZoneSort.Get("none", false))
 
-            assert.are.same({"level", "complete", "latest", "proximity"}, items.questSort.sortOrder)
-            assert.are.equal(4, _CountKeys(items.questSort.options()))
+            assert.are.same({"level", "complete", "latest", "proximity", "proximitySteady"}, items.questSort.sortOrder)
+            assert.are.equal(5, _CountKeys(items.questSort.options()))
             for _, sortName in ipairs(items.questSort.sortOrder) do
                 assert.is_string(items.questSort.options()[sortName])
                 assert.is_table(QuestSort.Get(sortName, false))
@@ -262,9 +326,38 @@ describe("native tracker options", function()
             assert.is_false(items.zoneSortReversed.shown())
             assert.is_true(items.questSortReversed.shown())
 
+            Questie.db.profile.trackerZoneSort = "relevance"
+            assert.is_false(items.zoneSortReversed.shown())
+
             Questie.db.profile.trackerZoneSort = "alphabetical"
 
             assert.is_true(items.zoneSortReversed.shown())
+        end)
+
+        it("only offers distant quest controls for By Relevance", function()
+            local items = _SortItems()
+
+            Questie.db.profile.trackerSummarizeDistantQuests = true
+            for zoneSort, isShown in pairs({relevance = true, alphabetical = false, none = false}) do
+                Questie.db.profile.trackerZoneSort = zoneSort
+
+                assert.are.equal(isShown, items.summarizeDistantQuests.shown(), zoneSort)
+                assert.are.equal(isShown, items.behindBarOrder.shown(), zoneSort)
+                assert.are.equal(isShown, items.distantQuestStyle.shown(), zoneSort)
+            end
+        end)
+
+        it("should save the order behind the bar and update the tracker", function()
+            local setting = _SortItems().behindBarOrder
+
+            setting.set("questSort")
+
+            assert.are.equal("questSort", Questie.db.profile.trackerDistantQuestOrder)
+            assert.are.equal("questSort", setting.get())
+            assert.spy(tracker.Update).was.called_with(tracker)
+            for _, order in ipairs(setting.sortOrder) do
+                assert.is_string(setting.options()[order])
+            end
         end)
 
         it("should disable the sort settings while the tracker is off", function()

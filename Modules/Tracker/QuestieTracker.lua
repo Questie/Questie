@@ -16,6 +16,10 @@ local TrackerHeaderFrame = QuestieLoader:ImportModule("TrackerHeaderFrame")
 local TrackerQuestFrame = QuestieLoader:ImportModule("TrackerQuestFrame")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
+---@type TrackerBar
+local TrackerBar = QuestieLoader:ImportModule("TrackerBar")
+---@type RelevanceSort
+local RelevanceSort = QuestieLoader:ImportModule("RelevanceSort")
 ---@type TrackerLayout
 local TrackerLayout = QuestieLoader:ImportModule("TrackerLayout")
 ---@type RecipeSection
@@ -234,6 +238,13 @@ function QuestieTracker.Initialize()
         return
     end
 
+    -- Keep following zone changes even while the tracker is disabled or another sort is selected.
+    RelevanceSort.Initialize(QuestieTracker.QueueUpdate, function()
+        if trackerQuestFrame then
+            trackerQuestFrame.ScrollFrame:SetVerticalScroll(0)
+        end
+    end)
+
     -- Register keybinding label unconditionally so it's available in Key Bindings UI
     -- even when tracker starts disabled
     QuestieTracker.SetupKeybinding()
@@ -264,6 +275,7 @@ function QuestieTracker.Initialize()
 
     -- Initialize tracker functions
     TrackerLinePool.Initialize(trackerQuestFrame)
+    TrackerBar.Initialize(trackerQuestFrame, QuestieTracker.QueueUpdate)
     if TrackerUtils:IsSpokenLoaded() then
         SpokenPlayButton.Initialize(function() QuestieTracker:Update() end)
     end
@@ -1015,16 +1027,16 @@ function QuestieTracker:Update(onlyIfChanged)
         end
 
         -- Challenge Mode and scenarios show no quests, so only sort them here
-        local sortedQuestIds, questDetails = TrackerUtils:GetSortedQuestIds()
+        local questGroups, questDetails = TrackerUtils.GetShownQuestGroups()
 
         -- Populate Achievements first then Quests
         local showAchievements = Expansions.Current >= Expansions.Wotlk
-        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(sortedQuestIds, questDetails))
+        TrackerLayout.SetItemColumnShown(QuestSection.HasVisibleQuestItems(questGroups, questDetails))
         if Questie.db.profile.listAchievementsFirst and showAchievements then
             AchievementSection.Draw()
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
         else
-            QuestSection.Draw(sortedQuestIds, questDetails)
+            QuestSection.Draw(questGroups, questDetails)
             if showAchievements then
                 AchievementSection.Draw()
             end
@@ -1134,6 +1146,9 @@ function QuestieTracker:UpdateFormatting()
         end)
         QuestieTracker:UpdateHeight()
         TrackerQuestFrame:Update()
+
+        -- A bottom-anchored tracker moves when its height changes. Finish summaries once both dimensions are final.
+        TrackerBar.UpdateLayout(trackerBaseFrame:GetWidth() - trackerMarginRight, trackerQuestFrame.ScrollFrame)
     end
 
     TrackerBaseFrame:Update()
@@ -1195,13 +1210,16 @@ function QuestieTracker:UpdateHeight()
     local trackerHeaderlessHeight = Questie.db.profile.trackerFontSizeZone + 22
 
     if Questie.db.char.isTrackerExpanded then
-        -- Removes any padding from the last line in the tracker
         local currentLine = TrackerLinePool.GetCurrentLine()
         if (not currentLine) then
             return
         end
 
-        currentLine:SetHeight(currentLine.label:GetStringHeight())
+        -- Only text lines can be trimmed to the label. A bar's label is empty or just the overflow count.
+        local isBar = currentLine.mode == "bar"
+        if not isBar then
+            currentLine:SetHeight(currentLine.label:GetStringHeight())
+        end
 
         -- Lines are stacked without gaps, so their summed heights are the content height.
         -- Screen coordinates (GetTop/GetBottom) are not used, because they are nil while the tracker has no resolved position.
@@ -1210,7 +1228,7 @@ function QuestieTracker:UpdateHeight()
             contentHeight = contentHeight + TrackerLinePool.GetLine(i):GetHeight()
         end
 
-        if currentLine.mode ~= "zone" then
+        if not isBar and currentLine.mode ~= "zone" then
             -- Add 3 pixels to bottom of tracker to account for text that traverses beyond the GetStringHeight() function such as lower case "g".
             contentHeight = contentHeight + 3
         end

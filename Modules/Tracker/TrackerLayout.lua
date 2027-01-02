@@ -3,8 +3,17 @@
 ---@class TrackerLayout
 local TrackerLayout = QuestieLoader:CreateModule("TrackerLayout")
 
+local SharedMedia = LibStub("LibSharedMedia-3.0")
+
 TrackerLayout.MARGIN_LEFT = 14
 TrackerLayout.MARGIN_RIGHT = 30
+
+---Font used to draw and measure quest titles in the current profile.
+---@return string path, number size, string outline
+function TrackerLayout.GetQuestTitleFont()
+    local profile = Questie.db.profile
+    return SharedMedia:Fetch("font", profile.trackerFontQuest), profile.trackerFontSizeQuest, profile.trackerFontOutline
+end
 
 ---@class TrackerMargins
 ---@field left number

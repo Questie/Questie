@@ -3,6 +3,8 @@ local TrackerQuestTooltip = QuestieLoader:CreateModule("TrackerQuestTooltip")
 
 ---@type TrackerData
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
+---@type DistantQuestTooltip
+local DistantQuestTooltip = QuestieLoader:ImportModule("DistantQuestTooltip")
 ---@type QuestieTooltips
 local QuestieTooltips = QuestieLoader:ImportModule("QuestieTooltips")
 ---@type TrackerLinePool
@@ -23,6 +25,14 @@ local tooltip
 ---@type TrackerLineFrame?
 local hoveredLine
 local refreshTicker
+
+local function _EnsureTooltip()
+    if not tooltip then
+        tooltip = CreateFrame("GameTooltip", "QuestieTrackerQuestTooltip", UIParent, "GameTooltipTemplate")
+        tooltip:Hide()
+        QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
+    end
+end
 
 ---@param line TrackerLineFrame
 ---@return QuestId?
@@ -179,8 +189,21 @@ local function _Refresh()
 end
 
 ---@param line TrackerLineFrame
+---@return GameTooltip
+local function _AcquireTooltip(line)
+    _EnsureTooltip()
+    hoveredLine = line
+    return tooltip
+end
+
+---Show distant quests even when solo, or party information for a hovered quest or objective.
+---@param line TrackerLineFrame
 function TrackerQuestTooltip.Show(line)
     TrackerQuestTooltip.Hide()
+    if line.mode == "bar" then
+        DistantQuestTooltip.Show(line, _AcquireTooltip, TrackerData)
+        return
+    end
     local questId = _GetQuestId(line)
     if (not questId) then
         return
@@ -190,11 +213,7 @@ function TrackerQuestTooltip.Show(line)
         return
     end
 
-    if not tooltip then
-        tooltip = CreateFrame("GameTooltip", "QuestieTrackerQuestTooltip", UIParent, "GameTooltipTemplate")
-        tooltip:Hide()
-        QuestieTooltips.RegisterNativeQuestTooltip(tooltip)
-    end
+    _EnsureTooltip()
     -- Only the created tooltip tells if its template has the party progress accessor
     if (not _CanShow(canShare)) then
         return
