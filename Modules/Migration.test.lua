@@ -1,7 +1,7 @@
 dofile("setupTests.lua")
 
 describe("Migration", function()
-    local LATEST_VERSION = 63
+    local LATEST_VERSION = 64
     ---@type Migration
     local Migration
     local originalQuestieDB
@@ -138,6 +138,38 @@ describe("Migration", function()
         assert.is_nil(Questie.db.profile.trimObjectiveText)
         assert.is_true(Questie.db.profile.minimizeTrackerInInstances)
         assert.are_same({retained = "keep"}, Questie.db.global)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
+    end)
+
+    it("keeps generated polygons opt-in when upgrading existing profiles", function()
+        Questie.db.profile.migrationVersion = 63
+        Questie.db.profile.iconTheme = "pfquest"
+
+        Migration:Migrate()
+
+        assert.is_false(Questie.db.profile.enableQuestiePolygons)
+        assert.are_same("pfquest", Questie.db.profile.iconTheme)
+        assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
+    end)
+
+    it("preserves an explicit polygon choice during migration", function()
+        Questie.db.profile.migrationVersion = 47
+        Questie.db.profile.enableQuestiePolygons = true
+        Questie.db.profile.iconTheme = "polygon"
+
+        Migration:Migrate()
+
+        assert.is_true(Questie.db.profile.enableQuestiePolygons)
+        assert.are_same("polygon", Questie.db.profile.iconTheme)
+    end)
+
+    it("does not reset a polygon choice after reaching the latest version", function()
+        Questie.db.profile.migrationVersion = LATEST_VERSION
+        Questie.db.profile.enableQuestiePolygons = true
+
+        Migration:Migrate()
+
+        assert.is_true(Questie.db.profile.enableQuestiePolygons)
         assert.are_same(LATEST_VERSION, Questie.db.profile.migrationVersion)
     end)
 

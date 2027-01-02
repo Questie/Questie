@@ -26,6 +26,8 @@ local WeaponMasterSkills = QuestieLoader:ImportModule("WeaponMasterSkills")
 local Phasing = QuestieLoader:ImportModule("Phasing")
 ---@type QuestieWaypoints
 local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+---@type QuestiePolygon
+local QuestiePolygon = QuestieLoader:ImportModule("QuestiePolygon")
 ---@type MapDrawQueue
 local MapDrawQueue = QuestieLoader:ImportModule("MapDrawQueue")
 
@@ -104,6 +106,9 @@ end
 local function _UnloadQuestFrames(questId, iconType, deferPartyUpdate)
     assert(coroutine.running(), "UnloadQuestFrames must be called from a coroutine")
 
+    if not iconType then
+        QuestiePolygon.RemoveQuest(questId)
+    end
     local names = QuestieMap.questIdFrames[questId]
     if not names then return end
 
@@ -256,6 +261,16 @@ local worldMapIconBaseFrameLevel
 ---@type number?
 local manualIconBaseFrameLevel
 
+---Draws and hover changes must use the same world map overrides.
+---@param frame IconFrame
+function QuestieMap.SetIconDrawOrder(frame)
+    if frame.miniMapIcon then
+        QuestieMap.utils.SetDrawOrder(frame)
+    else
+        QuestieMap.utils.SetDrawOrder(frame, worldMapIconBaseFrameLevel, manualIconBaseFrameLevel)
+    end
+end
+
 ---Apply both bases to registered buttons now and keep them for future world map draws. Minimap draws use the default.
 ---@param level number? @Nil restores the default draw order.
 ---@param manualLevel? number @Omit to move townsfolk and other manual icons with the quest range.
@@ -282,6 +297,7 @@ end
 ---@param scaleValue number
 local function DrawQueuedWorldIcon(drawCall, scaleValue)
     local frame = drawCall[2];
+    frame.pendingDraw = nil
     HBDPins:AddWorldMapIconMap(tunpack(drawCall));
 
     --? If you ever chanage this logic, make sure you change the logic in QuestieMap.utils:RescaleIcon function too!
@@ -291,7 +307,7 @@ local function DrawQueuedWorldIcon(drawCall, scaleValue)
     frame:SetSize(size, size)
     frame:GlowUpdate()
 
-    QuestieMap.utils.SetDrawOrder(frame, worldMapIconBaseFrameLevel, manualIconBaseFrameLevel)
+    QuestieMap.SetIconDrawOrder(frame)
 
     frame._loaded = true
     if frame._needsUnload then
@@ -302,9 +318,10 @@ end
 ---@param drawCall table
 local function DrawQueuedMinimapIcon(drawCall)
     local frame = drawCall[2];
+    frame.pendingDraw = nil
     HBDPins:AddMinimapIconMap(tunpack(drawCall));
 
-    QuestieMap.utils.SetDrawOrder(frame);
+    QuestieMap.SetIconDrawOrder(frame)
 
     frame._loaded = true
     if frame._needsUnload then
@@ -431,11 +448,42 @@ function QuestieMap:ProcessShownMinimapIcons()
     end
 end
 
+---@class IconFrame
+---@field pendingDraw table? HBD arguments until the draw queue registers this button.
+
 function QuestieMap:QueueDraw(drawType, ...)
+    local draw = {...}
+    draw[2].pendingDraw = draw
     if (drawType == QuestieMap.ICON_MAP_TYPE) then
-        MapDrawQueue.PushWorld({...});
+        MapDrawQueue.PushWorld(draw)
     elseif (drawType == QuestieMap.ICON_MINIMAP_TYPE) then
-        MapDrawQueue.PushMinimap({...});
+        MapDrawQueue.PushMinimap(draw)
+    end
+end
+
+-- A world button and its minimap twin can be at different points in the draw queue.
+local function _MoveButton(frame, x, y)
+    frame.x, frame.y = x, y
+    frame.worldX, frame.worldY = nil, nil -- Minimap distance fade caches the old world position.
+    if frame.pendingDraw then
+        frame.pendingDraw[4], frame.pendingDraw[5] = x / 100, y / 100
+    elseif frame.miniMapIcon then
+        HBDPins:AddMinimapIconMap(Questie, frame, frame.UiMapID, x / 100, y / 100, true, Questie.db.profile.floatIconsOnMinimapEdge)
+    else
+        HBDPins:AddWorldMapIconMap(Questie, frame, frame.UiMapID, x / 100, y / 100, HBD_PINS_WORLDMAP_SHOW_WORLD)
+    end
+end
+
+---Set the location once for every button representing this objective marker.
+---@param frame IconFrame
+---@param twin IconFrame? Omit for objects whose minimap icons mark individual spawns.
+---@param x number
+---@param y number
+function QuestieMap.PlaceObjectiveMarker(frame, twin, x, y)
+    _MoveButton(frame, x, y)
+    if twin and twin.data == frame.data then
+        _MoveButton(twin, x, y)
+        if QuestieDBMIntegration.private.hudEnabled then QuestieDBMIntegration.RegisterMapIcon(twin, twin) end
     end
 end
 
@@ -695,7 +743,7 @@ function QuestieMap:DrawManualIcon(data, areaID, x, y, typ)
     return icon, iconMinimap;
 end
 
----Queue both buttons for drawing. Keep zone percentages on the frames and convert to 0–1 only for HBD.
+---Queue the requested buttons for drawing. Keep zone percentages on the frames and convert to 0–1 only for HBD.
 ---Register ordinary HUD markers here. Party draws must first confirm that the whole objective fits.
 ---Invalid data or an unmappable parent raises an error. A hidden phase or missing map and parent returns two nils.
 ---@param data IconData @Shared by the map and minimap buttons for this spawn.
@@ -704,9 +752,10 @@ end
 ---@param y number @Vertical zone percentage from the top.
 ---@param phase? number @Spawn phase checked before borrowing either button.
 ---@param showFlag? HereBeDragons-Pins-2.0.WorldMapShowFlag @Defaults to showing on continent and world maps.
+---@param destination? "map"|"minimap" @Omit for a linked pair. Polygon markers link separately drawn twins.
 ---@return IconFrame? mapIcon @World map button when the spawn can be drawn.
 ---@return IconFrame? minimapIcon @Minimap twin returned with mapIcon.
-function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
+function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag, destination)
     if type(data) ~= "table" then
         error("Questie" .. ": AddWorldMapIconMap: must have some data")
     end
@@ -747,57 +796,54 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, phase, showFlag)
 
     local floatOnEdge = Questie.db.profile.floatIconsOnMinimapEdge
 
-    ---@type IconFrame
-    local iconMap = QuestieFramePool:GetFrame()
-    iconMap.data = data
-    iconMap.x = x
-    iconMap.y = y
-    iconMap.AreaID = areaID
-    iconMap.UiMapID = uiMapId
-    iconMap.miniMapIcon = false;
-    iconMap:UpdateTexture(Questie.usedIcons[data.Icon]);
-
-    ---@type IconFrame
-    local iconMinimap = QuestieFramePool:GetFrame()
-    iconMinimap.data = data
-    iconMinimap.x = x
-    iconMinimap.y = y
-    iconMinimap.AreaID = areaID
-    iconMinimap.UiMapID = uiMapId
-    --data.refMiniMap = iconMinimap -- used for removing
-    --Are we a minimap note?
-    iconMinimap.miniMapIcon = true;
-    iconMinimap:UpdateTexture(Questie.usedIcons[data.Icon]);
-    -- Waypoints drawn for the map icon follow this icon's visibility on the minimap.
-    iconMap.minimapTwin = iconMinimap
-
-    if (not iconMinimap.FadeLogic) then
-        iconMinimap.SetFade = _MinimapIconSetFade
-        iconMinimap.FadeLogic = _MinimapIconFadeLogic
-    end
-
-    QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, uiMapId, x / 100, y / 100, true, floatOnEdge)
-    QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, iconMap, uiMapId, x / 100, y / 100, showFlag)
-    -- Check the HUD setting before reading the tint. A rejected party draw must never create a transient marker.
-    if QuestieDBMIntegration.private.hudEnabled and not (data.ObjectiveData and data.ObjectiveData.IsPartyObjective) then
-        QuestieDBMIntegration.RegisterMapIcon(iconMap, iconMinimap)
-    end
-
-    if (not QuestieMap.questIdFrames[data.Id]) then
+    if not QuestieMap.questIdFrames[data.Id] then
         QuestieMap.questIdFrames[data.Id] = {}
     end
 
-    QuestieMap.questIdFrames[data.Id][iconMap:GetName()] = iconMap:GetName()
-    QuestieMap.questIdFrames[data.Id][iconMinimap:GetName()] = iconMinimap:GetName()
-
-    if iconMap:ShouldBeHidden() then
-        iconMap:FakeHide()
+    ---@type IconFrame?
+    local iconMap
+    if destination ~= "minimap" then
+        iconMap = QuestieFramePool:GetFrame()
+        iconMap.data = data
+        iconMap.x, iconMap.y = x, y
+        iconMap.AreaID, iconMap.UiMapID = areaID, uiMapId
+        iconMap.miniMapIcon = false
+        iconMap:UpdateTexture(Questie.usedIcons[data.Icon])
+        QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, iconMap, uiMapId, x / 100, y / 100, showFlag)
+        QuestieMap.questIdFrames[data.Id][iconMap:GetName()] = iconMap:GetName()
+        if iconMap:ShouldBeHidden() then
+            iconMap:FakeHide()
+        end
     end
 
-    if iconMinimap:ShouldBeHidden() then
-        iconMinimap:FakeHide()
+    ---@type IconFrame?
+    local iconMinimap
+    if destination ~= "map" then
+        iconMinimap = QuestieFramePool:GetFrame()
+        iconMinimap.data = data
+        iconMinimap.x, iconMinimap.y = x, y
+        iconMinimap.AreaID, iconMinimap.UiMapID = areaID, uiMapId
+        iconMinimap.miniMapIcon = true
+        iconMinimap:UpdateTexture(Questie.usedIcons[data.Icon])
+        if not iconMinimap.FadeLogic then
+            iconMinimap.SetFade = _MinimapIconSetFade
+            iconMinimap.FadeLogic = _MinimapIconFadeLogic
+        end
+        QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, uiMapId, x / 100, y / 100, true, floatOnEdge)
+        QuestieMap.questIdFrames[data.Id][iconMinimap:GetName()] = iconMinimap:GetName()
+        if iconMinimap:ShouldBeHidden() then
+            iconMinimap:FakeHide()
+        end
     end
 
+    if iconMap and iconMinimap then
+        -- Waypoints drawn for the map icon follow this icon's visibility on the minimap.
+        iconMap.minimapTwin = iconMinimap
+    end
+    -- Party draws register only after the renderer accepts the entire objective.
+    if iconMinimap and QuestieDBMIntegration.private.hudEnabled and not (data.ObjectiveData and data.ObjectiveData.IsPartyObjective) then
+        QuestieDBMIntegration.RegisterMapIcon(iconMap or iconMinimap, iconMinimap)
+    end
     return iconMap, iconMinimap;
 end
 
