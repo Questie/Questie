@@ -7,6 +7,8 @@ local JourneyChainView = QuestieLoader:CreateModule("JourneyChainView")
 local JourneyChainCamera = QuestieLoader:ImportModule("JourneyChainCamera")
 ---@type JourneyChainCard
 local JourneyChainCard = QuestieLoader:ImportModule("JourneyChainCard")
+---@type JourneyChainFooter
+local JourneyChainFooter = QuestieLoader:ImportModule("JourneyChainFooter")
 ---@type JourneyChainLayout
 local JourneyChainLayout = QuestieLoader:ImportModule("JourneyChainLayout")
 ---@type JourneyChainLine
@@ -55,6 +57,8 @@ local HOVERED_SIZE, SELECTED_SIZE, HIGHLIGHT_ALPHA, HIGHLIGHT_SPEED = 1, 0.5, 0.
 -- A path stays lit for a moment after the mouse left its card, so it can cross the gap to the next card. Further away than that
 -- gap, the player is done with it. Chains go from top to bottom, so the next card is further away up and down than sideways.
 local LINGER_SECONDS, FAR_X, FAR_Y = 0.25, 30, 70
+-- A chain opens whole if it doesn't have to be smaller than this
+local OPENING_ZOOM = 0.8
 -- How far the mouse has to move with the button held until it isn't a click anymore
 local DRAG_DISTANCE = 4
 
@@ -238,7 +242,7 @@ end
 
 --------------------------------------------------------------- Light ---------------------------------------------------------------
 
-local _StartUpdating, _StartDragging, _ShowCamera, _UpdateZoomText
+local _StartUpdating, _StartDragging, _ShowCamera
 
 ---Lights up everything that leads to the quest under the mouse, softly what it leads to, and dims the rest.
 local function _UpdateLight()
@@ -303,12 +307,13 @@ local function _SetLevel(item)
     item.frame:SetFrameLevel(window.canvas:GetFrameLevel() + level)
 end
 
----@return JourneyChainLayout.Unit unit The one on the screen that has the selected quest, which can be a collapsed branch
-local function _GetSelectedUnit()
+---@param questId QuestId
+---@return JourneyChainLayout.Unit unit The one on the screen that has the quest, which can be a collapsed branch
+local function _GetShownUnit(questId)
     for _, unit in ipairs(shownUnits) do
-        if unit.key == unitByQuest[selectedId].key or (unit.hiddenIds and unit.hiddenIds[selectedId]) then return unit end
+        if unit.key == unitByQuest[questId].key or (unit.hiddenIds and unit.hiddenIds[questId]) then return unit end
     end
-    error("The selected quest isn't in the chain")
+    error("Quest " .. questId .. " isn't in the chain")
 end
 
 ---@param unit JourneyChainLayout.Unit
@@ -332,8 +337,7 @@ local function _UpdateSelection()
     local others, isOnlyOthers = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId]), true
     for key, keys in pairs(collapsed) do isOnlyOthers = isOnlyOthers and others[key] and #others[key] == #keys end
     for key in pairs(others) do isOnlyOthers = isOnlyOthers and collapsed[key] end
-    window.expandAll:SetEnabled(next(collapsed) ~= nil)
-    window.collapseOthers:SetEnabled(not isOnlyOthers)
+    JourneyChainFooter.Update(allUnits, not isOnlyOthers, next(collapsed) ~= nil)
 end
 
 --------------------------------------------------------------- Mouse ---------------------------------------------------------------
@@ -557,7 +561,7 @@ function _ShowCamera(isNew)
             if item.type == "line" then _ShowAlpha(item) end
         end
     end
-    _UpdateZoomText()
+    JourneyChainFooter.SetZoom(zoom, JourneyChainCamera.IsFitting())
 end
 
 ---@param x number
@@ -582,7 +586,7 @@ end
 
 ---Goes back to the full size at the selected quest.
 function JourneyChainView.ZoomToSelected()
-    JourneyChainCamera.ZoomTo(_GetCenter(_GetSelectedUnit()))
+    JourneyChainCamera.ZoomTo(_GetCenter(_GetShownUnit(selectedId)))
     _StartUpdating()
 end
 
@@ -626,44 +630,34 @@ local function _CreateView(content)
         -- Keeps the middle in the middle
         if self.width and graph then
             _Pan(JourneyChainCamera.x + (width - self.width) / 2, JourneyChainCamera.y + (height - self.height) / 2)
+            JourneyChainFooter.Layout()
         end
         self.width, self.height = width, height
     end)
     return view
 end
 
-local function _CreateFooterButton(text, onClick)
-    local button = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
-    button:SetSize(130, 22)
-    button:SetFrameLevel(window:GetFrameLevel() + 10)
-    button:SetText(text)
-    button:SetScript("OnClick", onClick)
-    return button
-end
-
----How large the chain is. A click shows all of it, and another one goes back to the selected quest.
-local function _CreateZoomText()
-    local button = CreateFrame("Button", nil, window)
-    button:SetSize(60, 22)
-    button:SetPoint("BOTTOM", 0, 10)
-    button:SetFrameLevel(window:GetFrameLevel() + 10)
-    button.text = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    button.text:SetPoint("CENTER")
-    button:SetScript("OnClick", function()
-        if JourneyChainCamera.IsFitting() then JourneyChainView.ZoomToSelected() else JourneyChainView.ZoomToFit() end
+---Goes to the next one of some quests, in the order they are in on the screen, and selects it.
+---@param units JourneyChainLayout.Unit[]
+local function _JumpToNext(units)
+    local stops = {}
+    for index, unit in ipairs(units) do
+        local x, y = _GetCenter(_GetShownUnit(unit.lead))
+        stops[index] = {questId = unit.lead, key = unit.key, x = x, y = y}
+    end
+    table.sort(stops, function(a, b)
+        if a.y ~= b.y then return a.y < b.y end
+        if a.x ~= b.x then return a.x < b.x end
+        return a.key < b.key
     end)
-    button:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Scroll to zoom, drag to move", 1, 1, 1)
-        GameTooltip:AddLine("Click to show everything, or to go back to the selected quest", 0.5, 0.8, 1)
-        GameTooltip:Show()
-    end)
-    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return button
-end
-
-function _UpdateZoomText()
-    window.zoomText.text:SetText(floor(JourneyChainCamera.zoom * 100 + 0.5) .. "%")
+    local stop = stops[1]
+    for index, other in ipairs(stops) do
+        if other.key == unitByQuest[selectedId].key then stop = stops[index + 1] or stop end
+    end
+    selectedId = stop.questId
+    _UpdateSelection()
+    JourneyChainCamera.ZoomTo(stop.x, stop.y)
+    _StartUpdating()
 end
 
 local function _CreateWindow()
@@ -677,39 +671,38 @@ local function _CreateWindow()
         height = min(HEIGHT, screenHeight * MAX_SCREEN_PART),
         minWidth = MIN_WIDTH,
         minHeight = MIN_HEIGHT,
-        onResized = function() JourneyChainView.Draw() end, -- Stacks can have more or fewer columns now
+        onResized = function() JourneyChainView.Draw() end, -- Stacks can have more or fewer columns now. Also places the footer.
     })
     window.view = _CreateView(window.canvasContainer)
-    window.dragBar:HookScript("OnMouseUp", function() _ShowCamera() end) -- The window can be between two pixels now
+    window.dragBar:HookScript("OnMouseUp", function() -- The window can be between two pixels now
+        _ShowCamera()
+        JourneyChainFooter.Layout()
+    end)
     window.canvas = CreateFrame("Frame", nil, window.view)
     window.canvas:SetSize(1, 1)
     JourneyChainLine.Initialize(window.canvas, {QuestieOptionsWindow.GetBackgroundColor()})
 
-    local compact = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
-    compact:SetSize(24, 24)
-    compact:SetPoint("BOTTOMLEFT", 12, 8)
-    compact:SetFrameLevel(window:GetFrameLevel() + 10)
-    compact.label = compact:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    compact.label:SetPoint("LEFT", compact, "RIGHT", 2, 0)
-    compact.label:SetText("Compact completed and unobtainable")
-    compact:SetScript("OnClick", function(self)
-        isCompact = self:GetChecked()
-        JourneyChainView.Draw()
-    end)
-    window.compact = compact
-
-    window.zoomText = _CreateZoomText()
-
-    window.expandAll = _CreateFooterButton("Expand all", function()
-        wipe(collapsed)
-        JourneyChainView.Draw()
-    end)
-    window.expandAll:SetPoint("BOTTOMRIGHT", -30, 10)
-    window.collapseOthers = _CreateFooterButton("Collapse others", function()
-        collapsed = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId])
-        JourneyChainView.Draw()
-    end)
-    window.collapseOthers:SetPoint("RIGHT", window.expandAll, "LEFT", -6, 0)
+    JourneyChainFooter.Create(window, {
+        onCompact = function(isChecked)
+            isCompact = isChecked
+            JourneyChainView.Draw()
+        end,
+        onCollapse = function()
+            collapsed = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId])
+            JourneyChainView.Draw()
+        end,
+        onExpand = function()
+            wipe(collapsed)
+            JourneyChainView.Draw()
+        end,
+        onZoom = function(steps)
+            JourneyChainCamera.ZoomBy(steps, window.view:GetWidth() / 2, window.view:GetHeight() / 2)
+            _StartUpdating()
+        end,
+        onFit = JourneyChainView.ZoomToFit,
+        onFullSize = JourneyChainView.ZoomToSelected,
+        onJump = _JumpToNext,
+    })
 end
 
 -------------------------------------------------------------- Drawing --------------------------------------------------------------
@@ -936,7 +929,7 @@ function JourneyChainView.Draw(anchorKey)
     for _, segment in ipairs(layout.segments) do _UseLine(segment, keyByLead) end
     for _, label in ipairs(layout.labels) do _UseLabel(label) end
 
-    anchor = anchor or _GetSelectedUnit()
+    anchor = anchor or _GetShownUnit(selectedId)
     local zoom, oldX, oldY = JourneyChainCamera.zoom, JourneyChainCamera.x, JourneyChainCamera.y
     local middle, top = anchor.cards[1].to[1] + anchor.width / 2, anchor.cards[1].to[2]
     local old = oldBottoms[anchor.key] or oldBottoms[oldContainers[anchor.key]]
@@ -957,16 +950,17 @@ local function _ReadChain()
     branches = JourneyChainLayout.GetBranches(allUnits)
 end
 
----Only the size of the cards, without the lines. Large chains don't have to be drawn to know that they don't fit.
+---Whether the whole chain could be shown, by the size of its cards alone. Large chains don't have to be drawn to know that they don't
+---fit.
 ---@return boolean
 local function _CouldFit()
     local cardHeight = isCompact and JourneyChainCard.LINE_HEIGHT or JourneyChainCard.MIN_HEIGHT
     local area = 0
     for _, unit in ipairs(allUnits) do area = area + JourneyChainLayout.GetWidth(unit) * cardHeight end
-    return area < window.view:GetWidth() * window.view:GetHeight()
+    return area * OPENING_ZOOM ^ 2 < window.view:GetWidth() * window.view:GetHeight()
 end
 
----Shows the whole chain if it fits in the window. Otherwise the branches beside the quest start collapsed.
+---Shows the whole chain if it fits in the window, or nearly does. Otherwise the branches beside the quest start collapsed.
 ---@param chain JourneyChainDiagram.Graph
 ---@param questId QuestId
 ---@param getStep fun(questId: QuestId): JourneyDetails.Row
@@ -982,15 +976,17 @@ function JourneyChainView.Show(chain, questId, getStep)
         for _, item in pairs(items) do _Release(item) end -- Another chain has nothing to move from
         collapsed, shownUnits = newCollapsed, nil
         JourneyChainView.Draw()
+        local isWhole = JourneyChainCamera.Fit(OPENING_ZOOM)
+        if isWhole then _ShowCamera() end
+        return isWhole
     end
 
     local others = JourneyChainLayout.GetOthers(allUnits, branches, unitByQuest[selectedId])
-    if _CouldFit() or not next(others) then
+    if not next(others) then
         DrawNew({})
-        local fits = window.canvas:GetWidth() <= window.view:GetWidth() and window.canvas:GetHeight() <= window.view:GetHeight()
-        if fits or not next(others) then return end
+    elseif not (_CouldFit() and DrawNew({})) then
+        DrawNew(others)
     end
-    DrawNew(others)
 end
 
 function JourneyChainView.Hide()

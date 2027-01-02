@@ -134,6 +134,17 @@ function JourneyChainCamera.ZoomTo(chainX, chainY)
     _Start(1, chainX, chainY, _GetRestingPlaceAt(1, chainX, chainY))
 end
 
+---Shows the whole chain right away, without zooming there.
+---@param minimum number
+---@return boolean isShown False if it would have to be smaller than the minimum
+function JourneyChainCamera.Fit(minimum)
+    local zoom = JourneyChainCamera.GetSmallestZoom()
+    if zoom < minimum then return false end
+    JourneyChainCamera.zoom, move = zoom, nil
+    JourneyChainCamera.CenterOn(chainWidth / 2, chainHeight / 2)
+    return true
+end
+
 ---@return boolean isFitting Whether the whole chain is in the window, or will be
 function JourneyChainCamera.IsFitting()
     return (move and move.to or JourneyChainCamera.zoom) <= JourneyChainCamera.GetSmallestZoom() + 0.001

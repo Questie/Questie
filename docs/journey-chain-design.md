@@ -144,7 +144,7 @@ because both would cover the map. A quest that starts from an item has nowhere t
 
 ### Compact cards
 
-A checkbox makes completed and unobtainable quests one line high. All other quests keep the full card.
+The checkbox "Compact View" makes completed and unobtainable quests one line high. All other quests keep the full card.
 
 ![Compact cards](journey-chain/compact.png)
 
@@ -292,8 +292,8 @@ Collapsing turns the branch into one card with a plus, and changes nothing else.
 
 ![Other branches collapsed](journey-chain/collapsed.png)
 
-**A chain opens whole if it fits in the window.** Otherwise it opens like after "Collapse others". Every quest is
-always there, open or in a collapsed branch, so there is no hidden part to look for.
+**A chain opens whole if it fits in the window** in at least 80% of its full size. Otherwise it opens like after "Collapse others".
+Every quest is always there, open or in a collapsed branch, so there is no hidden part to look for.
 
 ## Moving around
 
@@ -304,13 +304,28 @@ It works like an online map:
 - **Dragging moves the chain**, also when it starts on a card. It only counts as a click if the mouse moved less than 4 pixels.
 - **There is no wall at the edge of the chain.** The outermost cards can be moved to the middle of the window, so every card can be
   looked at comfortably. They can't be moved past it, so the chain never gets lost.
-- **The percentage in the footer** shows everything with a click, and goes back to the selected quest with another one.
+- The footer has the same as buttons, with `[ ]` to show everything. The percentage goes back to the selected quest in full size.
 
 ![Camping 101, zoomed out](journey-chain/zoomed-out.png)
 
 Zooming only scales the frame that holds the chain. Lines, edges and cards are put on whole pixels again in every frame, so they stay
 sharp at every size. That takes about 1.4 ms with 63 cards and labels. Small text is a bit wider than in full size, so a long name can
 end in "..." when zoomed out. Everything is measured in full size, so the chain never changes while zooming.
+
+## The footer
+
+![The footer](journey-chain/footer.png)
+
+- **How far the player is**, like "9 of 19 done". Quests the player can't do don't count, or the chain could never be complete.
+- **"3 available" goes to the next quest the player can pick up**, and selects it. "1 in quest log" does the same for those. A quest in a
+  collapsed branch leads to the card of that branch.
+- The buttons look like the labels in the chain: a dark box with a thin border. The red ones of the game drew more attention than the
+  quests. "Collapse others" and "Expand all" have the minus and plus of the cards, since they do the same for many at once.
+- The magnifying glasses are Blizzard's `common-icon-zoomin` and `common-icon-zoomout`, which every supported client has. `chain-fit.png` is
+  made to match them (`art/make_art.py`).
+- "Compact View" has the checkbox of the game's settings (`SettingsCheckboxTemplate`), like Questie's options. Each client draws it in its
+  own style.
+- In a narrow window there is no room for the progress.
 
 ## Layout
 
@@ -413,7 +428,7 @@ grey makes red titles harder to read: red has a contrast of 4.9 on the fill abov
 
 - **Creature portraits.** Only about a quarter of Classic and Forever quests have one obvious creature.
 - **Objectives and quest rewards.** The diagram is about the quests themselves, and the reward data has gaps.
-- **A footer with level, XP and reputation.** Nice, but too much for now. XP can go in the tooltip.
+- **Level, XP and reputation in the footer.** Nice, but too much for now. XP can go in the tooltip.
 - **The chain as a list with branch lines.** A good idea for Journey's details: [journey-chain-rail.md](journey-chain-rail.md).
 
 ## Still open
@@ -445,6 +460,7 @@ It is in the addon and opens for any quest with the chain button in Journey.
 | `JourneyChainLayout.lua` | Where cards and lines go. Makes no game calls. |
 | `JourneyChainCamera.lua` | Which part of the chain is in the window, and how large. Makes no game calls. |
 | `JourneyChainCard.lua` | Draws one card |
+| `JourneyChainFooter.lua` | The progress and the buttons below the chain |
 | `JourneyChainLine.lua` | Draws one line |
 | `JourneyChainView.lua` | The window, mouse, light and movement |
 | `JourneyChainDiagram.lua` | Still collects the quests. `Show` hands them to the new view. |

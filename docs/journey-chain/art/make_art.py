@@ -24,3 +24,13 @@ Image.fromarray(np.vstack([c,s]),"RGBA").save(D+"chain-head.png")
 # Highlight: 64x64, sliced at 24. The box edge is 16 in from the border. Fades out over 16 texels outside, 10 inside.
 yy,xx=np.mgrid[0:64,0:64]+.5; q=np.maximum(np.abs(np.stack([xx,yy])-32)-16,0); out=np.sqrt((q**2).sum(0)); ins=np.minimum(16-np.abs(xx-32),16-np.abs(yy-32))
 a=np.where(out>0,np.clip(1-out/16,0,1)**2.2,np.clip(1-ins/10,0,1)**1.6*.55); g=np.full((64,64,4),255,np.uint8); g[...,3]=(a*255).astype(int); Image.fromarray(g,"RGBA").save(D+"chain-glow.png")
+# Four corners, "show everything". In the gold of Blizzard's common-icon-zoomin, with the same kind of shadow.
+from PIL import ImageDraw, ImageFilter
+k=8; big=Image.new("L",(64*k,64*k)); draw=ImageDraw.Draw(big); near,far,arm,wide=8*k,56*k-1,17*k,8*k
+for x in (0,1):
+    for y in (0,1):
+        cx,cy=(far if x else near),(far if y else near); sx,sy=(-1 if x else 1),(-1 if y else 1)
+        for w,h in ((arm,wide),(wide,arm)): draw.rounded_rectangle([min(cx,cx+sx*w),min(cy,cy+sy*h),max(cx,cx+sx*w),max(cy,cy+sy*h)],radius=1.5*k,fill=255)
+m=big.resize((64,64),Image.LANCZOS); t=(np.mgrid[0:64,0:64][0]/63)[...,None]; gold=np.zeros((64,64,4),np.uint8); gold[...,:3]=np.array([255,217,0])*(1-t)+np.array([222,166,0])*t; gold[...,3]=np.asarray(m)
+shadow=np.zeros((64,64,4),np.uint8); shadow[2:,2:,3]=np.asarray(m.filter(ImageFilter.GaussianBlur(1.5)))[:-2,:-2]*.8
+Image.alpha_composite(Image.fromarray(shadow,"RGBA"),Image.fromarray(gold,"RGBA")).save(D+"chain-fit.png")

@@ -153,6 +153,17 @@ describe("JourneyChainCamera", function()
         AssertNear({2500, 700}, {GetPointAt(500, 300)})
     end)
 
+    it("should show the whole chain right away, unless it would be too small", function()
+        assert.is_false(Camera.Fit(0.8))
+        assert.are.equal(1, Camera.zoom)
+
+        Camera.SetChain(1200, 400, 30) -- Fits at 83%, where it is 333 high
+        assert.is_true(Camera.Fit(0.8))
+        assert.is_near(0.833, Camera.zoom, 0.001)
+        AssertNear({0, 133.33}, {Camera.x, Camera.y})
+        assert.is_false(Camera.Update(0.1))
+    end)
+
     it("should stop when the player takes hold of the chain, and start in full size with another one", function()
         Camera.ZoomToFit()
         Camera.Update(0.05)
