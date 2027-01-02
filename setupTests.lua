@@ -93,6 +93,7 @@ _G.GetLibQuestieDB = nil
 
 _G.Enum = {
     ItemQuality = {Poor = 0, Standard = 1},
+    UITextureSliceMode = {Stretched = 0, Tiled = 1},
     UIMapType = {Cosmic = 0, World = 1, Continent = 2, Zone = 3, Dungeon = 4, Micro = 5, Orphan = 6},
 }
 

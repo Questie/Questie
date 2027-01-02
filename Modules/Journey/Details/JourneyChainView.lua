@@ -65,6 +65,12 @@ local DRAG_DISTANCE = 4
 local CLASS_BITS = {}
 for classId = 1, 13 do CLASS_BITS[classId] = 2 ^ (classId - 1) end
 
+---What the Journey says about a quest, and does with it.
+---@class JourneyChainView.Step
+---@field text string Its name, in the color of its difficulty
+---@field onClick fun() Opens it in the Journey
+---@field hideJourney fun()
+
 ---Something in the chain that keeps its identity while the chain changes, so it can move from its old to its new place.
 ---@class JourneyChainView.Item
 ---@field id string
@@ -625,14 +631,15 @@ local function _CreateView(content)
     end)
     view:SetScript("OnMouseDown", function(_, button) _StartDragging(button) end)
     view:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
-    view:SetScript("OnSizeChanged", function(self, width, height)
+    local oldWidth, oldHeight
+    view:SetScript("OnSizeChanged", function(_, width, height)
         JourneyChainCamera.SetView(width, height)
         -- Keeps the middle in the middle
-        if self.width and graph then
-            _Pan(JourneyChainCamera.x + (width - self.width) / 2, JourneyChainCamera.y + (height - self.height) / 2)
+        if oldWidth and graph then
+            _Pan(JourneyChainCamera.x + (width - oldWidth) / 2, JourneyChainCamera.y + (height - oldHeight) / 2)
             JourneyChainFooter.Layout()
         end
-        self.width, self.height = width, height
+        oldWidth, oldHeight = width, height
     end)
     return view
 end
@@ -963,7 +970,7 @@ end
 ---Shows the whole chain if it fits in the window, or nearly does. Otherwise the branches beside the quest start collapsed.
 ---@param chain JourneyChainDiagram.Graph
 ---@param questId QuestId
----@param getStep fun(questId: QuestId): JourneyDetails.Row
+---@param getStep fun(questId: QuestId): JourneyChainView.Step
 function JourneyChainView.Show(chain, questId, getStep)
     if not window then _CreateWindow() end
     window:Show()

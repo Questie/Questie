@@ -682,7 +682,7 @@ describe("JourneyQuestDetails", function()
     end)
 
     describe("related quests", function()
-        it("opens and refocuses diagrams with the selected quest's previous and following steps", function()
+        it("opens the diagram with the quest's previous and following steps", function()
             questFields[93036].preQuestSingle = {92517}
             questFields[94568] = {preQuestSingle = {93036}}
             QuestieDB.GetNextQuestInChain = function(id) return id == 93036 and 94568 or nil end
@@ -690,28 +690,8 @@ describe("JourneyQuestDetails", function()
 
             JourneyQuestDetails.OpenChainDiagram(93036)
 
-            local selectQuest = diagram.Show.calls[1].vals[5]
-            assert.spy(diagram.Show).was.called_with(93036, {92517}, {94568}, match.is_function(), selectQuest, nil)
-
-            local anchor = {x = 80, y = 200}
-            selectQuest(94568, anchor)
-
-            assert.spy(diagram.Show).was.called_with(94568, {92517, 93036}, {}, match.is_function(), selectQuest, anchor)
+            assert.spy(diagram.Show).was.called_with(93036, {92517}, {94568}, match.is_function())
             assert.are_same({}, opened)
-        end)
-
-        it("defers status lookups and omits the link prompt on every diagram tooltip", function()
-            local status = spy.on(QuestieLoader:ImportModule("JourneyQuestCategories"), "Get")
-            local tooltip = spy.new(function() end)
-            QuestieLoader:ImportModule("JourneyLinks").FillTooltip = tooltip
-            JourneyQuestDetails.OpenChainDiagram(93036, {}, {})
-            local makeStep = diagram.Show.calls[1].vals[4]
-            local current, other = makeStep(93036), makeStep(92517)
-            assert.spy(status).was.not_called()
-            current.showTooltip()
-            other.showTooltip()
-            assert.spy(tooltip).was.called_with("quest", 93036, nil, false)
-            assert.spy(tooltip).was.called_with("quest", 92517, nil, false)
         end)
 
         it("skips a direct request for a quest unavailable to the diagram", function()
@@ -738,23 +718,21 @@ describe("JourneyQuestDetails", function()
             for _, row in ipairs(rows) do
                 if row.onShowChain then row.onShowChain() end
             end
-            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function(), match.is_function(), nil)
+            assert.spy(diagram.Show).was.called_with(93036, {}, {}, match.is_function())
         end)
 
-        it("opens the clicked quest in Journey while leaving the diagram open", function()
+        it("opens a quest of the diagram in the Journey, if the Journey can be opened", function()
             local canOpen = false
             local journey = QuestieLoader:ImportModule("QuestieJourney")
             journey.OpenTab = spy.new(function() return canOpen end)
             local journeyWindow = QuestieLoader:ImportModule("JourneyWindow")
             journeyWindow.IsShown = function() return false end
-            diagram.Hide = spy.new(function() end)
             JourneyQuestDetails.OpenChainDiagram(93036, {}, {})
             local makeStep = diagram.Show.calls[1].vals[4]
             local current, other = makeStep(93036), makeStep(92517)
 
             current.onClick()
             assert.spy(journey.OpenTab).was.called_with("quests")
-            assert.spy(diagram.Hide).was.not_called()
             assert.are.same({}, opened)
 
             canOpen = true
@@ -762,7 +740,6 @@ describe("JourneyQuestDetails", function()
             journeyWindow.IsShown = function() return true end
             other.onClick()
             assert.spy(journey.OpenTab).was.called(2)
-            assert.spy(diagram.Hide).was.not_called()
             assert.spy(diagram.Show).was.called(1)
             assert.are.same({{"quest", 93036}, {"quest", 92517}}, opened)
         end)

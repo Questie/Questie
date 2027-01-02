@@ -235,6 +235,28 @@ describe("JourneyChainLayout", function()
             return touches
         end
 
+        ---@return string[] overlaps Lines that run down on top of each other although they have no quest in common
+        local function GetOverlaps(segments)
+            local overlaps = {}
+            for index, segment in ipairs(segments) do
+                for otherIndex = index + 1, #segments do
+                    local other = segments[otherIndex]
+                    local isOverlapping = segment.x1 == segment.x2 and other.x1 == other.x2 and math.abs(segment.x1 - other.x1) < 8
+                        and math.min(segment.y2, other.y2) > math.max(segment.y1, other.y1)
+                    for _, link in ipairs(segment.links) do
+                        for _, otherLink in ipairs(other.links) do
+                            isOverlapping = isOverlapping and link.from ~= otherLink.from and link.to ~= otherLink.to
+                        end
+                    end
+                    if isOverlapping then
+                        local link, otherLink = segment.links[1], other.links[1]
+                        table.insert(overlaps, link.from .. ">" .. link.to .. " on " .. otherLink.from .. ">" .. otherLink.to)
+                    end
+                end
+            end
+            return overlaps
+        end
+
         ---@return string[] connections Every pair of quests that is connected by lines, like "1>2"
         local function GetConnections(segments)
             local connections, seen = {}, {}
@@ -293,6 +315,24 @@ describe("JourneyChainLayout", function()
                 assert.are.equal(0, CountCrossings(result.segments))
                 assert.are.equal(#chain, #GetConnections(result.segments))
             end
+        end)
+
+        it("should keep two long lines apart that pass the same quests", function()
+            -- Valgarde in Northrend: 11244 leads to 11475 past ten other quests, and 11278 leaves that row for three quests of its own
+            local edges = {{11474, 11475, "next"}, {11244, 11475}, {11228, 11251}, {11251, 11252}}
+            for _, row in ipairs({
+                {11228, 11243, 11244, 11255},
+                {11244, 11273, 11274, 11276, 11277, 11299, 11300, 11278, 11448, 11474},
+                {11278, 11460, 11465, 11468},
+            }) do
+                for index = 2, #row do table.insert(edges, {row[index - 1], row[index]}) end
+            end
+
+            local result = Place((JourneyChainLayout.GetUnits(CreateGraph(edges), quests)))
+
+            assert.are_same({}, GetOverlaps(result.segments))
+            assert.are.equal(0, CountCrossings(result.segments))
+            assert.are.equal(#edges, #GetConnections(result.segments))
         end)
 
         it("should start below the card that they leave, clear of its plus or minus", function()
