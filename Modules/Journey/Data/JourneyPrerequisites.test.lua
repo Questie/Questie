@@ -138,36 +138,14 @@ describe("JourneyPrerequisites", function()
             end
         end)
 
-        it("labels both faction routes only when requested for a shared quest", function()
+        it("returns the quests of both factions only when requested for a shared quest", function()
             requiredRaces = {[79366] = HORDE, [96135] = ALLIANCE}
             preQuestSingle[QUEST] = {79366, NOT_IN_DATABASE, 96135}
             assert.are_same({79366}, JourneyPrerequisites.GetOneOf(QUEST))
-            local ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
-            assert.are_same({79366, 96135}, ids)
-            assert.are_same({[79366] = "Horde", [96135] = "Alliance"}, factions)
+            assert.are_same({79366, 96135}, JourneyPrerequisites.GetOneOf(QUEST, true))
 
             requiredRaces[QUEST] = ALLIANCE
-            ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
-            assert.are_same({96135}, ids)
-            assert.is_nil(factions)
-        end)
-
-        it("keeps the unlabelled fallback when every alternative belongs to the other faction", function()
-            requiredRaces = {[79366] = ALLIANCE, [96135] = ALLIANCE}
-            preQuestSingle[QUEST] = {79366, 96135}
-            local ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
-            assert.are_same({79366, 96135}, ids)
-            assert.is_nil(factions)
-        end)
-
-        it("includes a shared alternative and an opposite-faction alternative when both factions are requested", function()
-            requiredRaces = {[96135] = ALLIANCE}
-            preQuestSingle[QUEST] = {79366, 96135}
-            assert.are.same({79366}, JourneyPrerequisites.GetOneOf(QUEST))
-
-            local ids, factions = JourneyPrerequisites.GetOneOf(QUEST, true)
-            assert.are.same({79366, 96135}, ids)
-            assert.is_nil(factions)
+            assert.are_same({96135}, JourneyPrerequisites.GetOneOf(QUEST, true))
         end)
 
         it("should leave out the quests that aren't in the database", function()
@@ -196,12 +174,12 @@ describe("JourneyPrerequisites", function()
         end)
 
         it("should have none for a quest that requires none", function()
-            local ids, _, hasRequirement = JourneyPrerequisites.GetOneOf(QUEST)
+            local ids, hasRequirement = JourneyPrerequisites.GetOneOf(QUEST)
             assert.are_same({}, ids)
             assert.is_false(hasRequirement)
 
             preQuestSingle[QUEST] = {NOT_IN_DATABASE}
-            ids, _, hasRequirement = JourneyPrerequisites.GetOneOf(QUEST)
+            ids, hasRequirement = JourneyPrerequisites.GetOneOf(QUEST)
             assert.are_same({}, ids)
             assert.is_true(hasRequirement)
         end)

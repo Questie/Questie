@@ -270,8 +270,8 @@ describe("JourneyChainDiagram", function()
             local graph = diagram.Build(selectedId, {}, {})
             assert.are.equal(#chain, #graph.nodes)
             assert.are.equal(#chain - 1, #graph.edges)
-            for index, id in ipairs(chain) do
-                assert.are.equal(index, graph.byId[id].row)
+            for index = 2, #chain do
+                assert.are.equal(graph.byId[chain[index - 1]], graph.byId[chain[index]].incoming[1].from)
             end
         end
     end)
@@ -343,10 +343,9 @@ describe("JourneyChainDiagram", function()
         assert.are.equal(2, #current.incoming[1].from.incoming)
         assert.are.equal(2, #current.incoming[2].from.incoming)
         assert.are.equal("breadcrumb", current.incoming[3].kind)
-        assert.is_true(graph.byId[6].breadcrumb)
+        assert.are.equal(graph.byId[6], current.incoming[3].from)
         assert.are.equal("next", current.outgoing[1].kind)
-        assert.are.equal(3, current.row)
-        assert.are.equal(4, graph.byId[7].row)
+        assert.are.equal(graph.byId[7], current.outgoing[1].to)
     end)
 
     it("uses XOR for the mutually exclusive 994 and 995 quest choices", function()
@@ -522,7 +521,7 @@ describe("JourneyChainDiagram", function()
         AssertFaction(4, {1, 2, 3, 4, 5, 6, 7, 8}, {})
     end)
 
-    it("labels both faction alternatives for The Mithril Order as exactly one in debug mode", function()
+    it("allows only one of both faction alternatives for The Mithril Order in debug mode", function()
         Questie.db.profile.debugEnabled = true
         fields[2757] = {requiredRaces = HORDE, nextQuestInChain = 2760}
         fields[2759] = {requiredRaces = ALLIANCE, nextQuestInChain = 2760}
@@ -534,13 +533,11 @@ describe("JourneyChainDiagram", function()
                 local junction = graph.byId[2760].incoming[1].from
                 assert.are.equal("XOR", junction.operator)
                 assert.are.equal(2, #junction.incoming)
-                assert.are.equal("Horde", graph.byId[2757].faction)
-                assert.are.equal("Alliance", graph.byId[2759].faction)
             end
         end
     end)
 
-    it("uses dashed choices throughout the visible Bodley chain and marks the faction finales", function()
+    it("allows only one quest of both factions throughout the visible Bodley chain in debug mode", function()
         Questie.db.profile.debugEnabled = true
         fields[8922] = {requiredRaces = ALLIANCE}
         fields[8923] = {requiredRaces = HORDE}
@@ -569,7 +566,6 @@ describe("JourneyChainDiagram", function()
             assert.is_nil(graph.byId[84194])
             for _, id in ipairs({8921, 8945, 8960}) do
                 assert.are.equal("XOR", graph.byId[id].incoming[1].from.operator)
-                assert.is_nil(graph.byId[id].faction)
             end
             for _, id in ipairs({8928, 9015, 8996}) do
                 local group
@@ -583,8 +579,6 @@ describe("JourneyChainDiagram", function()
                     end
                 end
             end
-            assert.are.equal("Alliance", graph.byId[84195].faction)
-            assert.are.equal("Horde", graph.byId[84203].faction)
             assert.is_nil(graph.byId[84195].incoming[1].exclusiveFork)
             assert.is_nil(graph.byId[84203].incoming[1].exclusiveFork)
         end
@@ -606,40 +600,8 @@ describe("JourneyChainDiagram", function()
                 assert.are.equal(2, #graph.edges)
                 assert.are.equal(graph.byId[6981], graph.byId[3369].incoming[1].from)
                 assert.are.equal(graph.byId[6981], graph.byId[3370].incoming[1].from)
-                assert.are.equal("Horde", graph.byId[3369].faction)
-                assert.are.equal("Alliance", graph.byId[3370].faction)
-                assert.is_nil(graph.byId[6981].faction)
             end
         end
-    end)
-
-    it("leaves emblems off quests in a single-faction chain", function()
-        fields[1] = {requiredRaces = ALLIANCE}
-        fields[2] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
-        fields[3] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
-        fields[4] = {requiredRaces = ALLIANCE, preQuestGroup = {2, 3}}
-        fields[5] = {requiredRaces = ALLIANCE, breadcrumbForQuestId = 4}
-        neededFor.BuildChains(function() end)
-
-        local graph = diagram.Build(4, {}, {})
-        for id = 1, 5 do
-            assert.is_nil(graph.byId[id].faction)
-        end
-    end)
-
-    it("marks the first faction-specific quest even when the shared unlock goes through a junction", function()
-        Questie.db.profile.debugEnabled = true
-        fields[1] = {}
-        fields[2] = {}
-        fields[3] = {requiredRaces = HORDE, preQuestGroup = {1, 2}}
-        fields[4] = {requiredRaces = ALLIANCE, preQuestSingle = {1}}
-        fields[5] = {requiredRaces = HORDE, preQuestSingle = {3}}
-        neededFor.BuildChains(function() end)
-
-        local graph = diagram.Build(1, {}, {})
-        assert.are.equal("Horde", graph.byId[3].faction)
-        assert.are.equal("Alliance", graph.byId[4].faction)
-        assert.is_nil(graph.byId[5].faction)
     end)
 
     it("groups mutually exclusive breadcrumbs as XOR", function()
@@ -651,7 +613,6 @@ describe("JourneyChainDiagram", function()
         ---@type JourneyChainDiagram.Graph
         local graph = diagram.Build(1646, {}, {})
         local junction = graph.byId[1646].incoming[1].from
-        assert.are.equal(junction, graph.rows[junction.row][1])
         assert.are.equal("XOR", junction.operator)
         assert.are.equal(3, #junction.incoming)
         assert.are.equal("breadcrumb", graph.byId[1646].incoming[1].kind)
@@ -700,7 +661,6 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(1, #child.incoming)
             assert.are.equal(parent, child.incoming[1].from)
             assert.are.equal("parent", child.incoming[1].kind)
-            assert.is_true(parent.row < child.row)
             assert.is_nil(graph.byId[5000])
             assert.are.equal(parent, graph.byId[4963].incoming[1].from)
             assert.are.equal("parent", graph.byId[4963].incoming[1].kind)
@@ -799,7 +759,6 @@ describe("JourneyChainDiagram", function()
             assert.are.equal(9, #graph.edges)
             for _, leaf in ipairs({98545, 99152, 99153}) do
                 assert.are.equal(graph.byId[96896], graph.byId[leaf].incoming[1].from)
-                assert.are.equal(graph.byId[98545].row, graph.byId[leaf].row)
             end
         end
     end)
@@ -813,7 +772,6 @@ describe("JourneyChainDiagram", function()
         local graph = diagram.Build(1, {}, {})
         assert.are.equal(2, #graph.nodes)
         assert.are.equal(1, #graph.edges)
-        assert.is_true(graph.cyclic)
         assert.are.equal(graph.byId[2], graph.edges[1].from)
     end)
 
@@ -840,7 +798,7 @@ describe("JourneyChainDiagram", function()
 
         local graph = diagram.Build(1, {}, {2})
         assert.are.equal("breadcrumb", graph.edges[1].kind)
-        assert.is_true(graph.byId[1].breadcrumb)
+        assert.are.equal(graph.byId[2], graph.edges[1].to)
     end)
 
     it("keeps an opposite-faction breadcrumb out of a faction-specific quest", function()

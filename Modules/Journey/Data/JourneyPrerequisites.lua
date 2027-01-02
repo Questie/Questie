@@ -74,13 +74,12 @@ end
 ---The quests of which a quest requires one to be finished, without those only the other faction has access to, and without
 ---those that aren't in the database, which couldn't be shown or opened. Those are left out first, so that GetShown still
 ---shows the others when it would leave out every one of them.
----The diagram can request all faction routes for a shared quest, with labels if both factions have an input.
+---The diagram gets those of both factions for a shared quest, and shows those of the faction it is about.
 ---@param questId QuestId
 ---@param showBothFactions boolean?
 ---@param resolveId (fun(id: QuestId): QuestId)?
 ---@return QuestId[]
----@return table<QuestId, string>? factions
----@return boolean hasRequirement Whether the provider declares an input before filtering.
+---@return boolean hasRequirement Whether it requires one at all, also if that one isn't in the database
 function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
     local required = QuestieDB.QueryQuestSingle(questId, "preQuestSingle") or {}
     local inDatabase, seen = {}, {}
@@ -93,17 +92,9 @@ function JourneyPrerequisites.GetOneOf(questId, showBothFactions, resolveId)
     end
     local races = QuestieDB.QueryQuestSingle(questId, "requiredRaces")
     if showBothFactions and not JourneyPrerequisites.GetOnlyFaction(races) then
-        local factions = {}
-        local hasAlliance, hasHorde = false, false
-        for _, id in ipairs(inDatabase) do
-            local faction = JourneyPrerequisites.GetOnlyFaction(QuestieDB.QueryQuestSingle(id, "requiredRaces"))
-            factions[id] = faction
-            hasAlliance = hasAlliance or faction == "Alliance"
-            hasHorde = hasHorde or faction == "Horde"
-        end
-        return inDatabase, hasAlliance and hasHorde and factions or nil, #required > 0
+        return inDatabase, #required > 0
     end
-    return JourneyPrerequisites.GetShown(races, inDatabase), nil, #required > 0
+    return JourneyPrerequisites.GetShown(races, inDatabase), #required > 0
 end
 
 ---The quests of which a quest requires all to be finished, without those that aren't in the database. QuestieDB accepts one
