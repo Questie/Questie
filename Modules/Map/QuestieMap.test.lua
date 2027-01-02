@@ -765,6 +765,41 @@ describe("QuestieMap", function()
             _G.IsInInstance = originalIsInInstance
         end)
 
+        it("keeps the registered world marker and its queued minimap twin at the same chosen position", function()
+            local world = {data = {IconScale = 1}, UiMapID = 1416, SetSize = function() end, GlowUpdate = function() end}
+            local mini = {data = world.data, UiMapID = 1416, miniMapIcon = true}
+            HBDPins.AddWorldMapIconMap = spy.new(function() end)
+            local addMini = stub(HBDPins, "AddMinimapIconMap")
+            QuestieMap:QueueDraw(QuestieMap.ICON_MAP_TYPE, Questie, world, 1416, 0.39, 0.9, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            RunDrawCycle()
+            QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, mini, 1416, 0.39, 0.9, true, false)
+            QuestieMap.PlaceObjectiveMarker(world, mini, 33, 81)
+            assert.spy(addMini).was.not_called()
+            RunDrawCycle()
+            assert.are.same({33, 81, 33, 81}, {world.x, world.y, mini.x, mini.y})
+            assert.spy(HBDPins.AddWorldMapIconMap).was.called_with(_, _, match.is_ref(world), 1416, 0.33, 0.81, HBD_PINS_WORLDMAP_SHOW_WORLD)
+            assert.spy(addMini).was.called_with(_, _, match.is_ref(mini), 1416, 0.33, 0.81, true, false)
+            assert.is_nil(world.pendingDraw)
+            assert.is_nil(mini.pendingDraw)
+            addMini:revert()
+        end)
+
+        it("refreshes the minimap registration and cached fade location without moving a recycled twin", function()
+            local world = {data = {}, UiMapID = 1416}
+            local mini = {data = world.data, UiMapID = 1416, miniMapIcon = true, worldX = 12, worldY = 13}
+            local addMini = stub(HBDPins, "AddMinimapIconMap")
+            Questie.db.profile.floatIconsOnMinimapEdge = true
+            QuestieMap.PlaceObjectiveMarker(world, mini, 33, 81)
+            assert.spy(addMini).was.called_with(_, _, match.is_ref(mini), 1416, 0.33, 0.81, true, true)
+            assert.is_nil(mini.worldX)
+            assert.is_nil(mini.worldY)
+            mini.data = {}
+            QuestieMap.PlaceObjectiveMarker(world, mini, 10, 20)
+            assert.spy(addMini).was.called(1)
+            assert.are.same({33, 81}, {mini.x, mini.y})
+            addMini:revert()
+        end)
+
         it("uses the latest base when drawing queued world icons and leaves minimap draws alone", function()
             local arriving = {data = {IconScale = 1}, SetSize = function() end, GlowUpdate = function() end}
             local manual = {isManualIcon = true, data = {IconScale = 1}, SetSize = function() end, GlowUpdate = function() end}

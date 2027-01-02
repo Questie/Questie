@@ -68,15 +68,15 @@ Load path: [`Blizzard_WorldMap_Mainline.toc`](https://github.com/Gethe/wow-ui-so
 
 ## Implemented Questie adaptation
 
-[PolygonNudging.lua](PolygonNudging.lua) borrows the separation between geographic and display positions, **not Blizzard's collision algorithm**. It assigns fixed horizontal slots to nearly identical original locations. Each marker directly toggles its objective's pinned areas; there is no picker.
+[PolygonNudging.lua](PolygonNudging.lua) borrows the separation between geographic and display positions, **not Blizzard's collision algorithm**. It assigns fixed horizontal slots to nearly identical world map positions after the [initial marker choice](README.md#choosing-a-marker-position). Each marker directly toggles its objective's pinned areas; there is no picker.
 
 - Partition by original UI-map ID and group coordinates within **0.01 percentage points** of a stable seed. Qualification does not use screen positions, zoom, hitboxes, or viewport bounds. Seed grouping is not transitive.
-- Sort by quest, canonical objective, map, and original cluster coordinates, not frame-pool order. Two members occupy left/right slots; three use left/center/right. Larger groups continue the same horizontal row.
+- Sort by quest, canonical objective, map, and chosen coordinates. Two members occupy left/right slots; three use left/center/right. Larger groups continue the same horizontal row.
 - Use **70% of the group's maximum current configured icon width** for spacing in button units. Equal 16-unit icons receive offsets ±5.6; three receive −11.2, 0, +11.2. Base widths exclude Questie's separate world/continent size multiplier.
 - Retain hidden, offscreen, and queued members' slots. Recalculate only when membership, original coordinates, or configured widths change. Zoom reapplies stored slots at the button's scale; ordinary panning does no stack work.
 - Leave spawn coordinates, polygon outlines, waypoint geometry, HBD geographic anchors, and navigation targets unchanged.
 
-There is no periodic layout monitor, collision grid, placement search, safety reservation, movement cap, or viewport packing. This deliberately handles coincident markers rather than general clutter. A stack can overlap an unrelated nearby icon; large stacks can extend beyond map edges.
+The one-time choice between two candidate positions precedes horizontal stacking. There is no periodic layout monitor. A stack can still overlap another nearby icon or extend beyond a map edge.
 
 ### Current Questie integration
 

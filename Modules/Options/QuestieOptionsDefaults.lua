@@ -70,6 +70,8 @@ function QuestieOptionsDefaults:Load()
             enableQuestiePolygons = false,
             showPolygonsOnAccept = false,
             polygonAreaTooltips = true,
+            polygonConcavity = 80,
+            polygonConnectionDistance = 80,
             -- PROTOTYPE: MinimapCanvas' party dots, and their size: 1 to 2, see MinimapCanvas.PartyDotCover.
             minimapPartyDots = true,
             minimapPartyDotSize = 1,

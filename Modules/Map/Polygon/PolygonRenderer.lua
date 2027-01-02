@@ -12,7 +12,8 @@ local PolygonStacking = QuestieLoader:ImportModule("PolygonStacking")
 PolygonRenderer.debugRandomColors = false
 
 ---@class PolygonShape
----@field points table[] Immutable ordered convex outline in destination-map percentages, with named x/y fields.
+---@field points table[] Immutable ordered outline in destination-map percentages, with named x/y fields.
+---@field mesh number[][]? Four boundary indices per fill texture. Required for concave outlines.
 ---@field color number[] RGB plus optional fill alpha; border opacity is independent.
 ---@field borderAlpha number? Border opacity in [0, 1], default 0.75; callers can apply marker fade.
 ---@field highlighted boolean? Highlight this outline through its associated marker, independent of cursor hover.
@@ -318,8 +319,7 @@ local function _Appearance(shape)
     return color[1], color[2], color[3], color[4] or 0.3, borderAlpha, shape.highlighted == true
 end
 
--- The arithmetic mean is an interior fan anchor for a convex outline, not the
--- area-weighted objective-marker centroid computed by PolygonGeometry.
+-- Only convex fills use the arithmetic mean as their fan anchor.
 ---@return table center
 ---@return number[] bounds {minX, minY, maxX, maxY} in map percentages; also the hover hit box.
 ---@return number frameWidth
@@ -393,21 +393,21 @@ local function _PatternAt(transform, point)
         transform[4] * point.x + transform[5] * point.y + transform[6]
 end
 
--- Two adjacent fan triangles share one distorted texture. Reconfiguration retains
+-- Two triangles share the b-d diagonal of one texture. Reconfiguration retains
 -- its identity/debug tint; hide/show and appearance changes never enter this path.
 -- A pattern's coordinates are linear in position, and each triangle interpolates its corners'
 -- linearly, so the image lands exactly where the transform puts it, without seams between pieces.
-local function _DrawSquare(texture, frame, a, b, c, center, width, height, minX, minY, frameWidth, frameHeight, transform)
+local function _DrawSquare(texture, frame, a, b, c, d, width, height, minX, minY, frameWidth, frameHeight, transform)
     local cross = (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y)
     if cross < 0 then a, c = c, a end
     texture:SetAllPoints(frame)
     texture:SetVertexOffset(UPPER_LEFT_VERTEX, (a.x - minX) * width / 100, -(a.y - minY) * height / 100)
-    texture:SetVertexOffset(LOWER_LEFT_VERTEX, (center.x - minX) * width / 100, frameHeight - (center.y - minY) * height / 100)
+    texture:SetVertexOffset(LOWER_LEFT_VERTEX, (d.x - minX) * width / 100, frameHeight - (d.y - minY) * height / 100)
     texture:SetVertexOffset(UPPER_RIGHT_VERTEX, (b.x - minX) * width / 100 - frameWidth, -(b.y - minY) * height / 100)
     texture:SetVertexOffset(LOWER_RIGHT_VERTEX, (c.x - minX) * width / 100 - frameWidth, frameHeight - (c.y - minY) * height / 100)
     if transform then
         local ulU, ulV = _PatternAt(transform, a)
-        local llU, llV = _PatternAt(transform, center)
+        local llU, llV = _PatternAt(transform, d)
         local urU, urV = _PatternAt(transform, b)
         local lrU, lrV = _PatternAt(transform, c)
         texture:SetTexCoord(ulU, ulV, llU, llV, urU, urV, lrU, lrV)
@@ -460,26 +460,34 @@ local function _ConfigureFrame(self, frame, shape, width, height, center, bounds
     frame:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", minX * width / 100, -minY * height / 100)
     frame:SetSize(frameWidth, frameHeight)
 
-    -- Preserve the two-edge fan and its odd-vertex degenerate closing quad.
-    local pattern = shape.pattern
-    for i = 1, #points, 2 do
-        local a, b, c = points[i], points[i + 1], points[i + 2]
-        if i == #points then
-            a, b, c = points[1], points[#points], center
-        elseif i + 2 > #points then
-            a, b, c = points[1], points[#points], points[#points - 1]
+    -- Both maps project vertices in order. Only concave fills need a precomputed mesh.
+    local pattern, mesh = shape.pattern, shape.mesh
+    frame.polygonMesh = mesh
+    local count = mesh and #mesh or math.ceil(#points / 2)
+    for index = 1, count do
+        local a, b, c, d
+        if mesh then
+            local piece = mesh[index]
+            a, b, c, d = points[piece[1]], points[piece[2]], points[piece[3]], points[piece[4]]
+        else
+            local i = 2 * index - 1
+            a, b, c, d = points[i], points[i + 1], points[i + 2], center
+            if i == #points then
+                a, b, c = points[1], points[#points], center
+            elseif i + 2 > #points then
+                a, b, c = points[1], points[#points], points[#points - 1]
+            end
         end
-        local texture = _AcquireTexture(self, frame, "fills", (i + 1) / 2)
-        _DrawSquare(texture, frame, a, b, c, center, width, height, minX, minY, frameWidth, frameHeight)
+        local texture = _AcquireTexture(self, frame, "fills", index)
+        _DrawSquare(texture, frame, a, b, c, d, width, height, minX, minY, frameWidth, frameHeight)
         if pattern then
-            local patterned = _AcquireTexture(self, frame, "patterns", (i + 1) / 2)
+            local patterned = _AcquireTexture(self, frame, "patterns", index)
             patterned:SetTexture(pattern.texture, "REPEAT", "REPEAT")
-            _DrawSquare(patterned, frame, a, b, c, center, width, height, minX, minY, frameWidth, frameHeight,
-                pattern.transform)
+            _DrawSquare(patterned, frame, a, b, c, d, width, height, minX, minY, frameWidth, frameHeight, pattern.transform)
         end
     end
-    _ReleaseTextures(frame.fills, self.freeFills, math.ceil(#points / 2))
-    _ReleaseTextures(frame.patterns, self.freePatterns, pattern and math.ceil(#points / 2) or 0)
+    _ReleaseTextures(frame.fills, self.freeFills, count)
+    _ReleaseTextures(frame.patterns, self.freePatterns, pattern and count or 0)
 
     -- Borders are centered on the outline. Frame units scale both axes alike, unlike percentages,
     -- so miters computed in them stay true on screen.
@@ -557,9 +565,11 @@ function Renderer:SetVisibleFrames(frames, firstLevel, lastLevel)
     local levels = {}
     if frames[1] then
         assert(_IsFinite(firstLevel) and _IsFinite(lastLevel) and firstLevel <= lastLevel, "Invalid polygon frame levels")
-        local outlines = {}
-        for i, frame in ipairs(frames) do outlines[i] = frame.polygonOutline end
-        levels = PolygonStacking.Levels(outlines, firstLevel, lastLevel)
+        local outlines, meshes = {}, {}
+        for i, frame in ipairs(frames) do
+            outlines[i], meshes[i] = frame.polygonOutline, frame.polygonMesh
+        end
+        levels = PolygonStacking.Levels(outlines, firstLevel, lastLevel, meshes)
     end
     for _, frame in ipairs(self.activeFrames) do
         if not visible[frame] then frame:Hide() end
@@ -600,6 +610,7 @@ function Renderer:Release(frame)
     frame:Hide()
     if wasVisible then _SyncHoverDriver(self) end
     frame.polygonOutline, frame.polygonBounds, frame.polygonColor, frame.polygonBorderAlpha = nil, nil, nil, nil
+    frame.polygonMesh = nil
     frame.polygonHighlighted, frame.polygonFrameLevel, frame.polygonShape, frame.polygonBorder = nil, nil, nil, nil
     _ReleaseTextures(frame.fills, self.freeFills, 0)
     _ReleaseTextures(frame.borders, self.freeBorders, 0)

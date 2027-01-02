@@ -11,6 +11,7 @@ describe("native map options", function()
         QuestieWaypoints.Redraw = spy.new(function() end)
         QuestiePolygon = QuestieLoader:ImportModule("QuestiePolygon")
         QuestiePolygon.RefreshVisibility = spy.new(function() end)
+        QuestiePolygon.RebuildAreas = spy.new(function() end)
         local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
         QuestieOptionsEngine.tabs = {}
         dofile("Modules/Options/QuestieOptionsDefaults.lua")
@@ -55,14 +56,34 @@ describe("native map options", function()
             Questie.db.profile.enabled, Questie.db.profile.enableQuestiePolygons = true, false
             assert.is_false(items.showPolygonsOnAcceptToggle.enabled())
             assert.is_false(items.polygonAreaTooltipsToggle.enabled())
+            assert.is_false(items.polygonConcavity.enabled())
+            assert.is_false(items.polygonConnectionDistance.enabled())
 
             Questie.db.profile.enableQuestiePolygons = true
             assert.is_true(items.showPolygonsOnAcceptToggle.enabled())
             assert.is_true(items.polygonAreaTooltipsToggle.enabled())
+            assert.is_true(items.polygonConcavity.enabled())
+            assert.is_true(items.polygonConnectionDistance.enabled())
 
             Questie.db.profile.enabled = false
             assert.is_false(items.showPolygonsOnAcceptToggle.enabled())
             assert.is_false(items.polygonAreaTooltipsToggle.enabled())
+            assert.is_false(items.polygonConcavity.enabled())
+            assert.is_false(items.polygonConnectionDistance.enabled())
+        end)
+
+        it("redraws areas once on release and keeps zero as the convex setting", function()
+            local slider = items.polygonConcavity
+            assert.are.same({"slider", 0, 100, 5}, {slider.type, slider.min, slider.max, slider.step})
+            Questie.db.profile.polygonConcavity = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile.polygonConcavity
+            assert.are.equal(80, slider.get())
+            slider.set(nil, 50, true)
+            slider.set(nil, 0, true)
+            assert.spy(QuestiePolygon.RebuildAreas).was.not_called()
+            slider.set(nil, 0, false)
+            assert.are.equal(0, slider.get())
+            slider.set(nil, 0, false)
+            assert.spy(QuestiePolygon.RebuildAreas).was.called(1)
         end)
 
         it("refreshes area visibility when the accepted quest areas setting changes", function()
@@ -70,6 +91,22 @@ describe("native map options", function()
 
             assert.is_true(Questie.db.profile.showPolygonsOnAccept)
             assert.spy(QuestiePolygon.RefreshVisibility).was.called(1)
+        end)
+
+        it("connects up to 80 yards by default and changes only the distance on release", function()
+            local slider = items.polygonConnectionDistance
+            Questie.db.profile = QuestieLoader:ImportModule("QuestieOptionsDefaults"):Load().profile
+            Questie.db.profile.enabled, Questie.db.profile.enableQuestiePolygons = true, true
+            assert.are.same({"slider", 0, 160, 5, 80}, {slider.type, slider.min, slider.max, slider.step, slider.get()})
+            slider.set(nil, 60, true)
+            assert.spy(QuestiePolygon.RebuildAreas).was.not_called()
+            slider.set(nil, 0, false)
+            slider.set(nil, 0, false)
+            assert.are.equal(0, slider.get())
+            assert.are.equal(80, items.polygonConcavity.get())
+            assert.spy(QuestiePolygon.RebuildAreas).was.called(1)
+            items.polygonConcavity.set(nil, 0, false)
+            assert.is_false(slider.enabled())
         end)
 
         it("puts the party dot settings in their own Minimap section, between Blobs and Waypoints", function()

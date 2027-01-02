@@ -24,6 +24,7 @@ local GRAZE = 0.02
 ---@field area number
 ---@field orientation number 1 or -1, the sign of the outline's area by the shoelace formula, which turns each edge's normal outward.
 ---@field index number Its place among the outlines given.
+---@field mesh number[][]? Convex fill pieces of an indented outline.
 
 ---@param points table[]
 ---@return PolygonStackingOutline
@@ -69,43 +70,69 @@ local function _EdgeSeparates(outline, other, tolerance)
     return false
 end
 
----Whether the smaller outline overlaps the larger more than it grazes it: convex outlines overlap
----unless an edge of one separates them.
----@param smaller PolygonStackingOutline
----@param larger PolygonStackingOutline
+-- A concave edge can separate another area from part of the shape while it sits inside
+-- another arm. Test the same convex pieces the renderer fills, only for nearby outlines.
+-- Reuse measures across redraws. A new projection always supplies a new points table.
+local piecesByOutline = setmetatable({}, {__mode = "k"})
+
+local function _Pieces(outline)
+    local points = outline.points
+    local parts = piecesByOutline[points]
+    if not parts then
+        parts = {}
+        for i, piece in ipairs(outline.mesh) do
+            parts[i] = _Measure({points[piece[1]], points[piece[2]], points[piece[3]], points[piece[4]]})
+        end
+        piecesByOutline[points] = parts
+    end
+    return parts
+end
+
+---@param a PolygonStackingOutline
+---@param b PolygonStackingOutline
+---@param tolerance number Always relative to the smaller whole area.
 ---@return boolean
-local function _Overlap(smaller, larger)
-    local bounds, largerBounds = smaller.bounds, larger.bounds
+local function _Overlap(a, b, tolerance)
+    local bounds, largerBounds = a.bounds, b.bounds
     if not (bounds[1] < largerBounds[3] and largerBounds[1] < bounds[3] and bounds[2] < largerBounds[4]
         and largerBounds[2] < bounds[4]) then
         return false
     end
-    local tolerance = GRAZE * math.sqrt(smaller.area)
-    return not _EdgeSeparates(smaller, larger, tolerance) and not _EdgeSeparates(larger, smaller, tolerance)
+    if a.mesh or b.mesh then
+        if not a.mesh then a, b = b, a end
+        for _, piece in ipairs(_Pieces(a)) do
+            if _Overlap(piece, b, tolerance) then return true end
+        end
+        return false
+    end
+    return not _EdgeSeparates(a, b, tolerance) and not _EdgeSeparates(b, a, tolerance)
 end
 
 ---Each outline's level in the range: one above the highest larger outline it overlaps, or firstLevel
 ---when it overlaps nothing larger. A stack deeper than the range shares lastLevel. Outlines of equal
 ---size never stack: neither is inside the other.
----@param outlines table[][] Convex outlines, each its ordered {x, y} points, in one unit for all.
+---@param outlines table[][] Ordered {x, y} points, in one unit for all.
 ---@param firstLevel number
 ---@param lastLevel number
+---@param meshes? table<number, number[][]> Fill mesh by outline index for concave areas.
 ---@return number[] levels By the outlines' order.
-function PolygonStacking.Levels(outlines, firstLevel, lastLevel)
+function PolygonStacking.Levels(outlines, firstLevel, lastLevel, meshes)
     local measured = {}
     for i, points in ipairs(outlines) do
         measured[i] = _Measure(points)
+        measured[i].mesh = meshes and meshes[i]
         measured[i].index = i
     end
     table.sort(measured, function(a, b) return a.area > b.area end)
     local levels = {}
     for i, outline in ipairs(measured) do
         local level = firstLevel
+        local tolerance = GRAZE * math.sqrt(outline.area)
         for j = 1, i - 1 do
             local larger = measured[j]
             -- Cheap tests first: most outlines are no larger, already below the level found, or far away.
             local largerLevel = levels[larger.index]
-            if larger.area > outline.area and largerLevel >= level and _Overlap(outline, larger) then
+            if larger.area > outline.area and largerLevel >= level and _Overlap(outline, larger, tolerance) then
                 level = largerLevel + 1
             end
         end

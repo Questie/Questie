@@ -1,6 +1,11 @@
 ---@class PolygonGeometry
 local PolygonGeometry = QuestieLoader:CreateModule("PolygonGeometry")
 
+---@type PolygonConcavity
+local PolygonConcavity = QuestieLoader:ImportModule("PolygonConcavity")
+---@type PolygonConnections
+local PolygonConnections = QuestieLoader:ImportModule("PolygonConnections")
+
 ---@type MapGeometry
 local MapGeometry = QuestieLoader:ImportModule("MapGeometry")
 
@@ -20,7 +25,9 @@ local MapGeometry = QuestieLoader:ImportModule("MapGeometry")
 ---@field instanceId number
 ---@field x number Marker position in zone percentages.
 ---@field y number
----@field outline table[]? Ordered convex percentage-space outline; nil retains a point-only marker.
+---@field alternate MapPoint? Second wide position for a crowded world-map marker, in zone percentages.
+---@field outline table[]? Ordered percentage-space outline. Omit for a point marker.
+---@field mesh number[][]? Four outline indices per fill texture for concave areas. Convex areas use the fan.
 ---@field worldBounds PolygonWorldBounds Member spawn extent, for coarse player-proximity checks.
 ---@field representative PolygonSpawnPoint For an object cluster without an area, the member the marker sits on.
 ---@field isObject boolean? A cluster of game objects, which list their own positions.
@@ -40,6 +47,8 @@ local MapGeometry = QuestieLoader:ImportModule("MapGeometry")
 ---@field clock (fun(): number)? Precise seconds; nil leaves only the operation ceiling.
 
 ---@class PolygonGeometryOptions
+---@field concavity number? How tightly to follow spawns, 0–100. Zero or omitted keeps the convex outline.
+---@field connectionDistance number? Maximum link between successive spawns in yards. Zero or omitted keeps areas separate.
 ---@field radius number? World units, default 180.
 ---@field areaCutoff number? Squared zone percentages, default 0.9.
 ---@field tolerance number? Percentage-space reduction distance, default 0.06.
@@ -159,13 +168,23 @@ local function _SpawnBefore(a, b)
 end
 
 local function _UniqueCoordinates(points, work)
-    local sorted = _Sort(points, _CoordinateBefore, work)
-    if not sorted then return end
+    -- Coordinate ties are identical for outline construction. Bound the non-yielding sort to
+    -- small hulls and spline samples. Keep the stable, interruptible sort for larger inputs.
+    local sorted
+    if #points <= 128 then
+        sorted = {}
+        for i, point in ipairs(points) do sorted[i] = point end
+        table.sort(sorted, _CoordinateBefore)
+        if not _Checkpoint(work, #points * 2) then return end
+    else
+        sorted = _Sort(points, _CoordinateBefore, work)
+        if not sorted then return end
+    end
     local unique = {}
     for _, point in ipairs(sorted) do
         local previous = unique[#unique]
         if not previous or point.x ~= previous.x or point.y ~= previous.y then
-            unique[#unique + 1] = {x = point.x, y = point.y}
+            unique[#unique + 1] = point
         end
         if not _Checkpoint(work) then return end
     end
@@ -174,10 +193,10 @@ end
 
 -- Jarvis gift wrapping preserves the original spawn-outline algorithm, with exact
 -- deduplication and farthest collinear ties. The unsafe extreme-point prefilter is absent.
-local function _GiftWrap(points, work)
+local function _GiftWrap(points, work, limit)
     local unique = _UniqueCoordinates(points, work)
     if not unique then return end
-    if #unique < 3 then return {} end
+    if #unique < 3 or (limit and #unique > limit) then return {} end
 
     local hull, current = {}, 1
     repeat
@@ -201,7 +220,7 @@ local function _GiftWrap(points, work)
         if #hull > #unique then error("Polygon hull did not close") end
     until current == 1
     if #hull < 3 then return {} end
-    return hull
+    return hull, unique
 end
 
 -- Spline sampling multiplies boundary vertices by ten. Monotone-chain construction
@@ -320,8 +339,8 @@ end
 
 ---Objects stand exactly where their spawns say, unlike wandering creatures, so object clusters
 ---list their members at least `spacing` apart; closer ones would overlap as icons anyway. A
----cluster with an area keeps its area-centroid marker, like creatures: the drawn area explains
----where it points. Without an area, a centroid could stand in empty ground between objects, so
+---cluster with an area keeps its area marker, like creatures: the drawn area explains where
+---it points. Without an area, a centroid could stand in empty ground between objects, so
 ---the marker sits on the member nearest the members' mean instead.
 ---@param cluster PolygonCluster
 ---@param members PolygonSpawnPoint[] The representative first, in a deterministic order.
@@ -443,7 +462,7 @@ end
 ---Builds one cluster's record and outline.
 ---@param members PolygonSpawnPoint[] The first is the cluster's representative.
 ---@return PolygonCluster? cluster nil on cancellation.
-local function _BuildCluster(members, areaCutoff, tolerance, objectSpacing, work)
+local function _BuildCluster(members, areaCutoff, tolerance, objectSpacing, work, concavity, connectionDistance)
     local first = members[1]
     local sumX, sumY, worldSumX, worldSumY = 0, 0, 0, 0
     local minX, minY, maxX, maxY = huge, huge, -huge, -huge
@@ -465,9 +484,19 @@ local function _BuildCluster(members, areaCutoff, tolerance, objectSpacing, work
         worldBounds = {minX = minX, minY = minY, maxX = maxX, maxY = maxY}}
     -- Outlines and markers share clustering, but isolated/collinear/tiny regions
     -- remain useful point markers instead of being discarded by the area cutoff.
-    local hull = _GiftWrap(members, work)
+    local hull, unique = _GiftWrap(members, work, connectionDistance and PolygonConcavity.MAX_SPAWNS)
     if not hull then return end
-    if #hull >= 3 then
+    if concavity > 0 and #hull >= 3 then
+        local active = true
+        PolygonConcavity.Fit(cluster, unique, hull, areaCutoff, concavity, function(cost)
+            active = _Checkpoint(work, cost)
+            return active
+        end, connectionDistance)
+        if not active then return end
+    end
+    -- A failed join keeps the individual areas. A convex fallback could fill a whole bay.
+    if connectionDistance and not cluster.mesh then return cluster end
+    if #hull >= 3 and not cluster.outline then
         local samples = _SampleSpline(hull, work)
         if not samples then return end
         local envelope = _SplineEnvelope(samples, work)
@@ -497,10 +526,14 @@ function PolygonGeometry.Build(points, options, isCancelled)
     local areaCutoff = options.areaCutoff or 0.9
     local tolerance = options.tolerance or 0.06
     local objectSpacing = options.objectSpacing or 10
+    local concavity = options.concavity or 0
+    local connectionDistance = options.connectionDistance or 0
     assert(_IsFinite(radius) and radius > 0, "Polygon radius must be positive and finite")
     assert(_IsFinite(objectSpacing) and objectSpacing >= 0, "Polygon object spacing must be nonnegative and finite")
     assert(_IsFinite(areaCutoff) and areaCutoff >= 0, "Polygon area cutoff must be nonnegative and finite")
     assert(_IsFinite(tolerance) and tolerance >= 0, "Polygon tolerance must be nonnegative and finite")
+    assert(_IsFinite(concavity) and concavity >= 0 and concavity <= 100, "Polygon concavity must be between 0 and 100")
+    assert(_IsFinite(connectionDistance) and connectionDistance >= 0, "Polygon connection distance must be nonnegative and finite")
     local work = PolygonGeometry.NewWork(isCancelled)
     if isCancelled and isCancelled() then return end
     for _, point in ipairs(points) do
@@ -566,10 +599,21 @@ function PolygonGeometry.Build(points, options, isCancelled)
 
         groups = _Reassign(groups, work)
         if not groups then return end
+        local areas, outlined = {}, 0
         for _, members in ipairs(groups) do
-            local cluster = _BuildCluster(members, areaCutoff, tolerance, objectSpacing, work)
+            local cluster = _BuildCluster(members, areaCutoff, tolerance, objectSpacing, work, concavity)
             if not cluster then return end
-            clusters[#clusters + 1] = cluster
+            areas[#areas + 1] = cluster
+            if cluster.outline then outlined = outlined + 1 end
+        end
+        if outlined >= 2 and concavity > 0 and connectionDistance > 0 then
+            areas = PolygonConnections.Join(groups, areas, connectionDistance, function(members)
+                return _BuildCluster(members, areaCutoff, tolerance, objectSpacing, work, concavity, connectionDistance)
+            end, function(cost) return _Checkpoint(work, cost) end)
+            if not areas then return end
+        end
+        for _, area in ipairs(areas) do
+            clusters[#clusters + 1] = area
         end
         partitionFirst = partitionLast + 1
     end

@@ -373,6 +373,37 @@ describe("PolygonRenderer", function()
         assert.are_equal(2, #view.fills)
     end)
 
+    it("fills, hatches and hovers a C without drawing across the opening, also after reflection", function()
+        local renderer = _NewHoverRenderer()
+        local mesh = {{1, 2, 3, 4}, {1, 4, 5, 8}, {5, 6, 7, 8}}
+        local function Shape(mirror)
+            local points = {{x = 0, y = 0}, {x = 12, y = 0}, {x = 12, y = 3}, {x = 3, y = 3},
+                {x = 3, y = 9}, {x = 12, y = 9}, {x = 12, y = 12}, {x = 0, y = 12}}
+            if mirror then
+                for _, point in ipairs(points) do point.x = 12 - point.x end
+            end
+            return {points = points, mesh = mesh, color = {1, 0, 0}, pattern = {texture = "hatch", transform = {1, 0, 0, 0, 1, 0}}}
+        end
+        local view = renderer:Create(Shape(false), 100, 100)
+        renderer:SetVisibleFrames({view}, 8, 8)
+        assert.are.equal(3, #view.fills)
+        assert.are.equal(3, #view.patterns)
+        -- Top and bottom strips reach across the full width. Only the spine spans y = 3 to 9.
+        _AssertNear({3, 9, 0, 12, 3, 3, 0, 0}, _Corners(view.fills[2]))
+        for i, pattern in ipairs(view.patterns) do
+            _AssertNear(_Corners(view.fills[i]), pattern.uv)
+        end
+        assert.is_false(renderer:Hover(8, 6))
+        assert.is_true(renderer:Hover(1, 6))
+        renderer:Configure(view, Shape(true), 100, 100)
+        assert.is_true(renderer:Hover(11, 6))
+        assert.is_false(renderer:Hover(1, 6))
+        _AssertNear({12, 0, 12, 12, 9, 3, 9, 9}, _Corners(view.fills[2]))
+
+        renderer:Release(view)
+        assert.is_nil(view.polygonMesh)
+    end)
+
     it("uses caller-supplied border opacity independently of fill opacity and resets it on reuse", function()
         local renderer = PolygonRenderer.New(canvas)
         local shapes = {{

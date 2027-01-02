@@ -132,6 +132,75 @@ describe("Polygon fixed horizontal stacks", function()
             first, second = Marker(317), Marker(384)
         end)
 
+        describe("choosing one position for both maps", function()
+            local map, place
+
+            before_each(function()
+                map = {ScrollContainer = {GetSize = function() return 700, 465 end}, GetGlobalPinScale = function() return 1 end}
+                place = spy.new(function(frame, twin, x, y)
+                    frame.x, frame.y = x, y
+                    if twin then twin.x, twin.y = x, y end
+                end)
+                layout = Nudging.New(place)
+                first.frame.minimapTwin = {x = 38.84, y = 90.28}
+                first.frame.x, first.frame.y = 38.84, 90.28
+                second.frame.x, second.frame.y = 38.91, 88.87
+                first.cluster = {x = first.frame.x, y = first.frame.y, outline = {}, alternate = {x = 32.74, y = 81.32}}
+            end)
+
+            it("keeps both icons on the chosen bend after the other marker leaves", function()
+                layout:Update({first, second}, 0.6, map)
+                assert.are.same({32.74, 81.32}, {first.frame.x, first.frame.y})
+                assert.are.same({32.74, 81.32}, {first.cluster.x, first.cluster.y})
+                assert.are.same({x = 32.74, y = 81.32}, first.frame.minimapTwin)
+                assert.are.same({38.91, 88.87}, {second.frame.x, second.frame.y})
+                layout:SetEnabled(false)
+                layout:SetEnabled(true)
+                map.ScrollContainer.GetSize = function() return 2000, 1000 end
+                layout:Update({first}, 0.7, map)
+                assert.are.same({32.74, 81.32}, {first.frame.x, first.frame.y})
+                assert.spy(place).was.called(1)
+            end)
+
+            it("does not shift an established marker for a new neighbor", function()
+                layout:Update({first}, 0.6, map)
+                layout:Update({first, second}, 0.6, map)
+                assert.spy(place).was.not_called()
+                assert.are.same({38.84, 90.28}, {first.frame.x, first.frame.y})
+            end)
+
+            it("preserves the primary when the other bend is also occupied", function()
+                local third = Marker(500)
+                third.frame.x, third.frame.y = 32, 82
+                layout:Update({first, second, third}, 0.6, map)
+                assert.spy(place).was.not_called()
+            end)
+
+            it("gives a contested bend to one marker in stable order regardless of frame order", function()
+                second.cluster = {outline = {}, alternate = first.cluster.alternate}
+                layout:Update({second, first}, 0.6, map)
+                assert.are.same({32.74, 81.32}, {first.frame.x, first.frame.y})
+                assert.are.same({38.91, 88.87}, {second.frame.x, second.frame.y})
+                assert.spy(place).was.called(1)
+            end)
+
+            it("moves only the area marker when its twin represents an actual object", function()
+                first.cluster.isObject = true
+                layout:Update({first, second}, 0.6, map)
+                assert.are.same({32.74, 81.32}, {first.frame.x, first.frame.y})
+                assert.are.same({x = 38.84, y = 90.28}, first.frame.minimapTwin)
+            end)
+
+            it("can settle before the world map opens but waits for a measurable viewport", function()
+                layout:SetEnabled(false)
+                map.ScrollContainer.GetSize = function() return 0, 0 end
+                layout:Update({first}, 0.6, map)
+                map.ScrollContainer.GetSize = function() return 700, 465 end
+                layout:Update({second, first}, 0.6, map)
+                assert.spy(place).was.called(1)
+            end)
+        end)
+
         it("never accumulates offsets or repeats grouping for identical input", function()
             local original = Nudging.Calculate
             Nudging.Calculate = spy.new(original)

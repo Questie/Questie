@@ -297,6 +297,7 @@ end
 ---@param scaleValue number
 local function DrawQueuedWorldIcon(drawCall, scaleValue)
     local frame = drawCall[2];
+    frame.pendingDraw = nil
     HBDPins:AddWorldMapIconMap(tunpack(drawCall));
 
     --? If you ever chanage this logic, make sure you change the logic in QuestieMap.utils:RescaleIcon function too!
@@ -317,6 +318,7 @@ end
 ---@param drawCall table
 local function DrawQueuedMinimapIcon(drawCall)
     local frame = drawCall[2];
+    frame.pendingDraw = nil
     HBDPins:AddMinimapIconMap(tunpack(drawCall));
 
     QuestieMap.SetIconDrawOrder(frame)
@@ -446,11 +448,42 @@ function QuestieMap:ProcessShownMinimapIcons()
     end
 end
 
+---@class IconFrame
+---@field pendingDraw table? HBD arguments until the draw queue registers this button.
+
 function QuestieMap:QueueDraw(drawType, ...)
+    local draw = {...}
+    draw[2].pendingDraw = draw
     if (drawType == QuestieMap.ICON_MAP_TYPE) then
-        MapDrawQueue.PushWorld({...});
+        MapDrawQueue.PushWorld(draw)
     elseif (drawType == QuestieMap.ICON_MINIMAP_TYPE) then
-        MapDrawQueue.PushMinimap({...});
+        MapDrawQueue.PushMinimap(draw)
+    end
+end
+
+-- A world button and its minimap twin can be at different points in the draw queue.
+local function _MoveButton(frame, x, y)
+    frame.x, frame.y = x, y
+    frame.worldX, frame.worldY = nil, nil -- Minimap distance fade caches the old world position.
+    if frame.pendingDraw then
+        frame.pendingDraw[4], frame.pendingDraw[5] = x / 100, y / 100
+    elseif frame.miniMapIcon then
+        HBDPins:AddMinimapIconMap(Questie, frame, frame.UiMapID, x / 100, y / 100, true, Questie.db.profile.floatIconsOnMinimapEdge)
+    else
+        HBDPins:AddWorldMapIconMap(Questie, frame, frame.UiMapID, x / 100, y / 100, HBD_PINS_WORLDMAP_SHOW_WORLD)
+    end
+end
+
+---Set the location once for every button representing this objective marker.
+---@param frame IconFrame
+---@param twin IconFrame? Omit for objects whose minimap icons mark individual spawns.
+---@param x number
+---@param y number
+function QuestieMap.PlaceObjectiveMarker(frame, twin, x, y)
+    _MoveButton(frame, x, y)
+    if twin and twin.data == frame.data then
+        _MoveButton(twin, x, y)
+        if QuestieDBMIntegration.private.hudEnabled then QuestieDBMIntegration.RegisterMapIcon(twin, twin) end
     end
 end
 

@@ -11,6 +11,7 @@ local HBDPins = QuestieLoader:ImportModule("HBDPins")
 ---@field y number Original zone percentage.
 ---@field width number Base configured icon width in icon units, without map-type scaling or tracker animation.
 ---@field share string? Items in one group with the same share look identical and take one slot, overlapping exactly.
+---@field marker PolygonMarker? Owner during the one-time world-map placement.
 
 local MAP_TOLERANCE = 0.01 -- Percentage points; normalized equivalent is 0.0001.
 local SPACING_FACTOR = 0.7 -- Slight overlap keeps related markers visually connected.
@@ -88,10 +89,51 @@ function PolygonNudging.Calculate(items)
     return offsets
 end
 
----Owns horizontal offsets. HereBeDragons owns the shared layer and all button anchors.
+---Owns the initial choice of marker position and the horizontal offsets.
+---@param place fun(frame: IconFrame, twin: IconFrame?, x: number, y: number)
 ---@return PolygonNudgeLayout
-function PolygonNudging.New()
-    return setmetatable({owned = {}, offsets = {}, enabled = true}, Layout)
+function PolygonNudging.New(place)
+    return setmetatable({owned = {}, offsets = {}, enabled = true, place = place}, Layout)
+end
+
+local function _Key(marker)
+    local frame = marker.frame
+    return string.format("%010d:%04d:%06d:%.12f:%.12f", marker.entry.quest.Id, frame.data.ObjectiveIndex, frame.UiMapID, frame.x, frame.y)
+end
+
+-- Compare configured icon sizes at a full-zone view. Keep hidden and queued neighbors
+-- in the layout so showing them later cannot displace an established marker.
+local function _Crowded(item, position, items, width, height)
+    for _, other in ipairs(items) do
+        if other ~= item and other.uiMapId == item.uiMapId then
+            local gap = (item.width + other.width) / 2
+            if math.abs(other.x - position.x) * width < gap and math.abs(other.y - position.y) * height < gap then return true end
+        end
+    end
+    return false
+end
+
+local function _ChoosePositions(pending, items, map, place)
+    local width, height = map.ScrollContainer:GetSize()
+    if width <= 0 or height <= 0 then return end
+    local units = 100 * map:GetGlobalPinScale()
+    width, height = width / units, height / units
+
+    -- All primary spots are reserved. Give competing alternatives stable priority.
+    table.sort(pending, function(a, b) return a.key < b.key end)
+    for _, item in ipairs(pending) do
+        local marker = item.marker
+        local frame, alternate = marker.frame, marker.cluster.alternate
+        marker.positionChosen = true
+        if _Crowded(item, item, items, width, height) and not _Crowded(item, alternate, items, width, height) then
+            local cluster = marker.cluster
+            cluster.x, cluster.y = alternate.x, alternate.y
+            local twin
+            if not cluster.isObject then twin = frame.minimapTwin end
+            place(frame, twin, cluster.x, cluster.y)
+            item.x, item.y, item.key = frame.x, frame.y, _Key(marker)
+        end
+    end
 end
 
 ---Replaces marker membership and reapplies offsets; unchanged signatures skip regrouping.
@@ -99,9 +141,11 @@ end
 ---Configured width never reads the icon's zoomed or animated native dimensions.
 ---@param markers PolygonMarker[]
 ---@param iconScale number Questie's configured world-map icon scale.
-function Layout:Update(markers, iconScale)
+---@param map? table World map, used only for the initial fit of new markers.
+function Layout:Update(markers, iconScale, map)
     -- Gather original locations and configured widths, not current screen bounds.
-    local items, currentOwnership, signatureParts = {}, {}, {}
+    local items = {}
+    local pending
     for _, marker in ipairs(markers) do
         local frame = marker.frame
         local data = frame.data
@@ -113,8 +157,6 @@ function Layout:Update(markers, iconScale)
         local width = 16 * configuredScale * iconScale
         if _IsFinite(width) and width > 0 and _IsFinite(frame.UiMapID) and _IsFinite(frame.x) and _IsFinite(frame.y)
             and frame.x >= 0 and frame.x <= 100 and frame.y >= 0 and frame.y <= 100 then
-            local key = string.format("%010d:%04d:%06d:%.12f:%.12f", marker.entry.quest.Id,
-                data.ObjectiveIndex, frame.UiMapID, frame.x, frame.y)
             -- A marker with an area needs its own slot for hovering and clicking. Markers without
             -- one, of the same quest and icon, look identical and may overlap.
             local cluster = marker.cluster
@@ -122,10 +164,21 @@ function Layout:Update(markers, iconScale)
             if not (cluster and cluster.outline) then
                 share = string.format("%d:%s", marker.entry.quest.Id, tostring(data.Icon))
             end
-            items[#items + 1] = {key = key, uiMapId = frame.UiMapID, x = frame.x, y = frame.y, width = width, share = share}
-            currentOwnership[frame] = {marker = marker, key = key}
-            signatureParts[#signatureParts + 1] = table.concat({key, width, share or ""}, ":")
+            local item = {key = _Key(marker), uiMapId = frame.UiMapID, x = frame.x, y = frame.y,
+                width = width, share = share, marker = marker}
+            items[#items + 1] = item
+            if map and cluster and cluster.alternate and not marker.positionChosen then
+                pending = pending or {}
+                pending[#pending + 1] = item
+            end
         end
+    end
+    if pending then _ChoosePositions(pending, items, map, self.place) end
+
+    local currentOwnership, signatureParts = {}, {}
+    for i, item in ipairs(items) do
+        currentOwnership[item.marker.frame] = {marker = item.marker, key = item.key}
+        signatureParts[i] = table.concat({item.key, item.width, item.share or ""}, ":")
     end
 
     -- Regroup only when identity, original coordinates, or configured size changes.

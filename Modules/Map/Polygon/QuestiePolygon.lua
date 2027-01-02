@@ -5,6 +5,7 @@ local QuestiePolygon = QuestieLoader:CreateModule("QuestiePolygon")
 ---@field frame IconFrame World-map icon.
 ---@field entry PolygonObjectiveEntry
 ---@field cluster PolygonCluster?
+---@field positionChosen boolean? Both maps keep this marker's chosen position until it is replaced.
 ---@field minimapIcons PolygonMinimapIcon[] Minimap icons: the cluster's marker position, or each of its listed objects.
 ---@field projectedViews PolygonProjectionCache? Coordinates only; native drawings belong to PolygonRenderCache.
 
@@ -30,6 +31,7 @@ local QuestiePolygon = QuestieLoader:CreateModule("QuestiePolygon")
 ---@field objective QuestObjective
 ---@field markers PolygonMarker[]
 ---@field signature string? Sorted phase-filtered spawn coordinates; geometry is session-local.
+---@field geometryOptions PolygonGeometryOptions? Settings used for the published geometry.
 ---@field spawnList table? Source table behind the published geometry.
 ---@field phases table<number, boolean>? Phase visibility recorded while collecting that geometry.
 ---@field hovered IconFrame? Its hovered map marker: previews its areas on the world map, highlighting every cluster.
@@ -41,6 +43,8 @@ local QuestiePolygon = QuestieLoader:CreateModule("QuestiePolygon")
 
 ---@type PolygonGeometry
 local PolygonGeometry = QuestieLoader:ImportModule("PolygonGeometry")
+---@type ThreadLib
+local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 ---@type PolygonRenderer
 local PolygonRenderer = QuestieLoader:ImportModule("PolygonRenderer")
 ---@type PolygonRenderCache
@@ -237,13 +241,16 @@ end
 function QuestiePolygon.UpdateNudging()
     if not nudging then return end
     local currentMarkers = {}
+    local ready = true
     for _, questEntries in pairs(entries) do
         for _, entry in pairs(questEntries) do
-            if entry.active and not entry.building and not entry.objective.Completed
-                and _IsLogged(entry.quest) then
+            -- Objective builds yield independently. The last one to publish will schedule
+            -- another layout, when we can see all neighbors before locking an anchor.
+            if entry.active and not entry.objective.Completed and _IsLogged(entry.quest) then
+                if not entry.signature then ready = false end
                 for _, marker in ipairs(entry.markers) do
                     local frame = marker.frame
-                    if frame.polygonMarker == marker and frame.data and not frame.miniMapIcon then
+                    if not entry.building and frame.polygonMarker == marker and frame.data and not frame.miniMapIcon then
                         currentMarkers[#currentMarkers + 1] = marker
                     end
                 end
@@ -252,7 +259,7 @@ function QuestiePolygon.UpdateNudging()
     end
     local map = provider and provider.owningMap
     nudging:SetEnabled(map ~= nil and map:IsShown() and QuestiePolygon.IsEnabled())
-    nudging:Update(currentMarkers, Questie.db.profile.globalScale or 0.7)
+    nudging:Update(currentMarkers, Questie.db.profile.globalScale or 0.7, ready and map or nil)
 end
 
 -- Coalesce membership/size changes; HBD includes stored offsets in every placement.
@@ -377,7 +384,7 @@ function QuestiePolygon.Refresh()
                                 local color = _AreaColor(entry.quest, entry.objective)
                                 shapes[#shapes + 1] = {
                                     owner = entry, key = marker, source = outline, sourceMapId = sourceMapId,
-                                    points = points,
+                                    points = points, mesh = marker.cluster.mesh,
                                     color = {color[1], color[2], color[3], 0.25 * alpha},
                                     borderAlpha = 0.75 * alpha,
                                 }
@@ -1288,6 +1295,16 @@ local function _AttachRoutes(entry, zoneMarkers, leavesOutRares)
     QuestiePolygon.ScheduleNudging()
 end
 
+local function _GeometryOptions()
+    local profile = Questie.db.profile
+    return {concavity = profile.polygonConcavity, connectionDistance = profile.polygonConnectionDistance}
+end
+
+local function _SettingsUnchanged(options)
+    local profile = Questie.db.profile
+    return options.concavity == profile.polygonConcavity and options.connectionDistance == profile.polygonConnectionDistance
+end
+
 ---Builds from the full phase-filtered spawn list, not the incremental icon list. Cached updates
 ---refresh the markers and keep their routes; new markers draw the objective's routes again.
 ---@param quest Quest
@@ -1316,15 +1333,17 @@ function QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
     entry.revision = entry.revision + 1
     entry.quest, entry.objective = quest, objective
     local revision = entry.revision
+    local cachedSignature = entry.geometryOptions and _SettingsUnchanged(entry.geometryOptions) and entry.signature
+    local options = cachedSignature and entry.geometryOptions or _GeometryOptions()
     local function isCancelled()
         return not entry.active or entry.revision ~= revision or not QuestiePolygon.IsEnabled()
-            or objective.Completed or not _IsLogged(quest)
+            or objective.Completed or not _IsLogged(quest) or not _SettingsUnchanged(options)
     end
 
     -- Progress updates keep the objective's spawnList table: Questie replaces spawn lists
     -- whole and never edits them in place. With unchanged phases the eligible spawns are
     -- identical, so skip collection, which converts and stringifies every spawn.
-    if entry.signature and entry.spawnList == objective.spawnList and _PhasesUnchanged(entry.phases) then
+    if cachedSignature and entry.spawnList == objective.spawnList and _PhasesUnchanged(entry.phases) then
         _RefreshMarkers(entry, quest, objective)
         return
     end
@@ -1384,20 +1403,22 @@ function QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
     local signature = table.concat(signatureParts, "|")
 
     -- A new spawn list or phase change with the same eligible spawns keeps its geometry.
-    if entry.signature == signature then
+    if cachedSignature == signature then
         entry.spawnList, entry.phases = objective.spawnList, phases
         _RefreshMarkers(entry, quest, objective, pointsByKey)
         return
     end
 
-    -- Hide outlines until replacement geometry and markers are ready. Bumping the generation
+    -- Keep the previous areas visible while the new geometry is computed across frames.
+    local clusters = PolygonGeometry.Build(points, options, isCancelled)
+    if not clusters or isCancelled() then return end
+
+    -- Hide outlines until replacement markers are ready. Bumping the generation
     -- stops earlier route attachment before its marker frames can be recycled.
     entry.signature, entry.hovered, entry.minimapHovered, entry.building = nil, nil, nil, true
     entry.generation = entry.generation + 1
     _ReleaseMarkers(entry)
     QuestiePolygon.ScheduleRefresh()
-    local clusters = PolygonGeometry.Build(points, nil, isCancelled)
-    if not clusters or isCancelled() then return end
 
     -- Lazily retain one provider, render cache/renderer, layout, and size-change hook across resets.
     if not provider then
@@ -1410,7 +1431,7 @@ function QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
             end,
         })
         renderCache = PolygonRenderCache.New(areaRenderer)
-        nudging = PolygonNudging.New()
+        nudging = PolygonNudging.New(QuestieMap.PlaceObjectiveMarker)
         -- Icon scale settings and profile switches rescale the icons. Nudging reads their new widths on
         -- the next frame, once however often a slider fires; this single retained hook is inert while detached.
         hooksecurefunc(QuestieMap, "RescaleIcons", QuestiePolygon.ScheduleNudging)
@@ -1457,6 +1478,7 @@ function QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
         end
     end
     entry.building = nil
+    entry.geometryOptions = options
     entry.signature, entry.spawnList, entry.phases = signature, objective.spawnList, phases
     -- Replacement clusters can move; recheck now instead of waiting up to a second for the ticker.
     if Questie.db.profile.showPolygonsOnAccept == false then
@@ -1466,4 +1488,24 @@ function QuestiePolygon.UpdateObjective(quest, objective, objectiveIndex)
     QuestiePolygon.ScheduleNudging()
     QuestiePolygon.ScheduleRefresh()
     _AttachRoutes(entry, zoneMarkers, leavesOutRares)
+end
+
+---Rebuild existing objectives on the normal polygon frame budget after the slider is released.
+function QuestiePolygon.RebuildAreas()
+    -- The quest log can change while UpdateObjective yields. New objectives read the setting themselves.
+    local pending = {}
+    for _, questEntries in pairs(entries) do
+        for _, entry in pairs(questEntries) do
+            pending[#pending + 1] = entry
+        end
+    end
+    local options = _GeometryOptions()
+    ThreadLib.ThreadInstant(function()
+        for _, entry in ipairs(pending) do
+            if not _SettingsUnchanged(options) then return end
+            if entry.active and _IsLogged(entry.quest) then
+                QuestiePolygon.UpdateObjective(entry.quest, entry.objective, entry.index)
+            end
+        end
+    end)
 end

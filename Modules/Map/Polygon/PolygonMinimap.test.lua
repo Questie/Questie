@@ -342,6 +342,25 @@ describe("PolygonMinimap", function()
         assert.are_near(1.5, Thickness(frame.borders[1]), 1e-9)
     end)
 
+    it("keeps the original fill indices and gap as the minimap turns", function()
+        local area = Area({{x = 40, y = 40}, {x = 44, y = 40}, {x = 44, y = 41}, {x = 41, y = 41},
+            {x = 41, y = 43}, {x = 44, y = 43}, {x = 44, y = 44}, {x = 40, y = 44}})
+        area.cluster.mesh = {{1, 2, 3, 4}, {1, 4, 5, 8}, {5, 6, 7, 8}}
+        local layer = Start(function() return {area} end)
+        for _, angle in ipairs({0, 1.4, 3.1}) do
+            player.facing = angle
+            Tick()
+            local view = renderer.activeFrames[1]
+            assert.are.equal(area.cluster.mesh, view.polygonMesh)
+            assert.are.equal(3, #view.fills)
+            assert.are.equal(3, #view.patterns)
+            local x, y = World(10, 43, 42)
+            assert.are.same({}, layer.AreasAt(x, y, 0))
+            x, y = World(10, 40.5, 42)
+            assert.are.same({area.key}, layer.AreasAt(x, y, 0))
+        end
+    end)
+
     it("draws areas inside larger ones above them, up to the last of its layer's 8 levels", function()
         -- Ten squares around the same spot, each inside the one before, listed smallest first.
         local areas = {}

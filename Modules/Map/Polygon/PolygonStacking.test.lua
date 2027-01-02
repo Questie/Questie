@@ -47,6 +47,13 @@ describe("PolygonStacking", function()
         assert.are.same({10, 10, 11}, PolygonStacking.Levels({Square(0, 0, 60, 60), grazing, overlapping}, 10, 16))
     end)
 
+    it("stacks an area on either arm of a C but leaves its open bay alone", function()
+        local crescent = Outline({0, 0, 12, 0, 12, 3, 3, 3, 3, 9, 12, 9, 12, 12, 0, 12})
+        local mesh = {{1, 2, 3, 4}, {1, 4, 5, 8}, {5, 6, 7, 8}}
+        local top, gap, bottom = Square(6, 1, 8, 2), Square(6, 5, 8, 6), Square(6, 10, 8, 11)
+        assert.are.same({10, 11, 10, 11}, PolygonStacking.Levels({crescent, top, gap, bottom}, 10, 16, {mesh}))
+    end)
+
     it("never stacks outlines of equal size, such as two objectives' identical areas", function()
         assert.are.same({10, 10}, PolygonStacking.Levels({Square(0, 0, 20, 20), Square(0, 0, 20, 20)}, 10, 16))
     end)

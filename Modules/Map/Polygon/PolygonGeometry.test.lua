@@ -29,6 +29,8 @@ describe("PolygonGeometry", function()
         frame = 0
         _G.GetTime = function() return frame end
         dofile("Modules/Map/MapGeometry.lua")
+        dofile("Modules/Map/Polygon/PolygonConcavity.lua")
+        dofile("Modules/Map/Polygon/PolygonConnections.lua")
         dofile("Modules/Map/Polygon/PolygonGeometry.lua")
         PolygonGeometry = QuestieLoader:ImportModule("PolygonGeometry")
     end)
@@ -338,6 +340,245 @@ describe("PolygonGeometry", function()
         assert.is_true(outline[1].x < 10)
         assert.are_same(points[1], result[1].representative)
         assert.are_not_same(outline[1], outline[#outline])
+    end)
+
+    -- Count ray crossings independently of how the renderer splits the fill.
+    local function Inside(points, x, y)
+        local inside, a = false, points[#points]
+        for _, b in ipairs(points) do
+            if (a.y > y) ~= (b.y > y) and x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y) then
+                inside = not inside
+            end
+            a = b
+        end
+        return inside
+    end
+
+    describe("concave areas", function()
+        -- A single row of spawns bends around an empty bay. Even though every spawn is
+        -- on the convex hull, the inside edge must turn back along the row.
+        local function Crescent()
+            local points = {}
+            for degrees = 45, 315, 15 do
+                local a = math.rad(degrees)
+                local x, y = 80 * math.cos(a), 80 * math.sin(a)
+                points[#points + 1] = {x = 50 + x / 40, y = 50 + y / 25, worldX = -x, worldY = -y, uiMapId = 1429, instanceId = 0}
+            end
+            return points
+        end
+
+        it("keeps the C open, covers its spawns and places the marker on the filled part", function()
+            local points = Crescent()
+            local convex = _Build(points)[1]
+            assert.is_true(Inside(convex.outline, 50, 50))
+            assert.are.same(convex, _Build(points, {concavity = 0})[1])
+            local clusters = _Build(points, {concavity = 50})
+            assert.are.equal(1, #clusters)
+            local area = clusters[1]
+            assert.is_false(Inside(area.outline, 50, 50))
+            assert.is_false(Inside(area.outline, 51, 50))
+            assert.is_true(Inside(area.outline, area.x, area.y))
+            for _, point in ipairs(points) do
+                assert.is_true(Inside(area.outline, point.x, point.y))
+            end
+            assert.are.equal(convex.representative, area.representative)
+            assert.are.same(convex.worldBounds, area.worldBounds)
+            assert.is_table(area.mesh)
+        end)
+
+        it("opens a shallow notch at higher concavity without excluding a spawn", function()
+            -- A four-by-four grid with the two middle spawns on the right edge missing.
+            local points = {}
+            for x = 0, 3 do
+                for y = 0, 3 do
+                    if x < 3 or y == 0 or y == 3 then
+                        points[#points + 1] = {x = x, y = y, worldX = x * 16, worldY = y * 16, uiMapId = 1429, instanceId = 0}
+                    end
+                end
+            end
+            local original = _Build(points, {concavity = 50})[1]
+            assert.is_true(Inside(original.outline, 2.8, 1.5))
+            for _, strength in ipairs({80, 100}) do
+                local tighter = _Build(points, {concavity = strength})[1]
+                assert.is_false(Inside(tighter.outline, 2.8, 1.5))
+                assert.is_table(tighter.mesh)
+                for _, point in ipairs(points) do
+                    assert.is_true(Inside(tighter.outline, point.x, point.y))
+                end
+            end
+        end)
+
+        it("puts the Northfold Manor sword in the wide northwest bend, away from the Mercenaries", function()
+            -- Arathi Highlands, quest 681. The centroid is outside the Highwayman area and the
+            -- closest spawn (30.97, 29.79) is on a strip too narrow for the sword.
+            local positions = {
+                {29.05, 28.38}, {29.32, 26.85}, {30.30, 24.33}, {30.30, 27.97}, {30.37, 28.87}, {30.63, 25.68},
+                {30.97, 29.79}, {31.22, 25.48}, {31.59, 31.21}, {31.78, 32.98}, {32.11, 24.79}, {32.21, 31.87},
+                {32.94, 32.38}, {33.51, 31.47}, {33.79, 30.77}, {33.91, 26.51}, {33.92, 32.94}, {34.00, 29.55},
+                {34.19, 26.96}, {34.66, 31.69}, {34.67, 28.35}, {34.69, 29.88}, {34.70, 27.00},
+            }
+            local points = {}
+            for i, p in ipairs(positions) do
+                points[i] = {x = p[1], y = p[2], worldX = -36 * p[1], worldY = -24 * p[2], uiMapId = 1417, instanceId = 0}
+            end
+            local area = _Build(points, {concavity = 80})[1]
+            assert.is_table(area.mesh)
+            -- A circle of radius 30 yards fits at (29.77, 27.72). Allow a few yards of search error.
+            assert.are.near(29.77, area.x, 0.1)
+            assert.are.near(27.72, area.y, 0.15)
+        end)
+
+        it("moves off a narrow bridge even when the centroid is inside the area", function()
+            local points = {}
+            for x = 0, 10 do
+                for y = 0, 6 do
+                    if x <= 3 or x >= 8 or y == 3 then
+                        points[#points + 1] = {x = x, y = y, worldX = x * 16, worldY = y * 16, uiMapId = 1429, instanceId = 0}
+                    end
+                end
+            end
+            local area = _Build(points, {concavity = 80})[1]
+            assert.is_table(area.mesh)
+            assert.is_true(Inside(area.outline, 5, 3))
+            -- The rounded left end fits a circle of radius 2.47 centered near (2, 3).
+            assert.are.near(2, area.x, 0.25)
+            assert.are.near(3, area.y, 0.25)
+        end)
+
+        it("retains the other wide bend for Costly Menace without changing the primary marker", function()
+            -- Quest 564 in Alterac. A Hulking Mountain Lion marker sits at (38.91, 88.87).
+            local positions = {
+                {29.43, 70.37}, {29.67, 74.55}, {29.68, 84.71}, {29.71, 86.56}, {29.94, 77.13}, {30.55, 88.32},
+                {30.58, 78.93}, {31.14, 72.23}, {31.74, 81.14}, {32.15, 82.81}, {32.54, 79.55}, {33.02, 80.06},
+                {33.64, 83.90}, {34.36, 82.92}, {35.29, 84.17}, {35.93, 84.76}, {37.02, 86.37}, {37.51, 88.68},
+                {38.20, 91.93}, {39.35, 88.11}, {40.34, 91.87},
+            }
+            local points = {}
+            for i, p in ipairs(positions) do
+                points[i] = {x = p[1], y = p[2], worldX = -28 * p[1], worldY = -56 / 3 * p[2], uiMapId = 1416, instanceId = 0}
+            end
+            local area = _Build(points, {concavity = 80, connectionDistance = 80})[1]
+            assert.are.near(38.84, area.x, 0.05)
+            assert.are.near(90.28, area.y, 0.05)
+            assert.is_table(area.alternate)
+            assert.is_true(Inside(area.outline, area.alternate.x, area.alternate.y))
+            assert.are.near(32.8, area.alternate.x, 0.5)
+            assert.are.near(81.9, area.alternate.y, 0.8)
+        end)
+
+        it("is independent of spawn order and repeated locations", function()
+            local points, reversed = Crescent(), {}
+            for i = #points, 1, -1 do reversed[#reversed + 1] = points[i] end
+            reversed[#reversed + 1] = points[7]
+            local a, b = _Build(points, {concavity = 80})[1], _Build(reversed, {concavity = 80})[1]
+            assert.is_table(a.mesh)
+            assert.are.same(a.outline, b.outline)
+            assert.are.same(a.mesh, b.mesh)
+            assert.are.same({a.x, a.y}, {b.x, b.y})
+        end)
+    end)
+
+    describe("connected areas", function()
+        -- Each arm is 240 yards long, outside the reach of a single 180-yard cluster.
+        local function Shore(width, isObject)
+            local points = {}
+            for x = 0, 6 do
+                for y = 0, 6 do
+                    if x == 0 or x == 6 or y == 6 then
+                        points[#points + 1] = {
+                            worldX = x * 40, worldY = y * 40, x = 50 + x * 4000 / width, y = 50 + y * 6000 / width,
+                            uiMapId = 1446, instanceId = 1, kind = x == 0 and "west" or "east", isObject = isObject,
+                        }
+                    end
+                end
+            end
+            return points
+        end
+
+        it("connects the southern Tanaris turtles at 80 yards without closing the U", function()
+            -- Soothing Turtle Bisque, Forever quest 555. The closest cuts in the chain are
+            -- only 24 yards apart, but all 93 spawns need links up to 72 yards long.
+            local coast = {
+                {47.78, 90.08}, {47.82, 88.41}, {47.85, 87.45}, {48.22, 87.84}, {48.24, 90.66}, {48.27, 89.25}, {48.37, 86.52},
+                {48.67, 91.82}, {48.73, 88.60}, {48.77, 87.32}, {48.77, 92.95}, {48.95, 89.83}, {49.19, 88.01}, {49.21, 92.24},
+                {49.22, 90.51}, {49.24, 85.26}, {49.30, 86.36}, {49.54, 86.52}, {49.85, 91.50}, {49.85, 92.85}, {50.00, 92.21},
+                {50.14, 93.49}, {50.18, 90.51}, {50.44, 92.83}, {50.67, 91.70}, {50.83, 90.13}, {51.06, 92.95}, {51.21, 94.67},
+                {51.37, 92.98}, {51.54, 92.25}, {51.67, 94.46}, {51.79, 95.33}, {52.24, 96.05}, {52.28, 93.25}, {52.57, 91.91},
+                {52.62, 92.90}, {52.71, 97.29}, {52.78, 94.33}, {52.92, 96.60}, {52.97, 95.26}, {53.14, 97.91}, {53.43, 94.51},
+                {53.46, 93.43}, {53.53, 95.89}, {53.57, 97.27}, {53.97, 94.02}, {54.21, 95.39}, {54.22, 97.75}, {54.25, 96.66},
+                {54.55, 97.69}, {54.62, 95.70}, {54.66, 94.27}, {55.13, 96.72}, {55.39, 94.57}, {55.63, 93.66}, {55.69, 95.90},
+                {56.15, 95.20}, {56.37, 94.21}, {56.74, 93.37}, {56.84, 92.71}, {57.02, 92.26}, {57.24, 90.33}, {57.70, 93.10},
+                {57.96, 90.87}, {58.00, 89.43}, {58.04, 93.14}, {58.26, 90.13}, {58.37, 91.85}, {58.45, 92.95}, {58.95, 90.79},
+                {59.18, 89.47}, {59.21, 86.11}, {59.38, 88.57}, {59.39, 87.16}, {59.41, 90.17}, {59.86, 84.63}, {59.86, 87.83},
+                {59.99, 89.37}, {60.16, 88.46}, {60.19, 82.45}, {60.19, 83.54}, {60.24, 84.97}, {60.30, 86.14}, {60.58, 86.70},
+                {60.66, 81.59}, {60.85, 81.97}, {60.87, 83.50}, {60.89, 86.47}, {61.11, 84.70}, {61.25, 81.44}, {61.31, 82.83},
+                {61.37, 84.33}, {61.47, 85.17},
+            }
+            local points = {}
+            for i, p in ipairs(coast) do
+                points[i] = {x = p[1], y = p[2], worldX = -69 * p[1], worldY = -46 * p[2], uiMapId = 1446, instanceId = 1}
+            end
+            assert.are.equal(6, #_Build(points, {concavity = 80, connectionDistance = 0}))
+            local result = _Build(points, {concavity = 80, connectionDistance = 80})
+            assert.are.equal(1, #result)
+            local joined = result[1]
+            assert.is_table(joined.mesh)
+            assert.is_false(Inside(joined.outline, 54, 87))
+            for _, point in ipairs(points) do assert.is_true(Inside(joined.outline, point.x, point.y)) end
+        end)
+
+        it("joins at the actual spawn spacing, retaining both kinds and one marker", function()
+            local points = Shore(6000)
+            local separate = _Build(points, {concavity = 80})
+            assert.are.equal(2, #separate)
+            assert.are.same(separate, _Build(points, {concavity = 80, connectionDistance = 0}))
+            assert.are.same(separate, _Build(points, {concavity = 80, connectionDistance = 39}))
+            assert.are.same(_Build(points), _Build(points, {concavity = 0, connectionDistance = 80}))
+            local result = _Build(points, {concavity = 80, connectionDistance = 40})
+            assert.are.equal(1, #result)
+            assert.is_table(result[1].mesh)
+            assert.are.equal(separate[1].representative, result[1].representative)
+            assert.are.same({"west", "east"}, {result[1].kinds[1].kind, result[1].kinds[2].kind})
+            assert.are.same({minX = 0, maxX = 240, minY = 0, maxY = 240}, result[1].worldBounds)
+            local reverse = {}
+            for i = #points, 1, -1 do reverse[#reverse + 1] = points[i] end
+            assert.are.same(result, _Build(reverse, {concavity = 80, connectionDistance = 40}))
+        end)
+
+        it("joins a continuous shore even when the spawns span more than a quarter of the zone", function()
+            local points = Shore(1400)
+            assert.are.equal(2, #_Build(points, {concavity = 80}))
+            local result = _Build(points, {concavity = 80, connectionDistance = 80})
+            assert.are.equal(1, #result)
+            assert.is_table(result[1].mesh)
+            assert.is_false(Inside(result[1].outline, 58, 60))
+        end)
+
+        it("keeps the objects on the minimap and never joins across map, instance or creature partitions", function()
+            local points = Shore(6000, true)
+            for _, map in ipairs({{1446, 1}, {1446, 0}, {1431, 1}}) do
+                for _, point in ipairs(Shore(6000)) do
+                    point.uiMapId, point.instanceId = unpack(map)
+                    points[#points + 1] = point
+                end
+            end
+            local result = _Build(points, {concavity = 80, connectionDistance = 80})
+            assert.are.equal(4, #result)
+            for _, cluster in ipairs(result) do assert.is_table(cluster.mesh) end
+            assert.is_true(result[4].isObject)
+            assert.are.equal(19, #result[4].locations)
+        end)
+
+        it("discards the whole build when cancelled during a join", function()
+            local points, options = Shore(6000), {concavity = 80, connectionDistance = 80}
+            local checks = 0
+            local result = _Build(points, options, function() checks = checks + 1; return false end)
+            assert.are.equal(1, #result)
+            for cancelAt = 1, checks do
+                local calls = 0
+                assert.is_nil(_Build(points, options, function() calls = calls + 1; return calls == cancelAt end))
+            end
+        end)
     end)
 
     it("smooths sharp corners without reaching into a neighboring area", function()

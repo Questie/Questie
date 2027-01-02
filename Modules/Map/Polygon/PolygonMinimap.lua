@@ -120,7 +120,7 @@ function PolygonMinimap.New(collect, onHover, isHighlighted)
             and view.alpha == alpha then
             return view.frame
         end
-        local shape = {key = area.key, color = {color[1], color[2], color[3], FILL_ALPHA * alpha},
+        local shape = {key = area.key, mesh = area.cluster.mesh, color = {color[1], color[2], color[3], FILL_ALPHA * alpha},
             borderAlpha = BORDER_ALPHA * alpha}
         if view and view.cluster == area.cluster and view.projection == projection then
             renderer:Style(view.frame, shape)

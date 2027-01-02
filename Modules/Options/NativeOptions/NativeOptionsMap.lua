@@ -51,6 +51,15 @@ local function _BlobSettingsEnabled()
     return (profile.enabled and profile.enableQuestiePolygons) and true or false
 end
 
+local function _SetBlobGeometry(key)
+    return function(_, value, userInput)
+        -- The slider sends one final value on release, or when hidden during a drag.
+        if userInput or value == Questie.db.profile[key] then return end
+        Questie.db.profile[key] = value
+        QuestiePolygon.RebuildAreas()
+    end
+end
+
 function QuestieOptionsEngine.tabs.map:Initialize()
     return {
         title = "Map",
@@ -89,6 +98,32 @@ function QuestieOptionsEngine.tabs.map:Initialize()
                 set = function(_, value)
                     Questie.db.profile.polygonAreaTooltips = value
                 end,
+            },
+            polygonConcavity = {
+                type = "slider",
+                order = 0.35,
+                title = "Blob concavity",
+                tooltip = "Higher values follow spawns more closely. Use 0 for convex blobs without connections. Release to redraw.",
+                width = "half",
+                min = 0,
+                max = 100,
+                step = 5,
+                enabled = _BlobSettingsEnabled,
+                get = _Get("polygonConcavity"),
+                set = _SetBlobGeometry("polygonConcavity"),
+            },
+            polygonConnectionDistance = {
+                type = "slider",
+                order = 0.36,
+                title = "Blob connection distance (yards)",
+                tooltip = "Maximum gap between consecutive spawns. Use 0 to keep blobs separate. Release to redraw.",
+                width = "half",
+                min = 0,
+                max = 160,
+                step = 5,
+                enabled = function() return _BlobSettingsEnabled() and Questie.db.profile.polygonConcavity ~= 0 end,
+                get = _Get("polygonConnectionDistance"),
+                set = _SetBlobGeometry("polygonConnectionDistance"),
             },
             minimap_header = {
                 type = "divider",

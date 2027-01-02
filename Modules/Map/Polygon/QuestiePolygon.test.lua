@@ -100,7 +100,7 @@ describe("QuestiePolygon world-map adapter", function()
         -- Most cases exercise explicit choices, so automatic areas start hidden: nearby mode
         -- without a player position.
         Questie.db.profile = {enableQuestiePolygons = true, enableObjectives = true, enabled = true, globalScale = 1,
-            showPolygonsOnAccept = false, enableMiniMapIcons = true}
+            showPolygonsOnAccept = false, enableMiniMapIcons = true, polygonConcavity = 80, polygonConnectionDistance = 80}
         Questie.db.char.polygon = {objectiveVisibility = {}}
         Questie.usedIcons = {[1] = "icon"}
         renderer = {}
@@ -757,6 +757,72 @@ describe("QuestiePolygon world-map adapter", function()
         Update()
         assert.spy(Geometry.Build).was.called(1)
         assert.are.equal(1, #frames)
+    end)
+
+    describe("changing blob geometry", function()
+        local jobs
+
+        before_each(function()
+            jobs = {}
+            QuestieLoader:ImportModule("ThreadLib").ThreadInstant = function(run)
+                jobs[#jobs + 1] = coroutine.wrap(run)
+            end
+            Update()
+        end)
+
+        it("rebuilds unchanged spawns and keeps the player's area choice and subsequent cache hits", function()
+            Polygon.ToggleMarker(frames[1])
+            Questie.db.profile.polygonConcavity = 0
+            Polygon.RebuildAreas()
+            jobs[1]()
+            assert.is_nil(frames[1].polygonMarker)
+            assert.is_true(SavedVisibility(frames[2].polygonMarker.entry))
+            Update()
+            assert.spy(Geometry.Build).was.called(2)
+            assert.are.equal(80, Geometry.Build.calls[1].vals[2].concavity)
+            assert.are.equal(0, Geometry.Build.calls[2].vals[2].concavity)
+        end)
+
+        it("discards a superseded build even if it resumes before the next one starts", function()
+            local build = Geometry.Build
+            Geometry.Build = function(points, options, isCancelled)
+                if options.concavity == 50 then coroutine.yield() end
+                return build(points, options, isCancelled)
+            end
+            Questie.db.profile.polygonConcavity = 50
+            Polygon.RebuildAreas()
+            jobs[1]()
+            Questie.db.profile.polygonConcavity = 100
+            Polygon.RebuildAreas()
+            jobs[1]()
+            assert.are.equal(1, #frames)
+            jobs[2]()
+            assert.are.equal(2, #frames)
+            assert.are.equal(100, build.calls[#build.calls].vals[2].concavity)
+        end)
+
+        it("does not recreate objectives removed while a rebuild waits", function()
+            Questie.db.profile.polygonConcavity = 100
+            Polygon.RebuildAreas()
+            Polygon.RemoveObjective(quest.Id, objective.Index)
+            jobs[1]()
+            assert.spy(Geometry.Build).was.called(1)
+            assert.is_nil(frames[1].polygonMarker)
+        end)
+
+        it("uses the last connection distance for unchanged spawns and subsequent progress", function()
+            Questie.db.profile.polygonConnectionDistance = 100
+            Polygon.RebuildAreas()
+            Questie.db.profile.polygonConnectionDistance = 0
+            Polygon.RebuildAreas()
+            jobs[1]()
+            assert.spy(Geometry.Build).was.called(1)
+            jobs[2]()
+            Update()
+            assert.spy(Geometry.Build).was.called(2)
+            assert.are.equal(80, Geometry.Build.calls[1].vals[2].connectionDistance)
+            assert.are.equal(0, Geometry.Build.calls[2].vals[2].connectionDistance)
+        end)
     end)
 
     describe("objective routes", function()
@@ -1921,9 +1987,12 @@ describe("QuestiePolygon world-map adapter", function()
 
         it("reuses each destination projection across refreshes and navigation", function()
             Update()
+            local mesh = {{1, 2, 3, 3}}
+            frames[1].polygonMarker.cluster.mesh = mesh
             Polygon.ToggleMarker(frames[1])
             map.mapId = 20
             Polygon.Refresh()
+            assert.are.equal(mesh, drawnShapes[1].mesh)
             local projected = drawnShapes[1].points
             Polygon.Refresh()
             Polygon.EnterMarker(frames[1])
@@ -1932,6 +2001,7 @@ describe("QuestiePolygon world-map adapter", function()
             map.mapId = 10
             map.provider:OnMapChanged()
             FlushRefresh()
+            assert.are.equal(mesh, drawnShapes[1].mesh)
             assert.are.equal(frames[1].polygonMarker.cluster.outline, drawnShapes[1].points)
             map.mapId = 20
             map.provider:OnMapChanged()
@@ -2215,6 +2285,43 @@ describe("QuestiePolygon world-map adapter", function()
         frames[1]._hidden_by_flash = nil
         Polygon.Refresh()
         assert.are.equal(1, #renderCache.Present.calls[#renderCache.Present.calls].vals[3])
+    end)
+
+    it("waits for a yielding neighbor and keeps the chosen position on both maps through hover and progress", function()
+        map.ScrollContainer = {GetSize = function() return 700, 465 end}
+        map.GetGlobalPinScale = function() return 1 end
+        QuestieMap.PlaceObjectiveMarker = spy.new(function(frame, twin, x, y)
+            frame.x, frame.y = x, y
+            twin.x, twin.y = x, y
+        end)
+        Geometry.Build = function(points)
+            return {{uiMapId = 10, x = 10, y = 20, representative = points[1], outline = {}, alternate = {x = 16, y = 17}}}
+        end
+        Update()
+        local first = objective
+        objective = {Index = 2, Type = "monster", Color = {1, 0.3, 0.1}, spawnList = first.spawnList}
+        Geometry.Build = function(points)
+            coroutine.yield()
+            return {{uiMapId = 10, x = 10, y = 21, representative = points[1]}}
+        end
+        local thread = StartUpdate()
+        FlushRefresh()
+        assert.is_nil(frames[1].polygonMarker.positionChosen)
+        frameNumber = frameNumber + 1
+        assert.is_true(coroutine.resume(thread))
+        assert.are.equal("dead", coroutine.status(thread))
+        FlushRefresh()
+        Polygon.EnterMarker(frames[1])
+        Polygon.LeaveMarker(frames[1])
+        objective = first
+        Geometry.Build = spy.new(function() error("progress should keep the existing geometry") end)
+        objective.Collected = 3
+        Update()
+        FlushRefresh()
+        assert.are.same({16, 17}, {frames[1].x, frames[1].y})
+        assert.are.same({16, 17}, {minimapFrames[1].x, minimapFrames[1].y})
+        assert.spy(QuestieMap.PlaceObjectiveMarker).was.called(1)
+        assert.spy(Geometry.Build).was.not_called()
     end)
 
     describe("fixed horizontal marker stacks", function()
