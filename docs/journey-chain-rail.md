@@ -23,7 +23,7 @@ It would replace the current linear "Chain" list. The chain diagram pop-up stays
 
 ## How it could be built
 
-- Take the rows and edges from `JourneyChainDiagram.Build`. No layout or wire routing is needed.
+- Take the quests and edges from `JourneyChainDiagram.Build`. No layout or wire routing is needed.
 - Order rows branch by branch, with a join directly after its last branch.
 - Draw lanes with the tiled line texture described below, one texture per segment.
 

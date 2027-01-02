@@ -68,7 +68,8 @@ local function checkForCharacterRecreation()
 end
 
 function QuestieJourney:Initialize()
-    CompletedQuests.Initialize(JourneyChainDiagram.RefreshQuestState)
+    -- The chain can also be open without the Journey
+    JourneyWindow.Initialize(JourneyChainDiagram.Hide, JourneyChainDiagram.RefreshQuestState)
     local continents = {}
     for id, name in pairs(l10n.continentLookup) do
         if not (questCategoryKeys.OUTLAND == id and Expansions.Current < Expansions.Tbc) and
@@ -209,7 +210,6 @@ function QuestieJourney:PlayerLevelUp(level)
     }
 
     _AddEntry(entry)
-    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:AcceptQuest(questId)
@@ -224,7 +224,6 @@ function QuestieJourney:AcceptQuest(questId)
     }
 
     _AddEntry(entry)
-    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:AbandonQuest(questId)
@@ -253,8 +252,9 @@ function QuestieJourney:AbandonQuest(questId)
         }
 
         _AddEntry(entry)
+    else
+        JourneyWindow.Refresh()
     end
-    JourneyChainDiagram.RefreshQuestState()
 end
 
 function QuestieJourney:CompleteQuest(questId)
@@ -269,5 +269,6 @@ function QuestieJourney:CompleteQuest(questId)
     }
 
     _AddEntry(entry)
+    -- Refreshing the Journey did this too, but not for which quest
     JourneyChainDiagram.RefreshQuestState(questId)
 end

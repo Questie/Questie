@@ -8,8 +8,6 @@ local JourneyWindow = QuestieLoader:CreateModule("JourneyWindow")
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 local _QuestieJourney = QuestieJourney.private
----@type JourneyChainDiagram
-local JourneyChainDiagram = QuestieLoader:ImportModule("JourneyChainDiagram")
 ---@type QuestieOptionsEngine
 local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 ---@type QuestieOptionsUtils
@@ -82,6 +80,9 @@ local REQUESTS = {
     search = {tab = "quests", show = function() _QuestieJourney.quests.ShowSearch() end},
     journey = {tab = "history"},
 }
+
+-- Set by Initialize
+local onHidden, onRefreshed = function() end, function() end
 
 ---Nil until the window is first opened.
 ---@type Frame?
@@ -196,7 +197,7 @@ local function _CreateWindow()
         end,
     })
     window:SetPoint("CENTER", 0, ABOVE_CENTER)
-    window:HookScript("OnHide", JourneyChainDiagram.Hide)
+    window:HookScript("OnHide", onHidden)
     -- Double-clicking the grip resets the window to its default size, and forgets the saved one. The grip's mouse-up
     -- comes before the click, so it has already let go of the window and saved the size it was dragged to.
     window.resizeGrip:SetScript("OnDoubleClick", function()
@@ -232,6 +233,12 @@ local function _CreateWindow()
         QuestieOptionsEngine:ShowFrame()
     end)
     JourneyHints.Register("settings", function() return settingsTab end)
+end
+
+---@param onHiddenCallback fun()
+---@param onRefreshedCallback fun() Something changed that the window shows. Also called while it is closed.
+function JourneyWindow.Initialize(onHiddenCallback, onRefreshedCallback)
+    onHidden, onRefreshed = onHiddenCallback, onRefreshedCallback
 end
 
 ---Opens the window if it isn't open yet, and shows a tab.
@@ -275,9 +282,9 @@ function JourneyWindow.Hide()
     end
 end
 
----Brings the tab that is shown up to date, if one is, and the quest chain.
+---Brings the tab that is shown up to date, if one is.
 function JourneyWindow.Refresh()
-    JourneyChainDiagram.RefreshQuestState()
+    onRefreshed()
     if JourneyWindow.IsShown() then
         _GetSelectedTab().Refresh()
     end

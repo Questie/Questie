@@ -392,8 +392,8 @@ Research Access has the most options of any Forever quest, any one of 40:
 
 ### Quest limit
 
-The PR stops at 64 quests. **That is too low:** the Camping 101 diagram has 70. The prototype has no real limit (2,000). Chains
-over 64 quests, counted for the Alliance and all classes:
+The PR stops at 64 quests. **That is too low:** the Camping 101 diagram has 70. The prototype has no limit. Chains over 64 quests,
+counted for the Alliance and all classes:
 
 | | Chains over 64 quests | Longest | Slowest to place |
 |---|---|---|---|
@@ -463,7 +463,10 @@ It is in the addon and opens for any quest with the chain button in Journey.
 | `JourneyChainFooter.lua` | The progress and the buttons below the chain |
 | `JourneyChainLine.lua` | Draws one line |
 | `JourneyChainView.lua` | The window, mouse, light and movement |
-| `JourneyChainDiagram.lua` | Still collects the quests. `Show` hands them to the new view. |
+| `JourneyChainDiagram.lua` | Finds the quests of a chain and what each one needs, and opens the window |
+| `JourneyChainTestButtons.lua` | The test chains beside the window. Delete it before merging. |
 
-The old drawing code is still there, because the PR's tests use it. If the new view stays, about 2,500 lines of it can go. Before
-that, the cards and the window need tests and the new texts need translations.
+The drawing code of the PR is gone. What is left of it is `JourneyChainDiagram.Build`, without what only the old drawing needed. It
+still finds the same quests and connections: compared for every quest of all six versions, for both factions and a neutral player.
+
+The new texts still need translations.

@@ -99,8 +99,6 @@ describe("JourneyWindow", function()
         end
         QuestieLoader:ImportModule("QuestieOptionsEngine").ShowFrame = function() settingsOpened = settingsOpened + 1 end
 
-        QuestieLoader:ImportModule("JourneyChainDiagram").Hide = spy.new(function() end)
-        QuestieLoader:ImportModule("JourneyChainDiagram").RefreshQuestState = spy.new(function() end)
         dofile("Modules/Journey/JourneyHints.lua")
         dofile("Modules/Journey/Window/JourneyWindow.lua")
         JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
@@ -302,12 +300,14 @@ describe("JourneyWindow", function()
     end)
 
     describe("closing", function()
-        it("closes the diagram both on a direct hide and through JourneyWindow.Hide", function()
+        it("should tell who opened something with it, also when something else hides the window", function()
+            local onHidden = spy.new(function() end)
+            JourneyWindow.Initialize(onHidden, function() end)
             JourneyWindow.Show()
             FindWindow():Hide()
             JourneyWindow.Show()
             JourneyWindow.Hide()
-            assert.spy(QuestieLoader:ImportModule("JourneyChainDiagram").Hide).was.called(2)
+            assert.spy(onHidden).was.called(2)
         end)
 
         it("should be noticed when the window is hidden by something else, like the Escape key", function()
@@ -393,11 +393,14 @@ describe("JourneyWindow", function()
             assert.is_true(title:IsShown())
         end)
 
-        it("should bring the quest chain up to date too, which can be open without the Journey", function()
+        it("should pass it on while it is closed too, as the quest chain can be open without the Journey", function()
+            local onRefreshed = spy.new(function() end)
+            JourneyWindow.Initialize(function() end, onRefreshed)
+
             JourneyWindow.Refresh()
 
             assert.is_false(JourneyWindow.IsShown())
-            assert.spy(QuestieLoader:ImportModule("JourneyChainDiagram").RefreshQuestState).was.called(1)
+            assert.spy(onRefreshed).was.called(1)
         end)
 
         it("should say so when the user switched to it or opened the window on it, but not when it is only refreshed", function()

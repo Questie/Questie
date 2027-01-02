@@ -378,18 +378,6 @@ QuestieProfessions.specializationKeys = { -- specializations use spellID, profes
     TAILORING_SPELLFIRE = 26797,
 }
 
-local professionBySpecialization = {}
-for name, specialization in pairs(QuestieProfessions.specializationKeys) do
-    local profession = name:match("^([^_]+)_")
-    if profession then professionBySpecialization[specialization] = professionKeys[profession] end
-end
-
----@param specialization number
----@return number?
-function QuestieProfessions.GetSpecializationProfession(specialization)
-    return professionBySpecialization[specialization]
-end
-
 specializationNames = {
     [QuestieProfessions.specializationKeys.ALCHEMY_ELIXIR] = "Elixir Master",
     [QuestieProfessions.specializationKeys.ALCHEMY_POTION] = "Potion Master",
